@@ -7,7 +7,6 @@ services:
     buildCommand: npm test
     startCommand: npm start
     healthCheckPath: /healthz
-    maxShutdownDelaySeconds: 30
     autoDeployTrigger: commit
     envVars:
       - key: NODE_ENV
