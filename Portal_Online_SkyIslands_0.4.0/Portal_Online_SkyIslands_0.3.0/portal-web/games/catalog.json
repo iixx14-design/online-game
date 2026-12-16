@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "games": [
+    {
+      "id": "sky-islands-survival",
+      "title": "Sky Islands Survival",
+      "creator": "Portal Team",
+      "category": "Adventure",
+      "description": "Loot floating-island caches, build cloud bridges and be the last player still on the islands. Play with a friend online.",
+      "scene": "./games/sky-islands-survival.cpworld",
+      "accent": "linear-gradient(135deg,#36b6c4,#6c58d8 55%,#a56be9)",
+      "symbol": "\u2601",
+      "status": "online-preview",
+      "mode": "sky-islands"
+    },
+    {
+      "id": "portal-first-world",
+      "title": "Portal First World",
+      "creator": "Portal Team",
+      "category": "Showcase",
+      "description": "A small playground to try the Portal browser player.",
+      "scene": "./games/first-world.cpworld",
+      "accent": "linear-gradient(135deg,#5f55c9,#2d9eae)",
+      "symbol": "\u2726",
+      "status": "preview"
+    },
+    {
+      "id": "sky-platforms",
+      "title": "Sky Platforms",
+      "creator": "Portal Team",
+      "category": "Obby",
+      "description": "Hop between floating platforms and find the tallest block.",
+      "scene": "./games/sky-platforms.cpworld",
+      "accent": "linear-gradient(135deg,#377bc1,#8059c8)",
+      "symbol": "\u2b21",
+      "status": "preview"
+    }
+  ]
+}
