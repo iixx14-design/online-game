@@ -1,0 +1,417 @@
+import { randomBytes } from 'node:crypto';
+
+const ROOM_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const MAX_NAME_LENGTH = 18;
+const MAX_PLAYERS_PER_ROOM = 8;
+const MAX_ROOMS = 128;
+const STATE_INTERVAL_MS = 40;
+const WORLD_LIMIT = 5000;
+const SKY_GAME_ID = 'sky-islands-survival';
+const SKY_COUNTDOWN_MS = 8000;
+const SKY_STORM_DELAY_MS = 90_000;
+const SKY_ROUND_LIMIT_MS = 300_000;
+const SKY_CACHE_REWARD = 8;
+const SKY_MAX_BRIDGE_BLOCKS = 40;
+const SKY_CACHE_LOCATIONS = Object.freeze([
+  { id: 'west', position: [-14, 0.7, 0] },
+  { id: 'east', position: [16, 0.7, 0] },
+  { id: 'north', position: [-2, 0.7, -14] },
+  { id: 'south', position: [0, 0.7, 16] }
+]);
+
+function cleanName(value) {
+  const name = String(value ?? '')
+    .replace(/[\u0000-\u001f\u007f<>]/g, '')
+    .trim()
+    .slice(0, MAX_NAME_LENGTH);
+  return name || 'Player';
+}
+
+function safeGameId(value) {
+  const id = String(value ?? '').trim();
+  return /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,79}$/.test(id) ? id : '';
+}
+
+function safeState(value) {
+  if (!value || typeof value !== 'object') return null;
+  const position = value.position;
+  if (!Array.isArray(position) || position.length !== 3 || !position.every(Number.isFinite)) return null;
+  const bounded = position.map((n) => Math.max(-WORLD_LIMIT, Math.min(WORLD_LIMIT, Number(n))));
+  const yaw = Number(value.yaw);
+  const pitch = Number(value.pitch);
+  const walkPhase = Number(value.walkPhase);
+  return {
+    position: bounded,
+    yaw: Number.isFinite(yaw) ? Math.max(-1000, Math.min(1000, yaw)) : 0,
+    pitch: Number.isFinite(pitch) ? Math.max(-1.4, Math.min(1.4, pitch)) : 0.22,
+    walkPhase: Number.isFinite(walkPhase) ? Math.max(-1e6, Math.min(1e6, walkPhase)) : 0,
+    grounded: Boolean(value.grounded)
+  };
+}
+
+function makeRoomCode() {
+  const bytes = randomBytes(6);
+  return [...bytes].map((byte) => ROOM_ALPHABET[byte % ROOM_ALPHABET.length]).join('');
+}
+
+function makePlayerId() { return randomBytes(8).toString('hex'); }
+function distanceXZ(a, b) { return Math.hypot(a[0] - b[0], a[2] - b[2]); }
+
+function playerView(player) {
+  return {
+    playerId: player.playerId,
+    name: player.name,
+    colorIndex: player.colorIndex,
+    spawnIndex: player.spawnIndex,
+    state: player.state,
+    alive: player.alive,
+    blocks: player.blocks
+  };
+}
+
+function newSkyState(now) {
+  return {
+    mode: 'sky-islands-survival',
+    phase: 'waiting',
+    countdownEndsAt: null,
+    startedAt: null,
+    stormRadius: 30,
+    stormStartsAt: null,
+    openedCaches: [],
+    bridgeBlocks: [],
+    winnerId: null,
+    winnerName: null,
+    finishedAt: null,
+    roundLimitAt: null,
+    createdAt: now
+  };
+}
+
+export class RoomHub {
+  constructor({ maxRooms = MAX_ROOMS, maxPlayers = MAX_PLAYERS_PER_ROOM, now = () => Date.now() } = {}) {
+    this.maxRooms = maxRooms;
+    this.maxPlayers = maxPlayers;
+    this.now = now;
+    this.rooms = new Map();
+    this.membership = new Map();
+    this.nextColor = 0;
+  }
+
+  createRoom(socket, rawName, rawGameId) {
+    if (this.rooms.size >= this.maxRooms) return this.#error(socket, 'The Portal room service is full. Try again later.');
+    const gameId = safeGameId(rawGameId);
+    if (!gameId) return this.#error(socket, 'Choose a game from the Portal catalogue first.');
+    if (this.membership.has(socket)) this.disconnect(socket);
+
+    let roomCode = makeRoomCode();
+    while (this.rooms.has(roomCode)) roomCode = makeRoomCode();
+    const now = this.now();
+    const room = {
+      roomCode, gameId, createdAt: now, players: new Map(), nextSpawnIndex: 0,
+      sky: gameId === SKY_GAME_ID ? newSkyState(now) : null
+    };
+    this.rooms.set(roomCode, room);
+    const player = this.#newPlayer(socket, rawName);
+    player.spawnIndex = this.#nextSpawnIndex(room);
+    room.players.set(player.playerId, player);
+    this.membership.set(socket, { roomCode, playerId: player.playerId });
+    this.#send(socket, {
+      type: 'room_created', roomCode, gameId, playerId: player.playerId, spawnIndex: player.spawnIndex,
+      players: [...room.players.values()].map(playerView), gameState: this.#skyView(room)
+    });
+    return roomCode;
+  }
+
+  joinRoom(socket, rawRoomCode, rawName, rawGameId) {
+    if (this.membership.has(socket)) this.disconnect(socket);
+    const roomCode = String(rawRoomCode ?? '').trim().toUpperCase();
+    const room = this.rooms.get(roomCode);
+    if (!room) return this.#error(socket, 'That room code was not found. Ask your friend for a fresh invite.');
+    const gameId = safeGameId(rawGameId);
+    if (!gameId || room.gameId !== gameId) return this.#error(socket, 'Open the same game as the room creator.');
+    const roomCapacity = room.sky ? Math.min(this.maxPlayers, 4) : this.maxPlayers;
+    if (room.players.size >= roomCapacity) return this.#error(socket, 'That room is full.');
+    if (room.sky && room.sky.phase !== 'waiting' && room.sky.phase !== 'countdown') {
+      return this.#error(socket, 'That Sky Islands round has already started. Create a new room for another round.');
+    }
+
+    const player = this.#newPlayer(socket, rawName);
+    player.spawnIndex = this.#nextSpawnIndex(room);
+    room.players.set(player.playerId, player);
+    this.membership.set(socket, { roomCode, playerId: player.playerId });
+    if (room.sky) this.#beginCountdown(room);
+    this.#send(socket, {
+      type: 'room_joined', roomCode, gameId, playerId: player.playerId, spawnIndex: player.spawnIndex,
+      players: [...room.players.values()].map(playerView), gameState: this.#skyView(room)
+    });
+    this.#broadcast(room, { type: 'player_joined', player: playerView(player) }, player.playerId);
+    return player.playerId;
+  }
+
+  updateState(socket, rawState) {
+    const member = this.membership.get(socket);
+    if (!member) return false;
+    const room = this.rooms.get(member.roomCode);
+    const player = room?.players.get(member.playerId);
+    if (!room || !player || player.alive === false) return false;
+    const now = this.now();
+    if (now - player.lastStateAt < STATE_INTERVAL_MS) return false;
+    const state = safeState(rawState);
+    if (!state) return false;
+    player.state = state;
+    player.lastStateAt = now;
+    this.#broadcast(room, { type: 'player_state', player: playerView(player) }, player.playerId);
+    if (room.sky?.phase === 'active' && state.position[1] < -12) this.#eliminate(room, player, 'fell');
+    return true;
+  }
+
+  openNearestCache(socket) {
+    const context = this.#getMember(socket);
+    if (!context) return false;
+    const { room, player } = context;
+    if (!room.sky || room.sky.phase !== 'active') return this.#error(socket, 'Treasure caches open when the round begins.');
+    if (!player.alive) return this.#error(socket, 'You are out of this round.');
+    if (room.sky.openedCaches.length >= SKY_CACHE_LOCATIONS.length) return this.#error(socket, 'All treasure caches have already been opened.');
+
+    const available = SKY_CACHE_LOCATIONS
+      .filter((cache) => !room.sky.openedCaches.includes(cache.id))
+      .map((cache) => ({ ...cache, distance: distanceXZ(player.state.position, cache.position) }))
+      .sort((a, b) => a.distance - b.distance)[0];
+    if (!available || available.distance > 5.6) return this.#error(socket, 'Move closer to a treasure cache first.');
+
+    room.sky.openedCaches.push(available.id);
+    player.blocks = Math.min(24, player.blocks + SKY_CACHE_REWARD);
+    this.#broadcast(room, {
+      type: 'cache_opened', cacheId: available.id, playerId: player.playerId,
+      playerName: player.name, blocksAwarded: SKY_CACHE_REWARD, blocksRemaining: player.blocks,
+      gameState: this.#skyView(room)
+    });
+    return true;
+  }
+
+  buildBridgeBlock(socket) {
+    const context = this.#getMember(socket);
+    if (!context) return false;
+    const { room, player } = context;
+    if (!room.sky || room.sky.phase !== 'active') return this.#error(socket, 'Build bridges once the round begins.');
+    if (!player.alive) return this.#error(socket, 'You are out of this round.');
+    if (player.blocks <= 0) return this.#error(socket, 'Open a treasure cache to collect bridge blocks.');
+    if (room.sky.bridgeBlocks.length >= SKY_MAX_BRIDGE_BLOCKS) return this.#error(socket, 'This island world has reached its bridge-block limit.');
+
+    const [x, y, z] = player.state.position;
+    const yaw = player.state.yaw;
+    const position = [x + Math.sin(yaw) * 2.8, y - 1.2, z - Math.cos(yaw) * 2.8];
+    if (Math.abs(position[0]) > 42 || Math.abs(position[2]) > 42 || position[1] < -4 || position[1] > 45) {
+      return this.#error(socket, 'That bridge position is outside the build area.');
+    }
+    if (room.sky.bridgeBlocks.some((block) => distanceXZ(block.position, position) < 2.1 && Math.abs(block.position[1] - position[1]) < 1.3)) {
+      return this.#error(socket, 'There is already a bridge step there.');
+    }
+
+    player.blocks -= 1;
+    const block = {
+      id: randomBytes(6).toString('hex'), ownerId: player.playerId,
+      position, scale: [2.6, 0.6, 2.6]
+    };
+    room.sky.bridgeBlocks.push(block);
+    this.#broadcast(room, {
+      type: 'bridge_block_added', block, playerId: player.playerId,
+      blocksRemaining: player.blocks, gameState: this.#skyView(room)
+    });
+    return true;
+  }
+
+  tick() {
+    const now = this.now();
+    for (const room of this.rooms.values()) {
+      if (!room.sky) continue;
+      const sky = room.sky;
+      if (sky.phase === 'waiting') {
+        this.#beginCountdown(room);
+        continue;
+      }
+      if (sky.phase === 'countdown') {
+        if (room.players.size < 2) {
+          sky.phase = 'waiting';
+          sky.countdownEndsAt = null;
+          this.#broadcastSkyState(room);
+          continue;
+        }
+        if (now >= sky.countdownEndsAt) {
+          sky.phase = 'active';
+          sky.startedAt = now;
+          sky.stormStartsAt = now + SKY_STORM_DELAY_MS;
+          sky.roundLimitAt = now + SKY_ROUND_LIMIT_MS;
+          this.#broadcastSkyState(room);
+        } else {
+          this.#broadcastSkyState(room);
+        }
+        continue;
+      }
+      if (sky.phase !== 'active') continue;
+
+      const alive = [...room.players.values()].filter((player) => player.alive);
+      if (alive.length <= 1) {
+        this.#finishRound(room, alive[0] || null);
+        continue;
+      }
+
+      const elapsed = now - sky.startedAt;
+      if (now >= sky.stormStartsAt) {
+        const stormElapsed = now - sky.stormStartsAt;
+        sky.stormRadius = Math.max(7, 30 - stormElapsed / 6500);
+        for (const player of alive) {
+          const distance = Math.hypot(player.state.position[0], player.state.position[2]);
+          if (distance > sky.stormRadius) {
+            if (player.outsideSince == null) player.outsideSince = now;
+            else if (now - player.outsideSince >= 12_000) this.#eliminate(room, player, 'storm');
+          } else player.outsideSince = null;
+        }
+      }
+
+      if (now >= sky.roundLimitAt) {
+        const survivors = [...room.players.values()].filter((player) => player.alive);
+        if (survivors.length === 1) this.#finishRound(room, survivors[0]);
+        else this.#finishRound(room, null, 'Time is up — the round is a draw.');
+      } else {
+        this.#broadcastSkyState(room);
+      }
+    }
+  }
+
+  disconnect(socket) {
+    const member = this.membership.get(socket);
+    if (!member) return;
+    this.membership.delete(socket);
+    const room = this.rooms.get(member.roomCode);
+    if (!room) return;
+    const leaving = room.players.get(member.playerId);
+    room.players.delete(member.playerId);
+    if (room.players.size === 0) {
+      this.rooms.delete(member.roomCode);
+      return;
+    }
+    this.#broadcast(room, { type: 'player_left', playerId: member.playerId });
+    if (room.sky?.phase === 'active') {
+      const survivors = [...room.players.values()].filter((player) => player.alive);
+      if (survivors.length <= 1 && room.players.size >= 1) this.#finishRound(room, survivors[0] || null, leaving ? `${leaving.name} disconnected.` : 'A player disconnected.');
+    } else if (room.sky?.phase === 'countdown' && room.players.size < 2) {
+      room.sky.phase = 'waiting';
+      room.sky.countdownEndsAt = null;
+      this.#broadcastSkyState(room);
+    }
+  }
+
+  getStats() {
+    let players = 0;
+    for (const room of this.rooms.values()) players += room.players.size;
+    return { rooms: this.rooms.size, players };
+  }
+
+  #beginCountdown(room) {
+    if (!room.sky || room.sky.phase !== 'waiting' || room.players.size < 2) return;
+    room.sky.phase = 'countdown';
+    room.sky.countdownEndsAt = this.now() + SKY_COUNTDOWN_MS;
+    this.#broadcastSkyState(room);
+  }
+
+  #eliminate(room, player, reason) {
+    if (!room.sky || room.sky.phase !== 'active' || !player.alive) return;
+    player.alive = false;
+    player.blocks = 0;
+    this.#broadcast(room, { type: 'player_eliminated', playerId: player.playerId, reason, playerName: player.name });
+    const survivors = [...room.players.values()].filter((entry) => entry.alive);
+    if (survivors.length <= 1) this.#finishRound(room, survivors[0] || null);
+    else this.#broadcastSkyState(room);
+  }
+
+  #finishRound(room, winner, message = '') {
+    if (!room.sky || room.sky.phase === 'finished') return;
+    room.sky.phase = 'finished';
+    room.sky.finishedAt = this.now();
+    room.sky.winnerId = winner?.playerId || null;
+    room.sky.winnerName = winner?.name || null;
+    this.#broadcast(room, {
+      type: 'round_finished', winnerId: room.sky.winnerId,
+      winnerName: room.sky.winnerName, message: message || (winner ? `${winner.name} is the last player on the sky islands!` : 'The round ended in a draw.'),
+      gameState: this.#skyView(room)
+    });
+  }
+
+  #skyView(room) {
+    if (!room.sky) return null;
+    const now = this.now();
+    const sky = room.sky;
+    const countdown = sky.phase === 'countdown' ? Math.max(0, Math.ceil((sky.countdownEndsAt - now) / 1000)) : 0;
+    const elapsed = sky.startedAt ? Math.max(0, now - sky.startedAt) : 0;
+    return {
+      mode: sky.mode, phase: sky.phase, countdown,
+      alivePlayers: [...room.players.values()].filter((player) => player.alive).length,
+      totalPlayers: room.players.size, maxPlayers: room.sky ? Math.min(this.maxPlayers, 4) : this.maxPlayers,
+      stormRadius: Math.round(sky.stormRadius * 10) / 10,
+      stormActive: Boolean(sky.stormStartsAt && now >= sky.stormStartsAt),
+      remainingSeconds: sky.roundLimitAt ? Math.max(0, Math.ceil((sky.roundLimitAt - now) / 1000)) : null,
+      openedCaches: [...sky.openedCaches],
+      bridgeBlocks: sky.bridgeBlocks.map((block) => ({ ...block })),
+      winnerId: sky.winnerId, winnerName: sky.winnerName, elapsedSeconds: Math.floor(elapsed)
+    };
+  }
+
+  #broadcastSkyState(room) {
+    if (!room.sky) return;
+    this.#broadcast(room, {
+      type: 'game_state', gameState: this.#skyView(room),
+      players: [...room.players.values()].map(playerView)
+    });
+  }
+
+  #nextSpawnIndex(room) {
+    const occupied = new Set([...room.players.values()].map((player) => player.spawnIndex));
+    let index = 0;
+    while (occupied.has(index)) index++;
+    return index;
+  }
+
+  #newPlayer(socket, name) {
+    const playerId = makePlayerId();
+    return {
+      socket, playerId, name: cleanName(name), colorIndex: this.nextColor++ % 6,
+      spawnIndex: 0,
+      state: { position: [0, 0.9, 5], yaw: 0, pitch: 0.22, walkPhase: 0, grounded: true },
+      lastStateAt: 0, alive: true, blocks: 0, outsideSince: null
+    };
+  }
+
+  #getMember(socket) {
+    const member = this.membership.get(socket);
+    if (!member) { this.#error(socket, 'Join a Portal room first.'); return null; }
+    const room = this.rooms.get(member.roomCode);
+    const player = room?.players.get(member.playerId);
+    if (!room || !player) { this.#error(socket, 'Your Portal room is no longer available.'); return null; }
+    return { room, player };
+  }
+
+  #send(socket, data) {
+    try { socket.send(JSON.stringify(data)); } catch { this.disconnect(socket); }
+  }
+
+  #broadcast(room, data, exceptPlayerId = null) {
+    const message = JSON.stringify(data);
+    for (const [playerId, player] of room.players) {
+      if (playerId === exceptPlayerId) continue;
+      try { player.socket.send(message); } catch { this.disconnect(player.socket); }
+    }
+  }
+
+  #error(socket, message) {
+    this.#send(socket, { type: 'error', message });
+    return false;
+  }
+}
+
+export const roomLimits = Object.freeze({ maxPlayers: MAX_PLAYERS_PER_ROOM, maxRooms: MAX_ROOMS });
+export const skyIslandsRules = Object.freeze({
+  gameId: SKY_GAME_ID, minPlayers: 2, maxPlayers: MAX_PLAYERS_PER_ROOM,
+  countdownMs: SKY_COUNTDOWN_MS, cacheReward: SKY_CACHE_REWARD,
+  maxBridgeBlocks: SKY_MAX_BRIDGE_BLOCKS, stormDelayMs: SKY_STORM_DELAY_MS
+});
