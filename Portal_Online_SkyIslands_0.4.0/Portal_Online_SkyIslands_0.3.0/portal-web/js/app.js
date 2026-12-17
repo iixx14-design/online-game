@@ -68,17 +68,26 @@ async function loadCatalog() {
   }
   renderCatalog();
   const params = new URLSearchParams(location.search);
-  const inviteGameId = params.get('game');
+  const launchGameId = params.get('game');
   const inviteRoomCode = params.get('join');
-  if (inviteGameId && inviteRoomCode) {
-    const invitedGame = catalog.find((game) => game.id === inviteGameId);
-    if (invitedGame) {
-      await openCatalogGame(invitedGame);
-      window.setTimeout(() => {
-        $('#friendsModal').hidden = false;
-        $('#joinRoomCode').value = inviteRoomCode.toUpperCase();
-        setFriendsStatus('Your friend invited you. Choose a nickname and press Join to enter their room.');
-      }, 350);
+  const shouldCreateRoom = params.get('createRoom') === '1';
+  if (launchGameId) {
+    const launchGame = catalog.find((game) => game.id === launchGameId);
+    if (launchGame) {
+      await openCatalogGame(launchGame);
+      if (inviteRoomCode || shouldCreateRoom) {
+        window.setTimeout(() => {
+          $('#friendsModal').hidden = false;
+          if (inviteRoomCode) {
+            $('#joinRoomCode').value = inviteRoomCode.toUpperCase();
+            setFriendsStatus('Your friend invited you. Choose a nickname and press Join to enter their room.');
+          } else {
+            setFriendsStatus('Game opened. Choose a nickname and press Create Room to start a private room.');
+          }
+        }, 350);
+      }
+    } else {
+      showToast('That Portal game could not be found in the catalogue.');
     }
   }
 }
