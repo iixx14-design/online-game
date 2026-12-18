@@ -703,7 +703,16 @@ function openFriendsDialog() {
 
 function closeFriendsDialog() { $('#friendsModal').hidden = true; }
 
+function requirePortalAccount() {
+  if (signedInUser) return true;
+  $('#accountModal').hidden = false;
+  setAccountMessage('Create a Portal account or log in before joining multiplayer.');
+  setAccountMode('login');
+  $('#accountIdentity').focus({ preventScroll: true });
+  return false;
+}
 async function quickJoinGame() {
+  if (!requirePortalAccount()) return;
   if (!currentGame?.id) {
     setFriendsStatus('Open a game from the Portal catalogue first.');
     return;
@@ -721,6 +730,7 @@ async function quickJoinGame() {
 }
 
 async function createFriendRoom() {
+  if (!requirePortalAccount()) return;
   if (!currentGame?.id) {
     setFriendsStatus('Open a game from the Portal catalogue first. Both players need the same catalogue game.');
     return;
@@ -736,6 +746,7 @@ async function createFriendRoom() {
 }
 
 async function joinFriendRoom(rawCode) {
+  if (!requirePortalAccount()) return;
   if (!currentGame?.id) {
     setFriendsStatus('Open the same game from the Portal catalogue before joining your friend.');
     return;
