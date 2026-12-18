@@ -158,13 +158,19 @@ async function currentUser(req) {
     );
     if (result.rowCount) {
       await pool.query('UPDATE user_sessions SET last_seen_at = now() WHERE token_hash = $1', [sha256(token)]);
-      return result.rows[0];
+      const user = result.rows[0];
+      const admins = String(process.env.PORTAL_ADMIN_EMAILS || '').split(',').map((item) => item.trim().toLowerCase()).filter(Boolean);
+      if (admins.includes(String(user.email || '').toLowerCase()) && user.role !== 'admin') {
+        await pool.query("UPDATE users SET role = 'admin' WHERE id = $1", [user.id]);
+        user.role = 'admin';
+      }
+      return user;
     }
   }
   const bearer = String(req.headers.authorization || '').match(/^Bearer\s+([A-Za-z0-9_-]{20,128})$/i)?.[1];
   if (!bearer) return null;
   const native = await pool.query(
-    `SELECT u.id, u.username, u.email, u.email_verified_at, u.account_status, p.display_name, p.avatar_url,
+    `SELECT u.id, u.username, u.email, u.email_verified_at, u.role, u.account_status, p.display_name, p.avatar_url,
       t.id AS session_id, t.created_at AS session_created_at, t.last_used_at AS session_last_seen_at, 'native' AS session_type
      FROM native_access_tokens t JOIN users u ON u.id = t.user_id
      LEFT JOIN profiles p ON p.user_id = u.id
@@ -175,7 +181,13 @@ async function currentUser(req) {
   );
   if (!native.rowCount) return null;
   await pool.query('UPDATE native_access_tokens SET last_used_at = now() WHERE token_hash = $1', [sha256(bearer)]);
-  return native.rows[0];
+  const user = native.rows[0];
+  const admins = String(process.env.PORTAL_ADMIN_EMAILS || '').split(',').map((item) => item.trim().toLowerCase()).filter(Boolean);
+  if (admins.includes(String(user.email || '').toLowerCase()) && user.role !== 'admin') {
+    await pool.query("UPDATE users SET role = 'admin' WHERE id = $1", [user.id]);
+    user.role = 'admin';
+  }
+  return user;
 }
 
 export async function handleAuthRequest(req, res, pathname) {
