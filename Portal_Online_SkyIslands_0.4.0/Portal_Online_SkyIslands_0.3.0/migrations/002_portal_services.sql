@@ -132,4 +132,6 @@ CREATE TABLE IF NOT EXISTS native_access_tokens (
 );
 CREATE INDEX IF NOT EXISTS native_access_user_idx ON native_access_tokens(user_id, expires_at) WHERE revoked_at IS NULL;
 
+ALTER TABLE native_access_tokens ADD COLUMN IF NOT EXISTS webview_session_id UUID REFERENCES user_sessions(id) ON DELETE SET NULL;
+
 COMMIT;
