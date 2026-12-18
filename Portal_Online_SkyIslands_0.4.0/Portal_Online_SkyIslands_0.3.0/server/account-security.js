@@ -231,6 +231,8 @@ export async function handleSecurityRequest(req, res, pathname) {
         await client.query('UPDATE users SET password_hash = $2, updated_at = now() WHERE id = $1', [userId, passwordHash]);
         await client.query('UPDATE password_reset_tokens SET used_at = now() WHERE user_id = $1 AND used_at IS NULL', [userId]);
         await client.query('UPDATE user_sessions SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL', [userId]);
+        await client.query('UPDATE user_sessions SET revoked_at = now() WHERE id IN (SELECT webview_session_id FROM native_access_tokens WHERE user_id = $1 AND webview_session_id IS NOT NULL)', [userId]);
+        await client.query('UPDATE native_access_tokens SET revoked_at = now(), webview_session_id = NULL WHERE user_id = $1 AND revoked_at IS NULL', [userId]);
         await client.query('COMMIT');
       } catch (error) { await client.query('ROLLBACK'); throw error; } finally { client.release(); }
       reply(res, 200, { ok: true, message: 'Password changed. Sign in with your new password.' }); return true;
@@ -264,6 +266,7 @@ export async function handleSecurityRequest(req, res, pathname) {
 
     if (pathname === '/api/security/2fa/disable') {
       if (!user) { reply(res, 401, { error: 'Sign in first.' }); return true; }
+      if (limitSecurity('2fa-disable:' + user.id, 5, 15 * 60 * 1000)) { reply(res, 429, { error: 'Too many authenticator attempts. Try again later.' }); return true; }
       const result = await pool.query('SELECT password_hash FROM users WHERE id = $1', [user.id]);
       const passwordOk = await argon2.verify(result.rows[0].password_hash, String(data.password || '')).catch(() => false);
       if (!passwordOk || !(await verifyTotp(user.id, data.code))) { reply(res, 401, { error: 'Password or authenticator code is incorrect.' }); return true; }
