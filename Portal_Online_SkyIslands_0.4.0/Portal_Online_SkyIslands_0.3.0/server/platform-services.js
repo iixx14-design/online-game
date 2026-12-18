@@ -443,8 +443,9 @@ export async function handlePlatformRequest(req, res, pathname) {
           VALUES ($1, 'game_purchase', $2, $3, $4, $5::jsonb)`, [buyer.id, price, -price, item.id, JSON.stringify({ developerShare, platformShare })]);
         if (developerShare > 0) await client.query(`INSERT INTO bytes_transactions (user_id, kind, amount_bytes, earnings_delta, reference, metadata)
           VALUES ($1, 'developer_revenue', $2, $2, $3, $4::jsonb)`, [item.creator_id, developerShare, item.id, JSON.stringify({ sharePercent: 80, grossBytes: price })]);
-        if (platformShare > 0) await client.query(`INSERT INTO bytes_transactions (user_id, kind, amount_bytes, reference, metadata)
-          VALUES ($1, 'platform_revenue', $2, $3, $4::jsonb)`, [buyer.id, platformShare, item.id, JSON.stringify({ sharePercent: 20 })]);
+        if (platformShare > 0) await client.query(`INSERT INTO portal_bytes_ledger (kind, amount_bytes, reference, metadata)
+          VALUES ('platform_revenue', $1, $2, $3::jsonb) ON CONFLICT (reference) DO NOTHING`,
+          [platformShare, 'game:' + item.id + ':buyer:' + buyer.id, JSON.stringify({ sharePercent: 20, grossBytes: price, gameId: item.id, buyerId: buyer.id })]);
         await client.query('COMMIT');
         send(res, 200, { ok: true, purchased: true, chargedBytes: price, developerEarningsBytes: developerShare, remainingBytes: balance - price });
       } catch (error) { await client.query('ROLLBACK'); throw error; } finally { client.release(); }
