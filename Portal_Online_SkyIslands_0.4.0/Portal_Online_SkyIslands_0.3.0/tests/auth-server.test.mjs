@@ -90,7 +90,7 @@ test('account registration, session, logout and login work against PostgreSQL', 
   const secondCookie = (secondRegister.headers.get('set-cookie') || '').split(';')[0];
 
   const request = await fetch(`${base}/api/friends/requests`, {
-    method: 'POST', headers: { cookie, 'content-type': 'application/json' },
+    method: 'POST', headers: { cookie: newCookie, 'content-type': 'application/json' },
     body: JSON.stringify({ username: secondUsername })
   });
   assert.equal(request.status, 201);
@@ -105,16 +105,16 @@ test('account registration, session, logout and login work against PostgreSQL', 
     method: 'POST', headers: { cookie: secondCookie }
   });
   assert.equal(accept.status, 200);
-  const friends = await fetch(`${base}/api/friends`, { headers: { cookie } });
+  const friends = await fetch(`${base}/api/friends`, { headers: { cookie: newCookie } });
   assert.equal((await friends.json()).friends.length, 1);
 
   const secondMe = await fetch(`${base}/api/auth/me`, { headers: { cookie: secondCookie } });
   const secondUserId = (await secondMe.json()).user.id;
   const block = await fetch(`${base}/api/blocks/${secondUserId}`, {
-    method: 'POST', headers: { cookie }
+    method: 'POST', headers: { cookie: newCookie }
   });
   assert.equal(block.status, 200);
-  const afterBlock = await fetch(`${base}/api/friends`, { headers: { cookie } });
+  const afterBlock = await fetch(`${base}/api/friends`, { headers: { cookie: newCookie } });
   assert.equal((await afterBlock.json()).friends.length, 0);
   const blockedRequest = await fetch(`${base}/api/friends/requests`, {
     method: 'POST', headers: { cookie: secondCookie, 'content-type': 'application/json' },
