@@ -160,7 +160,7 @@ function validScene(value) {
   return Array.isArray(entities) && entities.length <= 20_000 && entities.every((item) => item && typeof item === 'object' && !Array.isArray(item));
 }
 function sceneToCpworld(value) {
-  const quote = (text) => String(text).replace(/\\\\/g, '\\\\\\\\').replace(/"/g, '\\\\"').replace(/\\n/g, '\\\\n').replace(/\\r/g, '\\\\r').replace(/\\t/g, '\\\\t');
+  const quote = (text) => JSON.stringify(String(text)).slice(1, -1);
   const entities = value.entities ?? value.objects ?? [];
   const rows = ['CODEPILOT_SCENE 2', String(entities.length)];
   entities.forEach((item, index) => {
@@ -173,14 +173,15 @@ function sceneToCpworld(value) {
     rows.push([id, item.active === false ? 0 : 1, '"' + quote(item.name || ('Part ' + id)) + '"', ...values.map((n) => Number(n).toString())].join(' '));
   });
   const terrain = value.terrain || { enabled: false, width: 17, depth: 17, cellSize: 2, heights: Array(289).fill(0) };
-  const width = Number(terrain.width || 17), depth = Number(terrain.depth || 17);
-  if (!Number.isInteger(width) || !Number.isInteger(depth) || width < 2 || depth < 2 || width > 256 || depth > 256 || !Number.isFinite(Number(terrain.cellSize)) || Number(terrain.cellSize) <= 0) throw new Error('Published scene terrain is invalid.');
+  const width = Number(terrain.width || 17), depth = Number(terrain.depth || 17), cellSize = Number(terrain.cellSize || 2);
+  if (!Number.isInteger(width) || !Number.isInteger(depth) || width < 2 || depth < 2 || width > 256 || depth > 256 || !Number.isFinite(cellSize) || cellSize <= 0) throw new Error('Published scene terrain is invalid.');
   const heights = Array.isArray(terrain.heights) && terrain.heights.length === width * depth ? terrain.heights : Array(width * depth).fill(0);
   if (heights.some((n) => !Number.isFinite(Number(n)))) throw new Error('Published scene terrain contains invalid heights.');
-  rows.push('TERRAIN ' + (terrain.enabled ? 1 : 0) + ' ' + width + ' ' + depth + ' ' + Number(terrain.cellSize || 2));
+  rows.push('TERRAIN ' + (terrain.enabled ? 1 : 0) + ' ' + width + ' ' + depth + ' ' + cellSize);
   for (let z = 0; z < depth; z++) rows.push(heights.slice(z * width, (z + 1) * width).join(' '));
-  return rows.join('\\n') + '\\n';
+  return rows.join('\n') + '\n';
 }
+
 export async function handlePlatformRequest(req, res, pathname) {
   const isPlatform = pathname.startsWith('/api/studio/') || pathname === '/api/catalog' || pathname.startsWith('/api/games/') ||
     pathname.startsWith('/api/developer/') || pathname.startsWith('/api/moderation/') ||
@@ -189,6 +190,17 @@ export async function handlePlatformRequest(req, res, pathname) {
   if (!isPlatform && pathname !== '/api/webhooks/stripe') return false;
   try {
     await ensureSchema();
+    if (pathname === '/api/studio/connect' && req.method === 'OPTIONS' && req.headers.origin === 'null') {
+      res.writeHead(204, { 'access-control-allow-origin': 'null', 'access-control-allow-methods': 'POST, OPTIONS', 'access-control-allow-headers': 'content-type', 'access-control-max-age': '600', 'vary': 'Origin' });
+      res.end(); return true;
+    }
+    if (req.headers.origin === 'null' && /^Bearer\\s+[A-Za-z0-9_-]{20,128}$/i.test(String(req.headers.authorization || ''))) {
+      res.setHeader('access-control-allow-origin', 'null');
+      res.setHeader('access-control-allow-methods', 'GET, POST, OPTIONS');
+      res.setHeader('access-control-allow-headers', 'authorization, content-type');
+      res.setHeader('vary', 'Origin');
+      if (req.method === 'OPTIONS') { res.writeHead(204); res.end(); return true; }
+    }
     if (pathname === '/api/studio/connect' && req.method === 'POST') {
       const rawCode = (await readRaw(req, 256)).toString('utf8').trim().toUpperCase();
       if (!/^[A-Z0-9_-]{8}$/.test(rawCode)) { send(res, 400, { error: 'Enter the eight-character pairing code shown in Portal.' }, { 'access-control-allow-origin': 'null' }); return true; }
