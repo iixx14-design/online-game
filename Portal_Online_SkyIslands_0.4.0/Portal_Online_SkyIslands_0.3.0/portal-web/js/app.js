@@ -627,6 +627,11 @@ async function loadSocial() {
   for (const request of data.outgoing) socialEntry(outgoing, request, [['Cancel', () => socialRequest('/api/friends/requests/' + encodeURIComponent(request.id) + '/cancel', { method: 'POST' })]]);
 }
 function wireAccount() {
+  window.setInterval(() => {
+    if (signedInUser && signedInUser.emailVerified && !$('#accountModal').hidden) {
+      loadSocial().catch((error) => { $('#socialMessage').textContent = error.message; });
+    }
+  }, 20_000);
   $('#accountButton').addEventListener('click', () => { $('#accountModal').hidden = false; refreshAccount(); });
   $('#closeAccountButton').addEventListener('click', () => { $('#accountModal').hidden = true; });
   document.querySelectorAll('[data-close-account]').forEach((node) => node.addEventListener('click', () => { $('#accountModal').hidden = true; }));
