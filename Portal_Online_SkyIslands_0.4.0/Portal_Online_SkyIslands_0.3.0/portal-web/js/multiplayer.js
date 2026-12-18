@@ -41,6 +41,12 @@ export class PortalMultiplayer {
     return this.#connectAssigned(assignment, { intent: 'create', name, gameId });
   }
 
+  async joinServer(serverId, name, gameId) {
+    if (!/^[0-9a-f-]{36}$/i.test(String(serverId || ''))) throw new Error('Choose an available server from the list.');
+    const assignment = await this.#post('/api/games/' + encodeURIComponent(gameId) + '/servers/' + encodeURIComponent(serverId) + '/allocate', {});
+    return this.#connectAssigned(assignment, { intent: 'quick_join', name, gameId });
+  }
+
   async joinRoom(roomCode, name, gameId) {
     const code = String(roomCode || '').trim().toUpperCase();
     if (!/^[A-HJ-NP-Z2-9]{6}$/.test(code)) throw new Error('Enter the six-character room code from your friend.');
