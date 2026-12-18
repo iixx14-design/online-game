@@ -114,8 +114,9 @@ test('account registration, session, logout and login work against PostgreSQL', 
       capacity: 16, processId: 'auth-test-server-' + suffix
     })
   });
-  assert.equal(serverRegistration.status, 201, await serverRegistration.text());
-  const serverData = await serverRegistration.json();
+  const serverRegistrationBody = await serverRegistration.text();
+  assert.equal(serverRegistration.status, 201, serverRegistrationBody);
+  const serverData = JSON.parse(serverRegistrationBody);
   const serverList = await fetch(`${base}/api/games/sky-islands-survival/servers`, { headers: { cookie: newCookie } });
   assert.equal(serverList.status, 200);
   assert.ok((await serverList.json()).servers.some((server) => server.id === serverData.serverId));
