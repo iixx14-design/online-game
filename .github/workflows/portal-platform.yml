@@ -36,7 +36,5 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
-          cache-dependency-path: Portal_Online_SkyIslands_0.4.0/Portal_Online_SkyIslands_0.3.0/package-lock.json
       - run: npm install --no-audit --no-fund
       - run: npm test
