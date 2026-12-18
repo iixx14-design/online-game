@@ -258,7 +258,7 @@ export async function handleAuthRequest(req, res, pathname) {
       return true;
     }
 
-    const sessionMatch = pathname.match(/^\\/api\\/auth\\/sessions\\/([0-9a-f-]{36})$/i);
+    const sessionMatch = pathname.match(/^\/api\/auth\/sessions\/([0-9a-f-]{36})$/i);
     if (sessionMatch && req.method === 'DELETE') {
       const result = await pool.query(`UPDATE user_sessions SET revoked_at = now()
         WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL RETURNING id`, [sessionMatch[1], user.id]);
