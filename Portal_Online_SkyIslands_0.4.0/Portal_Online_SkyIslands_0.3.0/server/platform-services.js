@@ -571,15 +571,23 @@ export async function handlePlatformRequest(req, res, pathname) {
           LIMIT 1 FOR UPDATE SKIP LOCKED`, [gameId, region]);
         if (!server.rowCount) {
           await client.query('ROLLBACK');
-          const sleeping = await pool.query(`SELECT endpoint_url FROM game_servers
-            WHERE game_id = $1 AND region = $2 AND server_type = 'public'
-              AND endpoint_url IS NOT NULL AND status IN ('offline','stopping','starting','ready')
-            ORDER BY last_heartbeat_at DESC LIMIT 1`, [gameId, region]);
-          if (sleeping.rowCount) {
-            void fetch(sleeping.rows[0].endpoint_url.replace(/\/$/, '') + '/healthz', { signal: AbortSignal.timeout(3_000) })
+          const fleet = await pool.query(`SELECT endpoint_url, status, last_heartbeat_at FROM game_servers
+            WHERE game_id = $1 AND region = $2 AND server_type = 'public' AND endpoint_url IS NOT NULL
+            ORDER BY last_heartbeat_at DESC`, [gameId, region]);
+          const waking = fleet.rows.find((row) =>
+            ['offline','stopping','starting'].includes(row.status) ||
+            !row.last_heartbeat_at ||
+            (Date.now() - new Date(row.last_heartbeat_at).getTime()) > 30_000
+          );
+          if (waking) {
+            void fetch(waking.endpoint_url.replace(/\/$/, '') + '/healthz', { signal: AbortSignal.timeout(3_000) })
               .catch(() => {});
             send(res, 503, { error: 'Your dedicated game server is waking up. Wait about a minute, then press Quick Play again.' });
-          } else send(res, 503, { error: 'No dedicated game server is deployed for this game and region yet.' });
+          } else if (fleet.rowCount) {
+            send(res, 503, { error: 'All dedicated game servers for this game are at capacity. Try again shortly or add another server process.' });
+          } else {
+            send(res, 503, { error: 'No dedicated game server is deployed for this game and region yet.' });
+          }
           return true;
         }
         const chosen = server.rows[0];
