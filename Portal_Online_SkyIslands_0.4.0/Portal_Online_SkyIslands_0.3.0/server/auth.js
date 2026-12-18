@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import argon2 from 'argon2';
 import pg from 'pg';
+import { verifyTwoFactorCode } from './account-security.js';
 
 const { Pool } = pg;
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -234,6 +235,11 @@ export async function handleAuthRequest(req, res, pathname) {
         json(res, 401, { error: 'Invalid username/email or password.' });
         return true;
       }
+      const twoFactor = await pool.query('SELECT enabled FROM user_totp WHERE user_id = $1', [user.id]).catch(() => ({ rows: [] }));
+      if (twoFactor.rows[0]?.enabled && !(await verifyTwoFactorCode(user.id, body.twoFactorCode))) {
+        json(res, 401, { error: 'Enter a valid six-digit authenticator code.' });
+        return true;
+      }
       await createSession(user.id, req, res);
       json(res, 200, { user: { id: user.id, username: user.username, emailVerified: Boolean(user.email_verified_at) } });
       return true;
@@ -323,6 +329,10 @@ export async function handleSocialRequest(req, res, pathname) {
     }
     const user = await currentUser(req);
     if (!user) { json(res, 401, { error: 'Sign in to use friends.' }); return true; }
+    if (process.env.NODE_ENV === 'production' && !user.email_verified_at) {
+      json(res, 403, { error: 'Verify your email address before using Portal friends.' });
+      return true;
+    }
 
     if (pathname === '/api/friends' && req.method === 'GET') {
       const [friends, incoming, outgoing] = await Promise.all([
