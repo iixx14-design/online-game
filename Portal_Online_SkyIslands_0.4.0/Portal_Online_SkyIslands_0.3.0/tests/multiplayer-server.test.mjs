@@ -99,5 +99,22 @@ test('HTTP server serves the player and WebSocket rooms work end-to-end', async 
   guest.send(JSON.stringify({ type: 'state', state: { position: [3, 0.9, -2], yaw: 1, pitch: 0.2, walkPhase: 1, grounded: true } }));
   const update = await updatePromise;
   assert.deepEqual(update.player.state.position, [3, 0.9, -2]);
-  host.close(); guest.close();
+  const quickOne = new WebSocket(`ws://127.0.0.1:${port}/multiplayer`);
+  await new Promise((resolve, reject) => { quickOne.addEventListener('open', resolve, { once: true }); quickOne.addEventListener('error', reject, { once: true }); });
+  const quickCreatedPromise = waitForMessage(quickOne, 'room_created');
+  quickOne.send(JSON.stringify({ type: 'quick_join', name: 'Quick One', gameId: 'portal-first-world' }));
+  const quickCreated = await quickCreatedPromise;
+  assert.notEqual(quickCreated.roomCode, created.roomCode, 'quick play must not place players into private invite rooms');
+
+  const quickTwo = new WebSocket(`ws://127.0.0.1:${port}/multiplayer`);
+  await new Promise((resolve, reject) => { quickTwo.addEventListener('open', resolve, { once: true }); quickTwo.addEventListener('error', reject, { once: true }); });
+  const quickJoinedPromise = waitForMessage(quickTwo, 'room_joined');
+  const quickArrivalPromise = waitForMessage(quickOne, 'player_joined');
+  quickTwo.send(JSON.stringify({ type: 'quick_join', name: 'Quick Two', gameId: 'portal-first-world' }));
+  const quickJoined = await quickJoinedPromise;
+  await quickArrivalPromise;
+  assert.equal(quickJoined.roomCode, quickCreated.roomCode);
+  assert.equal(quickJoined.players.length, 2);
+
+  host.close(); guest.close(); quickOne.close(); quickTwo.close();
 });
