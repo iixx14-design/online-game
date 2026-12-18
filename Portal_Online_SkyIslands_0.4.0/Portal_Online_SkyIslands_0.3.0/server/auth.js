@@ -348,16 +348,16 @@ export async function handleSocialRequest(req, res, pathname) {
       return true;
     }
 
-    const requestMatch = pathname.match(/^\/api\/friends\/requests\/([0-9a-f-]{36})\/(accept|decline)$/i);
+    const requestMatch = pathname.match(/^\/api\/friends\/requests\/([0-9a-f-]{36})\/(accept|decline|cancel)$/i);
     if (requestMatch && req.method === 'POST') {
       const [, requestId, action] = requestMatch;
       const client = await pool.connect();
       try {
         await client.query('BEGIN');
-        const found = await client.query(`SELECT id, sender_id, receiver_id FROM friend_requests WHERE id = $1 AND receiver_id = $2 AND status = 'pending' FOR UPDATE`, [requestId, user.id]);
+        const found = await client.query(`SELECT id, sender_id, receiver_id FROM friend_requests WHERE id = $1 AND ${action === 'cancel' ? 'sender_id' : 'receiver_id'} = $2 AND status = 'pending' FOR UPDATE`, [requestId, user.id]);
         if (!found.rowCount) { await client.query('ROLLBACK'); json(res, 404, { error: 'Pending request not found.' }); return true; }
         const request = found.rows[0];
-        await client.query('UPDATE friend_requests SET status = $2, updated_at = now() WHERE id = $1', [requestId, action === 'accept' ? 'accepted' : 'declined']);
+        await client.query('UPDATE friend_requests SET status = $2, updated_at = now() WHERE id = $1', [requestId, action === 'accept' ? 'accepted' : action === 'cancel' ? 'cancelled' : 'declined']);
         if (action === 'accept') {
           const blocked = await client.query('SELECT 1 FROM user_blocks WHERE (blocker_id = $1 AND blocked_id = $2) OR (blocker_id = $2 AND blocked_id = $1)', [user.id, request.sender_id]);
           if (blocked.rowCount) { await client.query('ROLLBACK'); json(res, 403, { error: 'This request cannot be accepted.' }); return true; }
@@ -366,7 +366,7 @@ export async function handleSocialRequest(req, res, pathname) {
         await client.query('COMMIT');
       } catch (error) { await client.query('ROLLBACK'); throw error; }
       finally { client.release(); }
-      json(res, 200, { ok: true, status: action === 'accept' ? 'accepted' : 'declined' });
+      json(res, 200, { ok: true, status: action === 'accept' ? 'accepted' : action === 'cancel' ? 'cancelled' : 'declined' });
       return true;
     }
 
