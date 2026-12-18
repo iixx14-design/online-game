@@ -61,6 +61,6 @@ services:
       - key: PORTAL_SERVER_CAPACITY
         value: "48"
       - key: PORTAL_GAME_ID
-        sync: false
+        value: sky-islands-survival
       - key: PORTAL_SERVER_REGISTRATION_TOKEN
         sync: false
