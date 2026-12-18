@@ -615,15 +615,27 @@ export async function handlePlatformRequest(req, res, pathname) {
       if (process.env.NODE_ENV === 'production' && parsed.protocol !== 'https:') { send(res, 400, { error: 'Production game server endpoints must use HTTPS.' }); return true; }
       const game = await pool.query("SELECT 1 FROM games WHERE id = $1 AND moderation_status = 'approved' AND visibility = 'public'", [gameId]);
       if (!game.rowCount) { send(res, 404, { error: 'Published game not found.' }); return true; }
-      const registered = await pool.query(`INSERT INTO game_servers
-        (id, game_id, server_type, status, region, capacity, current_players, endpoint_url, process_id, last_heartbeat_at, updated_at)
-        VALUES ($1, $2, 'public', 'ready', $3, $4, 0, $5, $6, now(), now())
-        ON CONFLICT (process_id) WHERE process_id IS NOT NULL AND process_id <> ''
-        DO UPDATE SET game_id = EXCLUDED.game_id, server_type = 'public', status = 'ready',
-          region = EXCLUDED.region, capacity = EXCLUDED.capacity, current_players = 0,
-          endpoint_url = EXCLUDED.endpoint_url, last_heartbeat_at = now(), updated_at = now()
-        RETURNING id`, [randomUUID(), gameId, region, data.capacity, endpointUrl, processId]);
-      send(res, 201, { serverId: registered.rows[0].id, status: 'ready' }); return true;
+      const client = await pool.connect();
+      let registeredId;
+      try {
+        await client.query('BEGIN');
+        const registered = await client.query(`INSERT INTO game_servers
+          (id, game_id, server_type, status, region, capacity, current_players, endpoint_url, process_id, last_heartbeat_at, updated_at)
+          VALUES ($1, $2, 'public', 'ready', $3, $4, 0, $5, $6, now(), now())
+          ON CONFLICT (process_id) WHERE process_id IS NOT NULL AND process_id <> ''
+          DO UPDATE SET game_id = EXCLUDED.game_id, server_type = 'public', status = 'ready',
+            region = EXCLUDED.region, capacity = EXCLUDED.capacity, current_players = 0,
+            endpoint_url = EXCLUDED.endpoint_url, last_heartbeat_at = now(), updated_at = now()
+          RETURNING id`, [randomUUID(), gameId, region, data.capacity, endpointUrl, processId]);
+        registeredId = registered.rows[0].id;
+        // RoomHub is process-local. A restarted instance must not advertise old rooms
+        // or keep players reserved against state that no longer exists in memory.
+        await client.query('DELETE FROM game_server_members WHERE server_id = $1', [registeredId]);
+        await client.query(`UPDATE server_join_reservations SET consumed_at = now()
+          WHERE server_id = $1 AND consumed_at IS NULL`, [registeredId]);
+        await client.query('COMMIT');
+      } catch (error) { await client.query('ROLLBACK'); throw error; } finally { client.release(); }
+      send(res, 201, { serverId: registeredId, status: 'ready' }); return true;
     }
 
     const heartbeatMatch = pathname.match(/^\/api\/servers\/([0-9a-f-]{36})\/heartbeat$/i);
