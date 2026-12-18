@@ -250,7 +250,8 @@ export async function authDatabaseReady() {
     await ensureDatabase();
     await pool.query('SELECT 1');
     return true;
-  } catch {
+  } catch (error) {
+    console.error('Account database initialization failed:', error.message);
     return false;
   }
 }
