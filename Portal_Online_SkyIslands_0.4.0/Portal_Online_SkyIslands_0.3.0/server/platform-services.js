@@ -9,6 +9,16 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const pool = process.env.DATABASE_URL ? new Pool({ connectionString: process.env.DATABASE_URL, max: 8, idleTimeoutMillis: 30_000, connectionTimeoutMillis: 5_000 }) : null;
 const SESSION_COOKIE = 'portal_session';
 const hash = (value) => createHash('sha256').update(value).digest();
+const platformAttempts = new Map();
+function platformRateLimited(key, maximum, windowMs) {
+  const now = Date.now(), current = platformAttempts.get(key);
+  if (!current || current.resetAt <= now) {
+    platformAttempts.set(key, { count: 1, resetAt: now + windowMs });
+    return false;
+  }
+  current.count++;
+  return current.count > maximum;
+}
 let schemaReady = false;
 let schemaInitialization;
 
@@ -205,6 +215,11 @@ export async function handlePlatformRequest(req, res, pathname) {
       res.setHeader('vary', 'Origin');
     }
     if (pathname === '/api/studio/connect' && req.method === 'POST') {
+      const ip = String(req.socket?.remoteAddress || 'unknown');
+      if (platformRateLimited('studio-pair:' + ip, 12, 10 * 60 * 1000)) {
+        send(res, 429, { error: 'Too many Studio pairing attempts. Generate a new code and try again later.' }, { 'access-control-allow-origin': 'null', 'vary': 'Origin' });
+        return true;
+      }
       const rawCode = (await readRaw(req, 256)).toString('utf8').trim().toUpperCase();
       if (!/^[A-Z0-9_-]{8}$/.test(rawCode)) { send(res, 400, { error: 'Enter the eight-character pairing code shown in Portal.' }, { 'access-control-allow-origin': 'null' }); return true; }
       const client = await pool.connect();
@@ -232,7 +247,8 @@ export async function handlePlatformRequest(req, res, pathname) {
       await processStripeEvent(event);
       send(res, 200, { received: true }); return true;
     }
-    if (!originAllowed(req) && req.method !== 'GET') { send(res, 403, { error: 'Request origin was not accepted.' }); return true; }
+    const studioPairOrigin = pathname === '/api/studio/connect' && req.method === 'POST' && req.headers.origin === 'null';
+    if (!originAllowed(req) && !studioPairOrigin && req.method !== 'GET') { send(res, 403, { error: 'Request origin was not accepted.' }); return true; }
 
     if (pathname === '/api/studio/pair' && req.method === 'POST') {
       const user = await requireUser(req, res); if (!user) return true;
