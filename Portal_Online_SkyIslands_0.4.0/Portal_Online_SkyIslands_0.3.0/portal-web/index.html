@@ -204,13 +204,44 @@
           </div>
           <label class="field-label" for="accountPassword">Password</label>
           <input class="friends-input" id="accountPassword" name="password" type="password" minlength="12" maxlength="1024" autocomplete="current-password" required>
+          <div id="twoFactorWrap" hidden>
+            <label class="field-label" for="twoFactorLoginCode">Authenticator code</label>
+            <input class="friends-input" id="twoFactorLoginCode" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code">
+          </div>
           <button class="button button-primary account-submit" id="accountSubmit" type="submit">Log in</button>
         </form>
         <p class="account-message" id="accountMessage" role="status"></p>
+        <button class="text-button" id="forgotPasswordButton" type="button">Forgot your password?</button>
+        <form id="passwordResetForm" hidden>
+          <label class="field-label" for="resetNewPassword">New password</label>
+          <input class="friends-input" id="resetNewPassword" type="password" minlength="12" maxlength="1024" autocomplete="new-password" required>
+          <button class="button button-primary account-submit" type="submit">Set new password</button>
+        </form>
         <p class="friends-footnote">Use a unique password. Portal will never ask you to share it with another player.</p>
       </div>
       <div id="accountSignedIn" hidden>
         <p class="account-welcome">Signed in as <strong id="accountUsernameLabel"></strong></p>
+        <section class="account-security-panel">
+          <h3 class="field-label">Email verification</h3>
+          <p id="emailVerificationStatus" class="account-message" role="status"></p>
+          <button class="text-button" id="resendVerificationButton" type="button">Send verification email</button>
+          <h3 class="field-label">Two-factor authentication</h3>
+          <p class="friends-footnote">Add an authenticator app as an extra sign-in check.</p>
+          <button class="text-button" id="setupTwoFactorButton" type="button">Set up authenticator</button>
+          <div id="twoFactorSetupPanel" hidden>
+            <p class="friends-footnote">Add this secret in your authenticator app, then enter its current six-digit code.</p>
+            <code id="twoFactorSecret" class="pairing-code"></code>
+            <input class="friends-input" id="twoFactorSetupCode" inputmode="numeric" maxlength="6" placeholder="6-digit code">
+            <button class="button button-secondary" id="enableTwoFactorButton" type="button">Enable two-factor</button>
+          </div>
+          <button class="text-button" id="disableTwoFactorButton" type="button">Disable two-factor authentication</button>
+        </section>
+        <section class="account-security-panel">
+          <h3 class="field-label">Connect Portal Studio</h3>
+          <p class="friends-footnote">Generate a one-time code and enter it in Portal Studio to connect your creator account.</p>
+          <button class="button button-secondary" id="pairStudioButton" type="button">Generate Studio code</button>
+          <p id="studioPairingCode" class="pairing-code" hidden></p>
+        </section>
         <form id="friendRequestForm">
           <label class="field-label" for="friendUsername">Add a friend by username</label>
           <div class="join-row">
@@ -230,6 +261,7 @@
         <div id="sessionList" class="social-list"></div>
         <button class="text-button" id="logoutAllButton" type="button">Log out all devices</button>
         <button class="button button-secondary account-submit" id="accountLogoutButton" type="button">Log out</button>
+        <button class="text-button danger-text" id="deleteAccountButton" type="button">Delete Portal account</button>
       </div>
     </section>
   </div>
