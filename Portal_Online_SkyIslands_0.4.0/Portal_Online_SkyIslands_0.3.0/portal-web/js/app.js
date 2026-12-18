@@ -172,6 +172,12 @@ async function openCatalogGame(game) {
     const scene = parseScene(sceneText);
     startGame(scene, game.title, game.creator || 'Portal creator', game.id, game.mode || '');
   } catch (error) {
+    if (/Not enough Bytes/i.test(error.message || '')) {
+      $('#accountModal').hidden = false;
+      $('#accountSignedOut').hidden = !signedInUser;
+      $('#accountSignedIn').hidden = !signedInUser;
+      if (signedInUser) void loadAccountDashboard();
+    }
     showToast(error.message || 'Could not open this game.');
   }
 }
