@@ -312,7 +312,7 @@ export async function handleAuthRequest(req, res, pathname) {
         json(res, 401, { error: 'Invalid username/email or password.' });
         return true;
       }
-      const twoFactor = await pool.query('SELECT enabled FROM user_totp WHERE user_id = $1', [user.id]).catch(() => ({ rows: [] }));
+      const twoFactor = await pool.query('SELECT enabled FROM user_totp WHERE user_id = $1', [user.id]);
       if (twoFactor.rows[0]?.enabled && !(await verifyTwoFactorCode(user.id, body.twoFactorCode))) {
         json(res, 401, { error: 'Enter a valid six-digit authenticator code.' });
         return true;
@@ -335,10 +335,15 @@ export async function handleAuthRequest(req, res, pathname) {
     if (pathname === '/api/auth/sessions' && req.method === 'GET') {
       const user = await currentUser(req);
       if (!user) { json(res, 401, { error: 'Not signed in.' }); return true; }
-      const result = await pool.query(`SELECT id, created_at, last_seen_at, expires_at, user_agent,
-        (id = $2) AS is_current
+      const result = await pool.query(`SELECT * FROM (
+        SELECT id, created_at, last_seen_at, expires_at, user_agent,
+          (id = $2 AND $3 = 'browser') AS is_current, 'browser' AS session_type
         FROM user_sessions WHERE user_id = $1 AND revoked_at IS NULL AND expires_at > now()
-        ORDER BY last_seen_at DESC`, [user.id, user.session_id]);
+        UNION ALL
+        SELECT id, created_at, last_used_at AS last_seen_at, expires_at, 'Portal Player' AS user_agent,
+          (id = $2 AND $3 = 'native') AS is_current, 'native' AS session_type
+        FROM native_access_tokens WHERE user_id = $1 AND revoked_at IS NULL AND expires_at > now()
+      ) AS active_sessions ORDER BY last_seen_at DESC`, [user.id, user.session_id, user.session_type]);
       json(res, 200, { sessions: result.rows });
       return true;
     }
@@ -347,11 +352,14 @@ export async function handleAuthRequest(req, res, pathname) {
     if (sessionMatch && req.method === 'DELETE') {
       const user = await currentUser(req);
       if (!user) { json(res, 401, { error: 'Not signed in.' }); return true; }
-      const result = await pool.query(`UPDATE user_sessions SET revoked_at = now()
+      const browserResult = await pool.query(`UPDATE user_sessions SET revoked_at = now()
         WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL RETURNING id`, [sessionMatch[1], user.id]);
-      if (result.rowCount && sessionMatch[1] === user.session_id) {
+      const nativeResult = await pool.query(`UPDATE native_access_tokens SET revoked_at = now()
+        WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL RETURNING id`, [sessionMatch[1], user.id]);
+      const revoked = browserResult.rowCount > 0 || nativeResult.rowCount > 0;
+      if (revoked && sessionMatch[1] === user.session_id && user.session_type === 'browser') {
         json(res, 200, { ok: true, revoked: true }, { 'set-cookie': cookieHeader('', true) });
-      } else json(res, 200, { ok: true, revoked: result.rowCount > 0 });
+      } else json(res, 200, { ok: true, revoked });
       return true;
     }
 
@@ -359,6 +367,7 @@ export async function handleAuthRequest(req, res, pathname) {
       const user = await currentUser(req);
       if (!user) { json(res, 401, { error: 'Not signed in.' }); return true; }
       await pool.query('UPDATE user_sessions SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL', [user.id]);
+      await pool.query('UPDATE native_access_tokens SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL', [user.id]);
       json(res, 200, { ok: true }, { 'set-cookie': cookieHeader('', true) });
       return true;
     }
