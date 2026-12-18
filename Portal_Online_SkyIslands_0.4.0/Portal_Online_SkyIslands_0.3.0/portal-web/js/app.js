@@ -1030,6 +1030,51 @@ async function quickJoinGame() {
   }
 }
 
+async function joinDedicatedServer(serverId) {
+  if (!requirePortalAccount()) return;
+  if (!currentGame?.id) { setFriendsStatus('Open a game from the Portal catalogue first.'); return; }
+  disconnectMultiplayer(false);
+  multiplayerQuickJoin = true;
+  multiplayerClient = new PortalMultiplayer({ onMessage: handleMultiplayerMessage, onStatus: handleNetworkStatus });
+  try {
+    setFriendsStatus('Joining the selected dedicated server…');
+    await multiplayerClient.joinServer(serverId, $('#playerNickname').value, currentGame.id);
+  } catch (error) {
+    multiplayerQuickJoin = false;
+    setFriendsStatus(error.message);
+  }
+}
+async function loadDedicatedServers() {
+  if (!requirePortalAccount()) return;
+  if (!currentGame?.id) { setFriendsStatus('Open a published Portal game before browsing servers.'); return; }
+  const panel = $('#serverBrowser'), host = $('#serverBrowserList');
+  panel.hidden = false;
+  host.textContent = 'Loading available servers…';
+  try {
+    const data = await socialRequest('/api/games/' + encodeURIComponent(currentGame.id) + '/servers');
+    host.replaceChildren();
+    if (!data.servers?.length) {
+      const empty = document.createElement('p'); empty.className = 'friends-footnote';
+      empty.textContent = 'No dedicated servers are available right now. Quick Play can try to wake the configured server.';
+      host.append(empty);
+      return;
+    }
+    for (const server of data.servers) {
+      const row = document.createElement('div'); row.className = 'server-browser-row';
+      const details = document.createElement('span');
+      const region = document.createElement('strong'); region.textContent = server.region.toUpperCase();
+      const players = document.createElement('small'); players.textContent = server.currentPlayers + ' / ' + server.capacity + ' players';
+      details.append(region, players);
+      const join = document.createElement('button'); join.type = 'button'; join.className = 'button button-secondary'; join.textContent = 'Join';
+      join.addEventListener('click', () => void joinDedicatedServer(server.id));
+      row.append(details, join); host.append(row);
+    }
+    setFriendsStatus(data.servers.length + ' dedicated server(s) available.');
+  } catch (error) {
+    host.textContent = error.message || 'Could not load servers.';
+  }
+}
+
 async function createFriendRoom() {
   if (!requirePortalAccount()) return;
   if (!currentGame?.id) {
@@ -1080,6 +1125,8 @@ function wireFriends() {
   document.querySelectorAll('[data-close-friends]').forEach((el) => el.addEventListener('click', closeFriendsDialog));
   $('#quickJoinButton').addEventListener('click', quickJoinGame);
   $('#createRoomButton').addEventListener('click', createFriendRoom);
+  $('#browseServersButton').addEventListener('click', loadDedicatedServers);
+  $('#refreshServersButton').addEventListener('click', loadDedicatedServers);
   $('#joinRoomButton').addEventListener('click', () => joinFriendRoom());
   $('#joinRoomCode').addEventListener('input', (event) => { event.target.value = event.target.value.toUpperCase().replace(/[^A-HJ-NP-Z2-9]/g, '').slice(0, 6); });
   $('#copyInviteButton').addEventListener('click', async () => {
