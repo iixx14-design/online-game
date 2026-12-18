@@ -61,7 +61,7 @@ function serviceName(gameId, instance) {
   return ('portal-game-' + slug + '-' + String(instance).padStart(2, '0')).slice(0, 60);
 }
 
-function buildServicePayload(config, game, instance) {
+export function buildServicePayload(config, game, instance) {
   const id = String(game.id || '');
   if (!/^[a-zA-Z0-9_-]{1,64}$/.test(id)) throw new Error('Invalid public game ID.');
   const name = serviceName(id, instance);
