@@ -6,6 +6,7 @@ import { readFile, stat } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { RoomHub } from './room-hub.js';
 import { WebSocketPeer } from './websocket-peer.js';
+import { handleAuthRequest, authDatabaseReady } from './auth.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const WEB_ROOT = path.join(ROOT, 'portal-web');
@@ -69,6 +70,12 @@ async function serveStatic(req, res) {
 }
 
 const server = http.createServer((req, res) => {
+  let requestPath = '/';
+  try { requestPath = new URL(req.url, 'http://portal.local').pathname; } catch {}
+  if (requestPath.startsWith('/api/auth/')) {
+    void handleAuthRequest(req, res, requestPath);
+    return;
+  }
   if (req.method !== 'GET' && req.method !== 'HEAD') return sendJson(res, 405, { error: 'GET only.' });
   if (req.method === 'HEAD') {
     const originalEnd = res.end.bind(res);
@@ -150,7 +157,8 @@ function lanAddresses() {
   return [...new Set(addresses)];
 }
 
-server.listen(PORT, HOST, () => {
+server.listen(PORT, HOST, async () => {
+  const databaseReady = await authDatabaseReady();
   const address = server.address();
   const port = typeof address === 'object' && address ? address.port : PORT;
   console.log('\n==========================================');
@@ -161,6 +169,7 @@ server.listen(PORT, HOST, () => {
   if (process.env.RENDER_EXTERNAL_URL) console.log(`Public Portal URL: ${process.env.RENDER_EXTERNAL_URL}`);
   console.log('\nOpen the same public address on both devices after cloud deployment.');
   console.log('Create a room in a game and share its invite link.');
+  console.log(`Account database: ${databaseReady ? 'connected' : 'unavailable'}`);
   console.log('\nThis server stores active rooms in memory; restarts clear rooms.');
   console.log('Press Ctrl+C to stop the server.\n');
 });
