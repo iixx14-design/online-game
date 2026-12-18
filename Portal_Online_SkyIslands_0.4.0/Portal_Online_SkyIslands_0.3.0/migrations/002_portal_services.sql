@@ -101,4 +101,24 @@ CREATE TABLE IF NOT EXISTS server_join_reservations (
 CREATE INDEX IF NOT EXISTS server_reservations_expiry_idx
   ON server_join_reservations(expires_at) WHERE consumed_at IS NULL;
 
+CREATE TABLE IF NOT EXISTS studio_pairing_codes (
+  code_hash BYTEA PRIMARY KEY,
+  user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  expires_at TIMESTAMPTZ NOT NULL,
+  used_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS studio_pairing_expiry_idx ON studio_pairing_codes(expires_at) WHERE used_at IS NULL;
+
+CREATE TABLE IF NOT EXISTS studio_access_tokens (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  token_hash BYTEA NOT NULL UNIQUE,
+  expires_at TIMESTAMPTZ NOT NULL,
+  revoked_at TIMESTAMPTZ,
+  last_used_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS studio_access_user_idx ON studio_access_tokens(user_id, expires_at) WHERE revoked_at IS NULL;
+
 COMMIT;
