@@ -8,6 +8,7 @@ import { RoomHub } from './room-hub.js';
 import { WebSocketPeer } from './websocket-peer.js';
 import { handleAuthRequest, handleSocialRequest, authDatabaseReady, authenticateSession } from './auth.js';
 import { handleSecurityRequest } from './account-security.js';
+import { handlePlatformRequest, platformServicesReady } from './platform-services.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const WEB_ROOT = path.join(ROOT, 'portal-web');
@@ -73,6 +74,10 @@ async function serveStatic(req, res) {
 const server = http.createServer((req, res) => {
   let requestPath = '/';
   try { requestPath = new URL(req.url, 'http://portal.local').pathname; } catch {}
+  if (requestPath === '/api/webhooks/stripe' || requestPath.startsWith('/api/catalog') || requestPath.startsWith('/api/games/') || requestPath.startsWith('/api/developer/') || requestPath.startsWith('/api/moderation/') || requestPath.startsWith('/api/bytes/') || requestPath.startsWith('/api/reports/') || requestPath.startsWith('/api/servers/') || requestPath.startsWith('/api/matchmaking/')) {
+    void handlePlatformRequest(req, res, requestPath);
+    return;
+  }
   if (requestPath.startsWith('/api/security/')) {
     void handleSecurityRequest(req, res, requestPath);
     return;
@@ -191,6 +196,7 @@ function lanAddresses() {
 
 server.listen(PORT, HOST, async () => {
   const databaseReady = await authDatabaseReady();
+  const platformReady = await platformServicesReady();
   const address = server.address();
   const port = typeof address === 'object' && address ? address.port : PORT;
   console.log('\n==========================================');
@@ -202,6 +208,7 @@ server.listen(PORT, HOST, async () => {
   console.log('\nOpen the same public address on both devices after cloud deployment.');
   console.log('Create a room in a game and share its invite link.');
   console.log(`Account database: ${databaseReady ? 'connected' : 'unavailable'}`);
+  console.log(`Portal services schema: ${platformReady ? 'ready' : 'unavailable'}`);
   console.log('\nThis server stores active rooms in memory; restarts clear rooms.');
   console.log('Press Ctrl+C to stop the server.\n');
 });
