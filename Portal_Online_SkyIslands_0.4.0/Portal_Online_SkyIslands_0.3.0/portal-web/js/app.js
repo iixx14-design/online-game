@@ -291,7 +291,7 @@ async function refreshAccount() {
     const data = await response.json();
     signedInUser = data.user || null;
     renderAccount();
-    if (signedInUser) loadSocial().catch((error) => { $('#socialMessage').textContent = error.message; });
+    if (signedInUser) { loadSocial().catch((error) => { $('#socialMessage').textContent = error.message; }); loadSessions().catch((error) => { $('#socialMessage').textContent = error.message; }); }
   } catch { signedInUser = null; renderAccount(); }
 }
 async function submitAccount(event) {
@@ -347,6 +347,36 @@ function socialEntry(container, person, actions) {
   }
   container.append(row);
 }
+async function loadSessions() {
+  if (!signedInUser) return;
+  const data = await socialRequest('/api/auth/sessions');
+  const list = $('#sessionList');
+  list.replaceChildren();
+  if (!data.sessions.length) { list.textContent = 'No active sessions.'; return; }
+  for (const session of data.sessions) {
+    const row = document.createElement('div');
+    row.className = 'social-entry';
+    const label = document.createElement('span');
+    const device = session.user_agent ? session.user_agent.slice(0, 100) : 'Unknown browser';
+    label.textContent = (session.current ? 'This device · ' : '') + device;
+    const date = document.createElement('small');
+    date.textContent = 'Last active ' + new Date(session.last_seen_at).toLocaleString();
+    row.append(label, date);
+    if (!session.current) {
+      const revoke = document.createElement('button');
+      revoke.type = 'button'; revoke.className = 'text-button'; revoke.textContent = 'Log out';
+      revoke.addEventListener('click', async () => {
+        revoke.disabled = true;
+        try {
+          await socialRequest('/api/auth/sessions/' + encodeURIComponent(session.id), { method: 'DELETE' });
+          await loadSessions();
+        } catch (error) { $('#socialMessage').textContent = error.message; }
+      });
+      row.append(revoke);
+    }
+    list.append(row);
+  }
+}
 async function loadSocial() {
   if (!signedInUser) return;
   const data = await socialRequest('/api/friends');
@@ -375,6 +405,13 @@ function wireAccount() {
   document.querySelectorAll('[data-close-account]').forEach((node) => node.addEventListener('click', () => { $('#accountModal').hidden = true; }));
   document.querySelectorAll('[data-account-mode]').forEach((button) => button.addEventListener('click', () => setAccountMode(button.dataset.accountMode)));
   $('#accountForm').addEventListener('submit', submitAccount);
+  $('#logoutAllButton').addEventListener('click', async () => {
+    try {
+      await socialRequest('/api/auth/logout-all', { method: 'POST' });
+      signedInUser = null; renderAccount(); $('#accountModal').hidden = true;
+      showToast('All Portal sessions were logged out.');
+    } catch (error) { $('#socialMessage').textContent = error.message; }
+  });
   $('#friendRequestForm').addEventListener('submit', async (event) => {
     event.preventDefault();
     const input = $('#friendUsername');
