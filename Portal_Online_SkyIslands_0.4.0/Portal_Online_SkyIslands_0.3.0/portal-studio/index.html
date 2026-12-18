@@ -66,11 +66,13 @@
       <div class="dialog-title"><div><p class="eyebrow">PORTAL CREATOR</p><h2 id="publishTitle">Publish your world</h2></div><button id="closePublish" class="square">×</button></div>
       <p class="dialog-copy">Your world is saved as a private draft first. Submitting it sends it to the Portal moderation queue; it only becomes public after approval.</p>
       <label class="field">Portal website URL<input id="portalOrigin" type="url" placeholder="https://your-portal-site.example" spellcheck="false"></label>
+      <label class="field">One-time connection code<input id="studioPairCode" maxlength="8" placeholder="Paste the code from your Portal account" autocomplete="one-time-code"></label>
+      <div class="connect-row"><button id="connectStudioButton" class="quiet">Connect account</button><span id="studioConnectionStatus">Not connected</span></div>
       <label class="field">World title<input id="publishName" maxlength="80" placeholder="Give your world a name"></label>
       <label class="field">Description<textarea id="publishDescription" maxlength="2000" rows="3" placeholder="Describe your world"></textarea></label>
       <label class="field">Price in Bytes<input id="publishPrice" type="number" min="0" step="1" value="0"></label>
       <p id="publishStatus" class="status" role="status"></p>
-      <div class="dialog-actions"><button id="submitReviewButton" class="primary">Save draft and submit for review</button></div>
+      <div class="dialog-actions"><button id="submitReviewButton" class="primary" disabled>Save draft and submit for review</button></div>
       <p class="dialog-note">This requires a signed-in Portal developer account and a verified email.</p>
     </section>
   </div>
