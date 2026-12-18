@@ -366,9 +366,18 @@ async function socialRequest(url, options = {}) {
 function socialEntry(container, person, actions) {
   const row = document.createElement('div');
   row.className = 'social-entry';
-  const name = document.createElement('span');
+  const nameWrap = document.createElement('span');
+  const name = document.createElement('strong');
   name.textContent = person.display_name || person.username || 'Portal user';
-  row.append(name);
+  nameWrap.append(name);
+  if (Object.hasOwn(person, 'online')) {
+    const meta = document.createElement('small');
+    const activeGame = person.game_id ? catalog.find((game) => game.id === person.game_id) : null;
+    meta.textContent = person.room_code ? 'Playing ' + (activeGame?.title || person.game_title || 'a Portal game') : person.online ? 'Online' : 'Offline';
+    meta.style.display = 'block'; meta.style.opacity = '.7'; meta.style.marginTop = '3px';
+    nameWrap.append(meta);
+  }
+  row.append(nameWrap);
   for (const [label, run] of actions) {
     const button = document.createElement('button');
     button.type = 'button'; button.className = 'text-button'; button.textContent = label;
@@ -421,10 +430,19 @@ async function loadSocial() {
   if (!data.incoming.length) incoming.textContent = 'No incoming requests.';
   if (!data.outgoing.length) outgoing.textContent = 'No sent requests.';
   for (const person of data.friends) {
-    socialEntry(friends, person, [
-      ['Remove', () => socialRequest('/api/friends/' + encodeURIComponent(person.id), { method: 'DELETE' })],
-      ['Block', () => socialRequest('/api/blocks/' + encodeURIComponent(person.id), { method: 'POST' })]
-    ]);
+    const actions = [];
+    if (person.room_code && person.game_id) actions.push(['Join', async () => {
+      const result = await socialRequest('/api/friends/' + encodeURIComponent(person.id) + '/join', { method: 'POST' });
+      const game = catalog.find((item) => item.id === result.gameId);
+      if (!game) throw new Error('Your friend’s game is not in the catalogue.');
+      $('#friendsModal').hidden = false;
+      $('#joinRoomCode').value = result.roomCode;
+      await openCatalogGame(game);
+      await joinFriendRoom(result.roomCode);
+    }]);
+    actions.push(['Remove', () => socialRequest('/api/friends/' + encodeURIComponent(person.id), { method: 'DELETE' })]);
+    actions.push(['Block', () => socialRequest('/api/blocks/' + encodeURIComponent(person.id), { method: 'POST' })]);
+    socialEntry(friends, person, actions);
   }
   for (const request of data.incoming) {
     socialEntry(incoming, request, [
