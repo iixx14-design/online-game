@@ -85,15 +85,17 @@ async function loadCatalog() {
       await openCatalogGame(launchGame);
       if (shouldQuickJoin) {
         window.setTimeout(() => { void quickJoinGame(); }, 350);
-      } else if (inviteRoomCode || shouldCreateRoom) {
+      } else if (inviteRoomCode) {
         window.setTimeout(() => {
           $('#friendsModal').hidden = false;
-          if (inviteRoomCode) {
-            $('#joinRoomCode').value = inviteRoomCode.toUpperCase();
-            setFriendsStatus('Your friend invited you. Choose a nickname and press Join to enter their room.');
-          } else {
-            setFriendsStatus('Game opened. Choose a nickname and press Create Room to start a private room.');
-          }
+          $('#joinRoomCode').value = inviteRoomCode.toUpperCase();
+          setFriendsStatus('Joining your friend’s room…');
+          void joinFriendRoom(inviteRoomCode);
+        }, 350);
+      } else if (shouldCreateRoom) {
+        window.setTimeout(() => {
+          $('#friendsModal').hidden = false;
+          setFriendsStatus('Game opened. Choose a nickname and press Create Room to start a private room.');
         }, 350);
       }
     } else {
