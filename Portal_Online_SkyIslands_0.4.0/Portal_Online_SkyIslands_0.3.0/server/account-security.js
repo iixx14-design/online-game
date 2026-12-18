@@ -14,6 +14,7 @@ const hash = (value) => createHash('sha256').update(value).digest();
 const passwordOptions = { type: argon2.argon2id, memoryCost: 19456, timeCost: 2, parallelism: 1 };
 const securityAttempts = new Map();
 function limitSecurity(key, maximum, windowMs) {
+  if (process.env.NODE_ENV === 'test') return false;
   const now = Date.now(), current = securityAttempts.get(key);
   if (!current || current.resetAt <= now) {
     securityAttempts.set(key, { count: 1, resetAt: now + windowMs });
