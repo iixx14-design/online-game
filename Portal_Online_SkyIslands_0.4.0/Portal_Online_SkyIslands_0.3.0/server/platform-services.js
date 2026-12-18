@@ -517,7 +517,19 @@ export async function handlePlatformRequest(req, res, pathname) {
             AND endpoint_url IS NOT NULL AND last_heartbeat_at > now() - interval '30 seconds'
             AND current_players < capacity ORDER BY current_players::decimal / capacity, created_at
           LIMIT 1 FOR UPDATE SKIP LOCKED`, [gameId, region]);
-        if (!server.rowCount) { await client.query('ROLLBACK'); send(res, 503, { error: 'No game server is available in this region right now. Try again shortly.' }); return true; }
+        if (!server.rowCount) {
+          await client.query('ROLLBACK');
+          const sleeping = await pool.query(`SELECT endpoint_url FROM game_servers
+            WHERE game_id = $1 AND region = $2 AND server_type = 'public'
+              AND endpoint_url IS NOT NULL AND status IN ('offline','stopping','starting','ready')
+            ORDER BY last_heartbeat_at DESC LIMIT 1`, [gameId, region]);
+          if (sleeping.rowCount) {
+            void fetch(sleeping.rows[0].endpoint_url.replace(/\/$/, '') + '/healthz', { signal: AbortSignal.timeout(3_000) })
+              .catch(() => {});
+            send(res, 503, { error: 'Your dedicated game server is waking up. Wait about a minute, then press Quick Play again.' });
+          } else send(res, 503, { error: 'No dedicated game server is deployed for this game and region yet.' });
+          return true;
+        }
         const chosen = server.rows[0];
         await client.query('UPDATE game_servers SET current_players = current_players + 1, status = CASE WHEN current_players + 1 >= capacity THEN \'full\' ELSE status END, updated_at = now() WHERE id = $1', [chosen.id]);
         const reservation = await client.query('INSERT INTO server_join_reservations (server_id, user_id, reservation_token_hash, expires_at) VALUES ($1, $2, $3, now() + interval \'60 seconds\') RETURNING id, expires_at', [chosen.id, user.id, hash(reservationToken)]);
