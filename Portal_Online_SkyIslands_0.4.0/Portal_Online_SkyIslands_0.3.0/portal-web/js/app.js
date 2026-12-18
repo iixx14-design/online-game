@@ -336,7 +336,8 @@ function wireAccount() {
   setAccountMode('login');
   refreshAccount();
 }
-\nfunction wireNavigation() {
+
+function wireNavigation() {
   document.querySelectorAll('[data-view]').forEach((button) => button.addEventListener('click', () => setView(button.dataset.view)));
   // Account button is wired by wireAccount().
   $('#searchInput').addEventListener('input', renderCatalog);
