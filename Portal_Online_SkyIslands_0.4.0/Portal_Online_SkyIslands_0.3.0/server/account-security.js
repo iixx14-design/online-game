@@ -1,12 +1,19 @@
 import { createHash, randomBytes, createCipheriv, createDecipheriv, createHmac, timingSafeEqual } from 'node:crypto';
 import argon2 from 'argon2';
 import pg from 'pg';
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 const { Pool } = pg;
 const pool = process.env.DATABASE_URL ? new Pool({ connectionString: process.env.DATABASE_URL, max: 4, idleTimeoutMillis: 30_000, connectionTimeoutMillis: 5_000 }) : null;
 const COOKIE = 'portal_session';
 const hash = (value) => createHash('sha256').update(value).digest();
 const passwordOptions = { type: argon2.argon2id, memoryCost: 19456, timeCost: 2, parallelism: 1 };
+let schemaReady = false;
+let schemaInitialization = null;
 
 function reply(res, status, value, headers = {}) {
   const body = Buffer.from(JSON.stringify(value));
@@ -21,7 +28,26 @@ async function body(req) {
 }
 async function ensureDb() {
   if (!pool) throw Object.assign(new Error('Account database is not configured.'), { status: 503 });
-  await pool.query('SELECT 1');
+  if (schemaReady) return;
+  if (!schemaInitialization) {
+    schemaInitialization = (async () => {
+      const client = await pool.connect();
+      let locked = false;
+      try {
+        await client.query("SELECT pg_advisory_lock(hashtext('portal_platform_schema_v2'))");
+        locked = true;
+        if (!schemaReady) {
+          const sql = await readFile(path.join(ROOT, 'migrations', '002_portal_services.sql'), 'utf8');
+          await client.query(sql);
+          schemaReady = true;
+        }
+      } finally {
+        if (locked) await client.query("SELECT pg_advisory_unlock(hashtext('portal_platform_schema_v2'))");
+        client.release();
+      }
+    })().catch((error) => { schemaInitialization = null; throw error; });
+  }
+  await schemaInitialization;
 }
 function cookie(req) {
   for (const part of String(req.headers.cookie || '').split(';')) {
