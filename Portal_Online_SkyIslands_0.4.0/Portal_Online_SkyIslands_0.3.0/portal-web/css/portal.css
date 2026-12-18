@@ -295,3 +295,5 @@ code { color:#c8baff; }
 #accountSignedIn { max-height: min(65vh, 620px); overflow-y: auto; padding-right: 4px; }
 
 .account-security-panel{border-top:1px solid var(--line);padding:13px 0;margin-top:12px}.account-security-panel .field-label{margin-top:8px}.pairing-code{display:block;margin:10px 0;padding:12px;border:1px dashed rgba(160,139,255,.55);border-radius:9px;background:rgba(143,111,255,.1);color:#e4dcff;font-size:17px;font-weight:800;letter-spacing:.13em;text-align:center;overflow-wrap:anywhere}.danger-text{color:#ff9b9b}
+
+.wallet-balance{font-size:27px;font-weight:850;letter-spacing:-.05em;color:#d9d0ff;margin:4px 0}.bytes-packs{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:7px;margin:12px 0}.bytes-pack{min-height:42px;padding:8px 10px;border:1px solid rgba(164,143,255,.28);border-radius:9px;background:rgba(127,99,224,.13);color:#e8e2ff;font-size:11px;font-weight:750;cursor:pointer}.bytes-pack:hover{background:rgba(127,99,224,.24)}.bytes-pack:disabled{opacity:.5;cursor:wait}.social-entry small{color:var(--muted,#a9a9b8);font-size:10px}
