@@ -115,6 +115,12 @@ function parsePacks() {
   } catch { return []; }
 }
 function stripeSecret() { return process.env.STRIPE_SECRET_KEY || ''; }
+function validServerCredential(req) {
+  const expected = process.env.PORTAL_SERVER_REGISTRATION_TOKEN || '';
+  const supplied = String(req.headers.authorization || '').replace(/^Bearer\\s+/i, '');
+  return Boolean(expected) && supplied.length === expected.length &&
+    timingSafeEqual(Buffer.from(supplied), Buffer.from(expected));
+}
 async function stripeRequest(endpoint, params, idempotencyKey) {
   const response = await fetch('https://api.stripe.com/v1/' + endpoint, {
     method: 'POST',
@@ -519,6 +525,69 @@ export async function handlePlatformRequest(req, res, pathname) {
         await client.query('COMMIT');
       } catch (error) { await client.query('ROLLBACK'); throw error; } finally { client.release(); }
       send(res, 200, result); return true;
+    }
+
+    const reservationConsume = pathname.match(/^\/api\/servers\/([0-9a-f-]{36})\/reservations\/consume$/i);
+    if (reservationConsume && req.method === 'POST') {
+      if (!validServerCredential(req)) { send(res, 401, { error: 'Invalid server registration credential.' }); return true; }
+      const serverId = reservationConsume[1], data = await readBody(req);
+      const reservationId = String(data.reservationId || ''), token = String(data.reservationToken || '');
+      if (!/^[0-9a-f-]{36}$/i.test(reservationId) || token.length < 20 || token.length > 128) {
+        send(res, 400, { error: 'Invalid join reservation.' }); return true;
+      }
+      const client = await pool.connect();
+      let account;
+      try {
+        await client.query('BEGIN');
+        const found = await client.query(\`SELECT r.user_id, s.game_id, s.id AS server_id, u.username
+          FROM server_join_reservations r
+          JOIN game_servers s ON s.id = r.server_id
+          JOIN users u ON u.id = r.user_id
+          WHERE r.id = $1 AND r.server_id = $2 AND r.reservation_token_hash = $3
+            AND r.consumed_at IS NULL AND r.expires_at > now()
+            AND s.status IN ('ready','full') AND u.account_status = 'active'
+            FOR UPDATE OF r\`, [reservationId, serverId, hash(token)]);
+        if (!found.rowCount) {
+          await client.query('ROLLBACK');
+          send(res, 400, { error: 'Reservation expired, already used or assigned to another server.' });
+          return true;
+        }
+        account = found.rows[0];
+        await client.query('UPDATE server_join_reservations SET consumed_at = now() WHERE id = $1', [reservationId]);
+        await client.query('COMMIT');
+      } catch (error) { await client.query('ROLLBACK'); throw error; } finally { client.release(); }
+      send(res, 200, { userId: account.user_id, username: account.username, gameId: account.game_id, serverId: account.server_id });
+      return true;
+    }
+
+    const serverMembers = pathname.match(/^\/api\/servers\/([0-9a-f-]{36})\/members$/i);
+    if (serverMembers && req.method === 'POST') {
+      if (!validServerCredential(req)) { send(res, 401, { error: 'Invalid server registration credential.' }); return true; }
+      const serverId = serverMembers[1], data = await readBody(req);
+      const userId = String(data.userId || ''), gameId = String(data.gameId || ''), roomCode = String(data.roomCode || '').toUpperCase();
+      if (!/^[0-9a-f-]{36}$/i.test(userId) || !/^[a-zA-Z0-9_-]{1,64}$/.test(gameId) || !/^[A-HJ-NP-Z2-9]{6}$/.test(roomCode)) {
+        send(res, 400, { error: 'Invalid dedicated-server membership.' }); return true;
+      }
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        const registered = await client.query("SELECT id FROM game_servers WHERE id = $1 AND game_id = $2 AND status IN ('ready','full') FOR UPDATE", [serverId, gameId]);
+        if (!registered.rowCount) { await client.query('ROLLBACK'); send(res, 404, { error: 'Dedicated server is not registered for this game.' }); return true; }
+        await client.query('DELETE FROM game_server_members WHERE user_id = $1 AND server_id <> $2', [userId, serverId]);
+        await client.query(\`INSERT INTO game_server_members (server_id, user_id, room_code)
+          VALUES ($1, $2, $3)
+          ON CONFLICT (server_id, user_id) DO UPDATE SET room_code = EXCLUDED.room_code, joined_at = now()\`,
+          [serverId, userId, roomCode]);
+        await client.query('COMMIT');
+      } catch (error) { await client.query('ROLLBACK'); throw error; } finally { client.release(); }
+      send(res, 200, { ok: true, serverId, gameId, roomCode }); return true;
+    }
+
+    const removeServerMember = pathname.match(/^\/api\/servers\/([0-9a-f-]{36})\/members\/([0-9a-f-]{36})$/i);
+    if (removeServerMember && req.method === 'DELETE') {
+      if (!validServerCredential(req)) { send(res, 401, { error: 'Invalid server registration credential.' }); return true; }
+      const removed = await pool.query('DELETE FROM game_server_members WHERE server_id = $1 AND user_id = $2 RETURNING user_id', [removeServerMember[1], removeServerMember[2]]);
+      send(res, 200, { ok: true, removed: removed.rowCount > 0 }); return true;
     }
 
     if (pathname === '/api/servers/register' && req.method === 'POST') {
