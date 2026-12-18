@@ -309,8 +309,10 @@ async function refreshAccount() {
     renderAccount();
     if (signedInUser) {
       if (signedInUser.emailVerified) loadSocial().catch((error) => { $('#socialMessage').textContent = error.message; });
+      void loadAccountDashboard();
       else $('#socialMessage').textContent = 'Verify your email address to use Portal friends.';
       loadSessions().catch((error) => { $('#socialMessage').textContent = error.message; });
+      void loadAccountDashboard();
     }
   } catch { signedInUser = null; renderAccount(); }
 }
@@ -420,6 +422,123 @@ async function loadSessions() {
     }
     list.append(row);
   }
+}
+function formatBytes(raw) {
+  let value;
+  try { value = BigInt(raw || 0); } catch { value = 0n; }
+  const units = ['B','kB','MB','GB','TB'];
+  let unit = 0, divisor = 1n;
+  while (value >= divisor * 1000n && unit < units.length - 1) { divisor *= 1000n; unit++; }
+  const amount = Number(value) / Number(divisor);
+  return new Intl.NumberFormat(undefined, { maximumFractionDigits: unit === 0 ? 0 : 2 }).format(amount) + ' ' + units[unit];
+}
+function moneyLabel(minor, currency) {
+  try { return new Intl.NumberFormat(undefined, { style: 'currency', currency: String(currency || 'eur').toUpperCase() }).format(Number(minor) / 100); }
+  catch { return (Number(minor) / 100).toFixed(2) + ' ' + String(currency || 'eur').toUpperCase(); }
+}
+async function loadBytesWallet() {
+  const [wallet, packData] = await Promise.all([
+    socialRequest('/api/bytes/wallet'),
+    socialRequest('/api/bytes/packs')
+  ]);
+  $('#bytesBalance').textContent = formatBytes(wallet.balanceBytes);
+  $('#developerEarnings').textContent = 'Developer earnings: ' + formatBytes(wallet.developerEarningsBytes);
+  const packs = $('#bytesPacks'); packs.replaceChildren();
+  if (!packData.packs?.length) {
+    const note = document.createElement('p'); note.className = 'friends-footnote';
+    note.textContent = 'Bytes purchases are not configured on this Portal server yet.';
+    packs.append(note);
+  }
+  for (const pack of (packData.packs || [])) {
+    const button = document.createElement('button'); button.type = 'button'; button.className = 'bytes-pack';
+    button.textContent = (pack.name || formatBytes(pack.bytes)) + ' · ' + moneyLabel(pack.priceMinor, pack.currency);
+    button.addEventListener('click', async () => {
+      button.disabled = true;
+      try {
+        const result = await socialRequest('/api/bytes/checkout', {
+          method: 'POST', headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ packId: pack.id })
+        });
+        if (!result.checkoutUrl || !/^https:\/\//i.test(result.checkoutUrl)) throw new Error('Payment provider did not return a secure checkout URL.');
+        window.location.assign(result.checkoutUrl);
+      } catch (error) { $('#socialMessage').textContent = error.message; button.disabled = false; }
+    });
+    packs.append(button);
+  }
+  const transactions = $('#bytesTransactions'); transactions.replaceChildren();
+  if (!wallet.transactions?.length) { transactions.textContent = 'No Bytes activity yet.'; return; }
+  for (const tx of wallet.transactions) {
+    const row = document.createElement('div'); row.className = 'social-entry';
+    const title = document.createElement('span'); title.textContent = String(tx.kind || 'transaction').replaceAll('_',' ');
+    const amount = document.createElement('strong');
+    const delta = BigInt(tx.balance_delta || 0);
+    amount.textContent = (delta > 0n ? '+' : '') + formatBytes(delta.toString());
+    row.append(title, amount); transactions.append(row);
+  }
+}
+async function loadCreatorGames() {
+  const host = $('#creatorGames'); host.replaceChildren();
+  try {
+    const data = await socialRequest('/api/developer/games');
+    if (!data.games?.length) { host.textContent = 'No creator drafts yet. Use Portal Studio to create a world and submit it for review.'; return; }
+    for (const game of data.games) {
+      const row = document.createElement('div'); row.className = 'social-entry';
+      const title = document.createElement('span'); title.textContent = game.title + ' · ' + game.moderation_status + ' · v' + game.current_version;
+      row.append(title); host.append(row);
+    }
+  } catch (error) { host.textContent = error.message; }
+}
+async function loadModeration() {
+  const panel = $('#moderationPanel');
+  const gamesHost = $('#moderationGames'), reportsHost = $('#moderationReports');
+  if (!signedInUser || !['moderator','admin'].includes(signedInUser.role)) { panel.hidden = true; return; }
+  panel.hidden = false; gamesHost.textContent = 'Loading pending worlds…'; reportsHost.textContent = 'Loading reports…';
+  try {
+    const [gameData, reportData] = await Promise.all([
+      socialRequest('/api/moderation/games'), socialRequest('/api/moderation/reports')
+    ]);
+    gamesHost.replaceChildren(); reportsHost.replaceChildren();
+    if (!gameData.games?.length) gamesHost.textContent = 'No worlds are waiting for review.';
+    for (const game of (gameData.games || [])) {
+      const row = document.createElement('div'); row.className = 'social-entry';
+      const title = document.createElement('span'); title.textContent = game.title + ' · by ' + game.creator;
+      row.append(title);
+      for (const [label, action] of [['Approve','approve'],['Reject','reject'],['Disable','disable']]) {
+        const button = document.createElement('button'); button.type = 'button'; button.className = 'text-button'; button.textContent = label;
+        button.addEventListener('click', async () => {
+          button.disabled = true;
+          try {
+            await socialRequest('/api/moderation/games/' + encodeURIComponent(game.id) + '/decision', { method:'POST', headers:{'content-type':'application/json'}, body:JSON.stringify({action}) });
+            await loadModeration();
+          } catch (error) { $('#socialMessage').textContent = error.message; button.disabled = false; }
+        });
+        row.append(button);
+      }
+      gamesHost.append(row);
+    }
+    if (!reportData.reports?.length) reportsHost.textContent = 'No open player reports.';
+    for (const report of (reportData.reports || [])) {
+      const row = document.createElement('div'); row.className = 'social-entry';
+      const title = document.createElement('span'); title.textContent = report.category + ' · ' + report.reported_user + ' · ' + report.details;
+      row.append(title);
+      for (const [label, status] of [['Mark actioned','actioned'],['Dismiss','dismissed']]) {
+        const button = document.createElement('button'); button.type='button';button.className='text-button';button.textContent=label;
+        button.addEventListener('click',async()=>{
+          button.disabled=true;
+          try { await socialRequest('/api/moderation/reports/'+encodeURIComponent(report.id)+'/decision',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({action:status})}); await loadModeration(); }
+          catch(error){$('#socialMessage').textContent=error.message;button.disabled=false;}
+        });
+        row.append(button);
+      }
+      reportsHost.append(row);
+    }
+  } catch (error) {
+    gamesHost.textContent = error.message; reportsHost.textContent = 'Moderation access is restricted.';
+  }
+}
+async function loadAccountDashboard() {
+  if (!signedInUser) return;
+  await Promise.allSettled([loadBytesWallet(), loadCreatorGames(), loadModeration()]);
 }
 async function loadSocial() {
   if (!signedInUser) return;
