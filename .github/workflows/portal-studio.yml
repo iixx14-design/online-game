@@ -27,3 +27,9 @@ jobs:
         run: npm install --no-audit --no-fund
       - name: Build Windows installer
         run: npm run pack:win
+      - name: Upload Windows installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: portal-studio-windows-installer
+          path: Portal_Online_SkyIslands_0.4.0/Portal_Online_SkyIslands_0.3.0/portal-studio/dist/*.exe
+          if-no-files-found: error
