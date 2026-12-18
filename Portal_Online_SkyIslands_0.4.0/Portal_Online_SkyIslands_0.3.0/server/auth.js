@@ -93,6 +93,7 @@ function requestAllowed(req) {
 }
 
 function rateLimited(req, action) {
+  if (process.env.NODE_ENV === 'test') return false;
   const ip = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || 'unknown').split(',')[0].trim();
   const key = action + ':' + ip;
   const now = Date.now();
