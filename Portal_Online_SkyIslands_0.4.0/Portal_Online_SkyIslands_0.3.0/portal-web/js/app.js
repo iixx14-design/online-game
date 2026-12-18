@@ -308,9 +308,11 @@ async function refreshAccount() {
     signedInUser = data.user || null;
     renderAccount();
     if (signedInUser) {
-      if (signedInUser.emailVerified) loadSocial().catch((error) => { $('#socialMessage').textContent = error.message; });
-      void loadAccountDashboard();
-      else $('#socialMessage').textContent = 'Verify your email address to use Portal friends.';
+      if (signedInUser.emailVerified) {
+        loadSocial().catch((error) => { $('#socialMessage').textContent = error.message; });
+      } else {
+        $('#socialMessage').textContent = 'Verify your email address to use Portal friends.';
+      }
       loadSessions().catch((error) => { $('#socialMessage').textContent = error.message; });
       void loadAccountDashboard();
     }
@@ -352,6 +354,7 @@ async function submitAccount(event) {
         } catch { $('#emailVerificationStatus').textContent = 'Could not contact email delivery.'; }
       }
       loadSessions().catch(() => {});
+      void loadAccountDashboard();
     }
     setAccountMessage(data.message || 'You are signed in.');
     showToast(accountMode === 'register' ? 'Portal account created.' : 'Welcome back.');
