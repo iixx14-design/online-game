@@ -1148,6 +1148,7 @@ async function handleAccountLinks() {
       const response = await fetch('/api/security/email/verify', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token: verifyToken }) });
       const result = await response.json().catch(() => ({}));
       showToast(response.ok ? 'Email verified.' : (result.error || 'Verification failed.'));
+      if (response.ok) await refreshAccount();
     } catch { showToast('Could not verify the email address.'); }
     history.replaceState(null, '', location.pathname);
   }
