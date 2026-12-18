@@ -1,0 +1,95 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import net from 'node:net';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const hasDatabase = Boolean(process.env.DATABASE_URL);
+
+async function freePort() {
+  return await new Promise((resolve, reject) => {
+    const probe = net.createServer();
+    probe.once('error', reject);
+    probe.listen(0, '127.0.0.1', () => {
+      const port = probe.address().port;
+      probe.close((error) => error ? reject(error) : resolve(port));
+    });
+  });
+}
+
+test('account registration, session, logout and login work against PostgreSQL', { skip: !hasDatabase }, async (t) => {
+  const port = await freePort();
+  const child = spawn(process.execPath, ['server/server.js'], {
+    cwd: ROOT,
+    env: { ...process.env, NODE_ENV: 'test', PORTAL_HOST: '127.0.0.1', PORTAL_PORT: String(port) },
+    stdio: ['ignore', 'pipe', 'pipe']
+  });
+  let output = '';
+  child.stdout.on('data', (chunk) => { output += chunk.toString(); });
+  child.stderr.on('data', (chunk) => { output += chunk.toString(); });
+  t.after(() => child.kill('SIGTERM'));
+
+  let ready = false;
+  for (let attempt = 0; attempt < 100; attempt++) {
+    try {
+      const response = await fetch(`http://127.0.0.1:${port}/healthz`);
+      if (response.ok && output.includes('Account database: connected')) { ready = true; break; }
+    } catch {}
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  assert.equal(ready, true, `server and PostgreSQL should become ready. Output: ${output}`);
+
+  const base = `http://127.0.0.1:${port}`;
+  const suffix = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+  const username = `Portal_${suffix}`.slice(0, 20);
+  const email = `portal_${suffix}@example.test`;
+  const password = 'correct horse battery staple 42!';
+
+  const register = await fetch(`${base}/api/auth/register`, {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ username, email, password })
+  });
+  assert.equal(register.status, 201);
+  const registered = await register.json();
+  assert.equal(registered.user.username, username);
+  assert.match(register.headers.get('set-cookie') || '', /HttpOnly/);
+  const cookie = (register.headers.get('set-cookie') || '').split(';')[0];
+  assert.ok(cookie.startsWith('portal_session='));
+
+  const me = await fetch(`${base}/api/auth/me`, { headers: { cookie } });
+  assert.equal(me.status, 200);
+  assert.equal((await me.json()).user.username, username);
+
+  const duplicate = await fetch(`${base}/api/auth/register`, {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ username, email: email.toUpperCase(), password })
+  });
+  assert.equal(duplicate.status, 409);
+
+  const logout = await fetch(`${base}/api/auth/logout`, { method: 'POST', headers: { cookie } });
+  assert.equal(logout.status, 200);
+  const revoked = await fetch(`${base}/api/auth/me`, { headers: { cookie } });
+  assert.equal(revoked.status, 401);
+
+  const login = await fetch(`${base}/api/auth/login`, {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ identity: email, password })
+  });
+  assert.equal(login.status, 200);
+  const newCookie = (login.headers.get('set-cookie') || '').split(';')[0];
+  assert.ok(newCookie.startsWith('portal_session='));
+
+  const wrongPassword = await fetch(`${base}/api/auth/login`, {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ identity: username, password: 'not the password' })
+  });
+  assert.equal(wrongPassword.status, 401);
+
+  const invalid = await fetch(`${base}/api/auth/register`, {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ username: 'x', email: 'bad', password: 'short' })
+  });
+  assert.equal(invalid.status, 400);
+});
