@@ -359,11 +359,11 @@ async function loadSessions() {
     row.className = 'social-entry';
     const label = document.createElement('span');
     const device = session.user_agent ? session.user_agent.slice(0, 100) : 'Unknown browser';
-    label.textContent = (session.current ? 'This device · ' : '') + device;
+    label.textContent = (session.is_current ? 'This device · ' : '') + device;
     const date = document.createElement('small');
     date.textContent = 'Last active ' + new Date(session.last_seen_at).toLocaleString();
     row.append(label, date);
-    if (!session.current) {
+    if (!session.is_current) {
       const revoke = document.createElement('button');
       revoke.type = 'button'; revoke.className = 'text-button'; revoke.textContent = 'Log out';
       revoke.addEventListener('click', async () => {
