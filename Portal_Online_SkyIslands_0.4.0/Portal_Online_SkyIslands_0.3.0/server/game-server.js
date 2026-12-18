@@ -218,8 +218,8 @@ function removePeer(peer) {
 const server = http.createServer((req, res) => {
   const pathname = new URL(req.url || '/', 'http://game-server.local').pathname;
   if (req.method === 'GET' && pathname === '/healthz') {
-    return sendJson(res, 200, {
-      ok: true, service: 'portal-dedicated-game-server', ready,
+    return sendJson(res, ready && !shuttingDown ? 200 : 503, {
+      ok: ready && !shuttingDown, service: 'portal-dedicated-game-server', ready: ready && !shuttingDown,
       gameId: GAME_ID, serverId: serverId || null, region: REGION,
       uptimeSeconds: Math.floor((Date.now() - startedAt) / 1000), ...hub.getStats()
     });
