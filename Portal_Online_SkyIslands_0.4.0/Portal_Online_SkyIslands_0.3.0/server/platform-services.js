@@ -376,7 +376,7 @@ export async function handlePlatformRequest(req, res, pathname) {
       send(res, 200, { packs }); return true;
     }
 
-    const reportDecision = pathname.match(/^\\/api\\/moderation\\/reports\\/([0-9a-f-]{36})\\/decision$/i);
+    const reportDecision = pathname.match(/^\/api\/moderation\/reports\/([0-9a-f-]{36})\/decision$/i);
     if (reportDecision && req.method === 'POST') {
       const user = await requireUser(req, res); if (!user || !admin(user, res)) return true;
       const data = await readBody(req), action = String(data.action || ''), reason = String(data.reason || '').slice(0, 2000);
