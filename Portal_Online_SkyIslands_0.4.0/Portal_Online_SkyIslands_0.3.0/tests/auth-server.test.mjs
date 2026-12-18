@@ -87,6 +87,34 @@ test('account registration, session, logout and login work against PostgreSQL', 
   assert.equal(sessionList.sessions.length, 1);
   assert.equal(sessionList.sessions[0].is_current, true);
 
+  const nativeLogin = await fetch(`${base}/api/auth/native-login`, {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ identity: email, password })
+  });
+  assert.equal(nativeLogin.status, 200);
+  const nativeData = await nativeLogin.json();
+  assert.ok(nativeData.accessToken);
+  assert.equal(nativeData.user.username, username);
+  const nativeMe = await fetch(`${base}/api/auth/me`, { headers: { authorization: `Bearer ${nativeData.accessToken}` } });
+  assert.equal(nativeMe.status, 200);
+  assert.equal((await nativeMe.json()).user.username, username);
+
+  const webviewHandoff = await fetch(`${base}/api/auth/native-webview?game=sky-islands-survival&quickJoin=1`, {
+    headers: { authorization: `Bearer ${nativeData.accessToken}` },
+    redirect: 'manual'
+  });
+  assert.equal(webviewHandoff.status, 303);
+  assert.match(webviewHandoff.headers.get('location') || '', /game=sky-islands-survival.*quickJoin=1/);
+  const webviewCookie = (webviewHandoff.headers.get('set-cookie') || '').split(';')[0];
+  assert.ok(webviewCookie.startsWith('portal_session='));
+  const webviewMe = await fetch(`${base}/api/auth/me`, { headers: { cookie: webviewCookie } });
+  assert.equal(webviewMe.status, 200);
+
+  const nativeSessions = await fetch(`${base}/api/auth/sessions`, { headers: { cookie: newCookie } });
+  const nativeSessionRows = (await nativeSessions.json()).sessions;
+  assert.ok(nativeSessionRows.some((session) => session.session_type === 'native'));
+  assert.ok(nativeSessionRows.some((session) => session.session_type === 'browser' && session.is_current));
+
   const secondUsername = `Friend_${suffix}`.slice(0, 20);
   const secondRegister = await fetch(`${base}/api/auth/register`, {
     method: 'POST', headers: { 'content-type': 'application/json' },
@@ -152,6 +180,15 @@ test('account registration, session, logout and login work against PostgreSQL', 
     body: JSON.stringify({ identity: username, password: 'not the password' })
   });
   assert.equal(wrongPassword.status, 401);
+
+  const nativeLogout = await fetch(`${base}/api/auth/native-logout`, {
+    method: 'POST', headers: { authorization: `Bearer ${nativeData.accessToken}` }
+  });
+  assert.equal(nativeLogout.status, 200);
+  const nativeRevoked = await fetch(`${base}/api/auth/me`, { headers: { authorization: `Bearer ${nativeData.accessToken}` } });
+  assert.equal(nativeRevoked.status, 401);
+  const webviewRevoked = await fetch(`${base}/api/auth/me`, { headers: { cookie: webviewCookie } });
+  assert.equal(webviewRevoked.status, 401);
 
   const logoutAll = await fetch(`${base}/api/auth/logout-all`, {
     method: 'POST', headers: { cookie: secondCookie }
