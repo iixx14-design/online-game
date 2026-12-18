@@ -541,7 +541,7 @@ export async function handleSocialRequest(req, res, pathname) {
       return true;
     }
 
-    const directJoinMatch = pathname.match(/^\\/api\\/friends\\/([0-9a-f-]{36})\\/join$/i);
+    const directJoinMatch = pathname.match(/^\/api\/friends\/([0-9a-f-]{36})\/join$/i);
     if (directJoinMatch && req.method === 'POST') {
       const targetId = directJoinMatch[1];
       const relationship = await pool.query(`SELECT 1 FROM friendships f
