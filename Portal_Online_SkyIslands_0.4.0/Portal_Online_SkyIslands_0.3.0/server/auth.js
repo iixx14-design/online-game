@@ -221,7 +221,17 @@ export async function handleAuthRequest(req, res, pathname) {
 
     if (pathname === '/api/auth/native-logout' && req.method === 'POST') {
       const bearer = String(req.headers.authorization || '').match(/^Bearer\\s+([A-Za-z0-9_-]{20,128})$/i)?.[1];
-      if (bearer) await pool.query('UPDATE native_access_tokens SET revoked_at = now() WHERE token_hash = $1 AND revoked_at IS NULL', [sha256(bearer)]);
+      if (bearer) {
+        const tokenHash = sha256(bearer);
+        const client = await pool.connect();
+        try {
+          await client.query('BEGIN');
+          const token = await client.query('SELECT webview_session_id FROM native_access_tokens WHERE token_hash = $1 AND revoked_at IS NULL FOR UPDATE', [tokenHash]);
+          if (token.rowCount && token.rows[0].webview_session_id) await client.query('UPDATE user_sessions SET revoked_at = now() WHERE id = $1 AND revoked_at IS NULL', [token.rows[0].webview_session_id]);
+          await client.query('UPDATE native_access_tokens SET revoked_at = now(), webview_session_id = NULL WHERE token_hash = $1 AND revoked_at IS NULL', [tokenHash]);
+          await client.query('COMMIT');
+        } catch (error) { await client.query('ROLLBACK'); throw error; } finally { client.release(); }
+      }
       json(res, 200, { ok: true }); return true;
     }
 
@@ -236,12 +246,24 @@ export async function handleAuthRequest(req, res, pathname) {
       if (joinCode && /^[A-Z0-9]{4,8}$/.test(joinCode)) launchParams.set('join', joinCode);
       if (sourceUrl.searchParams.get('createRoom') === '1') launchParams.set('createRoom', '1');
       if (sourceUrl.searchParams.get('quickJoin') === '1') launchParams.set('quickJoin', '1');
+      const bearer = String(req.headers.authorization || '').match(/^Bearer\\s+([A-Za-z0-9_-]{20,128})$/i)?.[1];
+      if (!bearer) { json(res, 401, { error: 'Native app session is missing.' }); return true; }
       const token = randomBytes(32).toString('base64url');
-      await pool.query(
-        `INSERT INTO user_sessions (user_id, token_hash, expires_at, user_agent)
-         VALUES ($1, $2, now() + interval '12 hours', $3)`,
-        [user.id, sha256(token), String(req.headers['user-agent'] || 'Portal Player WebView').slice(0, 512)]
-      );
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        const nativeToken = await client.query(`SELECT id, webview_session_id FROM native_access_tokens
+          WHERE token_hash = $1 AND user_id = $2 AND revoked_at IS NULL AND expires_at > now() FOR UPDATE`, [sha256(bearer), user.id]);
+        if (!nativeToken.rowCount) { await client.query('ROLLBACK'); json(res, 401, { error: 'Native app session expired.' }); return true; }
+        if (nativeToken.rows[0].webview_session_id) await client.query('UPDATE user_sessions SET revoked_at = now() WHERE id = $1 AND revoked_at IS NULL', [nativeToken.rows[0].webview_session_id]);
+        const inserted = await client.query(
+          `INSERT INTO user_sessions (user_id, token_hash, expires_at, user_agent)
+           VALUES ($1, $2, now() + interval '12 hours', $3) RETURNING id`,
+          [user.id, sha256(token), String(req.headers['user-agent'] || 'Portal Player WebView').slice(0, 512)]
+        );
+        await client.query('UPDATE native_access_tokens SET webview_session_id = $2, last_used_at = now() WHERE id = $1', [nativeToken.rows[0].id, inserted.rows[0].id]);
+        await client.query('COMMIT');
+      } catch (error) { await client.query('ROLLBACK'); throw error; } finally { client.release(); }
       const location = '/?' + launchParams.toString();
       res.writeHead(303, { location, 'set-cookie': cookieHeader(token), 'cache-control': 'no-store' });
       res.end(); return true;
