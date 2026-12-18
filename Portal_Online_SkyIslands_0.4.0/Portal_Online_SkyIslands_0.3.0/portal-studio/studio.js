@@ -1,7 +1,7 @@
 (() => {
   const $ = (id) => document.getElementById(id);
   const canvas = $('worldCanvas'), ctx = canvas.getContext('2d');
-  let scene = newScene(), selectedId = null, filePath = '', dirty = false, showGrid = true, zoom = 1, panX = 0, panY = 0, drag = null;
+  let scene = newScene(), selectedId = null, filePath = '', dirty = false, showGrid = true, zoom = 1, panX = 0, panY = 0, drag = null, studioToken = '';
   let toastTimer;
   function notify(message) { $('toast').textContent = message; $('toast').classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => $('toast').classList.remove('show'), 2400); }
   function newScene() { return { version: 2, entities: [
@@ -129,11 +129,30 @@
   $('publishButton').addEventListener('click',()=>{$('publishDialog').hidden=false;$('publishName').value=filePath?filePath.split(/[\\/]/).pop().replace(/\.(cpworld|world)$/i,''):'Untitled world';});
   $('closePublish').addEventListener('click',()=>{$('publishDialog').hidden=true;});
   $('publishDialog').addEventListener('click',(event)=>{if(event.target===$('publishDialog'))$('publishDialog').hidden=true;});
+  $('connectStudioButton').addEventListener('click',async()=>{
+    const origin=$('portalOrigin').value.trim().replace(/\/$/,'');
+    const code=$('studioPairCode').value.trim().toUpperCase();
+    const status=$('studioConnectionStatus');
+    status.textContent='Connecting…';
+    try{
+      if(!/^https?:\/\//i.test(origin))throw new Error('Enter the Portal website URL first.');
+      if(!/^[A-Z0-9_-]{8}$/.test(code))throw new Error('Enter the eight-character code from your Portal account.');
+      const response=await fetch(origin+'/api/studio/connect',{method:'POST',headers:{'content-type':'text/plain'},body:code});
+      const data=await response.json().catch(()=>({}));
+      if(!response.ok)throw new Error(data.error||'Could not connect Studio.');
+      studioToken=data.accessToken;
+      $('studioPairCode').value='';
+      $('submitReviewButton').disabled=false;
+      status.textContent='Connected as '+data.username+' · expires in '+data.expiresInDays+' days';
+      notify('Portal Studio connected.');
+    }catch(error){status.textContent=error.message||'Connection failed.';status.style.color='#ff9b9b';}
+  });
   $('submitReviewButton').addEventListener('click',async()=>{
     const button=$('submitReviewButton'),status=$('publishStatus');button.disabled=true;status.classList.remove('error');status.textContent='Saving draft to Portal…';
     try{
       const origin=$('portalOrigin').value.trim().replace(/\/$/,'');if(!/^https?:\/\//i.test(origin))throw new Error('Enter the Portal website URL first.');
-      const headers={'content-type':'application/json'};
+      if(!studioToken)throw new Error('Connect Portal Studio to your account first.');
+      const headers={'content-type':'application/json','authorization':'Bearer '+studioToken};
       const response=await fetch(origin+'/api/developer/games',{method:'POST',credentials:'include',headers,body:JSON.stringify({title:$('publishName').value.trim(),description:$('publishDescription').value.trim(),priceBytes:Number($('publishPrice').value),scene})});
       const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||'Could not save the game to Portal.');
       const submit=await fetch(origin+'/api/developer/games/'+encodeURIComponent(data.game.id)+'/submit',{method:'POST',credentials:'include',headers});
