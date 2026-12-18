@@ -7,6 +7,7 @@ import { createHash } from 'node:crypto';
 import { RoomHub } from './room-hub.js';
 import { WebSocketPeer } from './websocket-peer.js';
 import { handleAuthRequest, handleSocialRequest, authDatabaseReady, authenticateSession } from './auth.js';
+import { handleSecurityRequest } from './account-security.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const WEB_ROOT = path.join(ROOT, 'portal-web');
@@ -72,6 +73,10 @@ async function serveStatic(req, res) {
 const server = http.createServer((req, res) => {
   let requestPath = '/';
   try { requestPath = new URL(req.url, 'http://portal.local').pathname; } catch {}
+  if (requestPath.startsWith('/api/security/')) {
+    void handleSecurityRequest(req, res, requestPath);
+    return;
+  }
   if (requestPath.startsWith('/api/auth/')) {
     void handleAuthRequest(req, res, requestPath);
     return;
