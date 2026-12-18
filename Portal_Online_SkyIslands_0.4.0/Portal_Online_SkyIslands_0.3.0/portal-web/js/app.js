@@ -367,7 +367,7 @@ async function loadSocial() {
       ['Decline', () => socialRequest('/api/friends/requests/' + encodeURIComponent(request.id) + '/decline', { method: 'POST' })]
     ]);
   }
-  for (const request of data.outgoing) socialEntry(outgoing, request, [['Cancel', () => socialRequest('/api/friends/requests/' + encodeURIComponent(request.id) + '/decline', { method: 'POST' })]]);
+  for (const request of data.outgoing) socialEntry(outgoing, request, [['Cancel', () => socialRequest('/api/friends/requests/' + encodeURIComponent(request.id) + '/cancel', { method: 'POST' })]]);
 }
 function wireAccount() {
   $('#accountButton').addEventListener('click', () => { $('#accountModal').hidden = false; refreshAccount(); });
