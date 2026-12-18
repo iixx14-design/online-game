@@ -335,6 +335,8 @@ async function submitAccount(event) {
     const data = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(data.error || 'Account request failed.');
     signedInUser = data.user || null;
+    const profileResponse = await fetch('/api/auth/me', { credentials: 'same-origin', cache: 'no-store' }).catch(() => null);
+    if (profileResponse?.ok) signedInUser = (await profileResponse.json()).user || signedInUser;
     $('#accountPassword').value = '';
     $('#twoFactorLoginCode').value = '';
     $('#twoFactorWrap').hidden = true;
