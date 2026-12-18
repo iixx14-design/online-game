@@ -1,0 +1,29 @@
+name: Portal Studio checks
+
+on:
+  push:
+    branches: [main, portal-platform-foundation]
+  pull_request:
+    branches: [main]
+
+jobs:
+  desktop-build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: Portal_Online_SkyIslands_0.4.0/Portal_Online_SkyIslands_0.3.0/portal-studio
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check JavaScript syntax
+        shell: pwsh
+        run: |
+          node --check main.cjs
+          node --check preload.cjs
+          node --check studio.js
+      - name: Install Studio dependencies
+        run: npm install --no-audit --no-fund
+      - name: Build Windows installer
+        run: npm run pack:win
