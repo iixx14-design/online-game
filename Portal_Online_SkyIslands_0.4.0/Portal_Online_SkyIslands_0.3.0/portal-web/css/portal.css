@@ -269,3 +269,27 @@ code { color:#c8baff; }
 .account-welcome { padding:16px;border:1px solid rgba(176,157,255,.18);border-radius:12px;background:rgba(104,78,190,.1);color:#e6e9f5;font-size:13px; }
 .account-welcome strong { color:#fff; }
 @media (max-width:640px) { .account-card { padding:19px;border-radius:18px; } .account-heading h2 { font-size:22px; } }
+
+
+/* Portal account social controls */
+.social-list {
+  display: grid;
+  gap: 8px;
+  margin: 8px 0 16px;
+  color: var(--muted, #a9a9b8);
+  font-size: 13px;
+}
+.social-entry {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 9px 11px;
+  border: 1px solid var(--border, rgba(255,255,255,.1));
+  border-radius: 10px;
+  background: rgba(255,255,255,.025);
+}
+.social-entry > span { flex: 1 1 120px; color: var(--text, #f4f4fa); }
+.social-entry button { font-size: 12px; }
+#friendRequestForm { margin: 12px 0; }
+#accountSignedIn { max-height: min(65vh, 620px); overflow-y: auto; padding-right: 4px; }
