@@ -179,7 +179,43 @@
     </section>
   </div>
 
-  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <div class="account-modal" id="accountModal" hidden>
+    <div class="account-backdrop" data-close-account></div>
+    <section class="account-card" role="dialog" aria-modal="true" aria-labelledby="accountTitle">
+      <div class="account-heading">
+        <div><p class="eyebrow">YOUR PORTAL ID</p><h2 id="accountTitle">Welcome to Portal</h2></div>
+        <button class="icon-button" id="closeAccountButton" aria-label="Close">×</button>
+      </div>
+      <div id="accountSignedOut">
+        <div class="account-tabs">
+          <button type="button" class="account-tab active" data-account-mode="login">Log in</button>
+          <button type="button" class="account-tab" data-account-mode="register">Create account</button>
+        </div>
+        <form id="accountForm" autocomplete="on">
+          <label class="field-label" for="accountIdentity">Username or email</label>
+          <input class="friends-input" id="accountIdentity" name="identity" maxlength="254" autocomplete="username" required>
+          <div id="registerFields" hidden>
+            <label class="field-label" for="accountUsername">Username</label>
+            <input class="friends-input" id="accountUsername" name="username" minlength="3" maxlength="20" pattern="[A-Za-z0-9_]{3,20}" autocomplete="username">
+            <label class="field-label" for="accountEmail">Email</label>
+            <input class="friends-input" id="accountEmail" name="email" type="email" maxlength="254" autocomplete="email">
+          </div>
+          <label class="field-label" for="accountPassword">Password</label>
+          <input class="friends-input" id="accountPassword" name="password" type="password" minlength="12" maxlength="1024" autocomplete="current-password" required>
+          <button class="button button-primary account-submit" id="accountSubmit" type="submit">Log in</button>
+        </form>
+        <p class="account-message" id="accountMessage" role="status"></p>
+        <p class="friends-footnote">Use a unique password. Portal will never ask you to share it with another player.</p>
+      </div>
+      <div id="accountSignedIn" hidden>
+        <p class="account-welcome">Signed in as <strong id="accountUsernameLabel"></strong></p>
+        <p class="friends-footnote">Your account is connected to this browser session.</p>
+        <button class="button button-secondary account-submit" id="accountLogoutButton" type="button">Log out</button>
+      </div>
+    </section>
+  </div>
+\n  <div class="toast" id="toast" role="status" aria-live="polite"></div>
   <script type="module" src="./js/app.js"></script>
 </body>
 </html>
