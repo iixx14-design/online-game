@@ -154,7 +154,7 @@ server.on('upgrade', async (req, socket, head) => {
       return;
     }
     // Limit room actions per connection. Movement has its own server-side interval.
-    if (['create', 'join', 'open_cache', 'build_bridge'].includes(message.type)) {
+    if (['create', 'join', 'quick_join', 'open_cache', 'build_bridge'].includes(message.type)) {
       const now = Date.now();
       if (now - peer.rateWindowAt > 10_000) { peer.rateWindowAt = now; peer.rateCount = 0; }
       peer.rateCount += 1;
@@ -162,6 +162,7 @@ server.on('upgrade', async (req, socket, head) => {
     }
     switch (message.type) {
       case 'create': hub.createRoom(peer, peer.portalUser?.username || message.name, message.gameId); break;
+      case 'quick_join': hub.quickJoinRoom(peer, peer.portalUser?.username || message.name, message.gameId); break;
       case 'join': hub.joinRoom(peer, message.roomCode, peer.portalUser?.username || message.name, message.gameId); break;
       case 'state': hub.updateState(peer, message.state); break;
       case 'open_cache': hub.openNearestCache(peer); break;
