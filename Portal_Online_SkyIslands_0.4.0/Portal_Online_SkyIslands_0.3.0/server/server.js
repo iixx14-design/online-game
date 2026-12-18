@@ -6,7 +6,7 @@ import { readFile, stat } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { RoomHub } from './room-hub.js';
 import { WebSocketPeer } from './websocket-peer.js';
-import { handleAuthRequest, authDatabaseReady } from './auth.js';
+import { handleAuthRequest, handleSocialRequest, authDatabaseReady } from './auth.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const WEB_ROOT = path.join(ROOT, 'portal-web');
@@ -74,6 +74,10 @@ const server = http.createServer((req, res) => {
   try { requestPath = new URL(req.url, 'http://portal.local').pathname; } catch {}
   if (requestPath.startsWith('/api/auth/')) {
     void handleAuthRequest(req, res, requestPath);
+    return;
+  }
+  if (requestPath.startsWith('/api/friends') || requestPath.startsWith('/api/blocks')) {
+    void handleSocialRequest(req, res, requestPath);
     return;
   }
   if (req.method !== 'GET' && req.method !== 'HEAD') return sendJson(res, 405, { error: 'GET only.' });
