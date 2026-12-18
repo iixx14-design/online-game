@@ -12,6 +12,18 @@ const pool = process.env.DATABASE_URL ? new Pool({ connectionString: process.env
 const COOKIE = 'portal_session';
 const hash = (value) => createHash('sha256').update(value).digest();
 const passwordOptions = { type: argon2.argon2id, memoryCost: 19456, timeCost: 2, parallelism: 1 };
+const securityAttempts = new Map();
+function limitSecurity(key, maximum, windowMs) {
+  const now = Date.now(), current = securityAttempts.get(key);
+  if (!current || current.resetAt <= now) {
+    securityAttempts.set(key, { count: 1, resetAt: now + windowMs });
+    return false;
+  }
+  current.count++;
+  if (current.count > maximum) return true;
+  return false;
+}
+
 let schemaReady = false;
 let schemaInitialization = null;
 
@@ -170,6 +182,7 @@ export async function handleSecurityRequest(req, res, pathname) {
     if (pathname === '/api/security/email/resend') {
       if (!user) { reply(res, 401, { error: 'Sign in first.' }); return true; }
       if (user.email_verified_at) { reply(res, 200, { ok: true, message: 'Your email is already verified.' }); return true; }
+      if (limitSecurity('verify:' + user.id, 3, 60 * 60 * 1000)) { reply(res, 429, { error: 'Too many verification emails were requested. Try again later.' }); return true; }
       await sendVerification(req, user);
       reply(res, 200, { ok: true, message: 'Verification email sent. Check your inbox and spam folder.' }); return true;
     }
@@ -188,14 +201,21 @@ export async function handleSecurityRequest(req, res, pathname) {
     if (pathname === '/api/security/password/forgot') {
       const identity = typeof data.identity === 'string' ? data.identity.trim().toLowerCase() : '';
       if (!identity || identity.length > 254) { reply(res, 400, { error: 'Enter the email address or username on your account.' }); return true; }
+      if (limitSecurity('reset:' + hash(identity).toString('hex'), 5, 60 * 60 * 1000)) {
+        reply(res, 200, { ok: true, message: 'If that account exists and email delivery is configured, a password reset email will be sent.' }); return true;
+      }
       const result = await pool.query(`SELECT id, email FROM users WHERE (email_normalized = $1 OR username_normalized = $1)
         AND account_status = 'active' LIMIT 1`, [identity]);
       if (result.rowCount) {
         const token = await newToken('password_reset_tokens', result.rows[0].id, '30 minutes');
         const link = `${publicUrl(req)}/?resetPassword=${encodeURIComponent(token)}`;
-        await sendPortalEmail({ to: result.rows[0].email, subject: 'Reset your Portal password', text: `Reset your Portal password using this link: ${link}\nThis link expires in 30 minutes. If you did not request this, ignore this email.`, html: `<p>Reset your Portal password:</p><p><a href="${link}">Reset password</a></p><p>This link expires in 30 minutes.</p>` });
+        try {
+          await sendPortalEmail({ to: result.rows[0].email, subject: 'Reset your Portal password', text: `Reset your Portal password using this link: ${link}\nThis link expires in 30 minutes. If you did not request this, ignore this email.`, html: `<p>Reset your Portal password:</p><p><a href="${link}">Reset password</a></p><p>This link expires in 30 minutes.</p>` });
+        } catch (mailError) {
+          console.error('Portal password reset email delivery failed:', mailError.message);
+        }
       }
-      reply(res, 200, { ok: true, message: 'If that account exists, a password reset email has been sent.' }); return true;
+      reply(res, 200, { ok: true, message: 'If that account exists and email delivery is configured, a password reset email will be sent.' }); return true;
     }
 
     if (pathname === '/api/security/password/reset') {
@@ -232,6 +252,7 @@ export async function handleSecurityRequest(req, res, pathname) {
 
     if (pathname === '/api/security/2fa/enable') {
       if (!user) { reply(res, 401, { error: 'Sign in first.' }); return true; }
+      if (limitSecurity('2fa-enable:' + user.id, 10, 15 * 60 * 1000)) { reply(res, 429, { error: 'Too many authenticator attempts. Try again later.' }); return true; }
       const record = await pool.query('SELECT * FROM user_totp WHERE user_id = $1', [user.id]);
       if (!record.rowCount || !/^[0-9]{6}$/.test(String(data.code || ''))) { reply(res, 400, { error: 'Start setup and enter a six-digit code.' }); return true; }
       const secret = decryptSecret(record.rows[0]), step = Math.floor(Date.now() / 30_000);
@@ -253,6 +274,7 @@ export async function handleSecurityRequest(req, res, pathname) {
     if (pathname === '/api/security/account/delete') {
       if (!user) { reply(res, 401, { error: 'Sign in first.' }); return true; }
       if (String(data.confirmation || '') !== 'DELETE') { reply(res, 400, { error: 'Type DELETE to confirm account deletion.' }); return true; }
+      if (limitSecurity('account-delete:' + user.id, 5, 60 * 60 * 1000)) { reply(res, 429, { error: 'Too many account deletion attempts. Try again later.' }); return true; }
       const result = await pool.query('SELECT password_hash FROM users WHERE id = $1', [user.id]);
       const passwordOk = await argon2.verify(result.rows[0].password_hash, String(data.password || '')).catch(() => false);
       if (!passwordOk) { reply(res, 401, { error: 'Password is incorrect.' }); return true; }
