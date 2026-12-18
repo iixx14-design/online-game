@@ -526,7 +526,27 @@ async function loadModeration() {
       const row = document.createElement('div'); row.className = 'social-entry';
       const title = document.createElement('span'); title.textContent = report.category + ' · ' + report.reported_user + ' · ' + report.details;
       row.append(title);
-      for (const [label, status] of [['Mark actioned','actioned'],['Dismiss','dismissed']]) {
+      for (const [label, action] of [['Warn','warn'],['Suspend','suspend'],['Restore','restore']]) {
+        const accountButton = document.createElement('button');
+        accountButton.type = 'button'; accountButton.className = 'text-button'; accountButton.textContent = label;
+        accountButton.addEventListener('click', async () => {
+          accountButton.disabled = true;
+          try {
+            await socialRequest('/api/moderation/users/' + encodeURIComponent(report.reported_user_id) + '/decision', {
+              method: 'POST', headers: { 'content-type': 'application/json' },
+              body: JSON.stringify({ action, reason: report.category + ': ' + report.details })
+            });
+            if (action !== 'restore') {
+              await socialRequest('/api/moderation/reports/' + encodeURIComponent(report.id) + '/decision', {
+                method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'actioned' })
+              });
+            }
+            await loadModeration();
+          } catch (error) { $('#socialMessage').textContent = error.message; accountButton.disabled = false; }
+        });
+        row.append(accountButton);
+      }
+      for (const [label, status] of [['Mark reviewed','reviewing'],['Dismiss','dismissed']]) {
         const button = document.createElement('button'); button.type='button';button.className='text-button';button.textContent=label;
         button.addEventListener('click',async()=>{
           button.disabled=true;
