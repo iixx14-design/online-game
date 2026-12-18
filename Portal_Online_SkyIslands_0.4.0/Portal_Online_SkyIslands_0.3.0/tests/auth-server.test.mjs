@@ -1,12 +1,32 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import { createHmac } from 'node:crypto';
 import net from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const hasDatabase = Boolean(process.env.DATABASE_URL);
+
+function base32Decode(text) {
+  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+  let bits = 0, value = 0; const out = [];
+  for (const char of text.replace(/=+$/g, '').toUpperCase()) {
+    const index = alphabet.indexOf(char);
+    if (index < 0) throw new Error('Bad base32 secret');
+    value = (value << 5) | index; bits += 5;
+    if (bits >= 8) { out.push((value >>> (bits - 8)) & 255); bits -= 8; }
+  }
+  return Buffer.from(out);
+}
+function totpCode(secret, time = Date.now()) {
+  const step = Math.floor(time / 30_000);
+  const counter = Buffer.alloc(8); counter.writeBigUInt64BE(BigInt(step));
+  const digest = createHmac('sha1', base32Decode(secret)).update(counter).digest();
+  const offset = digest[digest.length - 1] & 15;
+  return String((digest.readUInt32BE(offset) & 0x7fffffff) % 1_000_000).padStart(6, '0');
+}
 
 async function freePort() {
   return await new Promise((resolve, reject) => {
@@ -23,7 +43,11 @@ test('account registration, session, logout and login work against PostgreSQL', 
   const port = await freePort();
   const child = spawn(process.execPath, ['server/server.js'], {
     cwd: ROOT,
-    env: { ...process.env, NODE_ENV: 'test', PORTAL_HOST: '127.0.0.1', PORTAL_PORT: String(port) },
+    env: {
+      ...process.env, NODE_ENV: 'test', PORTAL_HOST: '127.0.0.1', PORTAL_PORT: String(port),
+      PORTAL_PUBLIC_URL: `http://127.0.0.1:${port}`,
+      PORTAL_TOTP_ENCRYPTION_KEY: Buffer.alloc(32, 7).toString('base64')
+    },
     stdio: ['ignore', 'pipe', 'pipe']
   });
   let output = '';
@@ -87,9 +111,36 @@ test('account registration, session, logout and login work against PostgreSQL', 
   assert.equal(sessionList.sessions.length, 1);
   assert.equal(sessionList.sessions[0].is_current, true);
 
-  const nativeLogin = await fetch(`${base}/api/auth/native-login`, {
+  const twoFactorSetup = await fetch(`${base}/api/security/2fa/setup`, {
+    method: 'POST', headers: { cookie: newCookie, 'content-type': 'application/json' },
+    body: JSON.stringify({})
+  });
+  assert.equal(twoFactorSetup.status, 200);
+  const setupData = await twoFactorSetup.json();
+  assert.match(setupData.otpauthUrl, /^otpauth:\/\/totp\//);
+  const setupSecret = new URL(setupData.otpauthUrl).searchParams.get('secret');
+  assert.ok(setupSecret);
+  const futureCode = totpCode(setupSecret, Date.now() + 30_000);
+  const twoFactorEnable = await fetch(`${base}/api/security/2fa/enable`, {
+    method: 'POST', headers: { cookie: newCookie, 'content-type': 'application/json' },
+    body: JSON.stringify({ code: futureCode })
+  });
+  assert.equal(twoFactorEnable.status, 200, await twoFactorEnable.text());
+
+  const missingTwoFactor = await fetch(`${base}/api/auth/native-login`, {
     method: 'POST', headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ identity: email, password })
+  });
+  assert.equal(missingTwoFactor.status, 401);
+  const invalidReset = await fetch(`${base}/api/security/password/reset`, {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ token: 'not-a-real-reset-token', password: 'a much stronger password 987!' })
+  });
+  assert.equal(invalidReset.status, 400);
+
+  const nativeLogin = await fetch(`${base}/api/auth/native-login`, {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ identity: email, password, twoFactorCode: futureCode })
   });
   assert.equal(nativeLogin.status, 200);
   const nativeData = await nativeLogin.json();
@@ -202,4 +253,19 @@ test('account registration, session, logout and login work against PostgreSQL', 
     body: JSON.stringify({ username: 'x', email: 'bad', password: 'short' })
   });
   assert.equal(invalid.status, 400);
+
+  const deleteRegister = await fetch(`${base}/api/auth/register`, {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ username: `Delete_${suffix}`.slice(0,20), email: `delete_${suffix}@example.test`, password })
+  });
+  assert.equal(deleteRegister.status, 201);
+  const deleteCookie = (deleteRegister.headers.get('set-cookie') || '').split(';')[0];
+  const deletion = await fetch(`${base}/api/security/account/delete`, {
+    method: 'POST', headers: { cookie: deleteCookie, 'content-type': 'application/json' },
+    body: JSON.stringify({ password, confirmation: 'DELETE' })
+  });
+  assert.equal(deletion.status, 200, await deletion.text());
+  const deletedMe = await fetch(`${base}/api/auth/me`, { headers: { cookie: deleteCookie } });
+  assert.equal(deletedMe.status, 401);
+
 });
