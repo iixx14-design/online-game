@@ -6,7 +6,7 @@ import { readFile, stat } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { RoomHub } from './room-hub.js';
 import { WebSocketPeer } from './websocket-peer.js';
-import { handleAuthRequest, handleSocialRequest, authDatabaseReady } from './auth.js';
+import { handleAuthRequest, handleSocialRequest, authDatabaseReady, authenticateSession } from './auth.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const WEB_ROOT = path.join(ROOT, 'portal-web');
@@ -88,7 +88,7 @@ const server = http.createServer((req, res) => {
   void serveStatic(req, res);
 });
 
-server.on('upgrade', (req, socket, head) => {
+server.on('upgrade', async (req, socket, head) => {
   const url = new URL(req.url || '/', 'http://portal.local');
   if (url.pathname !== '/multiplayer' || String(req.headers.upgrade || '').toLowerCase() !== 'websocket') {
     socket.write('HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n');
@@ -96,15 +96,36 @@ server.on('upgrade', (req, socket, head) => {
     return;
   }
   const origin = req.headers.origin;
+  if (process.env.NODE_ENV === 'production' && !origin) {
+    socket.write('HTTP/1.1 403 Forbidden\\r\\nConnection: close\\r\\n\\r\\n');
+    socket.destroy();
+    return;
+  }
   if (origin) {
     try {
-      const originHost = new URL(origin).host;
-      if (originHost !== req.headers.host) throw new Error('Origin mismatch');
+      const parsedOrigin = new URL(origin);
+      const secureRequest = Boolean(req.socket.encrypted) || String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim() === 'https';
+      if (parsedOrigin.host !== req.headers.host || (process.env.NODE_ENV === 'production' && parsedOrigin.protocol !== 'https:' && !secureRequest)) throw new Error('Origin mismatch');
     } catch {
-      socket.write('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
+      socket.write('HTTP/1.1 403 Forbidden\\r\\nConnection: close\\r\\n\\r\\n');
       socket.destroy();
       return;
     }
+  }
+  let authenticatedUser = null;
+  try { authenticatedUser = await authenticateSession(req); }
+  catch (error) {
+    if (process.env.NODE_ENV === 'production') {
+      console.error('Multiplayer session check failed:', error.message);
+      socket.write('HTTP/1.1 503 Service Unavailable\\r\\nConnection: close\\r\\n\\r\\n');
+      socket.destroy();
+      return;
+    }
+  }
+  if (process.env.NODE_ENV === 'production' && !authenticatedUser) {
+    socket.write('HTTP/1.1 401 Unauthorized\\r\\nConnection: close\\r\\n\\r\\n');
+    socket.destroy();
+    return;
   }
   const key = req.headers['sec-websocket-key'];
   if (typeof key !== 'string' || req.headers['sec-websocket-version'] !== '13') {
@@ -118,6 +139,7 @@ server.on('upgrade', (req, socket, head) => {
     `Sec-WebSocket-Accept: ${accept}`, '\r\n'
   ].join('\r\n'));
   const peer = new WebSocketPeer(socket, head);
+  peer.portalUser = authenticatedUser ? { id: authenticatedUser.id, username: authenticatedUser.username } : null;
   peer.rateWindowAt = Date.now();
   peer.rateCount = 0;
   activePeers.add(peer);
