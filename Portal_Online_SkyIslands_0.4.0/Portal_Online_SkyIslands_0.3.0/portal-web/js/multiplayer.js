@@ -2,7 +2,7 @@ export class PortalMultiplayer {
   constructor({ onMessage = () => {}, onStatus = () => {}, apiBase = location.origin } = {}) {
     this.onMessage = onMessage;
     this.onStatus = onStatus;
-    this.apiBase = String(apiBase).replace(/\\/+$/, '');
+    this.apiBase = String(apiBase).replace(/\/+$/, '');
     this.socket = null;
     this.playerId = null;
     this.roomCode = null;
