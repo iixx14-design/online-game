@@ -6,7 +6,7 @@ This branch introduces the first persistent data model for Portal's account, pro
 
 Production requires PostgreSQL configured through the `DATABASE_URL` environment variable. Never commit the connection string or paste it into source files.
 
-Apply `migrations/001_platform_foundation.sql` once to a new PostgreSQL database using a trusted migration process. The migration uses PostgreSQL's built-in `gen_random_uuid()`.
+The server applies `migrations/001_platform_foundation.sql` automatically on its first account-service initialization. The migration uses PostgreSQL's built-in `gen_random_uuid()`. Keep the migration idempotent and review future schema changes before deploying them.
 
 ## Security requirements for the API implementation
 
