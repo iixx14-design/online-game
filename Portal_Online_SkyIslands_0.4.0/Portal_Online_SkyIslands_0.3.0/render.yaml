@@ -2,6 +2,7 @@ services:
   - type: web
     name: portal-friends-play
     runtime: node
+    rootDir: Portal_Online_SkyIslands_0.4.0/Portal_Online_SkyIslands_0.3.0
     plan: free
     region: frankfurt
     buildCommand: npm install --no-audit --no-fund && npm test
@@ -43,6 +44,7 @@ services:
   - type: web
     name: portal-game-sky-islands-survival-01
     runtime: node
+    rootDir: Portal_Online_SkyIslands_0.4.0/Portal_Online_SkyIslands_0.3.0
     plan: free
     region: frankfurt
     buildCommand: npm install --no-audit --no-fund
@@ -61,7 +63,7 @@ services:
       - key: PORTAL_SERVER_PROCESS_ID
         value: portal-sky-islands-survival-01
       - key: PORTAL_SERVER_CAPACITY
-        value: "48"
+        value: "16"
       - key: PORTAL_GAME_ID
         value: sky-islands-survival
       - key: PORTAL_SERVER_REGISTRATION_TOKEN
