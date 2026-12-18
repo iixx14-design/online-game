@@ -83,6 +83,7 @@ export class PortalMultiplayer {
       };
 
       socket.addEventListener('open', () => {
+        if (this.socket !== socket) return;
         try {
           socket.send(JSON.stringify({
             type: 'server_auth',
@@ -97,6 +98,7 @@ export class PortalMultiplayer {
       });
 
       socket.addEventListener('message', (event) => {
+        if (this.socket !== socket) return;
         let message;
         try { message = JSON.parse(event.data); } catch { return; }
         if (message.playerId) this.playerId = message.playerId;
@@ -122,6 +124,7 @@ export class PortalMultiplayer {
       });
 
       socket.addEventListener('close', () => {
+        if (this.socket !== socket) return;
         clearTimeout(timeout);
         this.#stopHeartbeat();
         this.connected = false;
@@ -131,6 +134,7 @@ export class PortalMultiplayer {
         if (!settled) fail(new Error('Connection to the dedicated Portal server was closed.'));
       });
       socket.addEventListener('error', () => {
+        if (this.socket !== socket) return;
         this.onStatus('Connection error');
         fail(new Error('Could not reach the dedicated Portal game server.'));
       });
