@@ -769,6 +769,7 @@ function wireInstall() {
   }
 }
 
+wireAccount();
 wireNavigation();
 wirePlayerButtons();
 wireKeyboard();
