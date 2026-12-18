@@ -107,6 +107,11 @@ CREATE UNIQUE INDEX IF NOT EXISTS game_servers_process_id_unique_idx
 ALTER TABLE game_server_members ADD COLUMN IF NOT EXISTS room_code VARCHAR(8);
 CREATE INDEX IF NOT EXISTS game_server_members_room_code_idx
   ON game_server_members(room_code) WHERE room_code IS NOT NULL;
+
+DELETE FROM game_server_members a USING game_server_members b
+WHERE a.user_id = b.user_id AND a.server_id < b.server_id;
+CREATE UNIQUE INDEX IF NOT EXISTS game_server_members_user_unique_idx
+  ON game_server_members(user_id);
 CREATE INDEX IF NOT EXISTS game_servers_live_region_idx
   ON game_servers(game_id, region, current_players, last_heartbeat_at)
   WHERE server_type = 'public' AND status = 'ready';
