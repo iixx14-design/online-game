@@ -126,7 +126,8 @@ function renderCatalog() {
     const description = document.createElement('p'); description.textContent = game.description || 'A Portal world.';
     const footer = document.createElement('div'); footer.className = 'game-card-footer';
     const tag = document.createElement('span'); tag.className = 'game-tag'; tag.textContent = game.category || 'World';
-    const play = document.createElement('button'); play.className = 'play-card-button'; play.textContent = 'PLAY';
+    const price = Number(game.price_bytes || 0);
+    const play = document.createElement('button'); play.className = 'play-card-button'; play.textContent = price > 0 ? 'BUY · ' + formatBytes(price) : 'PLAY';
     play.addEventListener('click', () => openCatalogGame(game));
     footer.append(tag, play); body.append(title, description, footer); card.append(cover, body); gameGrid.append(card);
   }
@@ -136,8 +137,35 @@ function renderCatalog() {
 async function openCatalogGame(game) {
   try {
     showToast('Loading world…');
-    const response = await fetch(game.scene);
-    if (!response.ok) throw new Error(`Could not load scene (${response.status}).`);
+    let response = await fetch(game.scene, { credentials: 'same-origin' });
+    if (response.status === 401 && Number(game.price_bytes || 0) > 0) {
+      $('#accountModal').hidden = false; $('#accountSignedOut').hidden = false;
+      setAccountMessage('Sign in before purchasing or playing this paid Portal world.');
+      throw new Error('Sign in to purchase this game.');
+    }
+    if (response.status === 403 && Number(game.price_bytes || 0) > 0) {
+      const price = Number(game.price_bytes);
+      if (!signedInUser) {
+        await refreshAccount();
+        if (!signedInUser) {
+          $('#accountModal').hidden = false; $('#accountSignedOut').hidden = false;
+          setAccountMessage('Sign in before purchasing this paid Portal world.');
+          throw new Error('Sign in to purchase this game.');
+        }
+      }
+      const accepted = window.confirm('Buy "' + game.title + '" for ' + formatBytes(price) + '?');
+      if (!accepted) return;
+      const purchase = await socialRequest('/api/games/' + encodeURIComponent(game.id) + '/purchase', {
+        method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}'
+      });
+      showToast('Purchased for ' + formatBytes(purchase.chargedBytes) + '. Loading world…');
+      await loadBytesWallet().catch(() => {});
+      response = await fetch(game.scene, { credentials: 'same-origin' });
+    }
+    if (!response.ok) {
+      const data = await response.json().catch(() => ({}));
+      throw new Error(data.error || 'Could not load scene (' + response.status + ').');
+    }
     const sceneText = await response.text();
     const scene = parseScene(sceneText);
     startGame(scene, game.title, game.creator || 'Portal creator', game.id, game.mode || '');
