@@ -18,4 +18,9 @@ test('Portal Player browser JavaScript parses and account controls are wired', a
   const html = await readFile(path.join(WEB, 'index.html'), 'utf8');
   assert.match(html, /id="accountForm"/);
   assert.match(html, /id="accountLogoutButton"/);
+  assert.match(html, /id="friendRequestForm"/);
+  assert.match(html, /id="friendsList"/);
+  assert.match(html, /id="incomingRequests"/);
+  assert.match(source, /function loadSocial\\s*\\(/);
+  assert.match(source, /wireAccount\\(\\);/);
 });
