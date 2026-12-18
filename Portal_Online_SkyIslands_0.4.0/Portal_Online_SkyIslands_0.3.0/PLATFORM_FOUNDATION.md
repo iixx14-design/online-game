@@ -1,6 +1,6 @@
 # Portal platform foundation
 
-This branch introduces the first persistent data model for Portal's account, profile, friend, moderation, game and server systems.
+This branch introduces Portal's first persistent account data model, browser registration/login UI, and initial authentication API. It is platform infrastructure; Sky Islands remains only one sample game in the Portal catalogue.
 
 ## Database
 
@@ -25,6 +25,18 @@ The server applies `migrations/001_platform_foundation.sql` automatically on its
 
 The existing prototype's WebSocket rooms are anonymous and in-memory. Do not treat the schema alone as authentication or matchmaking. The next implementation step must authenticate WebSocket upgrades and associate each peer with a verified user session. Public matchmaking must allocate capacity transactionally; a database row alone does not run a game process. Presence should be treated as short-lived heartbeat data, not a permanent account attribute.
 
-## Current status
+## Current implementation status
 
-This is a schema foundation only. It does not yet add registration/login routes, email delivery, authenticated WebSockets, friend APIs, or public matchmaking. Those require application code, configured database connectivity, and tests before deployment.
+Implemented on this branch:
+- PostgreSQL schema for accounts, sessions, profiles, friend relationships, blocks, reports, games and game servers.
+- POST /api/auth/register, POST /api/auth/login, GET /api/auth/me and POST /api/auth/logout.
+- Argon2id password hashing, random session tokens stored as SHA-256 hashes, HttpOnly/SameSite cookies, request-size checks, basic per-IP attempt limits and same-origin checks for production POST requests.
+- Portal browser-player account dialog wired to the account API, with login, registration and logout.
+
+Not implemented yet:
+- Email verification and password-reset delivery; the API explicitly tells newly registered users verification is not enabled.
+- Two-factor authentication, session/device management UI, account deletion and production-grade distributed rate limiting.
+- Authenticated WebSocket upgrades, friend-request APIs/UI, online presence, public matchmaking, server allocation and private-server management.
+- Publishing workflow, moderation console, Bytes wallet/purchases, achievements, developer earnings or the native Portal Player iOS/Android app.
+
+This branch has not been merged into main, deployed to Render, or verified against the live database. Run the test suite and complete a security review before deployment. The existing anonymous WebSocket room prototype remains separate and must not be treated as an authenticated platform multiplayer service.
