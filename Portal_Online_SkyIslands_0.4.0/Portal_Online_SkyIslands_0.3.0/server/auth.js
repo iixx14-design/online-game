@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import argon2 from 'argon2';
 import pg from 'pg';
 import { verifyTwoFactorCode } from './account-security.js';
+import { getPresence } from './presence.js';
 
 const { Pool } = pg;
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -470,7 +471,17 @@ export async function handleSocialRequest(req, res, pathname) {
           LEFT JOIN profiles p ON p.user_id = u.id
           WHERE r.sender_id = $1 AND r.status = 'pending' ORDER BY r.created_at DESC`, [user.id])
       ]);
-      json(res, 200, { friends: friends.rows, incoming: incoming.rows, outgoing: outgoing.rows });
+      const friendsWithPresence = friends.rows.map((friend) => {
+        const presence = getPresence(friend.id);
+        return {
+          ...friend,
+          online: Boolean(presence) || Boolean(friend.online),
+          game_id: presence?.gameId || friend.game_id || null,
+          game_title: presence ? null : friend.game_title || null,
+          room_code: presence?.roomCode || null
+        };
+      });
+      json(res, 200, { friends: friendsWithPresence, incoming: incoming.rows, outgoing: outgoing.rows });
       return true;
     }
 
@@ -530,7 +541,7 @@ export async function handleSocialRequest(req, res, pathname) {
       return true;
     }
 
-    const directJoinMatch = pathname.match(/^\/api\/friends\/([0-9a-f-]{36})\/join$/i);
+    const directJoinMatch = pathname.match(/^\\/api\\/friends\\/([0-9a-f-]{36})\\/join$/i);
     if (directJoinMatch && req.method === 'POST') {
       const targetId = directJoinMatch[1];
       const relationship = await pool.query(`SELECT 1 FROM friendships f
@@ -538,31 +549,9 @@ export async function handleSocialRequest(req, res, pathname) {
         AND NOT EXISTS (SELECT 1 FROM user_blocks b WHERE
           (b.blocker_id = $1 AND b.blocked_id = $2) OR (b.blocker_id = $2 AND b.blocked_id = $1))`, [user.id, targetId]);
       if (!relationship.rowCount) { json(res, 403, { error: 'You can only join a friend who is still on your friends list.' }); return true; }
-      const client = await pool.connect();
-      const reservationToken = randomBytes(32).toString('base64url');
-      try {
-        await client.query('BEGIN');
-        const server = await client.query(`SELECT s.id, s.game_id, s.endpoint_url, s.capacity, s.current_players, g.title AS game_title
-          FROM game_server_members m JOIN game_servers s ON s.id = m.server_id
-          JOIN games g ON g.id = s.game_id
-          WHERE m.user_id = $1 AND s.status = 'ready' AND s.endpoint_url IS NOT NULL
-            AND s.last_heartbeat_at > now() - interval '30 seconds' AND s.current_players < s.capacity
-            AND g.visibility = 'public' AND g.moderation_status = 'approved'
-          ORDER BY m.joined_at DESC LIMIT 1 FOR UPDATE OF s SKIP LOCKED`, [targetId]);
-        if (!server.rowCount) { await client.query('ROLLBACK'); json(res, 409, { error: 'Your friend is not currently in a joinable public server.' }); return true; }
-        const selected = server.rows[0];
-        await client.query(`UPDATE game_servers SET current_players = current_players + 1,
-          status = CASE WHEN current_players + 1 >= capacity THEN 'full' ELSE status END,
-          updated_at = now() WHERE id = $1`, [selected.id]);
-        const reservation = await client.query(`INSERT INTO server_join_reservations
-          (server_id, user_id, reservation_token_hash, expires_at)
-          VALUES ($1, $2, $3, now() + interval '60 seconds') RETURNING id, expires_at`,
-          [selected.id, user.id, sha256(reservationToken)]);
-        await client.query('COMMIT');
-        json(res, 200, { gameId: selected.game_id, gameTitle: selected.game_title, serverId: selected.id,
-          endpointUrl: selected.endpoint_url, reservationId: reservation.rows[0].id,
-          reservationToken, expiresAt: reservation.rows[0].expires_at });
-      } catch (error) { await client.query('ROLLBACK'); throw error; } finally { client.release(); }
+      const presence = getPresence(targetId);
+      if (!presence) { json(res, 409, { error: 'Your friend is not currently in a Portal game.' }); return true; }
+      json(res, 200, { gameId: presence.gameId, roomCode: presence.roomCode });
       return true;
     }
 
