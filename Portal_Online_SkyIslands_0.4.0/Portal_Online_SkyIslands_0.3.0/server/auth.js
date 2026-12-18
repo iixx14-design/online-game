@@ -143,7 +143,7 @@ async function currentUser(req) {
   const token = getCookie(req, SESSION_COOKIE);
   if (!token || token.length > 128) return null;
   const result = await pool.query(
-    `SELECT u.id, u.username, u.email_verified_at, u.account_status, p.display_name, p.avatar_url
+    `SELECT u.id, u.username, u.email_verified_at, u.account_status, p.display_name, p.avatar_url, s.id AS session_id, s.created_at AS session_created_at, s.last_seen_at AS session_last_seen_at
      FROM user_sessions s JOIN users u ON u.id = s.user_id
      LEFT JOIN profiles p ON p.user_id = u.id
      WHERE s.token_hash = $1 AND s.revoked_at IS NULL AND s.expires_at > now()
@@ -246,6 +246,31 @@ export async function handleAuthRequest(req, res, pathname) {
         return true;
       }
       json(res, 200, { user: { id: user.id, username: user.username, displayName: user.display_name || user.username, avatarUrl: user.avatar_url, emailVerified: Boolean(user.email_verified_at) } });
+      return true;
+    }
+
+    if (pathname === '/api/auth/sessions' && req.method === 'GET') {
+      const result = await pool.query(`SELECT id, created_at, last_seen_at, expires_at, user_agent,
+        (id = $2) AS current
+        FROM user_sessions WHERE user_id = $1 AND revoked_at IS NULL AND expires_at > now()
+        ORDER BY last_seen_at DESC`, [user.id, user.session_id]);
+      json(res, 200, { sessions: result.rows });
+      return true;
+    }
+
+    const sessionMatch = pathname.match(/^\\/api\\/auth\\/sessions\\/([0-9a-f-]{36})$/i);
+    if (sessionMatch && req.method === 'DELETE') {
+      const result = await pool.query(`UPDATE user_sessions SET revoked_at = now()
+        WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL RETURNING id`, [sessionMatch[1], user.id]);
+      if (result.rowCount && sessionMatch[1] === user.session_id) {
+        json(res, 200, { ok: true, revoked: true }, { 'set-cookie': cookieHeader('', true) });
+      } else json(res, 200, { ok: true, revoked: result.rowCount > 0 });
+      return true;
+    }
+
+    if (pathname === '/api/auth/logout-all' && req.method === 'POST') {
+      await pool.query('UPDATE user_sessions SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL', [user.id]);
+      json(res, 200, { ok: true }, { 'set-cookie': cookieHeader('', true) });
       return true;
     }
 
