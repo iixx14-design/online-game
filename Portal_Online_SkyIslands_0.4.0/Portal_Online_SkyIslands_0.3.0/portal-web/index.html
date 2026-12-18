@@ -78,7 +78,7 @@
       <div>
         <p class="eyebrow">Made something?</p>
         <h2>Bring your world to Portal.</h2>
-        <p>Open a saved <code>.cpworld</code> scene here to try the browser player. Public publishing and account services will connect later.</p>
+        <p>Build and publish worlds with Portal Studio. Submitted worlds are reviewed before appearing publicly.</p>
       </div>
       <label class="button button-secondary" for="sceneUploadBottom">Open scene</label>
       <input id="sceneUploadBottom" class="visually-hidden" type="file" accept=".cpworld,.world,text/plain">
@@ -87,7 +87,7 @@
     <section id="aboutSection" class="about-section" hidden>
       <p class="eyebrow">About Portal</p>
       <h2>One platform. Different worlds.</h2>
-      <p>This is Portal's early browser-player preview. It runs compatible saved scenes in your browser and supports private multiplayer rooms when hosted. Player accounts, public matchmaking and Bytes purchases are not connected in this preview.</p>
+      <p>This is Portal's early browser-player preview. It runs compatible saved scenes in your browser and supports private multiplayer rooms when hosted. Accounts, friends, creator publishing and Bytes wallet foundations are available on the Portal development branch.</p>
     </section>
   </main>
 
@@ -235,6 +235,24 @@
             <button class="button button-secondary" id="enableTwoFactorButton" type="button">Enable two-factor</button>
           </div>
           <button class="text-button" id="disableTwoFactorButton" type="button">Disable two-factor authentication</button>
+        </section>
+        <section class="account-security-panel">
+          <h3 class="field-label">Bytes wallet</h3>
+          <p class="wallet-balance" id="bytesBalance">— B</p>
+          <p class="friends-footnote" id="developerEarnings">Developer earnings: 0 B</p>
+          <div id="bytesPacks" class="bytes-packs"></div>
+          <div id="bytesTransactions" class="social-list"></div>
+        </section>
+        <section class="account-security-panel">
+          <h3 class="field-label">Your published worlds</h3>
+          <p class="friends-footnote">Draft and submit a world from Portal Studio. Approved worlds become discoverable in Portal.</p>
+          <div id="creatorGames" class="social-list"><span>Loading your creator library…</span></div>
+        </section>
+        <section class="account-security-panel" id="moderationPanel" hidden>
+          <h3 class="field-label">Moderation queue</h3>
+          <div id="moderationGames" class="social-list"></div>
+          <h3 class="field-label">Player reports</h3>
+          <div id="moderationReports" class="social-list"></div>
         </section>
         <section class="account-security-panel">
           <h3 class="field-label">Connect Portal Studio</h3>
