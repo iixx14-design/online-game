@@ -33,10 +33,13 @@ CREATE TABLE IF NOT EXISTS moderation_actions (
   moderator_id UUID NOT NULL REFERENCES users(id),
   game_id VARCHAR(64) REFERENCES games(id) ON DELETE SET NULL,
   report_id UUID REFERENCES user_reports(id) ON DELETE SET NULL,
+  target_user_id UUID REFERENCES users(id) ON DELETE SET NULL,
   action TEXT NOT NULL CHECK (action IN ('approved','rejected','disabled','dismissed','warned','suspended')),
   reason VARCHAR(2000) NOT NULL DEFAULT '',
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+ALTER TABLE moderation_actions ADD COLUMN IF NOT EXISTS target_user_id UUID REFERENCES users(id) ON DELETE SET NULL;
 
 CREATE TABLE IF NOT EXISTS bytes_wallets (
   user_id UUID PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
