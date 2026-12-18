@@ -287,7 +287,7 @@ export async function handleAuthRequest(req, res, pathname) {
     return true;
   } catch (error) {
     console.error('Authentication request failed:', error.message);
-    json(res, error.status || 503, { error: error.status ? error.message : 'Account service is temporarily unavailable.' });
+    json(res, error.status || 503, { error: error.status ? error.message : 'Account service is temporarily unavailable.', ...(process.env.NODE_ENV === 'test' ? { debug: error.message } : {}) });
     return true;
   }
 }
