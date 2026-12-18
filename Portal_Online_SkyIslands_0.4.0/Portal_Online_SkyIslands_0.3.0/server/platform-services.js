@@ -248,10 +248,20 @@ export async function handlePlatformRequest(req, res, pathname) {
 
     const sceneMatch = pathname.match(/^\/api\/games\/([a-zA-Z0-9_-]{1,64})\/scene$/);
     if (sceneMatch && req.method === 'GET') {
-      const result = await pool.query(`SELECT v.scene_document FROM games g JOIN game_versions v ON v.game_id = g.id AND v.version = g.current_version
+      const result = await pool.query(`SELECT v.scene_document, g.creator_id, g.price_bytes
+        FROM games g JOIN game_versions v ON v.game_id = g.id AND v.version = g.current_version
         WHERE g.id = $1 AND g.visibility = 'public' AND g.moderation_status = 'approved'`, [sceneMatch[1]]);
       if (!result.rowCount) { send(res, 404, { error: 'Published game not found.' }); return true; }
-      const sceneText = sceneToCpworld(result.rows[0].scene_document);
+      const game = result.rows[0];
+      if (Number(game.price_bytes) > 0) {
+        const buyer = await getUser(req);
+        if (!buyer) { send(res, 401, { error: 'Sign in to check game ownership.' }); return true; }
+        if (game.creator_id !== buyer.id) {
+          const ownership = await pool.query('SELECT 1 FROM game_purchases WHERE buyer_id = $1 AND game_id = $2', [buyer.id, sceneMatch[1]]);
+          if (!ownership.rowCount) { send(res, 403, { error: 'This game requires Bytes. Purchase it before playing.' }); return true; }
+        }
+      }
+      const sceneText = sceneToCpworld(game.scene_document);
       const output = Buffer.from(sceneText);
       res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8', 'content-length': output.length, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
       res.end(output); return true;
@@ -353,6 +363,25 @@ export async function handlePlatformRequest(req, res, pathname) {
         FROM user_reports r JOIN users a ON a.id = r.reporter_id JOIN users b ON b.id = r.reported_user_id
         WHERE r.status = 'open' ORDER BY r.created_at ASC LIMIT 100`);
       send(res, 200, { reports: result.rows }); return true;
+    }
+
+    if (pathname === '/api/bytes/packs' && req.method === 'GET') {
+      const packs = parsePacks().map((pack) => ({
+        id: pack.id, name: pack.name || (pack.bytes + ' Portal Bytes'),
+        bytes: pack.bytes, priceMinor: pack.priceMinor, currency: pack.currency || 'eur'
+      }));
+      send(res, 200, { packs }); return true;
+    }
+
+    const reportDecision = pathname.match(/^\\/api\\/moderation\\/reports\\/([0-9a-f-]{36})\\/decision$/i);
+    if (reportDecision && req.method === 'POST') {
+      const user = await requireUser(req, res); if (!user || !admin(user, res)) return true;
+      const data = await readBody(req), action = String(data.action || ''), reason = String(data.reason || '').slice(0, 2000);
+      if (!['actioned','dismissed','reviewing'].includes(action)) { send(res, 400, { error: 'Action must be actioned, dismissed or reviewing.' }); return true; }
+      const result = await pool.query('UPDATE user_reports SET status = $2 WHERE id = $1 AND status <> $3 RETURNING id, reported_user_id', [reportDecision[1], action, 'dismissed']);
+      if (!result.rowCount) { send(res, 404, { error: 'Open report not found.' }); return true; }
+      await pool.query('INSERT INTO moderation_actions (moderator_id, report_id, action, reason) VALUES ($1, $2, $3, $4)', [user.id, reportDecision[1], action === 'actioned' ? 'warned' : 'dismissed', reason]);
+      send(res, 200, { ok: true, status: action }); return true;
     }
 
     if (pathname === '/api/bytes/wallet' && req.method === 'GET') {
