@@ -406,3 +406,8 @@ export async function handleSocialRequest(req, res, pathname) {
     return true;
   }
 }
+
+export async function authenticateSession(req) {
+  await ensureDatabase();
+  return currentUser(req);
+}
