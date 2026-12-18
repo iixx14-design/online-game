@@ -10,5 +10,9 @@
   },
   "engines": {
     "node": ">=20"
+  },
+  "dependencies": {
+    "argon2": "^0.41.1",
+    "pg": "^8.16.3"
   }
 }
