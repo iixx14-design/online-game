@@ -706,8 +706,8 @@ function closeFriendsDialog() { $('#friendsModal').hidden = true; }
 function requirePortalAccount() {
   if (signedInUser) return true;
   $('#accountModal').hidden = false;
-  setAccountMessage('Create a Portal account or log in before joining multiplayer.');
   setAccountMode('login');
+  setAccountMessage('Create a Portal account or log in before joining multiplayer.');
   $('#accountIdentity').focus({ preventScroll: true });
   return false;
 }
