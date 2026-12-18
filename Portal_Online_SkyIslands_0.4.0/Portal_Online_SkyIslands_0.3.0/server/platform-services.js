@@ -359,6 +359,31 @@ export async function handlePlatformRequest(req, res, pathname) {
       const report = await pool.query('INSERT INTO user_reports (reporter_id, reported_user_id, category, details) VALUES ($1, $2, $3, $4) RETURNING id', [user.id, reportedUserId, category, details]);
       send(res, 201, { ok: true, reportId: report.rows[0].id }); return true;
     }
+    const userDecision = pathname.match(/^\/api\/moderation\/users\/([0-9a-f-]{36})\/decision$/i);
+    if (userDecision && req.method === 'POST') {
+      const moderator = await requireUser(req, res); if (!moderator || !admin(moderator, res)) return true;
+      const data = await readBody(req), action = String(data.action || ''), reason = String(data.reason || '').slice(0, 2000);
+      if (!['warn','suspend','restore'].includes(action)) { send(res, 400, { error: 'Action must be warn, suspend or restore.' }); return true; }
+      if (userDecision[1] === moderator.id) { send(res, 400, { error: 'Moderators cannot apply this action to their own account.' }); return true; }
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        const target = await client.query("SELECT id, account_status FROM users WHERE id = $1 AND account_status <> 'deleted' FOR UPDATE", [userDecision[1]]);
+        if (!target.rowCount) { await client.query('ROLLBACK'); send(res, 404, { error: 'Active account not found.' }); return true; }
+        if (action === 'suspend') {
+          await client.query("UPDATE users SET account_status = 'suspended', updated_at = now() WHERE id = $1", [userDecision[1]]);
+          await client.query('UPDATE user_sessions SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL', [userDecision[1]]);
+          await client.query('UPDATE user_sessions SET revoked_at = now() WHERE id IN (SELECT webview_session_id FROM native_access_tokens WHERE user_id = $1 AND webview_session_id IS NOT NULL)', [userDecision[1]]);
+          await client.query('UPDATE native_access_tokens SET revoked_at = now(), webview_session_id = NULL WHERE user_id = $1 AND revoked_at IS NULL', [userDecision[1]]);
+        } else if (action === 'restore') {
+          await client.query("UPDATE users SET account_status = 'active', updated_at = now() WHERE id = $1 AND account_status = 'suspended'", [userDecision[1]]);
+        }
+        await client.query('INSERT INTO moderation_actions (moderator_id, target_user_id, action, reason) VALUES ($1, $2, $3, $4)', [moderator.id, userDecision[1], action === 'warn' ? 'warned' : 'suspended', reason || (action === 'restore' ? 'Account restored.' : '')]);
+        await client.query('COMMIT');
+      } catch (error) { await client.query('ROLLBACK'); throw error; } finally { client.release(); }
+      send(res, 200, { ok: true, action }); return true;
+    }
+
     if (pathname === '/api/moderation/reports' && req.method === 'GET') {
       const user = await requireUser(req, res); if (!user || !admin(user, res)) return true;
       const result = await pool.query(`SELECT r.id, r.category, r.details, r.status, r.created_at,
@@ -381,7 +406,7 @@ export async function handlePlatformRequest(req, res, pathname) {
       const user = await requireUser(req, res); if (!user || !admin(user, res)) return true;
       const data = await readBody(req), action = String(data.action || ''), reason = String(data.reason || '').slice(0, 2000);
       if (!['actioned','dismissed','reviewing'].includes(action)) { send(res, 400, { error: 'Action must be actioned, dismissed or reviewing.' }); return true; }
-      const result = await pool.query('UPDATE user_reports SET status = $2 WHERE id = $1 AND status <> $3 RETURNING id, reported_user_id', [reportDecision[1], action, 'dismissed']);
+      const result = await pool.query('UPDATE user_reports SET status = $2 WHERE id = $1 AND status IN ('open','reviewing') RETURNING id, reported_user_id');
       if (!result.rowCount) { send(res, 404, { error: 'Open report not found.' }); return true; }
       await pool.query('INSERT INTO moderation_actions (moderator_id, report_id, action, reason) VALUES ($1, $2, $3, $4)', [user.id, reportDecision[1], action === 'actioned' ? 'warned' : 'dismissed', reason]);
       send(res, 200, { ok: true, status: action }); return true;
