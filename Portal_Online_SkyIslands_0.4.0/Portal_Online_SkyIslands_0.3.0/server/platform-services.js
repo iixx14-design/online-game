@@ -159,6 +159,28 @@ function validScene(value) {
   const entities = value.entities ?? value.objects;
   return Array.isArray(entities) && entities.length <= 20_000 && entities.every((item) => item && typeof item === 'object' && !Array.isArray(item));
 }
+function sceneToCpworld(value) {
+  const quote = (text) => String(text).replace(/\\\\/g, '\\\\\\\\').replace(/"/g, '\\\\"').replace(/\\n/g, '\\\\n').replace(/\\r/g, '\\\\r').replace(/\\t/g, '\\\\t');
+  const entities = value.entities ?? value.objects ?? [];
+  const rows = ['CODEPILOT_SCENE 2', String(entities.length)];
+  entities.forEach((item, index) => {
+    const id = Number(item.id ?? index + 1);
+    const position = Array.isArray(item.position) ? item.position : [0, 0, 0];
+    const rotation = Array.isArray(item.rotation) ? item.rotation : [0, 0, 0];
+    const scale = Array.isArray(item.scale) ? item.scale : Array.isArray(item.size) ? item.size : [3, 3, 3];
+    const values = [...position, ...rotation, ...scale];
+    if (!Number.isSafeInteger(id) || id < 1 || values.length !== 9 || values.some((n) => !Number.isFinite(Number(n))) || scale.some((n) => Number(n) <= 0)) throw new Error('Published scene contains invalid object transforms.');
+    rows.push([id, item.active === false ? 0 : 1, '"' + quote(item.name || ('Part ' + id)) + '"', ...values.map((n) => Number(n).toString())].join(' '));
+  });
+  const terrain = value.terrain || { enabled: false, width: 17, depth: 17, cellSize: 2, heights: Array(289).fill(0) };
+  const width = Number(terrain.width || 17), depth = Number(terrain.depth || 17);
+  if (!Number.isInteger(width) || !Number.isInteger(depth) || width < 2 || depth < 2 || width > 256 || depth > 256 || !Number.isFinite(Number(terrain.cellSize)) || Number(terrain.cellSize) <= 0) throw new Error('Published scene terrain is invalid.');
+  const heights = Array.isArray(terrain.heights) && terrain.heights.length === width * depth ? terrain.heights : Array(width * depth).fill(0);
+  if (heights.some((n) => !Number.isFinite(Number(n)))) throw new Error('Published scene terrain contains invalid heights.');
+  rows.push('TERRAIN ' + (terrain.enabled ? 1 : 0) + ' ' + width + ' ' + depth + ' ' + Number(terrain.cellSize || 2));
+  for (let z = 0; z < depth; z++) rows.push(heights.slice(z * width, (z + 1) * width).join(' '));
+  return rows.join('\\n') + '\\n';
+}
 export async function handlePlatformRequest(req, res, pathname) {
   const isPlatform = pathname.startsWith('/api/studio/') || pathname === '/api/catalog' || pathname.startsWith('/api/games/') ||
     pathname.startsWith('/api/developer/') || pathname.startsWith('/api/moderation/') ||
@@ -217,7 +239,10 @@ export async function handlePlatformRequest(req, res, pathname) {
       const result = await pool.query(`SELECT v.scene_document FROM games g JOIN game_versions v ON v.game_id = g.id AND v.version = g.current_version
         WHERE g.id = $1 AND g.visibility = 'public' AND g.moderation_status = 'approved'`, [sceneMatch[1]]);
       if (!result.rowCount) { send(res, 404, { error: 'Published game not found.' }); return true; }
-      send(res, 200, result.rows[0].scene_document); return true;
+      const sceneText = sceneToCpworld(result.rows[0].scene_document);
+      const output = Buffer.from(sceneText);
+      res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8', 'content-length': output.length, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
+      res.end(output); return true;
     }
 
     if (pathname === '/api/developer/games' && req.method === 'GET') {
@@ -372,7 +397,7 @@ export async function handlePlatformRequest(req, res, pathname) {
         await client.query('INSERT INTO game_purchases (buyer_id, developer_id, game_id, price_bytes) VALUES ($1, $2, $3, $4)', [buyer.id, item.creator_id, item.id, price]);
         await client.query(`INSERT INTO bytes_transactions (user_id, kind, amount_bytes, balance_delta, reference, metadata)
           VALUES ($1, 'game_purchase', $2, $3, $4, $5::jsonb)`, [buyer.id, price, -price, item.id, JSON.stringify({ developerShare, platformShare })]);
-        await client.query(`INSERT INTO bytes_transactions (user_id, kind, amount_bytes, earnings_delta, reference, metadata)
+        if (developerShare > 0) await client.query(`INSERT INTO bytes_transactions (user_id, kind, amount_bytes, earnings_delta, reference, metadata)
           VALUES ($1, 'developer_revenue', $2, $2, $3, $4::jsonb)`, [item.creator_id, developerShare, item.id, JSON.stringify({ sharePercent: 80, grossBytes: price })]);
         if (platformShare > 0) await client.query(`INSERT INTO bytes_transactions (user_id, kind, amount_bytes, reference, metadata)
           VALUES ($1, 'platform_revenue', $2, $3, $4::jsonb)`, [buyer.id, platformShare, item.id, JSON.stringify({ sharePercent: 20 })]);
@@ -395,7 +420,7 @@ export async function handlePlatformRequest(req, res, pathname) {
           WHERE game_id = $1 AND region = $2 AND server_type = 'public' AND status = 'ready'
             AND endpoint_url IS NOT NULL AND last_heartbeat_at > now() - interval '30 seconds'
             AND current_players < capacity ORDER BY current_players::decimal / capacity, created_at
-          FOR UPDATE SKIP LOCKED LIMIT 1`, [gameId, region]);
+          LIMIT 1 FOR UPDATE SKIP LOCKED`, [gameId, region]);
         if (!server.rowCount) { await client.query('ROLLBACK'); send(res, 503, { error: 'No game server is available in this region right now. Try again shortly.' }); return true; }
         const chosen = server.rows[0];
         await client.query('UPDATE game_servers SET current_players = current_players + 1, status = CASE WHEN current_players + 1 >= capacity THEN \'full\' ELSE status END, updated_at = now() WHERE id = $1', [chosen.id]);
