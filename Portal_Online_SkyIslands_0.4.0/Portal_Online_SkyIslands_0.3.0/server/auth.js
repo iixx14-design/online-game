@@ -144,19 +144,37 @@ async function createSession(userId, req, res) {
 
 async function currentUser(req) {
   const token = getCookie(req, SESSION_COOKIE);
-  if (!token || token.length > 128) return null;
-  const result = await pool.query(
-    `SELECT u.id, u.username, u.email_verified_at, u.account_status, p.display_name, p.avatar_url, s.id AS session_id, s.created_at AS session_created_at, s.last_seen_at AS session_last_seen_at
-     FROM user_sessions s JOIN users u ON u.id = s.user_id
+  if (token && token.length <= 128) {
+    const result = await pool.query(
+      `SELECT u.id, u.username, u.email, u.email_verified_at, u.account_status, p.display_name, p.avatar_url,
+        s.id AS session_id, s.created_at AS session_created_at, s.last_seen_at AS session_last_seen_at, 'browser' AS session_type
+       FROM user_sessions s JOIN users u ON u.id = s.user_id
+       LEFT JOIN profiles p ON p.user_id = u.id
+       WHERE s.token_hash = $1 AND s.revoked_at IS NULL AND s.expires_at > now()
+         AND u.account_status = 'active'
+       LIMIT 1`,
+      [sha256(token)]
+    );
+    if (result.rowCount) {
+      await pool.query('UPDATE user_sessions SET last_seen_at = now() WHERE token_hash = $1', [sha256(token)]);
+      return result.rows[0];
+    }
+  }
+  const bearer = String(req.headers.authorization || '').match(/^Bearer\\s+([A-Za-z0-9_-]{20,128})$/i)?.[1];
+  if (!bearer) return null;
+  const native = await pool.query(
+    `SELECT u.id, u.username, u.email, u.email_verified_at, u.account_status, p.display_name, p.avatar_url,
+      t.id AS session_id, t.created_at AS session_created_at, t.last_used_at AS session_last_seen_at, 'native' AS session_type
+     FROM native_access_tokens t JOIN users u ON u.id = t.user_id
      LEFT JOIN profiles p ON p.user_id = u.id
-     WHERE s.token_hash = $1 AND s.revoked_at IS NULL AND s.expires_at > now()
+     WHERE t.token_hash = $1 AND t.revoked_at IS NULL AND t.expires_at > now()
        AND u.account_status = 'active'
      LIMIT 1`,
-    [sha256(token)]
+    [sha256(bearer)]
   );
-  if (!result.rowCount) return null;
-  await pool.query('UPDATE user_sessions SET last_seen_at = now() WHERE token_hash = $1', [sha256(token)]);
-  return result.rows[0];
+  if (!native.rowCount) return null;
+  await pool.query('UPDATE native_access_tokens SET last_used_at = now() WHERE token_hash = $1', [sha256(bearer)]);
+  return native.rows[0];
 }
 
 export async function handleAuthRequest(req, res, pathname) {
@@ -170,6 +188,57 @@ export async function handleAuthRequest(req, res, pathname) {
     if (req.method === 'POST' && !requestAllowed(req)) {
       json(res, 403, { error: 'Request origin was not accepted.' });
       return true;
+    }
+
+    if (pathname === '/api/auth/native-login' && req.method === 'POST') {
+      if (rateLimited(req, 'native-login')) { json(res, 429, { error: 'Too many login attempts. Try again later.' }); return true; }
+      const body = await readJson(req);
+      const identity = typeof body.identity === 'string' ? body.identity.trim().toLowerCase() : '';
+      const password = typeof body.password === 'string' ? body.password : '';
+      if (!identity || !password || identity.length > 254 || Buffer.byteLength(password, 'utf8') > 1024) {
+        json(res, 400, { error: 'Enter your username or email and password.' }); return true;
+      }
+      const result = await pool.query(
+        `SELECT id, username, email, password_hash, email_verified_at, account_status
+         FROM users WHERE username_normalized = $1 OR email_normalized = $1 LIMIT 1`, [identity]
+      );
+      const user = result.rows[0];
+      const passwordMatches = await argon2.verify(user?.password_hash || await dummyPasswordHash, password).catch(() => false);
+      if (!user || user.account_status !== 'active' || !passwordMatches) {
+        json(res, 401, { error: 'Invalid username/email or password.' }); return true;
+      }
+      const twoFactor = await pool.query('SELECT enabled FROM user_totp WHERE user_id = $1', [user.id]);
+      if (twoFactor.rows[0]?.enabled && !(await verifyTwoFactorCode(user.id, body.twoFactorCode))) {
+        json(res, 401, { error: 'Enter a valid six-digit authenticator code.' }); return true;
+      }
+      const accessToken = randomBytes(32).toString('base64url');
+      const expiresAt = await pool.query(`INSERT INTO native_access_tokens (user_id, token_hash, expires_at)
+        VALUES ($1, $2, now() + interval '30 days') RETURNING expires_at`, [user.id, sha256(accessToken)]);
+      json(res, 200, { accessToken, tokenType: 'Bearer', expiresAt: expiresAt.rows[0].expires_at,
+        user: { id: user.id, username: user.username, emailVerified: Boolean(user.email_verified_at) } });
+      return true;
+    }
+
+    if (pathname === '/api/auth/native-logout' && req.method === 'POST') {
+      const bearer = String(req.headers.authorization || '').match(/^Bearer\\s+([A-Za-z0-9_-]{20,128})$/i)?.[1];
+      if (bearer) await pool.query('UPDATE native_access_tokens SET revoked_at = now() WHERE token_hash = $1 AND revoked_at IS NULL', [sha256(bearer)]);
+      json(res, 200, { ok: true }); return true;
+    }
+
+    if (pathname === '/api/auth/native-webview' && req.method === 'GET') {
+      const user = await currentUser(req);
+      if (!user || user.session_type !== 'native') { json(res, 401, { error: 'A valid Portal Player session is required.' }); return true; }
+      const game = String(new URL(req.url, 'http://portal.local').searchParams.get('game') || '');
+      if (!/^[a-zA-Z0-9_-]{1,64}$/.test(game)) { json(res, 400, { error: 'Invalid game identifier.' }); return true; }
+      const token = randomBytes(32).toString('base64url');
+      await pool.query(
+        `INSERT INTO user_sessions (user_id, token_hash, expires_at, user_agent)
+         VALUES ($1, $2, now() + interval '12 hours', $3)`,
+        [user.id, sha256(token), String(req.headers['user-agent'] || 'Portal Player WebView').slice(0, 512)]
+      );
+      const location = '/?game=' + encodeURIComponent(game);
+      res.writeHead(303, { location, 'set-cookie': cookieHeader(token), 'cache-control': 'no-store' });
+      res.end(); return true;
     }
 
     if (pathname === '/api/auth/register' && req.method === 'POST') {
