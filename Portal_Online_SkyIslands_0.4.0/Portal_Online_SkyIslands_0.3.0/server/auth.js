@@ -147,7 +147,7 @@ async function currentUser(req) {
   const token = getCookie(req, SESSION_COOKIE);
   if (token && token.length <= 128) {
     const result = await pool.query(
-      `SELECT u.id, u.username, u.email, u.email_verified_at, u.account_status, p.display_name, p.avatar_url,
+      `SELECT u.id, u.username, u.email, u.email_verified_at, u.role, u.account_status, p.display_name, p.avatar_url,
         s.id AS session_id, s.created_at AS session_created_at, s.last_seen_at AS session_last_seen_at, 'browser' AS session_type
        FROM user_sessions s JOIN users u ON u.id = s.user_id
        LEFT JOIN profiles p ON p.user_id = u.id
@@ -216,7 +216,7 @@ export async function handleAuthRequest(req, res, pathname) {
       const expiresAt = await pool.query(`INSERT INTO native_access_tokens (user_id, token_hash, expires_at)
         VALUES ($1, $2, now() + interval '30 days') RETURNING expires_at`, [user.id, sha256(accessToken)]);
       json(res, 200, { accessToken, tokenType: 'Bearer', expiresAt: expiresAt.rows[0].expires_at,
-        user: { id: user.id, username: user.username, emailVerified: Boolean(user.email_verified_at) } });
+        user: { id: user.id, username: user.username, emailVerified: Boolean(user.email_verified_at), role: user.role || 'player' } });
       return true;
     }
 
