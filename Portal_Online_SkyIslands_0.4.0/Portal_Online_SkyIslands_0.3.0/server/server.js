@@ -161,8 +161,8 @@ server.on('upgrade', async (req, socket, head) => {
       if (peer.rateCount > 18) { peer.send(JSON.stringify({ type: 'error', message: 'Too many actions. Please slow down.' })); return; }
     }
     switch (message.type) {
-      case 'create': hub.createRoom(peer, message.name, message.gameId); break;
-      case 'join': hub.joinRoom(peer, message.roomCode, message.name, message.gameId); break;
+      case 'create': hub.createRoom(peer, peer.portalUser?.username || message.name, message.gameId); break;
+      case 'join': hub.joinRoom(peer, message.roomCode, peer.portalUser?.username || message.name, message.gameId); break;
       case 'state': hub.updateState(peer, message.state); break;
       case 'open_cache': hub.openNearestCache(peer); break;
       case 'build_bridge': hub.buildBridgeBlock(peer); break;
