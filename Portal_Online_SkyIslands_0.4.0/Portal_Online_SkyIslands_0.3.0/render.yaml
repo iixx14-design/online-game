@@ -11,3 +11,31 @@ services:
     envVars:
       - key: NODE_ENV
         value: production
+      - key: PORTAL_PUBLIC_URL
+        value: https://portal-friends-play.onrender.com
+      - key: DATABASE_URL
+        sync: false
+      - key: SMTP_HOST
+        sync: false
+      - key: SMTP_PORT
+        sync: false
+      - key: SMTP_SECURE
+        sync: false
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASS
+        sync: false
+      - key: SMTP_FROM
+        sync: false
+      - key: PORTAL_TOTP_ENCRYPTION_KEY
+        sync: false
+      - key: STRIPE_SECRET_KEY
+        sync: false
+      - key: STRIPE_WEBHOOK_SECRET
+        sync: false
+      - key: PORTAL_BYTES_PACKS_JSON
+        sync: false
+      - key: PORTAL_ADMIN_EMAILS
+        sync: false
+      - key: PORTAL_SERVER_REGISTRATION_TOKEN
+        sync: false
