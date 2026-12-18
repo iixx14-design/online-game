@@ -68,6 +68,8 @@ async function ensureDatabase() {
         if (!initialized) {
           const sql = await readFile(path.join(ROOT, 'migrations', '001_platform_foundation.sql'), 'utf8');
           await client.query(sql);
+          const servicesSql = await readFile(path.join(ROOT, 'migrations', '002_portal_services.sql'), 'utf8');
+          await client.query(servicesSql);
           initialized = true;
         }
       } finally {
