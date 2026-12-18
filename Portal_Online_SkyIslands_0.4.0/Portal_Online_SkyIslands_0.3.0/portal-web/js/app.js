@@ -291,6 +291,7 @@ async function refreshAccount() {
     const data = await response.json();
     signedInUser = data.user || null;
     renderAccount();
+    if (signedInUser) loadSocial().catch((error) => { $('#socialMessage').textContent = error.message; });
   } catch { signedInUser = null; renderAccount(); }
 }
 async function submitAccount(event) {
@@ -313,6 +314,7 @@ async function submitAccount(event) {
     signedInUser = data.user || null;
     $('#accountPassword').value = '';
     renderAccount();
+    if (signedInUser) loadSocial().catch((error) => { $('#socialMessage').textContent = error.message; });
     setAccountMessage(data.message || 'You are signed in.');
     showToast(accountMode === 'register' ? 'Portal account created.' : 'Welcome back.');
     window.setTimeout(() => { $('#accountModal').hidden = true; }, 650);
