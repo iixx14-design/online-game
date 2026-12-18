@@ -21,6 +21,6 @@ test('Portal Player browser JavaScript parses and account controls are wired', a
   assert.match(html, /id="friendRequestForm"/);
   assert.match(html, /id="friendsList"/);
   assert.match(html, /id="incomingRequests"/);
-  assert.match(source, /function loadSocial\\s*\\(/);
-  assert.match(source, /wireAccount\\(\\);/);
+  assert.match(source, /function loadSocial\s*\(/);
+  assert.match(source, /wireAccount\(\);/);
 });
