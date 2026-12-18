@@ -228,15 +228,21 @@ export async function handleAuthRequest(req, res, pathname) {
     if (pathname === '/api/auth/native-webview' && req.method === 'GET') {
       const user = await currentUser(req);
       if (!user || user.session_type !== 'native') { json(res, 401, { error: 'A valid Portal Player session is required.' }); return true; }
-      const game = String(new URL(req.url, 'http://portal.local').searchParams.get('game') || '');
+      const sourceUrl = new URL(req.url, 'http://portal.local');
+      const game = String(sourceUrl.searchParams.get('game') || '');
       if (!/^[a-zA-Z0-9_-]{1,64}$/.test(game)) { json(res, 400, { error: 'Invalid game identifier.' }); return true; }
+      const launchParams = new URLSearchParams({ game });
+      const joinCode = String(sourceUrl.searchParams.get('join') || '').toUpperCase();
+      if (joinCode && /^[A-Z0-9]{4,8}$/.test(joinCode)) launchParams.set('join', joinCode);
+      if (sourceUrl.searchParams.get('createRoom') === '1') launchParams.set('createRoom', '1');
+      if (sourceUrl.searchParams.get('quickJoin') === '1') launchParams.set('quickJoin', '1');
       const token = randomBytes(32).toString('base64url');
       await pool.query(
         `INSERT INTO user_sessions (user_id, token_hash, expires_at, user_agent)
          VALUES ($1, $2, now() + interval '12 hours', $3)`,
         [user.id, sha256(token), String(req.headers['user-agent'] || 'Portal Player WebView').slice(0, 512)]
       );
-      const location = '/?game=' + encodeURIComponent(game);
+      const location = '/?' + launchParams.toString();
       res.writeHead(303, { location, 'set-cookie': cookieHeader(token), 'cache-control': 'no-store' });
       res.end(); return true;
     }
