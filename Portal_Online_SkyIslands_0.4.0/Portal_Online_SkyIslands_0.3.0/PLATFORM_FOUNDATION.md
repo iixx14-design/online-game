@@ -36,7 +36,7 @@ Implemented on this branch:
 Not implemented yet:
 - Email verification and password-reset delivery; the API explicitly tells newly registered users verification is not enabled.
 - Two-factor authentication, session/device management UI, account deletion and production-grade distributed rate limiting.
-- Authenticated WebSocket upgrades, live online presence, public matchmaking, server allocation and private-server management.
+- Live online presence, public matchmaking, server allocation and private-server management.
 - Publishing workflow, moderation console, Bytes wallet/purchases, achievements, developer earnings or the native Portal Player iOS/Android app.
 
 This branch has not been merged into main, deployed to Render, or verified against the live database. Run the test suite and complete a security review before deployment. The existing anonymous WebSocket room prototype remains separate and must not be treated as an authenticated platform multiplayer service.
