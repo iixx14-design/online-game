@@ -161,7 +161,7 @@ async function currentUser(req) {
       return result.rows[0];
     }
   }
-  const bearer = String(req.headers.authorization || '').match(/^Bearer\\s+([A-Za-z0-9_-]{20,128})$/i)?.[1];
+  const bearer = String(req.headers.authorization || '').match(/^Bearer\s+([A-Za-z0-9_-]{20,128})$/i)?.[1];
   if (!bearer) return null;
   const native = await pool.query(
     `SELECT u.id, u.username, u.email, u.email_verified_at, u.account_status, p.display_name, p.avatar_url,
@@ -221,7 +221,7 @@ export async function handleAuthRequest(req, res, pathname) {
     }
 
     if (pathname === '/api/auth/native-logout' && req.method === 'POST') {
-      const bearer = String(req.headers.authorization || '').match(/^Bearer\\s+([A-Za-z0-9_-]{20,128})$/i)?.[1];
+      const bearer = String(req.headers.authorization || '').match(/^Bearer\s+([A-Za-z0-9_-]{20,128})$/i)?.[1];
       if (bearer) {
         const tokenHash = sha256(bearer);
         const client = await pool.connect();
@@ -247,7 +247,7 @@ export async function handleAuthRequest(req, res, pathname) {
       if (joinCode && /^[A-Z0-9]{4,8}$/.test(joinCode)) launchParams.set('join', joinCode);
       if (sourceUrl.searchParams.get('createRoom') === '1') launchParams.set('createRoom', '1');
       if (sourceUrl.searchParams.get('quickJoin') === '1') launchParams.set('quickJoin', '1');
-      const bearer = String(req.headers.authorization || '').match(/^Bearer\\s+([A-Za-z0-9_-]{20,128})$/i)?.[1];
+      const bearer = String(req.headers.authorization || '').match(/^Bearer\s+([A-Za-z0-9_-]{20,128})$/i)?.[1];
       if (!bearer) { json(res, 401, { error: 'Native app session is missing.' }); return true; }
       const token = randomBytes(32).toString('base64url');
       const client = await pool.connect();
