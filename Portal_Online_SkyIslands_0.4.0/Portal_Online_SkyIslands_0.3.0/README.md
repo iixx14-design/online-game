@@ -36,7 +36,7 @@ These features are in active development and CI-tested in their respective proje
 
 The desktop editor is an early object editor with an isometric canvas preview, not a complete 3D engine. The native app currently passes TypeScript and Expo web-export CI, but a signed iOS/Android release build and physical-device validation are still required.
 
-The public quick-play and direct-friend-join implementation still uses process-local rooms. The dedicated-server registry is not yet a deployed multi-region game fleet; rooms can be lost when the service restarts. Player movement is still client-reported and is not suitable for competitive anti-cheat or public ranked play. Complete a security review, production smoke test, backup/restore test and load test before public launch.
+The dedicated-hosting path now includes a separate WebSocket game-server process, PostgreSQL server registry/reservations/membership, direct friend-room routing, a Render Free-only provisioner, and a manual GitHub Actions workflow that can create one isolated service per approved public game process. Each service runs its own in-memory RoomHub; PostgreSQL is the shared control plane, not a replicated simulation store. Provisioning is manual, not automatic autoscaling. The development branch has not been deployed or used to create additional live Render services yet. Render Free services can sleep when idle, so this is not guaranteed 24/7 hosting. Player movement is still client-reported and is not suitable for competitive anti-cheat or public ranked play. Complete a security review, production smoke test, backup/restore test and load test before public launch.
 
 ## Run locally
 
