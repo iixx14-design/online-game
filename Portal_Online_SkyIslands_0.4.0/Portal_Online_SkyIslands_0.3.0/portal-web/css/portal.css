@@ -252,3 +252,20 @@ code { color:#c8baff; }
   .sky-action-button { min-height:38px; padding:7px 6px; font-size:9px; }
   .sky-notice { font-size:8px; }
 }
+
+/* Portal account dialog */
+.account-modal { position:fixed;inset:0;z-index:110;display:grid;place-items:center;padding:18px; }
+.account-modal[hidden] { display:none; }
+.account-backdrop { position:absolute;inset:0;background:rgba(4,7,15,.78);backdrop-filter:blur(8px); }
+.account-card { position:relative;width:min(440px,100%);padding:24px;border:1px solid rgba(176,157,255,.22);border-radius:22px;background:#171c2b;box-shadow:0 24px 90px rgba(0,0,0,.5); }
+.account-heading { display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:18px; }
+.account-heading h2 { margin:2px 0 0;font-size:25px;letter-spacing:-.04em; }
+.account-tabs { display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:4px;border:1px solid rgba(190,202,235,.12);border-radius:12px;background:#101522; }
+.account-tab { min-height:38px;border:0;border-radius:9px;background:transparent;color:#9da8c0;font:inherit;font-size:12px;font-weight:800;cursor:pointer; }
+.account-tab.active { background:#55448f;color:#fff; }
+.account-submit { width:100%;min-height:45px;margin-top:16px; }
+.account-message { min-height:18px;margin:12px 0 0;color:#c7b9ff;font-size:12px;line-height:1.45; }
+.account-message.error { color:#ff9eae; }
+.account-welcome { padding:16px;border:1px solid rgba(176,157,255,.18);border-radius:12px;background:rgba(104,78,190,.1);color:#e6e9f5;font-size:13px; }
+.account-welcome strong { color:#fff; }
+@media (max-width:640px) { .account-card { padding:19px;border-radius:18px; } .account-heading h2 { font-size:22px; } }
