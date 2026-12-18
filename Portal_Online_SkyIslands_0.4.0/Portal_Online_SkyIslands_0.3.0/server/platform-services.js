@@ -56,12 +56,24 @@ function cookie(req) {
   return '';
 }
 async function getUser(req) {
-  const token = cookie(req);
-  if (!token || token.length > 128) return null;
-  const result = await pool.query(`SELECT u.id, u.username, u.email, u.email_verified_at, u.role, u.account_status
-    FROM user_sessions s JOIN users u ON u.id = s.user_id
-    WHERE s.token_hash = $1 AND s.revoked_at IS NULL AND s.expires_at > now() AND u.account_status = 'active' LIMIT 1`, [hash(token)]);
-  const user = result.rows[0];
+  let user = null;
+  const sessionToken = cookie(req);
+  if (sessionToken && sessionToken.length <= 128) {
+    const result = await pool.query(`SELECT u.id, u.username, u.email, u.email_verified_at, u.role, u.account_status
+      FROM user_sessions s JOIN users u ON u.id = s.user_id
+      WHERE s.token_hash = $1 AND s.revoked_at IS NULL AND s.expires_at > now() AND u.account_status = 'active' LIMIT 1`, [hash(sessionToken)]);
+    user = result.rows[0] || null;
+  }
+  if (!user) {
+    const studioToken = String(req.headers.authorization || '').match(/^Bearer\\s+([A-Za-z0-9_-]{20,128})$/i)?.[1];
+    if (studioToken) {
+      const result = await pool.query(`SELECT u.id, u.username, u.email, u.email_verified_at, u.role, u.account_status, t.id AS access_token_id
+        FROM studio_access_tokens t JOIN users u ON u.id = t.user_id
+        WHERE t.token_hash = $1 AND t.revoked_at IS NULL AND t.expires_at > now() AND u.account_status = 'active' LIMIT 1`, [hash(studioToken)]);
+      user = result.rows[0] || null;
+      if (user?.access_token_id) await pool.query('UPDATE studio_access_tokens SET last_used_at = now() WHERE id = $1', [user.access_token_id]);
+    }
+  }
   if (!user) return null;
   const admins = String(process.env.PORTAL_ADMIN_EMAILS || '').split(',').map((item) => item.trim().toLowerCase()).filter(Boolean);
   if (user.role !== 'admin' && admins.includes(user.email.toLowerCase())) {
@@ -71,6 +83,7 @@ async function getUser(req) {
   return user;
 }
 function originAllowed(req) {
+  if (/^Bearer\\s+[A-Za-z0-9_-]{20,128}$/i.test(String(req.headers.authorization || ''))) return true;
   if (process.env.NODE_ENV !== 'production') return true;
   try { return Boolean(req.headers.origin) && new URL(req.headers.origin).host === req.headers.host; } catch { return false; }
 }
@@ -147,13 +160,34 @@ function validScene(value) {
   return Array.isArray(entities) && entities.length <= 20_000 && entities.every((item) => item && typeof item === 'object' && !Array.isArray(item));
 }
 export async function handlePlatformRequest(req, res, pathname) {
-  const isPlatform = pathname === '/api/catalog' || pathname.startsWith('/api/games/') ||
+  const isPlatform = pathname.startsWith('/api/studio/') || pathname === '/api/catalog' || pathname.startsWith('/api/games/') ||
     pathname.startsWith('/api/developer/') || pathname.startsWith('/api/moderation/') ||
     pathname.startsWith('/api/bytes/') || pathname.startsWith('/api/reports/') ||
     pathname.startsWith('/api/servers/') || pathname.startsWith('/api/matchmaking/');
   if (!isPlatform && pathname !== '/api/webhooks/stripe') return false;
   try {
     await ensureSchema();
+    if (pathname === '/api/studio/connect' && req.method === 'POST') {
+      const rawCode = (await readRaw(req, 256)).toString('utf8').trim().toUpperCase();
+      if (!/^[A-Z0-9_-]{8}$/.test(rawCode)) { send(res, 400, { error: 'Enter the eight-character pairing code shown in Portal.' }, { 'access-control-allow-origin': 'null' }); return true; }
+      const client = await pool.connect();
+      let accessToken, account;
+      try {
+        await client.query('BEGIN');
+        const pair = await client.query(`SELECT c.user_id, u.username, u.email_verified_at
+          FROM studio_pairing_codes c JOIN users u ON u.id = c.user_id
+          WHERE c.code_hash = $1 AND c.used_at IS NULL AND c.expires_at > now()
+            AND u.account_status = 'active' FOR UPDATE`, [hash(rawCode)]);
+        if (!pair.rowCount || !pair.rows[0].email_verified_at) { await client.query('ROLLBACK'); send(res, 400, { error: 'Pairing code expired or unavailable. Generate a new code in Portal.' }, { 'access-control-allow-origin': 'null' }); return true; }
+        accessToken = randomBytes(32).toString('base64url');
+        account = pair.rows[0];
+        await client.query('UPDATE studio_pairing_codes SET used_at = now() WHERE code_hash = $1', [hash(rawCode)]);
+        await client.query(`INSERT INTO studio_access_tokens (user_id, token_hash, expires_at) VALUES ($1, $2, now() + interval '14 days')`, [account.user_id, hash(accessToken)]);
+        await client.query('COMMIT');
+      } catch (error) { await client.query('ROLLBACK'); throw error; } finally { client.release(); }
+      send(res, 200, { accessToken, expiresInDays: 14, username: account.username }, { 'access-control-allow-origin': 'null', 'vary': 'Origin' }); return true;
+    }
+
     if (pathname === '/api/webhooks/stripe' && req.method === 'POST') {
       const raw = await readRaw(req);
       if (!verifyStripeSignature(raw, req.headers['stripe-signature'])) { send(res, 400, { error: 'Invalid webhook signature.' }); return true; }
@@ -162,6 +196,13 @@ export async function handlePlatformRequest(req, res, pathname) {
       send(res, 200, { received: true }); return true;
     }
     if (!originAllowed(req) && req.method !== 'GET') { send(res, 403, { error: 'Request origin was not accepted.' }); return true; }
+
+    if (pathname === '/api/studio/pair' && req.method === 'POST') {
+      const user = await requireUser(req, res); if (!user) return true;
+      const code = randomBytes(6).toString('base64url').slice(0, 8).toUpperCase();
+      await pool.query('INSERT INTO studio_pairing_codes (code_hash, user_id, expires_at) VALUES ($1, $2, now() + interval \'10 minutes\')', [hash(code), user.id]);
+      send(res, 200, { pairingCode: code, expiresInMinutes: 10, message: 'Enter this one-time code in Portal Studio. It can only be used once.' }); return true;
+    }
 
     if (pathname === '/api/catalog' && req.method === 'GET') {
       const result = await pool.query(`SELECT g.id, g.title, g.description, g.price_bytes, u.username AS creator, g.current_version
