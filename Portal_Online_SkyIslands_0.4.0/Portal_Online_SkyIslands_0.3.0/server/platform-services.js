@@ -100,7 +100,10 @@ function originAllowed(req) {
 async function requireUser(req, res, verified = true) {
   const user = await getUser(req);
   if (!user) { send(res, 401, { error: 'Sign in to continue.' }); return null; }
-  if (verified && !user.email_verified_at) { send(res, 403, { error: 'Verify your email address before using creator, marketplace or multiplayer services.' }); return null; }
+  if (verified && process.env.NODE_ENV === 'production' && !user.email_verified_at) {
+    send(res, 403, { error: 'Verify your email address before using creator, marketplace or multiplayer services.' });
+    return null;
+  }
   return user;
 }
 function admin(user, res) {
