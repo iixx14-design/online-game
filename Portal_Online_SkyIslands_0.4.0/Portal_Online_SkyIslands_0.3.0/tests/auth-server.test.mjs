@@ -85,7 +85,7 @@ test('account registration, session, logout and login work against PostgreSQL', 
   assert.equal(sessions.status, 200);
   const sessionList = await sessions.json();
   assert.equal(sessionList.sessions.length, 1);
-  assert.equal(sessionList.sessions[0].current, true);
+  assert.equal(sessionList.sessions[0].is_current, true);
 
   const secondUsername = `Friend_${suffix}`.slice(0, 20);
   const secondRegister = await fetch(`${base}/api/auth/register`, {
