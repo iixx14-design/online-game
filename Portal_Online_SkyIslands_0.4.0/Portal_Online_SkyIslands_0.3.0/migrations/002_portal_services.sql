@@ -59,6 +59,15 @@ CREATE TABLE IF NOT EXISTS bytes_transactions (
 );
 CREATE INDEX IF NOT EXISTS bytes_transactions_user_idx ON bytes_transactions(user_id, created_at DESC);
 
+CREATE TABLE IF NOT EXISTS portal_bytes_ledger (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  kind TEXT NOT NULL CHECK (kind IN ('platform_revenue','refund','adjustment')),
+  amount_bytes BIGINT NOT NULL CHECK (amount_bytes > 0),
+  reference TEXT NOT NULL UNIQUE,
+  metadata JSONB NOT NULL DEFAULT '{}'::jsonb,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
 CREATE TABLE IF NOT EXISTS bytes_checkout_orders (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
