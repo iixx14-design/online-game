@@ -34,7 +34,7 @@ async function ensureDb() {
       const client = await pool.connect();
       let locked = false;
       try {
-        await client.query("SELECT pg_advisory_lock(hashtext('portal_platform_schema_v2'))");
+        await client.query("SELECT pg_advisory_lock(hashtext('portal_platform_schema_v1'))");
         locked = true;
         if (!schemaReady) {
           const sql = await readFile(path.join(ROOT, 'migrations', '002_portal_services.sql'), 'utf8');
@@ -42,7 +42,7 @@ async function ensureDb() {
           schemaReady = true;
         }
       } finally {
-        if (locked) await client.query("SELECT pg_advisory_unlock(hashtext('portal_platform_schema_v2'))");
+        if (locked) await client.query("SELECT pg_advisory_unlock(hashtext('portal_platform_schema_v1'))");
         client.release();
       }
     })().catch((error) => { schemaInitialization = null; throw error; });
