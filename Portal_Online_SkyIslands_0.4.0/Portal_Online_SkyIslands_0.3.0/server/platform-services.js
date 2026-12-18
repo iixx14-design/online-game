@@ -190,16 +190,19 @@ export async function handlePlatformRequest(req, res, pathname) {
   if (!isPlatform && pathname !== '/api/webhooks/stripe') return false;
   try {
     await ensureSchema();
-    if (pathname === '/api/studio/connect' && req.method === 'OPTIONS' && req.headers.origin === 'null') {
-      res.writeHead(204, { 'access-control-allow-origin': 'null', 'access-control-allow-methods': 'POST, OPTIONS', 'access-control-allow-headers': 'content-type', 'access-control-max-age': '600', 'vary': 'Origin' });
-      res.end(); return true;
+    if (req.headers.origin === 'null' && pathname.startsWith('/api/studio/')) {
+      res.setHeader('access-control-allow-origin', 'null');
+      res.setHeader('access-control-allow-methods', 'GET, POST, OPTIONS');
+      res.setHeader('access-control-allow-headers', 'authorization, content-type');
+      res.setHeader('access-control-max-age', '600');
+      res.setHeader('vary', 'Origin');
+      if (req.method === 'OPTIONS') { res.writeHead(204); res.end(); return true; }
     }
     if (req.headers.origin === 'null' && /^Bearer\s+[A-Za-z0-9_-]{20,128}$/i.test(String(req.headers.authorization || ''))) {
       res.setHeader('access-control-allow-origin', 'null');
       res.setHeader('access-control-allow-methods', 'GET, POST, OPTIONS');
       res.setHeader('access-control-allow-headers', 'authorization, content-type');
       res.setHeader('vary', 'Origin');
-      if (req.method === 'OPTIONS') { res.writeHead(204); res.end(); return true; }
     }
     if (pathname === '/api/studio/connect' && req.method === 'POST') {
       const rawCode = (await readRaw(req, 256)).toString('utf8').trim().toUpperCase();
