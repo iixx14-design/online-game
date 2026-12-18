@@ -503,15 +503,49 @@ export async function handlePlatformRequest(req, res, pathname) {
       send(res, 200, { ok: true, server: updated.rows[0] }); return true;
     }
 
+    if (pathname === '/api/matchmaking/leave' && req.method === 'POST') {
+      const user = await requireUser(req, res); if (!user) return true;
+      const client = await pool.connect();
+      let removed = 0;
+      try {
+        await client.query('BEGIN');
+        const memberships = await client.query('DELETE FROM game_server_members WHERE user_id = $1 RETURNING server_id', [user.id]);
+        removed = memberships.rowCount;
+        for (const row of memberships.rows) {
+          await client.query(`UPDATE game_servers SET current_players = GREATEST(0, current_players - 1),
+            status = CASE WHEN status = 'full' THEN 'ready' ELSE status END, updated_at = now() WHERE id = $1`, [row.server_id]);
+        }
+        await client.query('COMMIT');
+      } catch (error) { await client.query('ROLLBACK'); throw error; } finally { client.release(); }
+      send(res, 200, { ok: true, removed }); return true;
+    }
+
     if (pathname === '/api/matchmaking/reservations/consume' && req.method === 'POST') {
       const user = await requireUser(req, res); if (!user) return true;
       const data = await readBody(req), token = String(data.reservationToken || ''), id = String(data.reservationId || '');
       if (token.length < 20 || token.length > 128) { send(res, 400, { error: 'Invalid reservation.' }); return true; }
-      const result = await pool.query(`UPDATE server_join_reservations SET consumed_at = now()
-        WHERE id = $1 AND user_id = $2 AND reservation_token_hash = $3 AND consumed_at IS NULL AND expires_at > now()
-        RETURNING server_id`, [id, user.id, hash(token)]);
-      if (!result.rowCount) { send(res, 400, { error: 'Reservation expired or already used.' }); return true; }
-      send(res, 200, { ok: true, serverId: result.rows[0].server_id }); return true;
+      const client = await pool.connect();
+      let serverId;
+      try {
+        await client.query('BEGIN');
+        const result = await client.query(`UPDATE server_join_reservations SET consumed_at = now()
+          WHERE id = $1 AND user_id = $2 AND reservation_token_hash = $3 AND consumed_at IS NULL AND expires_at > now()
+          RETURNING server_id`, [id, user.id, hash(token)]);
+        if (!result.rowCount) { await client.query('ROLLBACK'); send(res, 400, { error: 'Reservation expired or already used.' }); return true; }
+        serverId = result.rows[0].server_id;
+        const previous = await client.query('SELECT server_id FROM game_server_members WHERE user_id = $1', [user.id]);
+        await client.query('DELETE FROM game_server_members WHERE user_id = $1 AND server_id <> $2', [user.id, serverId]);
+        for (const row of previous.rows) {
+          if (row.server_id === serverId) continue;
+          await client.query(`UPDATE game_servers SET current_players = GREATEST(0, current_players - 1),
+            status = CASE WHEN status = 'full' THEN 'ready' ELSE status END, updated_at = now()
+            WHERE id = $1`, [row.server_id]);
+        }
+        await client.query(`INSERT INTO game_server_members (server_id, user_id)
+          VALUES ($1, $2) ON CONFLICT (server_id, user_id) DO UPDATE SET joined_at = now()`, [serverId, user.id]);
+        await client.query('COMMIT');
+      } catch (error) { await client.query('ROLLBACK'); throw error; } finally { client.release(); }
+      send(res, 200, { ok: true, serverId }); return true;
     }
 
     send(res, 404, { error: 'Portal service route not found.' }); return true;
