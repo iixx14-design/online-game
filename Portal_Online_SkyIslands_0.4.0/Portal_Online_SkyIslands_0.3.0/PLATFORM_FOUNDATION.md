@@ -36,10 +36,15 @@ Portal is the multi-game platform project. Sky Islands Survival remains one samp
 
 Bytes are purchased with money; there is no gameplay-earned currency and no developer cashout implementation in this branch.
 
-### Dedicated-server control-plane foundation
-- Server registration and heartbeat APIs with a shared registration credential.
-- Region-aware capacity selection, short-lived hashed join reservations, reservation consumption into membership rows and a leave endpoint.
-- This is a control-plane API only. There is no production fleet of isolated game processes or multi-region deployment configured here, and the existing WebSocket gameplay service still uses in-memory rooms. Do not describe this as scalable dedicated hosting yet.
+### Dedicated game processes and Render provisioning
+- A separate Node.js WebSocket game-server process lives in server/game-server.js. It registers its public endpoint, consumes one-use hashed join tickets, hosts its own rooms, records membership and sends heartbeats.
+- The Portal API uses PostgreSQL as the shared control plane for server discovery, capacity, short-lived reservations, player membership and room-code routing. The actual live RoomHub simulation remains local to each dedicated process; clients are assigned to the exact process that owns their room.
+- Quick Play selects an available healthy process. Friend-room joining uses the stored room membership to direct the friend to the same process.
+- scripts/provision-game-servers.mjs lists approved public catalogue games, checks existing Render services and can create one isolated service per game-server process. It defaults to a dry run and refuses paid Render plans.
+- A manual GitHub Actions workflow can run the same provisioner. The Render Blueprint declares the Portal API and the first Sky Islands server process.
+- The dedicated server /healthz endpoint reports 503 until it has successfully registered with the Portal control plane.
+
+This is a functioning dedicated-process and provisioning path, but it is not yet a production fleet: the branch has not been deployed to Render, no new services have been provisioned from it, and server creation is manual rather than automatic autoscaling. PostgreSQL stores routing/control-plane records, not replicated live simulation state. Render Free services can sleep when idle, so this is a preview/hobby deployment rather than guaranteed 24/7 hosting.
 
 ### Portal Studio
 - A Windows/macOS/Linux Electron desktop app under portal-studio/.
