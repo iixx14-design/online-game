@@ -320,12 +320,72 @@ async function submitAccount(event) {
     setAccountMessage(error.message || 'Could not connect to account services.', true);
   } finally { submit.disabled = false; }
 }
+async function socialRequest(url, options = {}) {
+  const response = await fetch(url, { credentials: 'same-origin', ...options });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error || 'Social request failed.');
+  return data;
+}
+function socialEntry(container, person, actions) {
+  const row = document.createElement('div');
+  row.className = 'social-entry';
+  const name = document.createElement('span');
+  name.textContent = person.display_name || person.username || 'Portal user';
+  row.append(name);
+  for (const [label, run] of actions) {
+    const button = document.createElement('button');
+    button.type = 'button'; button.className = 'text-button'; button.textContent = label;
+    button.addEventListener('click', async () => {
+      button.disabled = true;
+      try { await run(); await loadSocial(); }
+      catch (error) { $('#socialMessage').textContent = error.message; }
+      finally { button.disabled = false; }
+    });
+    row.append(button);
+  }
+  container.append(row);
+}
+async function loadSocial() {
+  if (!signedInUser) return;
+  const data = await socialRequest('/api/friends');
+  const friends = $('#friendsList'), incoming = $('#incomingRequests'), outgoing = $('#outgoingRequests');
+  friends.replaceChildren(); incoming.replaceChildren(); outgoing.replaceChildren();
+  if (!data.friends.length) friends.textContent = 'No friends yet.';
+  if (!data.incoming.length) incoming.textContent = 'No incoming requests.';
+  if (!data.outgoing.length) outgoing.textContent = 'No sent requests.';
+  for (const person of data.friends) {
+    socialEntry(friends, person, [
+      ['Remove', () => socialRequest('/api/friends/' + encodeURIComponent(person.id), { method: 'DELETE' })],
+      ['Block', () => socialRequest('/api/blocks/' + encodeURIComponent(person.id), { method: 'POST' })]
+    ]);
+  }
+  for (const request of data.incoming) {
+    socialEntry(incoming, request, [
+      ['Accept', () => socialRequest('/api/friends/requests/' + encodeURIComponent(request.id) + '/accept', { method: 'POST' })],
+      ['Decline', () => socialRequest('/api/friends/requests/' + encodeURIComponent(request.id) + '/decline', { method: 'POST' })]
+    ]);
+  }
+  for (const request of data.outgoing) socialEntry(outgoing, request, [['Cancel', () => socialRequest('/api/friends/requests/' + encodeURIComponent(request.id) + '/decline', { method: 'POST' })]]);
+}
 function wireAccount() {
   $('#accountButton').addEventListener('click', () => { $('#accountModal').hidden = false; refreshAccount(); });
   $('#closeAccountButton').addEventListener('click', () => { $('#accountModal').hidden = true; });
   document.querySelectorAll('[data-close-account]').forEach((node) => node.addEventListener('click', () => { $('#accountModal').hidden = true; }));
   document.querySelectorAll('[data-account-mode]').forEach((button) => button.addEventListener('click', () => setAccountMode(button.dataset.accountMode)));
   $('#accountForm').addEventListener('submit', submitAccount);
+  $('#friendRequestForm').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const input = $('#friendUsername');
+    try {
+      await socialRequest('/api/friends/requests', {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ username: input.value.trim() })
+      });
+      input.value = '';
+      $('#socialMessage').textContent = 'Friend request sent.';
+      await loadSocial();
+    } catch (error) { $('#socialMessage').textContent = error.message; }
+  });
   $('#accountLogoutButton').addEventListener('click', async () => {
     try {
       const response = await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' });
