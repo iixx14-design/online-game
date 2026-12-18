@@ -253,9 +253,92 @@ function setView(view) {
   renderCatalog();
 }
 
-function wireNavigation() {
+
+let accountMode = 'login';
+let signedInUser = null;
+
+function setAccountMessage(message, isError = false) {
+  const node = $('#accountMessage');
+  if (!node) return;
+  node.textContent = message;
+  node.classList.toggle('error', isError);
+}
+function setAccountMode(mode) {
+  accountMode = mode;
+  const registering = mode === 'register';
+  $('#registerFields').hidden = !registering;
+  $('#accountIdentity').name = registering ? 'unusedIdentity' : 'identity';
+  $('#accountUsername').required = registering;
+  $('#accountEmail').required = registering;
+  $('#accountIdentity').required = !registering;
+  $('#accountPassword').autocomplete = registering ? 'new-password' : 'current-password';
+  $('#accountSubmit').textContent = registering ? 'Create account' : 'Log in';
+  document.querySelectorAll('[data-account-mode]').forEach((button) => button.classList.toggle('active', button.dataset.accountMode === mode));
+  setAccountMessage(registering ? 'Choose a unique username and use a password with at least 12 characters.' : '');
+}
+function renderAccount() {
+  $('#accountSignedOut').hidden = Boolean(signedInUser);
+  $('#accountSignedIn').hidden = !signedInUser;
+  $('#accountTitle').textContent = signedInUser ? 'Your account' : 'Welcome to Portal';
+  $('#accountButton').textContent = signedInUser ? signedInUser.username.slice(0, 1).toUpperCase() : 'P';
+  $('#accountButton').title = signedInUser ? signedInUser.username : 'Account';
+  if (signedInUser) $('#accountUsernameLabel').textContent = signedInUser.username;
+}
+async function refreshAccount() {
+  try {
+    const response = await fetch('/api/auth/me', { credentials: 'same-origin', cache: 'no-store' });
+    if (!response.ok) { signedInUser = null; renderAccount(); return; }
+    const data = await response.json();
+    signedInUser = data.user || null;
+    renderAccount();
+  } catch { signedInUser = null; renderAccount(); }
+}
+async function submitAccount(event) {
+  event.preventDefault();
+  const submit = $('#accountSubmit');
+  submit.disabled = true;
+  setAccountMessage(accountMode === 'register' ? 'Creating your account…' : 'Signing in…');
+  const password = $('#accountPassword').value;
+  const payload = accountMode === 'register'
+    ? { username: $('#accountUsername').value.trim(), email: $('#accountEmail').value.trim(), password }
+    : { identity: $('#accountIdentity').value.trim(), password };
+  try {
+    const response = await fetch(accountMode === 'register' ? '/api/auth/register' : '/api/auth/login', {
+      method: 'POST', credentials: 'same-origin',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || 'Account request failed.');
+    signedInUser = data.user || null;
+    $('#accountPassword').value = '';
+    renderAccount();
+    setAccountMessage(data.message || 'You are signed in.');
+    showToast(accountMode === 'register' ? 'Portal account created.' : 'Welcome back.');
+    window.setTimeout(() => { $('#accountModal').hidden = true; }, 650);
+  } catch (error) {
+    setAccountMessage(error.message || 'Could not connect to account services.', true);
+  } finally { submit.disabled = false; }
+}
+function wireAccount() {
+  $('#accountButton').addEventListener('click', () => { $('#accountModal').hidden = false; refreshAccount(); });
+  $('#closeAccountButton').addEventListener('click', () => { $('#accountModal').hidden = true; });
+  document.querySelectorAll('[data-close-account]').forEach((node) => node.addEventListener('click', () => { $('#accountModal').hidden = true; }));
+  document.querySelectorAll('[data-account-mode]').forEach((button) => button.addEventListener('click', () => setAccountMode(button.dataset.accountMode)));
+  $('#accountForm').addEventListener('submit', submitAccount);
+  $('#accountLogoutButton').addEventListener('click', async () => {
+    try {
+      const response = await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' });
+      if (!response.ok) throw new Error('Logout failed.');
+      signedInUser = null; renderAccount(); $('#accountModal').hidden = true; showToast('You are logged out.');
+    } catch { showToast('Could not log out. Please try again.'); }
+  });
+  setAccountMode('login');
+  refreshAccount();
+}
+\nfunction wireNavigation() {
   document.querySelectorAll('[data-view]').forEach((button) => button.addEventListener('click', () => setView(button.dataset.view)));
-  $('#accountButton').addEventListener('click', () => showToast('Portal accounts are not connected in this browser preview yet.'));
+  // Account button is wired by wireAccount().
   $('#searchInput').addEventListener('input', renderCatalog);
   $('#categoryRow').addEventListener('click', (event) => {
     const button = event.target.closest('[data-category]');
