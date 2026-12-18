@@ -293,3 +293,5 @@ code { color:#c8baff; }
 .social-entry button { font-size: 12px; }
 #friendRequestForm { margin: 12px 0; }
 #accountSignedIn { max-height: min(65vh, 620px); overflow-y: auto; padding-right: 4px; }
+
+.account-security-panel{border-top:1px solid var(--line);padding:13px 0;margin-top:12px}.account-security-panel .field-label{margin-top:8px}.pairing-code{display:block;margin:10px 0;padding:12px;border:1px dashed rgba(160,139,255,.55);border-radius:9px;background:rgba(143,111,255,.1);color:#e4dcff;font-size:17px;font-weight:800;letter-spacing:.13em;text-align:center;overflow-wrap:anywhere}.danger-text{color:#ff9b9b}
