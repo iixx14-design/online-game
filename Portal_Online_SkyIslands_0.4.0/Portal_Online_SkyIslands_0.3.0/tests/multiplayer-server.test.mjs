@@ -56,18 +56,31 @@ test('HTTP server serves the player and WebSocket rooms work end-to-end', async 
     env: { ...process.env, PORTAL_HOST: '127.0.0.1', PORTAL_PORT: String(port) },
     stdio: ['ignore', 'pipe', 'pipe']
   });
-  t.after(() => { child.kill('SIGTERM'); });
-  const outputPromise = waitForText(child.stdout, `localhost:${port}`);
-  let ready = false;
-  for (let attempt = 0; attempt < 50; attempt++) {
-    try {
-      const response = await fetch(`http://127.0.0.1:${port}/healthz`);
-      if (response.ok) { ready = true; break; }
-    } catch { /* server still starting */ }
-    await new Promise((resolve) => setTimeout(resolve, 50));
-  }
-  assert.equal(ready, true, 'server should start');
-  await outputPromise;
+  let output = '';
+  child.stdout.on('data', (chunk) => { output += chunk.toString(); });
+  child.stderr.on('data', (chunk) => { output += chunk.toString(); });
+  t.after(() => { if (child.exitCode === null) child.kill('SIGTERM'); });
+  await new Promise((resolve, reject) => {
+    const timeout = setTimeout(() => reject(new Error(`Timed out waiting for server startup. Output: ${output}`)), 10_000);
+    const onData = () => {
+      if (!output.includes(`localhost:${port}`)) return;
+      clearTimeout(timeout);
+      child.stdout.off('data', onData);
+      child.stderr.off('data', onData);
+      resolve();
+    };
+    child.stdout.on('data', onData);
+    child.stderr.on('data', onData);
+    child.once('error', (error) => { clearTimeout(timeout); reject(error); });
+    child.once('exit', (code, signal) => {
+      if (code !== null && code !== 0) {
+        clearTimeout(timeout);
+        reject(new Error(`Portal server exited before startup (code=${code}, signal=${signal}). Output: ${output}`));
+      }
+    });
+  });
+  const healthResponse = await fetch(`http://127.0.0.1:${port}/healthz`);
+  assert.equal(healthResponse.status, 200);
   const page = await fetch(`http://127.0.0.1:${port}/`);
   assert.equal(page.status, 200);
   assert.match(await page.text(), /PORTAL/);
