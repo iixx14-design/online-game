@@ -28,7 +28,7 @@ Do not put the shared server token in source control or send it in chat. Generat
 
 ## How a join works
 
-1. The signed-in Portal Player requests `POST /api/matchmaking/allocate` for Quick Play or private-room creation, or `POST /api/matchmaking/rooms/:roomCode/allocate` to join a room.
+1. A signed-in player can browse healthy public servers with `GET /api/games/:gameId/servers`, and join a selected instance with `POST /api/games/:gameId/servers/:serverId/allocate`. Quick Play instead uses `POST /api/matchmaking/allocate`; private-room joining uses `POST /api/matchmaking/rooms/:roomCode/allocate`.
 2. Portal selects a healthy registered server in the selected region and creates a short-lived, single-use reservation. The raw reservation token is only returned to the intended player; its hash is stored in PostgreSQL.
 3. The client connects to that server's secure WebSocket endpoint and sends `server_auth` with the reservation ID and token.
 4. The dedicated server validates the reservation with Portal's server-only API credential. The account ID and username are obtained from the database, not accepted from the client.
@@ -41,7 +41,7 @@ The Portal server control plane also exposes room-code allocation for friend joi
 
 Each deployed dedicated-server service is configured for one `PORTAL_GAME_ID`. To host more games, create a separate dedicated game-server service for each approved game ID, using the same API URL and server registration token but a unique service name and region/capacity configuration. Do not blindly scale a single Render service to multiple instances with one shared external URL: each instance must have its own stable, reachable endpoint so reservations are directed to the correct process.
 
-The current implementation is a first dedicated-server allocation path, not a fully elastic fleet manager. It does not automatically create new service instances when capacity is exhausted. Capacity is selected from already registered, healthy processes.
+The current implementation is a first dedicated-server allocation path, not a fully elastic fleet manager. It does not automatically create new service instances when capacity is exhausted. Capacity is selected from already registered, healthy processes. The included sample migration creates the public `sky-islands-survival` test world, and the Render Blueprint points its first dedicated-server service at that ID. Further games require separate game-server services and published game IDs.
 
 ## Render plan limitations
 
