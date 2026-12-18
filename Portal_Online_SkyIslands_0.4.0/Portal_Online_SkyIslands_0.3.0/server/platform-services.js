@@ -378,7 +378,7 @@ export async function handlePlatformRequest(req, res, pathname) {
         } else if (action === 'restore') {
           await client.query("UPDATE users SET account_status = 'active', updated_at = now() WHERE id = $1 AND account_status = 'suspended'", [userDecision[1]]);
         }
-        await client.query('INSERT INTO moderation_actions (moderator_id, target_user_id, action, reason) VALUES ($1, $2, $3, $4)', [moderator.id, userDecision[1], action === 'warn' ? 'warned' : 'suspended', reason || (action === 'restore' ? 'Account restored.' : '')]);
+        await client.query('INSERT INTO moderation_actions (moderator_id, target_user_id, action, reason) VALUES ($1, $2, $3, $4)', [moderator.id, userDecision[1], action === 'warn' ? 'warned' : action === 'suspend' ? 'suspended' : 'restored', reason || (action === 'restore' ? 'Account restored.' : '')]);
         await client.query('COMMIT');
       } catch (error) { await client.query('ROLLBACK'); throw error; } finally { client.release(); }
       send(res, 200, { ok: true, action }); return true;
@@ -389,7 +389,7 @@ export async function handlePlatformRequest(req, res, pathname) {
       const result = await pool.query(`SELECT r.id, r.category, r.details, r.status, r.created_at,
         a.username AS reporter, b.username AS reported_user
         FROM user_reports r JOIN users a ON a.id = r.reporter_id JOIN users b ON b.id = r.reported_user_id
-        WHERE r.status = 'open' ORDER BY r.created_at ASC LIMIT 100`);
+        WHERE r.status IN ('open','reviewing') ORDER BY r.created_at ASC LIMIT 100`);
       send(res, 200, { reports: result.rows }); return true;
     }
 
@@ -406,7 +406,7 @@ export async function handlePlatformRequest(req, res, pathname) {
       const user = await requireUser(req, res); if (!user || !admin(user, res)) return true;
       const data = await readBody(req), action = String(data.action || ''), reason = String(data.reason || '').slice(0, 2000);
       if (!['actioned','dismissed','reviewing'].includes(action)) { send(res, 400, { error: 'Action must be actioned, dismissed or reviewing.' }); return true; }
-      const result = await pool.query('UPDATE user_reports SET status = $2 WHERE id = $1 AND status IN ('open','reviewing') RETURNING id, reported_user_id');
+      const result = await pool.query("UPDATE user_reports SET status = $2 WHERE id = $1 AND status IN ('open','reviewing') RETURNING id, reported_user_id", [reportDecision[1], action]);
       if (!result.rowCount) { send(res, 404, { error: 'Open report not found.' }); return true; }
       await pool.query('INSERT INTO moderation_actions (moderator_id, report_id, action, reason) VALUES ($1, $2, $3, $4)', [user.id, reportDecision[1], action === 'actioned' ? 'warned' : 'dismissed', reason]);
       send(res, 200, { ok: true, status: action }); return true;
