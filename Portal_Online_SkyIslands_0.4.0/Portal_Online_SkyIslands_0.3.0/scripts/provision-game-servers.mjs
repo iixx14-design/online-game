@@ -169,9 +169,15 @@ export async function provisionGameServers({
   const existing = await listServices(config, fetchImpl);
   const existingNames = new Set(existing.map((service) => service.name));
   const planned = [], skipped = [], created = [];
+  const plannedNames = new Map();
   for (const game of selected) {
     for (let instance = 1; instance <= config.instances; instance++) {
       const payload = buildServicePayload(config, game, instance);
+      const owner = plannedNames.get(payload.name);
+      if (owner && owner !== game.id) {
+        throw new Error('Two published game IDs map to the same Render service name: ' + owner + ' and ' + game.id + '. Rename one game ID before provisioning.');
+      }
+      plannedNames.set(payload.name, game.id);
       if (existingNames.has(payload.name)) {
         skipped.push({ gameId: game.id, name: payload.name, reason: 'service already exists' });
         continue;
