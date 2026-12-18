@@ -26,6 +26,7 @@ let registrationTimer = null;
 let heartbeatTimer = null;
 
 if (!API_BASE || !/^https?:\/\//i.test(API_BASE)) throw new Error('PORTAL_PUBLIC_API_URL must be the Portal control-plane HTTPS URL.');
+if (production && !API_BASE.startsWith('https://')) throw new Error('Production Portal control-plane connections must use HTTPS.');
 if (SERVER_TOKEN.length < 32) throw new Error('PORTAL_SERVER_REGISTRATION_TOKEN must be a long shared secret.');
 if (!/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/.test(GAME_ID)) throw new Error('PORTAL_GAME_ID must be the ID of an approved published game.');
 if (!/^[a-z0-9-]{2,32}$/.test(REGION)) throw new Error('PORTAL_SERVER_REGION is invalid.');
