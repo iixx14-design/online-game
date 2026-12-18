@@ -159,6 +159,11 @@
       <div class="friends-actions">
         <button class="button button-primary" id="quickJoinButton">Quick play · Join players</button>
         <button class="button button-secondary" id="createRoomButton">Create private room</button>
+        <button class="button button-secondary" id="browseServersButton">Browse public servers</button>
+        <div class="server-browser" id="serverBrowser" hidden>
+          <div class="server-browser-heading"><strong>Available servers</strong><button class="text-button" type="button" id="refreshServersButton">Refresh</button></div>
+          <div id="serverBrowserList" class="server-browser-list"></div>
+        </div>
         <div class="join-row">
           <input class="friends-input" id="joinRoomCode" maxlength="6" placeholder="ROOM CODE" autocomplete="off" autocapitalize="characters">
           <button class="button button-secondary" id="joinRoomButton">Join</button>
