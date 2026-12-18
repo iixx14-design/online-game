@@ -13,6 +13,10 @@ test('Portal Player browser JavaScript parses and account controls are wired', a
   const syntax = spawnSync(process.execPath, ['--check', script], { encoding: 'utf8' });
   assert.equal(syntax.status, 0, syntax.stderr || syntax.stdout);
   const source = await readFile(script, 'utf8');
+  const multiplayerScript = path.join(WEB, 'js', 'multiplayer.js');
+  const multiplayerSyntax = spawnSync(process.execPath, ['--check', multiplayerScript], { encoding: 'utf8' });
+  assert.equal(multiplayerSyntax.status, 0, multiplayerSyntax.stderr || multiplayerSyntax.stdout);
+  const multiplayerSource = await readFile(multiplayerScript, 'utf8');
   assert.match(source, /function wireAccount\s*\(/);
   assert.match(source, /wireAccount\(\);/);
   const html = await readFile(path.join(WEB, 'index.html'), 'utf8');
@@ -21,6 +25,9 @@ test('Portal Player browser JavaScript parses and account controls are wired', a
   assert.match(html, /id="friendRequestForm"/);
   assert.match(html, /id="friendsList"/);
   assert.match(html, /id="incomingRequests"/);
+  assert.match(html, /id="sessionList"/);
+  assert.match(html, /id="quickJoinButton"/);
+  assert.ok(multiplayerSource.includes('async quickJoin('));
   assert.match(source, /function loadSocial\s*\(/);
   assert.match(source, /wireAccount\(\);/);
 });
