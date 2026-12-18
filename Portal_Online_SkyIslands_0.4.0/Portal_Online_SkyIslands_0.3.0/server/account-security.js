@@ -218,6 +218,8 @@ export async function handleSecurityRequest(req, res, pathname) {
 
     if (pathname === '/api/security/2fa/setup') {
       if (!user) { reply(res, 401, { error: 'Sign in first.' }); return true; }
+      const existingTotp = await pool.query('SELECT enabled FROM user_totp WHERE user_id = $1', [user.id]);
+      if (existingTotp.rows[0]?.enabled) { reply(res, 409, { error: 'Two-factor authentication is already enabled. Disable it first to replace the authenticator.' }); return true; }
       const secret = base32Encode(randomBytes(20)), encrypted = encryptSecret(secret);
       await pool.query(`INSERT INTO user_totp (user_id, secret_ciphertext, secret_iv, secret_tag, enabled, last_used_step)
         VALUES ($1, $2, $3, $4, false, 0)
@@ -266,7 +268,8 @@ export async function handleSecurityRequest(req, res, pathname) {
         await client.query('DELETE FROM user_blocks WHERE blocker_id = $1 OR blocked_id = $1', [user.id]);
         await client.query('COMMIT');
       } catch (error) { await client.query('ROLLBACK'); throw error; } finally { client.release(); }
-      reply(res, 200, { ok: true }, { 'set-cookie': 'portal_session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0; Secure' }); return true;
+      const secure = process.env.NODE_ENV === 'production' ? '; Secure' : '';
+      reply(res, 200, { ok: true }, { 'set-cookie': 'portal_session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0' + secure }); return true;
     }
 
     reply(res, 404, { error: 'Unknown security endpoint.' }); return true;
