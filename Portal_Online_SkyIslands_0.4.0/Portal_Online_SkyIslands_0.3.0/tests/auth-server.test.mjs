@@ -81,6 +81,12 @@ test('account registration, session, logout and login work against PostgreSQL', 
   const newCookie = (login.headers.get('set-cookie') || '').split(';')[0];
   assert.ok(newCookie.startsWith('portal_session='));
 
+  const sessions = await fetch(`${base}/api/auth/sessions`, { headers: { cookie: newCookie } });
+  assert.equal(sessions.status, 200);
+  const sessionList = await sessions.json();
+  assert.equal(sessionList.sessions.length, 1);
+  assert.equal(sessionList.sessions[0].current, true);
+
   const secondUsername = `Friend_${suffix}`.slice(0, 20);
   const secondRegister = await fetch(`${base}/api/auth/register`, {
     method: 'POST', headers: { 'content-type': 'application/json' },
@@ -146,6 +152,13 @@ test('account registration, session, logout and login work against PostgreSQL', 
     body: JSON.stringify({ identity: username, password: 'not the password' })
   });
   assert.equal(wrongPassword.status, 401);
+
+  const logoutAll = await fetch(`${base}/api/auth/logout-all`, {
+    method: 'POST', headers: { cookie: secondCookie }
+  });
+  assert.equal(logoutAll.status, 200);
+  const secondRevoked = await fetch(`${base}/api/auth/me`, { headers: { cookie: secondCookie } });
+  assert.equal(secondRevoked.status, 401);
 
   const invalid = await fetch(`${base}/api/auth/register`, {
     method: 'POST', headers: { 'content-type': 'application/json' },
