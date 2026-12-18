@@ -58,6 +58,8 @@ services:
         value: https://portal-friends-play.onrender.com
       - key: PORTAL_SERVER_REGION
         value: frankfurt
+      - key: PORTAL_SERVER_PROCESS_ID
+        value: portal-game-server-sky-islands-survival
       - key: PORTAL_SERVER_CAPACITY
         value: "48"
       - key: PORTAL_GAME_ID
