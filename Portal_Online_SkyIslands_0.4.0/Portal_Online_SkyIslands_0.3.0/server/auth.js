@@ -277,3 +277,132 @@ export async function authDatabaseReady() {
     return false;
   }
 }
+
+export async function handleSocialRequest(req, res, pathname) {
+  if (!pathname.startsWith('/api/friends') && !pathname.startsWith('/api/blocks')) return false;
+  if (!['GET', 'POST', 'DELETE'].includes(req.method)) {
+    json(res, 405, { error: 'Method not allowed.' }, { allow: 'GET, POST, DELETE' });
+    return true;
+  }
+  try {
+    await ensureDatabase();
+    if (req.method !== 'GET' && !requestAllowed(req)) {
+      json(res, 403, { error: 'Request origin was not accepted.' });
+      return true;
+    }
+    const user = await currentUser(req);
+    if (!user) { json(res, 401, { error: 'Sign in to use friends.' }); return true; }
+
+    if (pathname === '/api/friends' && req.method === 'GET') {
+      const [friends, incoming, outgoing] = await Promise.all([
+        pool.query(`SELECT u.id, u.username, p.display_name, p.avatar_url
+          FROM friendships f
+          JOIN users u ON u.id = CASE WHEN f.user_low = $1 THEN f.user_high ELSE f.user_low END
+          LEFT JOIN profiles p ON p.user_id = u.id
+          WHERE f.user_low = $1 OR f.user_high = $1
+          ORDER BY COALESCE(p.display_name, u.username)`, [user.id]),
+        pool.query(`SELECT r.id, r.created_at, u.id AS user_id, u.username, p.display_name
+          FROM friend_requests r JOIN users u ON u.id = r.sender_id
+          LEFT JOIN profiles p ON p.user_id = u.id
+          WHERE r.receiver_id = $1 AND r.status = 'pending' ORDER BY r.created_at DESC`, [user.id]),
+        pool.query(`SELECT r.id, r.created_at, u.id AS user_id, u.username, p.display_name
+          FROM friend_requests r JOIN users u ON u.id = r.receiver_id
+          LEFT JOIN profiles p ON p.user_id = u.id
+          WHERE r.sender_id = $1 AND r.status = 'pending' ORDER BY r.created_at DESC`, [user.id])
+      ]);
+      json(res, 200, { friends: friends.rows, incoming: incoming.rows, outgoing: outgoing.rows });
+      return true;
+    }
+
+    if (pathname === '/api/friends/requests' && req.method === 'POST') {
+      if (rateLimited(req, 'friend-request')) { json(res, 429, { error: 'Too many friend requests. Try again later.' }); return true; }
+      const body = await readJson(req);
+      const target = typeof body.username === 'string' ? body.username.trim().toLowerCase() : '';
+      if (!/^[a-z0-9_]{3,20}$/.test(target)) { json(res, 400, { error: 'Enter a valid username.' }); return true; }
+      const result = await pool.query('SELECT id FROM users WHERE username_normalized = $1 AND account_status = $2', [target, 'active']);
+      const recipient = result.rows[0];
+      if (!recipient) { json(res, 404, { error: 'User not found.' }); return true; }
+      if (recipient.id === user.id) { json(res, 400, { error: 'You cannot add yourself.' }); return true; }
+      const blocked = await pool.query(`SELECT 1 FROM user_blocks WHERE (blocker_id = $1 AND blocked_id = $2) OR (blocker_id = $2 AND blocked_id = $1)`, [user.id, recipient.id]);
+      if (blocked.rowCount) { json(res, 403, { error: 'This friend request cannot be sent.' }); return true; }
+      const existingFriend = await pool.query('SELECT 1 FROM friendships WHERE user_low = LEAST($1::uuid, $2::uuid) AND user_high = GREATEST($1::uuid, $2::uuid)', [user.id, recipient.id]);
+      if (existingFriend.rowCount) { json(res, 409, { error: 'You are already friends.' }); return true; }
+      const pending = await pool.query(`SELECT id, sender_id FROM friend_requests WHERE status = 'pending' AND ((sender_id = $1 AND receiver_id = $2) OR (sender_id = $2 AND receiver_id = $1)) LIMIT 1`, [user.id, recipient.id]);
+      if (pending.rowCount) {
+        if (pending.rows[0].sender_id === recipient.id) {
+          const client = await pool.connect();
+          try {
+            await client.query('BEGIN');
+            await client.query(`UPDATE friend_requests SET status = 'accepted', updated_at = now() WHERE id = $1 AND status = 'pending'`, [pending.rows[0].id]);
+            await client.query('INSERT INTO friendships (user_low, user_high) VALUES (LEAST($1::uuid, $2::uuid), GREATEST($1::uuid, $2::uuid)) ON CONFLICT DO NOTHING', [user.id, recipient.id]);
+            await client.query('COMMIT');
+          } catch (error) { await client.query('ROLLBACK'); throw error; }
+          finally { client.release(); }
+          json(res, 200, { ok: true, accepted: true });
+          return true;
+        }
+        json(res, 409, { error: 'A request is already pending.' }); return true;
+      }
+      const created = await pool.query(`INSERT INTO friend_requests (sender_id, receiver_id) VALUES ($1, $2) RETURNING id, created_at`, [user.id, recipient.id]);
+      json(res, 201, { request: { id: created.rows[0].id, username: target, createdAt: created.rows[0].created_at } });
+      return true;
+    }
+
+    const requestMatch = pathname.match(/^\/api\/friends\/requests\/([0-9a-f-]{36})\/(accept|decline)$/i);
+    if (requestMatch && req.method === 'POST') {
+      const [, requestId, action] = requestMatch;
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        const found = await client.query(`SELECT id, sender_id, receiver_id FROM friend_requests WHERE id = $1 AND receiver_id = $2 AND status = 'pending' FOR UPDATE`, [requestId, user.id]);
+        if (!found.rowCount) { await client.query('ROLLBACK'); json(res, 404, { error: 'Pending request not found.' }); return true; }
+        const request = found.rows[0];
+        await client.query('UPDATE friend_requests SET status = $2, updated_at = now() WHERE id = $1', [requestId, action === 'accept' ? 'accepted' : 'declined']);
+        if (action === 'accept') {
+          const blocked = await client.query('SELECT 1 FROM user_blocks WHERE (blocker_id = $1 AND blocked_id = $2) OR (blocker_id = $2 AND blocked_id = $1)', [user.id, request.sender_id]);
+          if (blocked.rowCount) { await client.query('ROLLBACK'); json(res, 403, { error: 'This request cannot be accepted.' }); return true; }
+          await client.query('INSERT INTO friendships (user_low, user_high) VALUES (LEAST($1::uuid, $2::uuid), GREATEST($1::uuid, $2::uuid)) ON CONFLICT DO NOTHING', [user.id, request.sender_id]);
+        }
+        await client.query('COMMIT');
+      } catch (error) { await client.query('ROLLBACK'); throw error; }
+      finally { client.release(); }
+      json(res, 200, { ok: true, status: action === 'accept' ? 'accepted' : 'declined' });
+      return true;
+    }
+
+    const friendMatch = pathname.match(/^\/api\/friends\/([0-9a-f-]{36})$/i);
+    if (friendMatch && req.method === 'DELETE') {
+      const result = await pool.query('DELETE FROM friendships WHERE user_low = LEAST($1::uuid, $2::uuid) AND user_high = GREATEST($1::uuid, $2::uuid)', [user.id, friendMatch[1]]);
+      json(res, 200, { ok: true, removed: result.rowCount > 0 });
+      return true;
+    }
+
+    const blockMatch = pathname.match(/^\/api\/blocks\/([0-9a-f-]{36})$/i);
+    if (blockMatch && req.method === 'POST') {
+      if (blockMatch[1] === user.id) { json(res, 400, { error: 'You cannot block yourself.' }); return true; }
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        await client.query('INSERT INTO user_blocks (blocker_id, blocked_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [user.id, blockMatch[1]]);
+        await client.query('DELETE FROM friendships WHERE user_low = LEAST($1::uuid, $2::uuid) AND user_high = GREATEST($1::uuid, $2::uuid)', [user.id, blockMatch[1]]);
+        await client.query(`UPDATE friend_requests SET status = 'cancelled', updated_at = now()
+          WHERE status = 'pending' AND ((sender_id = $1 AND receiver_id = $2) OR (sender_id = $2 AND receiver_id = $1))`, [user.id, blockMatch[1]]);
+        await client.query('COMMIT');
+      } catch (error) { await client.query('ROLLBACK'); throw error; }
+      finally { client.release(); }
+      json(res, 200, { ok: true, blocked: true });
+      return true;
+    }
+    if (blockMatch && req.method === 'DELETE') {
+      await pool.query('DELETE FROM user_blocks WHERE blocker_id = $1 AND blocked_id = $2', [user.id, blockMatch[1]]);
+      json(res, 200, { ok: true, blocked: false });
+      return true;
+    }
+    json(res, 404, { error: 'Unknown social endpoint.' });
+    return true;
+  } catch (error) {
+    console.error('Social request failed:', error.message);
+    json(res, error.status || 503, { error: error.status ? error.message : 'Social service is temporarily unavailable.' });
+    return true;
+  }
+}
