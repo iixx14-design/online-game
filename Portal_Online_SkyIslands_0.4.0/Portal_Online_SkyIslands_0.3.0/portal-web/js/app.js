@@ -54,11 +54,17 @@ function hideMessage() { $('#playerMessage').hidden = true; }
 
 async function loadCatalog() {
   try {
-    const response = await fetch('./games/catalog.json', { cache: 'no-cache' });
-    if (!response.ok) throw new Error(`Catalog request returned ${response.status}`);
-    const data = await response.json();
-    if (!Array.isArray(data.games)) throw new Error('Catalog format is invalid.');
-    catalog = data.games.filter((game) => game && typeof game.id === 'string' && typeof game.title === 'string' && typeof game.scene === 'string');
+    const [apiResponse, fileResponse] = await Promise.all([
+      fetch('/api/catalog', { cache: 'no-store' }).catch(() => null),
+      fetch('./games/catalog.json', { cache: 'no-cache' }).catch(() => null)
+    ]);
+    const liveData = apiResponse?.ok ? await apiResponse.json() : { games: [] };
+    const fileData = fileResponse?.ok ? await fileResponse.json() : { games: [] };
+    const merged = [...(Array.isArray(liveData.games) ? liveData.games.map((game) => ({ ...game, category: 'Community' })) : []),
+      ...(Array.isArray(fileData.games) ? fileData.games : [])];
+    const unique = new Map(merged.filter((game) => game && typeof game.id === 'string' && typeof game.title === 'string' && typeof game.scene === 'string').map((game) => [game.id, game]));
+    catalog = [...unique.values()];
+    if (!catalog.length) throw new Error('No Portal games are available in the catalog.');
   } catch (error) {
     catalog = [{
       id: 'portal-first-world', title: 'Portal First World', creator: 'Portal Team', category: 'Showcase',
@@ -257,6 +263,7 @@ function setView(view) {
 
 let accountMode = 'login';
 let signedInUser = null;
+let pendingResetToken = '';
 
 function setAccountMessage(message, isError = false) {
   const node = $('#accountMessage');
@@ -283,7 +290,12 @@ function renderAccount() {
   $('#accountTitle').textContent = signedInUser ? 'Your account' : 'Welcome to Portal';
   $('#accountButton').textContent = signedInUser ? signedInUser.username.slice(0, 1).toUpperCase() : 'P';
   $('#accountButton').title = signedInUser ? signedInUser.username : 'Account';
-  if (signedInUser) $('#accountUsernameLabel').textContent = signedInUser.username;
+  if (signedInUser) {
+    $('#accountUsernameLabel').textContent = signedInUser.username;
+    const verified = Boolean(signedInUser.emailVerified);
+    $('#emailVerificationStatus').textContent = verified ? 'Your email address is verified.' : 'Your email address is not verified yet.';
+    $('#resendVerificationButton').hidden = verified;
+  }
 }
 async function refreshAccount() {
   try {
@@ -292,7 +304,11 @@ async function refreshAccount() {
     const data = await response.json();
     signedInUser = data.user || null;
     renderAccount();
-    if (signedInUser) { loadSocial().catch((error) => { $('#socialMessage').textContent = error.message; }); loadSessions().catch((error) => { $('#socialMessage').textContent = error.message; }); }
+    if (signedInUser) {
+      if (signedInUser.emailVerified) loadSocial().catch((error) => { $('#socialMessage').textContent = error.message; });
+      else $('#socialMessage').textContent = 'Verify your email address to use Portal friends.';
+      loadSessions().catch((error) => { $('#socialMessage').textContent = error.message; });
+    }
   } catch { signedInUser = null; renderAccount(); }
 }
 async function submitAccount(event) {
@@ -304,6 +320,7 @@ async function submitAccount(event) {
   const payload = accountMode === 'register'
     ? { username: $('#accountUsername').value.trim(), email: $('#accountEmail').value.trim(), password }
     : { identity: $('#accountIdentity').value.trim(), password };
+  if (accountMode === 'login' && !$('#twoFactorWrap').hidden) payload.twoFactorCode = $('#twoFactorLoginCode').value.trim();
   try {
     const response = await fetch(accountMode === 'register' ? '/api/auth/register' : '/api/auth/login', {
       method: 'POST', credentials: 'same-origin',
@@ -314,12 +331,26 @@ async function submitAccount(event) {
     if (!response.ok) throw new Error(data.error || 'Account request failed.');
     signedInUser = data.user || null;
     $('#accountPassword').value = '';
+    $('#twoFactorLoginCode').value = '';
+    $('#twoFactorWrap').hidden = true;
     renderAccount();
-    if (signedInUser) loadSocial().catch((error) => { $('#socialMessage').textContent = error.message; });
+    if (signedInUser) {
+      if (signedInUser.emailVerified) loadSocial().catch((error) => { $('#socialMessage').textContent = error.message; });
+      else {
+        $('#socialMessage').textContent = 'Verify your email address before using friends, publishing or Bytes.';
+        try {
+          const verificationResponse = await fetch('/api/security/email/resend', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: '{}' });
+          const verificationData = await verificationResponse.json().catch(() => ({}));
+          $('#emailVerificationStatus').textContent = verificationResponse.ok ? verificationData.message : (verificationData.error || 'Email delivery is not configured on the Portal server yet.');
+        } catch { $('#emailVerificationStatus').textContent = 'Could not contact email delivery.'; }
+      }
+      loadSessions().catch(() => {});
+    }
     setAccountMessage(data.message || 'You are signed in.');
     showToast(accountMode === 'register' ? 'Portal account created.' : 'Welcome back.');
     window.setTimeout(() => { $('#accountModal').hidden = true; }, 650);
   } catch (error) {
+    if (accountMode === 'login' && /authenticator/i.test(error.message)) $('#twoFactorWrap').hidden = false;
     setAccountMessage(error.message || 'Could not connect to account services.', true);
   } finally { submit.disabled = false; }
 }
@@ -406,6 +437,69 @@ function wireAccount() {
   document.querySelectorAll('[data-close-account]').forEach((node) => node.addEventListener('click', () => { $('#accountModal').hidden = true; }));
   document.querySelectorAll('[data-account-mode]').forEach((button) => button.addEventListener('click', () => setAccountMode(button.dataset.accountMode)));
   $('#accountForm').addEventListener('submit', submitAccount);
+  $('#forgotPasswordButton').addEventListener('click', async () => {
+    const identity = $('#accountIdentity').value.trim();
+    if (!identity) { setAccountMessage('Enter the email address or username on your account first.', true); return; }
+    try {
+      const result = await socialRequest('/api/security/password/forgot', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ identity }) });
+      setAccountMessage(result.message || 'Check your email for a reset link.');
+    } catch (error) { setAccountMessage(error.message, true); }
+  });
+  $('#passwordResetForm').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    try {
+      const result = await socialRequest('/api/security/password/reset', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token: pendingResetToken, password: $('#resetNewPassword').value }) });
+      pendingResetToken = ''; $('#passwordResetForm').hidden = true; $('#accountForm').hidden = false; $('#accountModal').hidden = true;
+      showToast(result.message || 'Password changed.'); history.replaceState(null, '', location.pathname);
+    } catch (error) { setAccountMessage(error.message, true); }
+  });
+  $('#resendVerificationButton').addEventListener('click', async () => {
+    try {
+      const result = await socialRequest('/api/security/email/resend', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+      $('#emailVerificationStatus').textContent = result.message;
+    } catch (error) { $('#emailVerificationStatus').textContent = error.message; }
+  });
+  $('#setupTwoFactorButton').addEventListener('click', async () => {
+    try {
+      const result = await socialRequest('/api/security/2fa/setup', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+      $('#twoFactorSecret').textContent = result.secret; $('#twoFactorSetupPanel').hidden = false;
+      showToast('Add the secret in your authenticator app.');
+    } catch (error) { showToast(error.message); }
+  });
+  $('#enableTwoFactorButton').addEventListener('click', async () => {
+    try {
+      const result = await socialRequest('/api/security/2fa/enable', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: $('#twoFactorSetupCode').value.trim() }) });
+      $('#twoFactorSetupPanel').hidden = true; $('#twoFactorSetupCode').value = '';
+      showToast(result.enabled ? 'Two-factor authentication enabled.' : 'Could not enable two-factor.');
+    } catch (error) { showToast(error.message); }
+  });
+  $('#disableTwoFactorButton').addEventListener('click', async () => {
+    const password = window.prompt('Enter your Portal password to disable two-factor authentication.');
+    if (password === null) return;
+    const code = window.prompt('Enter the current six-digit authenticator code.');
+    if (code === null) return;
+    try {
+      await socialRequest('/api/security/2fa/disable', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ password, code }) });
+      showToast('Two-factor authentication disabled.');
+    } catch (error) { showToast(error.message); }
+  });
+  $('#pairStudioButton').addEventListener('click', async () => {
+    try {
+      const result = await socialRequest('/api/studio/pair', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+      $('#studioPairingCode').hidden = false; $('#studioPairingCode').textContent = result.pairingCode + ' · expires in ' + result.expiresInMinutes + ' min';
+    } catch (error) { showToast(error.message); }
+  });
+  $('#deleteAccountButton').addEventListener('click', async () => {
+    if (!window.confirm('Delete your Portal account? Your username and account access will be removed. This cannot be undone.')) return;
+    const password = window.prompt('Enter your Portal password to confirm account deletion.');
+    if (password === null) return;
+    const confirmation = window.prompt('Type DELETE to confirm.');
+    if (confirmation === null) return;
+    try {
+      await socialRequest('/api/security/account/delete', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ password, confirmation }) });
+      signedInUser = null; renderAccount(); $('#accountModal').hidden = true; showToast('Portal account deleted.');
+    } catch (error) { showToast(error.message); }
+  });
   $('#logoutAllButton').addEventListener('click', async () => {
     try {
       await socialRequest('/api/auth/logout-all', { method: 'POST' });
@@ -900,6 +994,26 @@ function wireInstall() {
   }
 }
 
+async function handleAccountLinks() {
+  const params = new URLSearchParams(location.search);
+  const verifyToken = params.get('verifyEmail');
+  const resetToken = params.get('resetPassword');
+  if (verifyToken) {
+    try {
+      const response = await fetch('/api/security/email/verify', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token: verifyToken }) });
+      const result = await response.json().catch(() => ({}));
+      showToast(response.ok ? 'Email verified.' : (result.error || 'Verification failed.'));
+    } catch { showToast('Could not verify the email address.'); }
+    history.replaceState(null, '', location.pathname);
+  }
+  if (resetToken) {
+    pendingResetToken = resetToken;
+    $('#accountModal').hidden = false; $('#accountSignedOut').hidden = false; $('#accountSignedIn').hidden = true;
+    $('#accountForm').hidden = true; $('#passwordResetForm').hidden = false;
+    document.querySelectorAll('[data-account-mode]').forEach((button) => { button.hidden = true; });
+    setAccountMessage('Choose a new password with at least 12 characters.');
+  }
+}
 wireAccount();
 wireNavigation();
 wirePlayerButtons();
