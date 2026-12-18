@@ -122,6 +122,25 @@ test('account registration, session, logout and login work against PostgreSQL', 
   });
   assert.equal(blockedRequest.status, 403);
 
+  const thirdUsername = `Third_${suffix}`.slice(0, 20);
+  const thirdRegister = await fetch(`${base}/api/auth/register`, {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ username: thirdUsername, email: `third_${suffix}@example.test`, password })
+  });
+  assert.equal(thirdRegister.status, 201);
+  const outgoingRequest = await fetch(`${base}/api/friends/requests`, {
+    method: 'POST', headers: { cookie: newCookie, 'content-type': 'application/json' },
+    body: JSON.stringify({ username: thirdUsername })
+  });
+  assert.equal(outgoingRequest.status, 201);
+  const outgoingId = (await outgoingRequest.json()).request.id;
+  const cancel = await fetch(`${base}/api/friends/requests/${outgoingId}/cancel`, {
+    method: 'POST', headers: { cookie: newCookie }
+  });
+  assert.equal(cancel.status, 200);
+  const afterCancel = await fetch(`${base}/api/friends`, { headers: { cookie: newCookie } });
+  assert.equal((await afterCancel.json()).outgoing.length, 0);
+
   const wrongPassword = await fetch(`${base}/api/auth/login`, {
     method: 'POST', headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ identity: username, password: 'not the password' })
