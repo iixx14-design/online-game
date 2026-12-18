@@ -1,0 +1,104 @@
+-- Portal platform services: verification, recovery, 2FA, game publishing,
+-- moderation, Bytes ledger, Stripe checkout records, and persistent server control plane.
+BEGIN;
+
+ALTER TABLE users ADD COLUMN IF NOT EXISTS role TEXT NOT NULL DEFAULT 'player';
+ALTER TABLE users DROP CONSTRAINT IF EXISTS users_role_check;
+ALTER TABLE users ADD CONSTRAINT users_role_check CHECK (role IN ('player','developer','moderator','admin'));
+
+ALTER TABLE games ADD COLUMN IF NOT EXISTS price_bytes BIGINT NOT NULL DEFAULT 0 CHECK (price_bytes >= 0);
+ALTER TABLE games ADD COLUMN IF NOT EXISTS current_version INTEGER NOT NULL DEFAULT 0;
+
+CREATE TABLE IF NOT EXISTS user_totp (
+  user_id UUID PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  secret_ciphertext BYTEA NOT NULL,
+  secret_iv BYTEA NOT NULL,
+  secret_tag BYTEA NOT NULL,
+  enabled BOOLEAN NOT NULL DEFAULT false,
+  last_used_step BIGINT NOT NULL DEFAULT 0,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS game_versions (
+  game_id VARCHAR(64) NOT NULL REFERENCES games(id) ON DELETE CASCADE,
+  version INTEGER NOT NULL,
+  scene_document JSONB NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (game_id, version)
+);
+
+CREATE TABLE IF NOT EXISTS moderation_actions (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  moderator_id UUID NOT NULL REFERENCES users(id),
+  game_id VARCHAR(64) REFERENCES games(id) ON DELETE SET NULL,
+  report_id UUID REFERENCES user_reports(id) ON DELETE SET NULL,
+  action TEXT NOT NULL CHECK (action IN ('approved','rejected','disabled','dismissed','warned','suspended')),
+  reason VARCHAR(2000) NOT NULL DEFAULT '',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS bytes_wallets (
+  user_id UUID PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  balance_bytes BIGINT NOT NULL DEFAULT 0 CHECK (balance_bytes >= 0),
+  developer_earnings_bytes BIGINT NOT NULL DEFAULT 0 CHECK (developer_earnings_bytes >= 0),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS bytes_transactions (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL CHECK (kind IN ('top_up','game_purchase','developer_revenue','platform_revenue','refund','adjustment')),
+  amount_bytes BIGINT NOT NULL CHECK (amount_bytes > 0),
+  balance_delta BIGINT NOT NULL DEFAULT 0,
+  earnings_delta BIGINT NOT NULL DEFAULT 0,
+  reference TEXT,
+  idempotency_key TEXT UNIQUE,
+  metadata JSONB NOT NULL DEFAULT '{}'::jsonb,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS bytes_transactions_user_idx ON bytes_transactions(user_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS bytes_checkout_orders (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  provider TEXT NOT NULL DEFAULT 'stripe',
+  provider_session_id TEXT UNIQUE,
+  bytes_amount BIGINT NOT NULL CHECK (bytes_amount > 0),
+  amount_minor BIGINT NOT NULL CHECK (amount_minor > 0),
+  currency CHAR(3) NOT NULL DEFAULT 'eur',
+  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','paid','expired','failed')),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  paid_at TIMESTAMPTZ
+);
+
+CREATE TABLE IF NOT EXISTS game_purchases (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  buyer_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  developer_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  game_id VARCHAR(64) NOT NULL REFERENCES games(id) ON DELETE CASCADE,
+  price_bytes BIGINT NOT NULL CHECK (price_bytes > 0),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (buyer_id, game_id)
+);
+
+ALTER TABLE game_servers ADD COLUMN IF NOT EXISTS endpoint_url TEXT;
+ALTER TABLE game_servers ADD COLUMN IF NOT EXISTS process_id TEXT;
+ALTER TABLE game_servers ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT now();
+CREATE INDEX IF NOT EXISTS game_servers_live_region_idx
+  ON game_servers(game_id, region, current_players, last_heartbeat_at)
+  WHERE server_type = 'public' AND status = 'ready';
+
+CREATE TABLE IF NOT EXISTS server_join_reservations (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  server_id UUID NOT NULL REFERENCES game_servers(id) ON DELETE CASCADE,
+  user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  reservation_token_hash BYTEA NOT NULL UNIQUE,
+  expires_at TIMESTAMPTZ NOT NULL,
+  consumed_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS server_reservations_expiry_idx
+  ON server_join_reservations(expires_at) WHERE consumed_at IS NULL;
+
+COMMIT;
