@@ -146,6 +146,9 @@ test('dedicated Portal game server registers, authenticates one-use joins and pe
   assert.equal(room.players[0].name, 'PortalTester');
   assert.match(room.roomCode, /^[A-HJ-NP-Z2-9]{6}$/);
 
+  for (let attempt = 0; attempt < 30 && !apiCalls.some((call) => call.path === '/api/servers/' + SERVER_ID + '/members'); attempt++) {
+    await new Promise((resolve) => setTimeout(resolve, 25));
+  }
   const membership = apiCalls.find((call) => call.path === '/api/servers/' + SERVER_ID + '/members');
   assert.ok(membership);
   assert.equal(membership.data.userId, USER_ID);
