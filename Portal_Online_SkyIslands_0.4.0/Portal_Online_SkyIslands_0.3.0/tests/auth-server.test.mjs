@@ -81,6 +81,47 @@ test('account registration, session, logout and login work against PostgreSQL', 
   const newCookie = (login.headers.get('set-cookie') || '').split(';')[0];
   assert.ok(newCookie.startsWith('portal_session='));
 
+  const secondUsername = `Friend_${suffix}`.slice(0, 20);
+  const secondRegister = await fetch(`${base}/api/auth/register`, {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ username: secondUsername, email: `friend_${suffix}@example.test`, password })
+  });
+  assert.equal(secondRegister.status, 201);
+  const secondCookie = (secondRegister.headers.get('set-cookie') || '').split(';')[0];
+
+  const request = await fetch(`${base}/api/friends/requests`, {
+    method: 'POST', headers: { cookie, 'content-type': 'application/json' },
+    body: JSON.stringify({ username: secondUsername })
+  });
+  assert.equal(request.status, 201);
+  const requestData = await request.json();
+  const incoming = await fetch(`${base}/api/friends`, { headers: { cookie: secondCookie } });
+  assert.equal(incoming.status, 200);
+  const incomingData = await incoming.json();
+  assert.equal(incomingData.incoming.length, 1);
+  assert.equal(incomingData.incoming[0].username, username);
+
+  const accept = await fetch(`${base}/api/friends/requests/${requestData.request.id}/accept`, {
+    method: 'POST', headers: { cookie: secondCookie }
+  });
+  assert.equal(accept.status, 200);
+  const friends = await fetch(`${base}/api/friends`, { headers: { cookie } });
+  assert.equal((await friends.json()).friends.length, 1);
+
+  const secondMe = await fetch(`${base}/api/auth/me`, { headers: { cookie: secondCookie } });
+  const secondUserId = (await secondMe.json()).user.id;
+  const block = await fetch(`${base}/api/blocks/${secondUserId}`, {
+    method: 'POST', headers: { cookie }
+  });
+  assert.equal(block.status, 200);
+  const afterBlock = await fetch(`${base}/api/friends`, { headers: { cookie } });
+  assert.equal((await afterBlock.json()).friends.length, 0);
+  const blockedRequest = await fetch(`${base}/api/friends/requests`, {
+    method: 'POST', headers: { cookie: secondCookie, 'content-type': 'application/json' },
+    body: JSON.stringify({ username })
+  });
+  assert.equal(blockedRequest.status, 403);
+
   const wrongPassword = await fetch(`${base}/api/auth/login`, {
     method: 'POST', headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ identity: username, password: 'not the password' })
