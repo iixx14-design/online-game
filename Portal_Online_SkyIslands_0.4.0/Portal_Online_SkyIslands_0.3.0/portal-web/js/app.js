@@ -78,11 +78,14 @@ async function loadCatalog() {
   const launchGameId = params.get('game');
   const inviteRoomCode = params.get('join');
   const shouldCreateRoom = params.get('createRoom') === '1';
+  const shouldQuickJoin = params.get('quickJoin') === '1';
   if (launchGameId) {
     const launchGame = catalog.find((game) => game.id === launchGameId);
     if (launchGame) {
       await openCatalogGame(launchGame);
-      if (inviteRoomCode || shouldCreateRoom) {
+      if (shouldQuickJoin) {
+        window.setTimeout(() => { void quickJoinGame(); }, 350);
+      } else if (inviteRoomCode || shouldCreateRoom) {
         window.setTimeout(() => {
           $('#friendsModal').hidden = false;
           if (inviteRoomCode) {
