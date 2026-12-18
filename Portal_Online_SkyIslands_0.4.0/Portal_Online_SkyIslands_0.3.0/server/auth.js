@@ -16,6 +16,9 @@ const pool = process.env.DATABASE_URL
 let initialized = false;
 let initialization;
 const attempts = new Map();
+const passwordOptions = { type: argon2.argon2id, memoryCost: 19456, timeCost: 2, parallelism: 1 };
+// A dummy hash keeps unknown-account login attempts on the same Argon2 verification path.
+const dummyPasswordHash = argon2.hash(randomBytes(32).toString('hex'), passwordOptions);
 
 function sha256(value) {
   return createHash('sha256').update(value).digest();
@@ -89,6 +92,12 @@ function rateLimited(req, action) {
   const ip = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || 'unknown').split(',')[0].trim();
   const key = action + ':' + ip;
   const now = Date.now();
+  // Bound memory use when an attacker rotates source addresses.
+  if (attempts.size > 10_000) {
+    for (const [attemptKey, value] of attempts) {
+      if (now - value.start > 15 * 60_000) attempts.delete(attemptKey);
+    }
+  }
   const record = attempts.get(key);
   if (!record || now - record.start > 15 * 60_000) {
     attempts.set(key, { start: now, count: 1 });
@@ -178,7 +187,7 @@ export async function handleAuthRequest(req, res, pathname) {
         json(res, 400, { error: 'Password must be at least 12 characters.' });
         return true;
       }
-      const passwordHash = await argon2.hash(password, { type: argon2.argon2id, memoryCost: 19456, timeCost: 2, parallelism: 1 });
+      const passwordHash = await argon2.hash(password, passwordOptions);
       const client = await pool.connect();
       let user;
       try {
@@ -218,7 +227,9 @@ export async function handleAuthRequest(req, res, pathname) {
         [identity]
       );
       const user = result.rows[0];
-      const valid = user && user.account_status === 'active' && await argon2.verify(user.password_hash, password).catch(() => false);
+      const hashToVerify = user?.password_hash || await dummyPasswordHash;
+      const passwordMatches = await argon2.verify(hashToVerify, password).catch(() => false);
+      const valid = Boolean(user && user.account_status === 'active' && passwordMatches);
       if (!valid) {
         json(res, 401, { error: 'Invalid username/email or password.' });
         return true;
