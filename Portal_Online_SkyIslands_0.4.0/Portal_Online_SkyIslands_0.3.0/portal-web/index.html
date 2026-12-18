@@ -78,7 +78,7 @@
       <div>
         <p class="eyebrow">Made something?</p>
         <h2>Bring your world to Portal.</h2>
-        <p>Open a saved <code>.cpworld</code> scene here to try the browser player. Public publishing and account services will connect later.</p>
+        <p>Build and publish worlds with Portal Studio. Submitted worlds are reviewed before appearing publicly.</p>
       </div>
       <label class="button button-secondary" for="sceneUploadBottom">Open scene</label>
       <input id="sceneUploadBottom" class="visually-hidden" type="file" accept=".cpworld,.world,text/plain">
@@ -87,7 +87,7 @@
     <section id="aboutSection" class="about-section" hidden>
       <p class="eyebrow">About Portal</p>
       <h2>One platform. Different worlds.</h2>
-      <p>This is Portal's early browser-player preview. It runs compatible saved scenes in your browser and supports private multiplayer rooms when hosted. Player accounts, public matchmaking and Bytes purchases are not connected in this preview.</p>
+      <p>This is Portal's early browser-player preview. It runs compatible saved scenes in your browser and supports private multiplayer rooms when hosted. Accounts, friends, creator publishing and Bytes wallet foundations are available on the Portal development branch.</p>
     </section>
   </main>
 
@@ -148,16 +148,22 @@
     <section class="friends-card" role="dialog" aria-modal="true" aria-labelledby="friendsTitle">
       <div class="friends-card-heading">
         <div>
-          <p class="eyebrow">PRIVATE SESSION</p>
-          <h2 id="friendsTitle">Play with a friend</h2>
-          <p class="friends-help">Create a room and share the invite link. Sky Islands supports up to four players. Use a nickname, not your real name.</p>
+          <p class="eyebrow">PORTAL MULTIPLAYER</p>
+          <h2 id="friendsTitle">Play multiplayer</h2>
+          <p class="friends-help">Quick play finds a public server for this game. You can also create a private room and invite friends.</p>
         </div>
         <button class="icon-button" id="closeFriendsButton" aria-label="Close">×</button>
       </div>
       <label class="field-label" for="playerNickname">Your nickname</label>
       <input class="friends-input" id="playerNickname" maxlength="18" value="Player" autocomplete="nickname">
       <div class="friends-actions">
-        <button class="button button-primary" id="createRoomButton">Create room</button>
+        <button class="button button-primary" id="quickJoinButton">Quick play · Join players</button>
+        <button class="button button-secondary" id="createRoomButton">Create private room</button>
+        <button class="button button-secondary" id="browseServersButton">Browse public servers</button>
+        <div class="server-browser" id="serverBrowser" hidden>
+          <div class="server-browser-heading"><strong>Available servers</strong><button class="text-button" type="button" id="refreshServersButton">Refresh</button></div>
+          <div id="serverBrowserList" class="server-browser-list"></div>
+        </div>
         <div class="join-row">
           <input class="friends-input" id="joinRoomCode" maxlength="6" placeholder="ROOM CODE" autocomplete="off" autocapitalize="characters">
           <button class="button button-secondary" id="joinRoomButton">Join</button>
@@ -175,7 +181,111 @@
         <button class="text-button leave-room-button" id="leaveRoomButton">Leave room</button>
       </div>
       <p class="friends-status" id="friendsStatus" role="status">Private rooms support up to 8 players.</p>
-      <p class="friends-footnote">Private rooms share movement and supported game actions. This preview has no chat, voice chat, player accounts or public matchmaking. Use a nickname, not your real name.</p>
+      <p class="friends-footnote">Private rooms and quick play connect players in the same game. Chat and voice are not available. Keep personal information private.</p>
+    </section>
+  </div>
+
+
+  <div class="account-modal" id="accountModal" hidden>
+    <div class="account-backdrop" data-close-account></div>
+    <section class="account-card" role="dialog" aria-modal="true" aria-labelledby="accountTitle">
+      <div class="account-heading">
+        <div><p class="eyebrow">YOUR PORTAL ID</p><h2 id="accountTitle">Welcome to Portal</h2></div>
+        <button class="icon-button" id="closeAccountButton" aria-label="Close">×</button>
+      </div>
+      <div id="accountSignedOut">
+        <div class="account-tabs">
+          <button type="button" class="account-tab active" data-account-mode="login">Log in</button>
+          <button type="button" class="account-tab" data-account-mode="register">Create account</button>
+        </div>
+        <form id="accountForm" autocomplete="on">
+          <label class="field-label" for="accountIdentity">Username or email</label>
+          <input class="friends-input" id="accountIdentity" name="identity" maxlength="254" autocomplete="username" required>
+          <div id="registerFields" hidden>
+            <label class="field-label" for="accountUsername">Username</label>
+            <input class="friends-input" id="accountUsername" name="username" minlength="3" maxlength="20" pattern="[A-Za-z0-9_]{3,20}" autocomplete="username">
+            <label class="field-label" for="accountEmail">Email</label>
+            <input class="friends-input" id="accountEmail" name="email" type="email" maxlength="254" autocomplete="email">
+          </div>
+          <label class="field-label" for="accountPassword">Password</label>
+          <input class="friends-input" id="accountPassword" name="password" type="password" minlength="12" maxlength="1024" autocomplete="current-password" required>
+          <div id="twoFactorWrap" hidden>
+            <label class="field-label" for="twoFactorLoginCode">Authenticator code</label>
+            <input class="friends-input" id="twoFactorLoginCode" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code">
+          </div>
+          <button class="button button-primary account-submit" id="accountSubmit" type="submit">Log in</button>
+        </form>
+        <p class="account-message" id="accountMessage" role="status"></p>
+        <button class="text-button" id="forgotPasswordButton" type="button">Forgot your password?</button>
+        <form id="passwordResetForm" hidden>
+          <label class="field-label" for="resetNewPassword">New password</label>
+          <input class="friends-input" id="resetNewPassword" type="password" minlength="12" maxlength="1024" autocomplete="new-password" required>
+          <button class="button button-primary account-submit" type="submit">Set new password</button>
+        </form>
+        <p class="friends-footnote">Use a unique password. Portal will never ask you to share it with another player.</p>
+      </div>
+      <div id="accountSignedIn" hidden>
+        <p class="account-welcome">Signed in as <strong id="accountUsernameLabel"></strong></p>
+        <section class="account-security-panel">
+          <h3 class="field-label">Email verification</h3>
+          <p id="emailVerificationStatus" class="account-message" role="status"></p>
+          <button class="text-button" id="resendVerificationButton" type="button">Send verification email</button>
+          <h3 class="field-label">Two-factor authentication</h3>
+          <p class="friends-footnote">Add an authenticator app as an extra sign-in check.</p>
+          <button class="text-button" id="setupTwoFactorButton" type="button">Set up authenticator</button>
+          <div id="twoFactorSetupPanel" hidden>
+            <p class="friends-footnote">Add this secret in your authenticator app, then enter its current six-digit code.</p>
+            <code id="twoFactorSecret" class="pairing-code"></code>
+            <input class="friends-input" id="twoFactorSetupCode" inputmode="numeric" maxlength="6" placeholder="6-digit code">
+            <button class="button button-secondary" id="enableTwoFactorButton" type="button">Enable two-factor</button>
+          </div>
+          <button class="text-button" id="disableTwoFactorButton" type="button">Disable two-factor authentication</button>
+        </section>
+        <section class="account-security-panel">
+          <h3 class="field-label">Bytes wallet</h3>
+          <p class="wallet-balance" id="bytesBalance">— B</p>
+          <p class="friends-footnote" id="developerEarnings">Developer earnings: 0 B</p>
+          <div id="bytesPacks" class="bytes-packs"></div>
+          <div id="bytesTransactions" class="social-list"></div>
+        </section>
+        <section class="account-security-panel">
+          <h3 class="field-label">Your published worlds</h3>
+          <p class="friends-footnote">Draft and submit a world from Portal Studio. Approved worlds become discoverable in Portal.</p>
+          <div id="creatorGames" class="social-list"><span>Loading your creator library…</span></div>
+        </section>
+        <section class="account-security-panel" id="moderationPanel" hidden>
+          <h3 class="field-label">Moderation queue</h3>
+          <div id="moderationGames" class="social-list"></div>
+          <h3 class="field-label">Player reports</h3>
+          <div id="moderationReports" class="social-list"></div>
+        </section>
+        <section class="account-security-panel">
+          <h3 class="field-label">Connect Portal Studio</h3>
+          <p class="friends-footnote">Generate a one-time code and enter it in Portal Studio to connect your creator account.</p>
+          <button class="button button-secondary" id="pairStudioButton" type="button">Generate Studio code</button>
+          <p id="studioPairingCode" class="pairing-code" hidden></p>
+        </section>
+        <form id="friendRequestForm">
+          <label class="field-label" for="friendUsername">Add a friend by username</label>
+          <div class="join-row">
+            <input class="friends-input" id="friendUsername" maxlength="20" minlength="3" placeholder="USERNAME" autocomplete="off" required>
+            <button class="button button-secondary" type="submit">Add</button>
+          </div>
+        </form>
+        <p class="account-message" id="socialMessage" role="status"></p>
+        <h3 class="field-label">Friends</h3>
+        <div id="friendsList" class="social-list"></div>
+        <h3 class="field-label">Incoming requests</h3>
+        <div id="incomingRequests" class="social-list"></div>
+        <h3 class="field-label">Sent requests</h3>
+        <div id="outgoingRequests" class="social-list"></div>
+        <p class="friends-footnote">Keep personal details private. You can remove or block users.</p>
+        <h3 class="field-label">Signed-in devices</h3>
+        <div id="sessionList" class="social-list"></div>
+        <button class="text-button" id="logoutAllButton" type="button">Log out all devices</button>
+        <button class="button button-secondary account-submit" id="accountLogoutButton" type="button">Log out</button>
+        <button class="text-button danger-text" id="deleteAccountButton" type="button">Delete Portal account</button>
+      </div>
     </section>
   </div>
 

@@ -1,6 +1,6 @@
-# Portal Online Play 0.4.0 — Sky Islands Survival
+# Portal — Platform Development
 
-A mobile-friendly Portal browser game and WebSocket room server, prepared for a small remote friend playtest.
+Portal is the multi-game platform project. The browser player, account system, social layer and multiplayer services are shared platform infrastructure; **Sky Islands Survival is only a sample/test game**, not the identity or purpose of Portal.
 
 ## What's included
 
@@ -9,22 +9,38 @@ A mobile-friendly Portal browser game and WebSocket room server, prepared for a 
 - Existing Portal First World and Sky Platforms sample scenes.
 - New **Sky Islands Survival** game: four floating island starts, reachable cloud stepping stones, treasure caches, collectible bridge blocks, shared cloud-step construction, a closing storm and a last-survivor round.
 - Private room codes for up to eight players in standard sample worlds; Sky Islands Survival supports up to four players so each player gets a dedicated island start.
+- Portal accounts with PostgreSQL persistence, Argon2id password hashing, secure browser sessions, session revocation and device/session management.
+- Friend requests, incoming/outgoing request management, friend removal and blocking.
+- Public quick play that joins an available public room for the selected game or creates one if none is available.
 - Server-managed Sky Islands round phase, countdown, cache rewards, bridge placement, storm timer and elimination/winner messages.
 - Camera-relative player movement, smooth avatar turning and corrected forward/back limb animation.
 - Player movement replication over WebSockets.
 - Application-level 20-second heartbeat for hosted services.
-- One-process HTTP + WebSocket server; no third-party npm packages.
+- Node.js HTTP + WebSocket server with PostgreSQL-backed platform services.
 - Render Blueprint (`render.yaml`) for an online prototype deployment in Frankfurt.
 
-## Important scope
+## Current platform scope
 
-This is a **friend-playtest prototype**, not a production public game platform. It has no Portal accounts, no chat or voice chat, no Byte wallet or purchases, no public matchmaking, and no persistent room storage. Room codes are private invite links, but anyone who receives a code can join that room. Use nicknames, not real names or contact details.
+The development branch contains substantially more than the original sample-game prototype:
 
-Sky Islands Survival is a non-weapon island survival challenge. Players search caches for bridge blocks, build toward the centre and stay inside the shrinking safe area. Players who fall below the arena or remain outside the storm are eliminated. Floating-island maps no longer have an invisible world-wide floor. The server manages the round state and economy of bridge blocks, but player movement is still client-reported and is not suitable for competitive anti-cheat or public ranked play.
+- Browser account registration/login, PostgreSQL sessions, device revocation and global logout.
+- Native Portal Player account integration with secure token storage, friends and Quick Play.
+- Email verification, password recovery, authenticator-based two-factor security and account deletion APIs.
+- Online friend presence and direct joining for rooms hosted by the current single-process WebSocket service.
+- Portal Studio desktop app with editable world files, hierarchy, transform inspector, save/open and account-paired publishing.
+- Creator drafts/versioning, submission for moderation, moderator decisions and player reports.
+- Bytes wallet/ledger, Stripe Checkout integration points, paid-game ownership checks and the developer 80% revenue share.
+- Dedicated-server registration/heartbeat, capacity allocation and reservations as a server control-plane foundation.
+
+These features are in active development and CI-tested in their respective projects, but the development branch has **not** been merged or deployed to the live Render service. External mail, Stripe and server hosting still require provider credentials and production configuration.
+
+The desktop editor is an early object editor with an isometric canvas preview, not a complete 3D engine. The native app currently passes TypeScript and Expo web-export CI, but a signed iOS/Android release build and physical-device validation are still required.
+
+The public quick-play and direct-friend-join implementation still uses process-local rooms. The dedicated-server registry is not yet a deployed multi-region game fleet; rooms can be lost when the service restarts. Player movement is still client-reported and is not suitable for competitive anti-cheat or public ranked play. Complete a security review, production smoke test, backup/restore test and load test before public launch.
 
 ## Run locally
 
-Requirements: Node.js 20+ (Node 22 recommended). There are no npm dependencies to install.
+Requirements: Node.js 20+ (Node 22 recommended) and PostgreSQL for account, friend and session APIs. Install dependencies with `npm install`. Set `DATABASE_URL` in the server environment to the PostgreSQL connection string; never commit or share that secret.
 
 1. Extract the ZIP.
 2. Double-click `START_PORTAL_MOBILE_SERVER_WINDOWS.bat`.
@@ -81,9 +97,9 @@ Render's free web services support WebSockets, but they sleep after 15 minutes w
 
 If the first page load shows a host wake-up screen, wait for the service to start and refresh once. If the deployment fails, check the Render deploy logs; the `npm test` command must pass before the service starts.
 
-## Health check
+## ## Health check
 
-`GET /healthz` returns basic service health, uptime, active room count and player count. Do not expose private player data; no real user accounts exist in this prototype.
+`GET /healthz` returns basic service health, uptime, active room count and player count. Account and social endpoints are under `/api/auth/*`, `/api/friends*` and `/api/blocks/*`.
 
 ## Tests
 
@@ -93,4 +109,4 @@ Run:
 npm test
 ```
 
-Tests cover scene parsing, movement/collision basics, Bytes display formatting, private room creation/joining, rate-limited state relay, heartbeat, server HTTP/WebSocket flow, Sky Islands countdown, cache distance checks, bridge-block rewards, shared bridge placement, falling elimination and winner announcement.
+Tests cover account registration/login/session lifecycle, friend requests/acceptance/blocking, browser UI syntax, scene parsing, movement/collision basics, Bytes display formatting, private room creation/joining, public quick-play matchmaking, rate-limited state relay, heartbeat, server HTTP/WebSocket flow, Sky Islands countdown, cache distance checks, bridge-block rewards, shared bridge placement, falling elimination and winner announcement.

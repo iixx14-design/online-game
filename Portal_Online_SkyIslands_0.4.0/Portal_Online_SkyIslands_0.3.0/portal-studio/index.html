@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src https: http://localhost:* http://127.0.0.1:*">
+  <title>Portal Studio</title>
+  <link rel="stylesheet" href="./studio.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="#" aria-label="Portal Studio"><span class="brand-icon">P</span><span>portal <b>studio</b></span></a>
+    <div class="file-title"><span class="dot"></span><span id="fileName">Untitled world</span><span id="dirtyMark" hidden>●</span></div>
+    <div class="top-actions">
+      <button id="newButton" class="quiet">New world</button>
+      <button id="openButton" class="quiet">Open</button>
+      <button id="saveButton" class="quiet">Save</button>
+      <button id="publishButton" class="primary">Publish</button>
+    </div>
+  </header>
+  <main class="workspace">
+    <aside class="panel hierarchy">
+      <div class="panel-head"><div><p class="eyebrow">WORLD</p><h2>Hierarchy</h2></div><button id="addObjectButton" class="square" title="Add part">＋</button></div>
+      <div class="tree-tools"><span id="objectCount">0 objects</span><button id="duplicateButton" class="mini" disabled>Duplicate</button><button id="deleteButton" class="mini danger" disabled>Delete</button></div>
+      <div id="objectTree" class="object-tree" role="tree" aria-label="World objects"></div>
+      <div class="hierarchy-footer">
+        <button id="addSpawnButton" class="wide-button">＋ Add spawn point</button>
+        <p>Changes are local until you save or publish a version.</p>
+      </div>
+    </aside>
+    <section class="viewport">
+      <div class="viewport-top">
+        <div><p class="eyebrow">3D EDITOR</p><h1>World view</h1></div>
+        <div class="viewport-tools"><button id="gridButton" class="tool active">Grid</button><button id="frameButton" class="tool">Frame all</button><span class="shortcut">Drag to orbit · Scroll to zoom</span></div>
+      </div>
+      <canvas id="worldCanvas" aria-label="World preview"></canvas>
+      <div class="viewport-bottom"><span id="selectionLabel">Nothing selected</span><span>PORTAL WORLD EDITOR · CPWORLD 2</span></div>
+    </section>
+    <aside class="panel inspector">
+      <div class="panel-head"><div><p class="eyebrow">PROPERTIES</p><h2>Inspector</h2></div><span class="inspector-icon">◈</span></div>
+      <div id="emptyInspector" class="empty-inspector"><div>◈</div><h3>Select an object</h3><p>Choose an item in the hierarchy or click it in the world view to edit its properties.</p></div>
+      <form id="inspectorForm" class="inspector-form" hidden>
+        <label class="field">Name<input id="propertyName" maxlength="80" required></label>
+        <div class="property-section"><h3>Position</h3><div class="triple">
+          <label class="field axis-x">X<input id="posX" type="number" step="0.1"></label>
+          <label class="field axis-y">Y<input id="posY" type="number" step="0.1"></label>
+          <label class="field axis-z">Z<input id="posZ" type="number" step="0.1"></label>
+        </div></div>
+        <div class="property-section"><h3>Rotation</h3><div class="triple">
+          <label class="field axis-x">X<input id="rotX" type="number" step="1"></label>
+          <label class="field axis-y">Y<input id="rotY" type="number" step="1"></label>
+          <label class="field axis-z">Z<input id="rotZ" type="number" step="1"></label>
+        </div></div>
+        <div class="property-section"><h3>Size</h3><div class="triple">
+          <label class="field axis-x">X<input id="sizeX" type="number" min="0.1" max="1000" step="0.1"></label>
+          <label class="field axis-y">Y<input id="sizeY" type="number" min="0.1" max="1000" step="0.1"></label>
+          <label class="field axis-z">Z<input id="sizeZ" type="number" min="0.1" max="1000" step="0.1"></label>
+        </div></div>
+        <label class="toggle-row"><input id="activeToggle" type="checkbox"><span>Object enabled</span></label>
+      </form>
+      <div class="inspector-footer"><p>Portal Studio writes editable <code>.cpworld</code> files that Portal Player can open.</p></div>
+    </aside>
+  </main>
+  <div id="publishDialog" class="dialog-backdrop" hidden>
+    <section class="dialog" role="dialog" aria-modal="true" aria-labelledby="publishTitle">
+      <div class="dialog-title"><div><p class="eyebrow">PORTAL CREATOR</p><h2 id="publishTitle">Publish your world</h2></div><button id="closePublish" class="square">×</button></div>
+      <p class="dialog-copy">Your world is saved as a private draft first. Submitting it sends it to the Portal moderation queue; it only becomes public after approval.</p>
+      <label class="field">Portal website URL<input id="portalOrigin" type="url" placeholder="https://your-portal-site.example" spellcheck="false"></label>
+      <label class="field">One-time connection code<input id="studioPairCode" maxlength="8" placeholder="Paste the code from your Portal account" autocomplete="one-time-code"></label>
+      <div class="connect-row"><button id="connectStudioButton" class="quiet">Connect account</button><span id="studioConnectionStatus">Not connected</span></div>
+      <label class="field">World title<input id="publishName" maxlength="80" placeholder="Give your world a name"></label>
+      <label class="field">Description<textarea id="publishDescription" maxlength="2000" rows="3" placeholder="Describe your world"></textarea></label>
+      <label class="field">Price in Bytes<input id="publishPrice" type="number" min="0" step="1" value="0"></label>
+      <p id="publishStatus" class="status" role="status"></p>
+      <div class="dialog-actions"><button id="submitReviewButton" class="primary" disabled>Save draft and submit for review</button></div>
+      <p class="dialog-note">This requires a signed-in Portal developer account and a verified email.</p>
+    </section>
+  </div>
+  <div id="toast" class="toast" role="status"></div>
+  <script src="./studio.js"></script>
+</body>
+</html>

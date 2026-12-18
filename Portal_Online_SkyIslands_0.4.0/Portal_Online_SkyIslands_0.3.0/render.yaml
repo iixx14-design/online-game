@@ -4,10 +4,65 @@ services:
     runtime: node
     plan: free
     region: frankfurt
-    buildCommand: npm test
+    buildCommand: npm install --no-audit --no-fund && npm test
     startCommand: npm start
     healthCheckPath: /healthz
     autoDeployTrigger: commit
     envVars:
       - key: NODE_ENV
         value: production
+      - key: PORTAL_PUBLIC_URL
+        value: https://portal-friends-play.onrender.com
+      - key: DATABASE_URL
+        sync: false
+      - key: SMTP_HOST
+        sync: false
+      - key: SMTP_PORT
+        sync: false
+      - key: SMTP_SECURE
+        sync: false
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASS
+        sync: false
+      - key: SMTP_FROM
+        sync: false
+      - key: PORTAL_TOTP_ENCRYPTION_KEY
+        sync: false
+      - key: STRIPE_SECRET_KEY
+        sync: false
+      - key: STRIPE_WEBHOOK_SECRET
+        sync: false
+      - key: PORTAL_BYTES_PACKS_JSON
+        sync: false
+      - key: PORTAL_ADMIN_EMAILS
+        sync: false
+      - key: PORTAL_SERVER_REGISTRATION_TOKEN
+        sync: false
+
+  - type: web
+    name: portal-game-sky-islands-survival-01
+    runtime: node
+    plan: free
+    region: frankfurt
+    buildCommand: npm install --no-audit --no-fund
+    startCommand: npm run game-server
+    healthCheckPath: /healthz
+    autoDeployTrigger: commit
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORTAL_PUBLIC_API_URL
+        value: https://portal-friends-play.onrender.com
+      - key: PORTAL_ALLOWED_ORIGIN
+        value: https://portal-friends-play.onrender.com
+      - key: PORTAL_SERVER_REGION
+        value: frankfurt
+      - key: PORTAL_SERVER_PROCESS_ID
+        value: portal-sky-islands-survival-01
+      - key: PORTAL_SERVER_CAPACITY
+        value: "48"
+      - key: PORTAL_GAME_ID
+        value: sky-islands-survival
+      - key: PORTAL_SERVER_REGISTRATION_TOKEN
+        sync: false

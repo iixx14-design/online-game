@@ -6,6 +6,10 @@ import { readFile, stat } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { RoomHub } from './room-hub.js';
 import { WebSocketPeer } from './websocket-peer.js';
+import { handleAuthRequest, handleSocialRequest, authDatabaseReady, authenticateSession } from './auth.js';
+import { handleSecurityRequest } from './account-security.js';
+import { handlePlatformRequest, platformServicesReady } from './platform-services.js';
+import { setPresence, touchPresence, clearPresence } from './presence.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const WEB_ROOT = path.join(ROOT, 'portal-web');
@@ -13,6 +17,14 @@ const PORT = Number.parseInt(process.env.PORTAL_PORT || process.env.PORT || '808
 const HOST = process.env.PORTAL_HOST || '0.0.0.0';
 const hub = new RoomHub();
 const activePeers = new Set();
+function refreshPeerPresence(peer) {
+  const userId = peer.portalUser?.id;
+  const member = hub.membership.get(peer);
+  if (!userId || !member) { if (userId) clearPresence(userId, peer); return; }
+  const room = hub.rooms.get(member.roomCode);
+  if (!room) { clearPresence(userId, peer); return; }
+  setPresence(userId, peer, { gameId: room.gameId, roomCode: room.roomCode, roomPublic: room.isPublic });
+}
 const serverStartedAt = Date.now();
 const gameTick = setInterval(() => hub.tick(), 1000);
 gameTick.unref?.();
@@ -69,6 +81,24 @@ async function serveStatic(req, res) {
 }
 
 const server = http.createServer((req, res) => {
+  let requestPath = '/';
+  try { requestPath = new URL(req.url, 'http://portal.local').pathname; } catch {}
+  if (requestPath === '/api/webhooks/stripe' || requestPath.startsWith('/api/catalog') || requestPath.startsWith('/api/games/') || requestPath.startsWith('/api/developer/') || requestPath.startsWith('/api/moderation/') || requestPath.startsWith('/api/bytes/') || requestPath.startsWith('/api/reports/') || requestPath.startsWith('/api/servers/') || requestPath.startsWith('/api/matchmaking/') || requestPath.startsWith('/api/studio/')) {
+    void handlePlatformRequest(req, res, requestPath);
+    return;
+  }
+  if (requestPath.startsWith('/api/security/')) {
+    void handleSecurityRequest(req, res, requestPath);
+    return;
+  }
+  if (requestPath.startsWith('/api/auth/')) {
+    void handleAuthRequest(req, res, requestPath);
+    return;
+  }
+  if (requestPath.startsWith('/api/friends') || requestPath.startsWith('/api/blocks')) {
+    void handleSocialRequest(req, res, requestPath);
+    return;
+  }
   if (req.method !== 'GET' && req.method !== 'HEAD') return sendJson(res, 405, { error: 'GET only.' });
   if (req.method === 'HEAD') {
     const originalEnd = res.end.bind(res);
@@ -77,7 +107,7 @@ const server = http.createServer((req, res) => {
   void serveStatic(req, res);
 });
 
-server.on('upgrade', (req, socket, head) => {
+server.on('upgrade', async (req, socket, head) => {
   const url = new URL(req.url || '/', 'http://portal.local');
   if (url.pathname !== '/multiplayer' || String(req.headers.upgrade || '').toLowerCase() !== 'websocket') {
     socket.write('HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n');
@@ -85,15 +115,36 @@ server.on('upgrade', (req, socket, head) => {
     return;
   }
   const origin = req.headers.origin;
+  if (process.env.NODE_ENV === 'production' && !origin) {
+    socket.write('HTTP/1.1 403 Forbidden\\r\\nConnection: close\\r\\n\\r\\n');
+    socket.destroy();
+    return;
+  }
   if (origin) {
     try {
-      const originHost = new URL(origin).host;
-      if (originHost !== req.headers.host) throw new Error('Origin mismatch');
+      const parsedOrigin = new URL(origin);
+      const secureRequest = Boolean(req.socket.encrypted) || String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim() === 'https';
+      if (parsedOrigin.host !== req.headers.host || (process.env.NODE_ENV === 'production' && parsedOrigin.protocol !== 'https:' && !secureRequest)) throw new Error('Origin mismatch');
     } catch {
-      socket.write('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
+      socket.write('HTTP/1.1 403 Forbidden\\r\\nConnection: close\\r\\n\\r\\n');
       socket.destroy();
       return;
     }
+  }
+  let authenticatedUser = null;
+  try { authenticatedUser = await authenticateSession(req); }
+  catch (error) {
+    if (process.env.NODE_ENV === 'production') {
+      console.error('Multiplayer session check failed:', error.message);
+      socket.write('HTTP/1.1 503 Service Unavailable\\r\\nConnection: close\\r\\n\\r\\n');
+      socket.destroy();
+      return;
+    }
+  }
+  if (process.env.NODE_ENV === 'production' && !authenticatedUser) {
+    socket.write('HTTP/1.1 401 Unauthorized\\r\\nConnection: close\\r\\n\\r\\n');
+    socket.destroy();
+    return;
   }
   const key = req.headers['sec-websocket-key'];
   if (typeof key !== 'string' || req.headers['sec-websocket-version'] !== '13') {
@@ -107,6 +158,7 @@ server.on('upgrade', (req, socket, head) => {
     `Sec-WebSocket-Accept: ${accept}`, '\r\n'
   ].join('\r\n'));
   const peer = new WebSocketPeer(socket, head);
+  peer.portalUser = authenticatedUser ? { id: authenticatedUser.id, username: authenticatedUser.username } : null;
   peer.rateWindowAt = Date.now();
   peer.rateCount = 0;
   activePeers.add(peer);
@@ -117,27 +169,29 @@ server.on('upgrade', (req, socket, head) => {
     catch { peer.send(JSON.stringify({ type: 'error', message: 'Invalid message format.' })); return; }
     if (!message || typeof message !== 'object' || Array.isArray(message)) return;
     if (message.type === 'heartbeat') {
+      if (peer.portalUser?.id) touchPresence(peer.portalUser.id, peer);
       peer.send(JSON.stringify({ type: 'heartbeat_ack', serverTime: Date.now() }));
       return;
     }
     // Limit room actions per connection. Movement has its own server-side interval.
-    if (['create', 'join', 'open_cache', 'build_bridge'].includes(message.type)) {
+    if (['create', 'join', 'quick_join', 'open_cache', 'build_bridge'].includes(message.type)) {
       const now = Date.now();
       if (now - peer.rateWindowAt > 10_000) { peer.rateWindowAt = now; peer.rateCount = 0; }
       peer.rateCount += 1;
       if (peer.rateCount > 18) { peer.send(JSON.stringify({ type: 'error', message: 'Too many actions. Please slow down.' })); return; }
     }
     switch (message.type) {
-      case 'create': hub.createRoom(peer, message.name, message.gameId); break;
-      case 'join': hub.joinRoom(peer, message.roomCode, message.name, message.gameId); break;
+      case 'create': hub.createRoom(peer, peer.portalUser?.username || message.name, message.gameId); refreshPeerPresence(peer); break;
+      case 'quick_join': hub.quickJoinRoom(peer, peer.portalUser?.username || message.name, message.gameId); refreshPeerPresence(peer); break;
+      case 'join': hub.joinRoom(peer, message.roomCode, peer.portalUser?.username || message.name, message.gameId); refreshPeerPresence(peer); break;
       case 'state': hub.updateState(peer, message.state); break;
       case 'open_cache': hub.openNearestCache(peer); break;
       case 'build_bridge': hub.buildBridgeBlock(peer); break;
-      case 'leave': hub.disconnect(peer); peer.send(JSON.stringify({ type: 'left_room' })); break;
+      case 'leave': hub.disconnect(peer); if (peer.portalUser?.id) clearPresence(peer.portalUser.id, peer); peer.send(JSON.stringify({ type: 'left_room' })); break;
       default: peer.send(JSON.stringify({ type: 'error', message: 'Unknown multiplayer command.' }));
     }
   });
-  peer.on('close', () => { hub.disconnect(peer); activePeers.delete(peer); });
+  peer.on('close', () => { hub.disconnect(peer); if (peer.portalUser?.id) clearPresence(peer.portalUser.id, peer); activePeers.delete(peer); });
 });
 
 function lanAddresses() {
@@ -150,7 +204,9 @@ function lanAddresses() {
   return [...new Set(addresses)];
 }
 
-server.listen(PORT, HOST, () => {
+server.listen(PORT, HOST, async () => {
+  const databaseReady = await authDatabaseReady();
+  const platformReady = await platformServicesReady();
   const address = server.address();
   const port = typeof address === 'object' && address ? address.port : PORT;
   console.log('\n==========================================');
@@ -161,6 +217,8 @@ server.listen(PORT, HOST, () => {
   if (process.env.RENDER_EXTERNAL_URL) console.log(`Public Portal URL: ${process.env.RENDER_EXTERNAL_URL}`);
   console.log('\nOpen the same public address on both devices after cloud deployment.');
   console.log('Create a room in a game and share its invite link.');
+  console.log(`Account database: ${databaseReady ? 'connected' : 'unavailable'}`);
+  console.log(`Portal services schema: ${platformReady ? 'ready' : 'unavailable'}`);
   console.log('\nThis server stores active rooms in memory; restarts clear rooms.');
   console.log('Press Ctrl+C to stop the server.\n');
 });

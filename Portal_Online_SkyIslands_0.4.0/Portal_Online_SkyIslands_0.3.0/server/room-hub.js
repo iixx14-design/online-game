@@ -98,7 +98,7 @@ export class RoomHub {
     this.nextColor = 0;
   }
 
-  createRoom(socket, rawName, rawGameId) {
+  createRoom(socket, rawName, rawGameId, { isPublic = false } = {}) {
     if (this.rooms.size >= this.maxRooms) return this.#error(socket, 'The Portal room service is full. Try again later.');
     const gameId = safeGameId(rawGameId);
     if (!gameId) return this.#error(socket, 'Choose a game from the Portal catalogue first.');
@@ -108,7 +108,7 @@ export class RoomHub {
     while (this.rooms.has(roomCode)) roomCode = makeRoomCode();
     const now = this.now();
     const room = {
-      roomCode, gameId, createdAt: now, players: new Map(), nextSpawnIndex: 0,
+      roomCode, gameId, isPublic, createdAt: now, players: new Map(), nextSpawnIndex: 0,
       sky: gameId === SKY_GAME_ID ? newSkyState(now) : null
     };
     this.rooms.set(roomCode, room);
@@ -121,6 +121,20 @@ export class RoomHub {
       players: [...room.players.values()].map(playerView), gameState: this.#skyView(room)
     });
     return roomCode;
+  }
+
+  quickJoinRoom(socket, rawName, rawGameId) {
+    const gameId = safeGameId(rawGameId);
+    if (!gameId) return this.#error(socket, 'Choose a game from the Portal catalogue first.');
+    const candidates = [...this.rooms.values()]
+      .filter((room) => room.isPublic && room.gameId === gameId)
+      .filter((room) => {
+        const capacity = room.sky ? Math.min(this.maxPlayers, 4) : this.maxPlayers;
+        return room.players.size < capacity && (!room.sky || room.sky.phase === 'waiting' || room.sky.phase === 'countdown');
+      })
+      .sort((a, b) => a.createdAt - b.createdAt);
+    if (candidates.length) return this.joinRoom(socket, candidates[0].roomCode, rawName, gameId);
+    return this.createRoom(socket, rawName, gameId, { isPublic: true });
   }
 
   joinRoom(socket, rawRoomCode, rawName, rawGameId) {

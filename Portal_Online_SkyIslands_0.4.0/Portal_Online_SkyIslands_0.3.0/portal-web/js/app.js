@@ -20,6 +20,7 @@ let renderer = null;
 let currentGame = null;
 let multiplayerClient = null;
 let multiplayerRoomCode = '';
+let multiplayerQuickJoin = false;
 let multiplayerPlayerId = '';
 let remotePlayers = new Map();
 let networkAccumulator = 0;
@@ -53,11 +54,17 @@ function hideMessage() { $('#playerMessage').hidden = true; }
 
 async function loadCatalog() {
   try {
-    const response = await fetch('./games/catalog.json', { cache: 'no-cache' });
-    if (!response.ok) throw new Error(`Catalog request returned ${response.status}`);
-    const data = await response.json();
-    if (!Array.isArray(data.games)) throw new Error('Catalog format is invalid.');
-    catalog = data.games.filter((game) => game && typeof game.id === 'string' && typeof game.title === 'string' && typeof game.scene === 'string');
+    const [apiResponse, fileResponse] = await Promise.all([
+      fetch('/api/catalog', { cache: 'no-store' }).catch(() => null),
+      fetch('./games/catalog.json', { cache: 'no-cache' }).catch(() => null)
+    ]);
+    const liveData = apiResponse?.ok ? await apiResponse.json() : { games: [] };
+    const fileData = fileResponse?.ok ? await fileResponse.json() : { games: [] };
+    const merged = [...(Array.isArray(liveData.games) ? liveData.games.map((game) => ({ ...game, category: 'Community' })) : []),
+      ...(Array.isArray(fileData.games) ? fileData.games : [])];
+    const unique = new Map(merged.filter((game) => game && typeof game.id === 'string' && typeof game.title === 'string' && typeof game.scene === 'string').map((game) => [game.id, game]));
+    catalog = [...unique.values()];
+    if (!catalog.length) throw new Error('No Portal games are available in the catalog.');
   } catch (error) {
     catalog = [{
       id: 'portal-first-world', title: 'Portal First World', creator: 'Portal Team', category: 'Showcase',
@@ -71,19 +78,24 @@ async function loadCatalog() {
   const launchGameId = params.get('game');
   const inviteRoomCode = params.get('join');
   const shouldCreateRoom = params.get('createRoom') === '1';
+  const shouldQuickJoin = params.get('quickJoin') === '1';
   if (launchGameId) {
     const launchGame = catalog.find((game) => game.id === launchGameId);
     if (launchGame) {
       await openCatalogGame(launchGame);
-      if (inviteRoomCode || shouldCreateRoom) {
+      if (shouldQuickJoin) {
+        window.setTimeout(() => { void quickJoinGame(); }, 350);
+      } else if (inviteRoomCode) {
         window.setTimeout(() => {
           $('#friendsModal').hidden = false;
-          if (inviteRoomCode) {
-            $('#joinRoomCode').value = inviteRoomCode.toUpperCase();
-            setFriendsStatus('Your friend invited you. Choose a nickname and press Join to enter their room.');
-          } else {
-            setFriendsStatus('Game opened. Choose a nickname and press Create Room to start a private room.');
-          }
+          $('#joinRoomCode').value = inviteRoomCode.toUpperCase();
+          setFriendsStatus('Joining your friend’s room…');
+          void joinFriendRoom(inviteRoomCode);
+        }, 350);
+      } else if (shouldCreateRoom) {
+        window.setTimeout(() => {
+          $('#friendsModal').hidden = false;
+          setFriendsStatus('Game opened. Choose a nickname and press Create Room to start a private room.');
         }, 350);
       }
     } else {
@@ -116,7 +128,8 @@ function renderCatalog() {
     const description = document.createElement('p'); description.textContent = game.description || 'A Portal world.';
     const footer = document.createElement('div'); footer.className = 'game-card-footer';
     const tag = document.createElement('span'); tag.className = 'game-tag'; tag.textContent = game.category || 'World';
-    const play = document.createElement('button'); play.className = 'play-card-button'; play.textContent = 'PLAY';
+    const price = Number(game.price_bytes || 0);
+    const play = document.createElement('button'); play.className = 'play-card-button'; play.textContent = price > 0 && !game.owned ? 'BUY · ' + formatBytes(price) : 'PLAY';
     play.addEventListener('click', () => openCatalogGame(game));
     footer.append(tag, play); body.append(title, description, footer); card.append(cover, body); gameGrid.append(card);
   }
@@ -126,12 +139,46 @@ function renderCatalog() {
 async function openCatalogGame(game) {
   try {
     showToast('Loading world…');
-    const response = await fetch(game.scene);
-    if (!response.ok) throw new Error(`Could not load scene (${response.status}).`);
+    let response = await fetch(game.scene, { credentials: 'same-origin' });
+    if (response.status === 401 && Number(game.price_bytes || 0) > 0) {
+      $('#accountModal').hidden = false; $('#accountSignedOut').hidden = false;
+      setAccountMessage('Sign in before purchasing or playing this paid Portal world.');
+      throw new Error('Sign in to purchase this game.');
+    }
+    if (response.status === 403 && Number(game.price_bytes || 0) > 0) {
+      const price = Number(game.price_bytes);
+      if (!signedInUser) {
+        await refreshAccount();
+        if (!signedInUser) {
+          $('#accountModal').hidden = false; $('#accountSignedOut').hidden = false;
+          setAccountMessage('Sign in before purchasing this paid Portal world.');
+          throw new Error('Sign in to purchase this game.');
+        }
+      }
+      const accepted = window.confirm('Buy "' + game.title + '" for ' + formatBytes(price) + '?');
+      if (!accepted) return;
+      const purchase = await socialRequest('/api/games/' + encodeURIComponent(game.id) + '/purchase', {
+        method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}'
+      });
+      game.owned = true;
+      showToast('Purchased for ' + formatBytes(purchase.chargedBytes) + '. Loading world…');
+      await loadBytesWallet().catch(() => {});
+      response = await fetch(game.scene, { credentials: 'same-origin' });
+    }
+    if (!response.ok) {
+      const data = await response.json().catch(() => ({}));
+      throw new Error(data.error || 'Could not load scene (' + response.status + ').');
+    }
     const sceneText = await response.text();
     const scene = parseScene(sceneText);
     startGame(scene, game.title, game.creator || 'Portal creator', game.id, game.mode || '');
   } catch (error) {
+    if (/Not enough Bytes/i.test(error.message || '')) {
+      $('#accountModal').hidden = false;
+      $('#accountSignedOut').hidden = !signedInUser;
+      $('#accountSignedIn').hidden = !signedInUser;
+      if (signedInUser) void loadAccountDashboard();
+    }
     showToast(error.message || 'Could not open this game.');
   }
 }
@@ -253,9 +300,447 @@ function setView(view) {
   renderCatalog();
 }
 
+
+let accountMode = 'login';
+let signedInUser = null;
+let pendingResetToken = '';
+
+function setAccountMessage(message, isError = false) {
+  const node = $('#accountMessage');
+  if (!node) return;
+  node.textContent = message;
+  node.classList.toggle('error', isError);
+}
+function setAccountMode(mode) {
+  accountMode = mode;
+  const registering = mode === 'register';
+  $('#registerFields').hidden = !registering;
+  $('#accountIdentity').name = registering ? 'unusedIdentity' : 'identity';
+  $('#accountUsername').required = registering;
+  $('#accountEmail').required = registering;
+  $('#accountIdentity').required = !registering;
+  $('#accountPassword').autocomplete = registering ? 'new-password' : 'current-password';
+  $('#accountSubmit').textContent = registering ? 'Create account' : 'Log in';
+  document.querySelectorAll('[data-account-mode]').forEach((button) => button.classList.toggle('active', button.dataset.accountMode === mode));
+  setAccountMessage(registering ? 'Choose a unique username and use a password with at least 12 characters.' : '');
+}
+function renderAccount() {
+  $('#accountSignedOut').hidden = Boolean(signedInUser);
+  $('#accountSignedIn').hidden = !signedInUser;
+  $('#accountTitle').textContent = signedInUser ? 'Your account' : 'Welcome to Portal';
+  $('#accountButton').textContent = signedInUser ? signedInUser.username.slice(0, 1).toUpperCase() : 'P';
+  $('#accountButton').title = signedInUser ? signedInUser.username : 'Account';
+  if (signedInUser) {
+    $('#accountUsernameLabel').textContent = signedInUser.username;
+    const verified = Boolean(signedInUser.emailVerified);
+    $('#emailVerificationStatus').textContent = verified ? 'Your email address is verified.' : 'Your email address is not verified yet.';
+    $('#resendVerificationButton').hidden = verified;
+  }
+}
+async function refreshAccount() {
+  try {
+    const response = await fetch('/api/auth/me', { credentials: 'same-origin', cache: 'no-store' });
+    if (!response.ok) { signedInUser = null; renderAccount(); return; }
+    const data = await response.json();
+    signedInUser = data.user || null;
+    renderAccount();
+    if (signedInUser) {
+      if (signedInUser.emailVerified) {
+        loadSocial().catch((error) => { $('#socialMessage').textContent = error.message; });
+      } else {
+        $('#socialMessage').textContent = 'Verify your email address to use Portal friends.';
+      }
+      loadSessions().catch((error) => { $('#socialMessage').textContent = error.message; });
+      void loadAccountDashboard();
+    }
+  } catch { signedInUser = null; renderAccount(); }
+}
+async function submitAccount(event) {
+  event.preventDefault();
+  const submit = $('#accountSubmit');
+  submit.disabled = true;
+  setAccountMessage(accountMode === 'register' ? 'Creating your account…' : 'Signing in…');
+  const password = $('#accountPassword').value;
+  const payload = accountMode === 'register'
+    ? { username: $('#accountUsername').value.trim(), email: $('#accountEmail').value.trim(), password }
+    : { identity: $('#accountIdentity').value.trim(), password };
+  if (accountMode === 'login' && !$('#twoFactorWrap').hidden) payload.twoFactorCode = $('#twoFactorLoginCode').value.trim();
+  try {
+    const response = await fetch(accountMode === 'register' ? '/api/auth/register' : '/api/auth/login', {
+      method: 'POST', credentials: 'same-origin',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || 'Account request failed.');
+    signedInUser = data.user || null;
+    const profileResponse = await fetch('/api/auth/me', { credentials: 'same-origin', cache: 'no-store' }).catch(() => null);
+    if (profileResponse?.ok) signedInUser = (await profileResponse.json()).user || signedInUser;
+    $('#accountPassword').value = '';
+    $('#twoFactorLoginCode').value = '';
+    $('#twoFactorWrap').hidden = true;
+    renderAccount();
+    if (signedInUser) {
+      if (signedInUser.emailVerified) loadSocial().catch((error) => { $('#socialMessage').textContent = error.message; });
+      else {
+        $('#socialMessage').textContent = 'Verify your email address before using friends, publishing or Bytes.';
+        try {
+          const verificationResponse = await fetch('/api/security/email/resend', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: '{}' });
+          const verificationData = await verificationResponse.json().catch(() => ({}));
+          $('#emailVerificationStatus').textContent = verificationResponse.ok ? verificationData.message : (verificationData.error || 'Email delivery is not configured on the Portal server yet.');
+        } catch { $('#emailVerificationStatus').textContent = 'Could not contact email delivery.'; }
+      }
+      loadSessions().catch(() => {});
+      void loadAccountDashboard();
+    }
+    setAccountMessage(data.message || 'You are signed in.');
+    showToast(accountMode === 'register' ? 'Portal account created.' : 'Welcome back.');
+    window.setTimeout(() => { $('#accountModal').hidden = true; }, 650);
+  } catch (error) {
+    if (accountMode === 'login' && /authenticator/i.test(error.message)) $('#twoFactorWrap').hidden = false;
+    setAccountMessage(error.message || 'Could not connect to account services.', true);
+  } finally { submit.disabled = false; }
+}
+async function socialRequest(url, options = {}) {
+  const response = await fetch(url, { credentials: 'same-origin', ...options });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error || 'Social request failed.');
+  return data;
+}
+function socialEntry(container, person, actions) {
+  const row = document.createElement('div');
+  row.className = 'social-entry';
+  const nameWrap = document.createElement('span');
+  const name = document.createElement('strong');
+  name.textContent = person.display_name || person.username || 'Portal user';
+  nameWrap.append(name);
+  if (Object.hasOwn(person, 'online')) {
+    const meta = document.createElement('small');
+    const activeGame = person.game_id ? catalog.find((game) => game.id === person.game_id) : null;
+    meta.textContent = person.room_code ? 'Playing ' + (activeGame?.title || person.game_title || 'a Portal game') : person.online ? 'Online' : 'Offline';
+    meta.style.display = 'block'; meta.style.opacity = '.7'; meta.style.marginTop = '3px';
+    nameWrap.append(meta);
+  }
+  row.append(nameWrap);
+  for (const [label, run] of actions) {
+    const button = document.createElement('button');
+    button.type = 'button'; button.className = 'text-button'; button.textContent = label;
+    button.addEventListener('click', async () => {
+      button.disabled = true;
+      try { await run(); await loadSocial(); }
+      catch (error) { $('#socialMessage').textContent = error.message; }
+      finally { button.disabled = false; }
+    });
+    row.append(button);
+  }
+  container.append(row);
+}
+async function loadSessions() {
+  if (!signedInUser) return;
+  const data = await socialRequest('/api/auth/sessions');
+  const list = $('#sessionList');
+  list.replaceChildren();
+  if (!data.sessions.length) { list.textContent = 'No active sessions.'; return; }
+  for (const session of data.sessions) {
+    const row = document.createElement('div');
+    row.className = 'social-entry';
+    const label = document.createElement('span');
+    const device = session.user_agent ? session.user_agent.slice(0, 100) : 'Unknown browser';
+    label.textContent = (session.is_current ? 'This device · ' : '') + device;
+    const date = document.createElement('small');
+    date.textContent = 'Last active ' + new Date(session.last_seen_at).toLocaleString();
+    row.append(label, date);
+    if (!session.is_current) {
+      const revoke = document.createElement('button');
+      revoke.type = 'button'; revoke.className = 'text-button'; revoke.textContent = 'Log out';
+      revoke.addEventListener('click', async () => {
+        revoke.disabled = true;
+        try {
+          await socialRequest('/api/auth/sessions/' + encodeURIComponent(session.id), { method: 'DELETE' });
+          await loadSessions();
+        } catch (error) { $('#socialMessage').textContent = error.message; }
+      });
+      row.append(revoke);
+    }
+    list.append(row);
+  }
+}
+function formatBytes(raw) {
+  let value;
+  try { value = BigInt(raw || 0); } catch { value = 0n; }
+  const units = ['B','kB','MB','GB','TB'];
+  let unit = 0, divisor = 1n;
+  while (value >= divisor * 1000n && unit < units.length - 1) { divisor *= 1000n; unit++; }
+  const amount = Number(value) / Number(divisor);
+  return new Intl.NumberFormat(undefined, { maximumFractionDigits: unit === 0 ? 0 : 2 }).format(amount) + ' ' + units[unit];
+}
+function moneyLabel(minor, currency) {
+  try { return new Intl.NumberFormat(undefined, { style: 'currency', currency: String(currency || 'eur').toUpperCase() }).format(Number(minor) / 100); }
+  catch { return (Number(minor) / 100).toFixed(2) + ' ' + String(currency || 'eur').toUpperCase(); }
+}
+async function loadBytesWallet() {
+  const [wallet, packData] = await Promise.all([
+    socialRequest('/api/bytes/wallet'),
+    socialRequest('/api/bytes/packs')
+  ]);
+  $('#bytesBalance').textContent = formatBytes(wallet.balanceBytes);
+  $('#developerEarnings').textContent = 'Developer earnings: ' + formatBytes(wallet.developerEarningsBytes);
+  const packs = $('#bytesPacks'); packs.replaceChildren();
+  if (!packData.packs?.length) {
+    const note = document.createElement('p'); note.className = 'friends-footnote';
+    note.textContent = 'Bytes purchases are not configured on this Portal server yet.';
+    packs.append(note);
+  }
+  for (const pack of (packData.packs || [])) {
+    const button = document.createElement('button'); button.type = 'button'; button.className = 'bytes-pack';
+    button.textContent = (pack.name || formatBytes(pack.bytes)) + ' · ' + moneyLabel(pack.priceMinor, pack.currency);
+    button.addEventListener('click', async () => {
+      button.disabled = true;
+      try {
+        const result = await socialRequest('/api/bytes/checkout', {
+          method: 'POST', headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ packId: pack.id })
+        });
+        if (!result.checkoutUrl || !/^https:\/\//i.test(result.checkoutUrl)) throw new Error('Payment provider did not return a secure checkout URL.');
+        window.location.assign(result.checkoutUrl);
+      } catch (error) { $('#socialMessage').textContent = error.message; button.disabled = false; }
+    });
+    packs.append(button);
+  }
+  const transactions = $('#bytesTransactions'); transactions.replaceChildren();
+  if (!wallet.transactions?.length) { transactions.textContent = 'No Bytes activity yet.'; return; }
+  for (const tx of wallet.transactions) {
+    const row = document.createElement('div'); row.className = 'social-entry';
+    const title = document.createElement('span'); title.textContent = String(tx.kind || 'transaction').replaceAll('_',' ');
+    const amount = document.createElement('strong');
+    const delta = BigInt(tx.balance_delta || 0);
+    amount.textContent = (delta > 0n ? '+' : '') + formatBytes(delta.toString());
+    row.append(title, amount); transactions.append(row);
+  }
+}
+async function loadCreatorGames() {
+  const host = $('#creatorGames'); host.replaceChildren();
+  try {
+    const data = await socialRequest('/api/developer/games');
+    if (!data.games?.length) { host.textContent = 'No creator drafts yet. Use Portal Studio to create a world and submit it for review.'; return; }
+    for (const game of data.games) {
+      const row = document.createElement('div'); row.className = 'social-entry';
+      const title = document.createElement('span'); title.textContent = game.title + ' · ' + game.moderation_status + ' · v' + game.current_version;
+      row.append(title); host.append(row);
+    }
+  } catch (error) { host.textContent = error.message; }
+}
+async function loadModeration() {
+  const panel = $('#moderationPanel');
+  const gamesHost = $('#moderationGames'), reportsHost = $('#moderationReports');
+  if (!signedInUser || !['moderator','admin'].includes(signedInUser.role)) { panel.hidden = true; return; }
+  panel.hidden = false; gamesHost.textContent = 'Loading pending worlds…'; reportsHost.textContent = 'Loading reports…';
+  try {
+    const [gameData, reportData] = await Promise.all([
+      socialRequest('/api/moderation/games'), socialRequest('/api/moderation/reports')
+    ]);
+    gamesHost.replaceChildren(); reportsHost.replaceChildren();
+    if (!gameData.games?.length) gamesHost.textContent = 'No worlds are waiting for review.';
+    for (const game of (gameData.games || [])) {
+      const row = document.createElement('div'); row.className = 'social-entry';
+      const title = document.createElement('span'); title.textContent = game.title + ' · by ' + game.creator;
+      row.append(title);
+      for (const [label, action] of [['Approve','approve'],['Reject','reject'],['Disable','disable']]) {
+        const button = document.createElement('button'); button.type = 'button'; button.className = 'text-button'; button.textContent = label;
+        button.addEventListener('click', async () => {
+          button.disabled = true;
+          try {
+            await socialRequest('/api/moderation/games/' + encodeURIComponent(game.id) + '/decision', { method:'POST', headers:{'content-type':'application/json'}, body:JSON.stringify({action}) });
+            await loadModeration();
+          } catch (error) { $('#socialMessage').textContent = error.message; button.disabled = false; }
+        });
+        row.append(button);
+      }
+      gamesHost.append(row);
+    }
+    if (!reportData.reports?.length) reportsHost.textContent = 'No open player reports.';
+    for (const report of (reportData.reports || [])) {
+      const row = document.createElement('div'); row.className = 'social-entry';
+      const title = document.createElement('span'); title.textContent = report.category + ' · ' + report.reported_user + ' · ' + report.details;
+      row.append(title);
+      for (const [label, action] of [['Warn','warn'],['Suspend','suspend'],['Restore','restore']]) {
+        const accountButton = document.createElement('button');
+        accountButton.type = 'button'; accountButton.className = 'text-button'; accountButton.textContent = label;
+        accountButton.addEventListener('click', async () => {
+          accountButton.disabled = true;
+          try {
+            await socialRequest('/api/moderation/users/' + encodeURIComponent(report.reported_user_id) + '/decision', {
+              method: 'POST', headers: { 'content-type': 'application/json' },
+              body: JSON.stringify({ action, reason: report.category + ': ' + report.details })
+            });
+            if (action !== 'restore') {
+              await socialRequest('/api/moderation/reports/' + encodeURIComponent(report.id) + '/decision', {
+                method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'actioned' })
+              });
+            }
+            await loadModeration();
+          } catch (error) { $('#socialMessage').textContent = error.message; accountButton.disabled = false; }
+        });
+        row.append(accountButton);
+      }
+      for (const [label, status] of [['Mark reviewed','reviewing'],['Dismiss','dismissed']]) {
+        const button = document.createElement('button'); button.type='button';button.className='text-button';button.textContent=label;
+        button.addEventListener('click',async()=>{
+          button.disabled=true;
+          try { await socialRequest('/api/moderation/reports/'+encodeURIComponent(report.id)+'/decision',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({action:status})}); await loadModeration(); }
+          catch(error){$('#socialMessage').textContent=error.message;button.disabled=false;}
+        });
+        row.append(button);
+      }
+      reportsHost.append(row);
+    }
+  } catch (error) {
+    gamesHost.textContent = error.message; reportsHost.textContent = 'Moderation access is restricted.';
+  }
+}
+async function loadAccountDashboard() {
+  if (!signedInUser) return;
+  await Promise.allSettled([loadBytesWallet(), loadCreatorGames(), loadModeration()]);
+}
+async function loadSocial() {
+  if (!signedInUser) return;
+  const data = await socialRequest('/api/friends');
+  const friends = $('#friendsList'), incoming = $('#incomingRequests'), outgoing = $('#outgoingRequests');
+  friends.replaceChildren(); incoming.replaceChildren(); outgoing.replaceChildren();
+  if (!data.friends.length) friends.textContent = 'No friends yet.';
+  if (!data.incoming.length) incoming.textContent = 'No incoming requests.';
+  if (!data.outgoing.length) outgoing.textContent = 'No sent requests.';
+  for (const person of data.friends) {
+    const actions = [];
+    if (person.room_code && person.game_id) actions.push(['Join', async () => {
+      const result = await socialRequest('/api/friends/' + encodeURIComponent(person.id) + '/join', { method: 'POST' });
+      const game = catalog.find((item) => item.id === result.gameId);
+      if (!game) throw new Error('Your friend’s game is not in the catalogue.');
+      $('#friendsModal').hidden = false;
+      $('#joinRoomCode').value = result.roomCode;
+      await openCatalogGame(game);
+      await joinFriendRoom(result.roomCode);
+    }]);
+    actions.push(['Remove', () => socialRequest('/api/friends/' + encodeURIComponent(person.id), { method: 'DELETE' })]);
+    actions.push(['Block', () => socialRequest('/api/blocks/' + encodeURIComponent(person.id), { method: 'POST' })]);
+    socialEntry(friends, person, actions);
+  }
+  for (const request of data.incoming) {
+    socialEntry(incoming, request, [
+      ['Accept', () => socialRequest('/api/friends/requests/' + encodeURIComponent(request.id) + '/accept', { method: 'POST' })],
+      ['Decline', () => socialRequest('/api/friends/requests/' + encodeURIComponent(request.id) + '/decline', { method: 'POST' })]
+    ]);
+  }
+  for (const request of data.outgoing) socialEntry(outgoing, request, [['Cancel', () => socialRequest('/api/friends/requests/' + encodeURIComponent(request.id) + '/cancel', { method: 'POST' })]]);
+}
+function wireAccount() {
+  window.setInterval(() => {
+    if (signedInUser && signedInUser.emailVerified && !$('#accountModal').hidden) {
+      loadSocial().catch((error) => { $('#socialMessage').textContent = error.message; });
+    }
+  }, 20_000);
+  $('#accountButton').addEventListener('click', () => { $('#accountModal').hidden = false; refreshAccount(); });
+  $('#closeAccountButton').addEventListener('click', () => { $('#accountModal').hidden = true; });
+  document.querySelectorAll('[data-close-account]').forEach((node) => node.addEventListener('click', () => { $('#accountModal').hidden = true; }));
+  document.querySelectorAll('[data-account-mode]').forEach((button) => button.addEventListener('click', () => setAccountMode(button.dataset.accountMode)));
+  $('#accountForm').addEventListener('submit', submitAccount);
+  $('#forgotPasswordButton').addEventListener('click', async () => {
+    const identity = $('#accountIdentity').value.trim();
+    if (!identity) { setAccountMessage('Enter the email address or username on your account first.', true); return; }
+    try {
+      const result = await socialRequest('/api/security/password/forgot', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ identity }) });
+      setAccountMessage(result.message || 'Check your email for a reset link.');
+    } catch (error) { setAccountMessage(error.message, true); }
+  });
+  $('#passwordResetForm').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    try {
+      const result = await socialRequest('/api/security/password/reset', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token: pendingResetToken, password: $('#resetNewPassword').value }) });
+      pendingResetToken = ''; $('#passwordResetForm').hidden = true; $('#accountForm').hidden = false; $('#accountModal').hidden = true;
+      showToast(result.message || 'Password changed.'); history.replaceState(null, '', location.pathname);
+    } catch (error) { setAccountMessage(error.message, true); }
+  });
+  $('#resendVerificationButton').addEventListener('click', async () => {
+    try {
+      const result = await socialRequest('/api/security/email/resend', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+      $('#emailVerificationStatus').textContent = result.message;
+    } catch (error) { $('#emailVerificationStatus').textContent = error.message; }
+  });
+  $('#setupTwoFactorButton').addEventListener('click', async () => {
+    try {
+      const result = await socialRequest('/api/security/2fa/setup', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+      $('#twoFactorSecret').textContent = result.secret; $('#twoFactorSetupPanel').hidden = false;
+      showToast('Add the secret in your authenticator app.');
+    } catch (error) { showToast(error.message); }
+  });
+  $('#enableTwoFactorButton').addEventListener('click', async () => {
+    try {
+      const result = await socialRequest('/api/security/2fa/enable', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: $('#twoFactorSetupCode').value.trim() }) });
+      $('#twoFactorSetupPanel').hidden = true; $('#twoFactorSetupCode').value = '';
+      showToast(result.enabled ? 'Two-factor authentication enabled.' : 'Could not enable two-factor.');
+    } catch (error) { showToast(error.message); }
+  });
+  $('#disableTwoFactorButton').addEventListener('click', async () => {
+    const password = window.prompt('Enter your Portal password to disable two-factor authentication.');
+    if (password === null) return;
+    const code = window.prompt('Enter the current six-digit authenticator code.');
+    if (code === null) return;
+    try {
+      await socialRequest('/api/security/2fa/disable', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ password, code }) });
+      showToast('Two-factor authentication disabled.');
+    } catch (error) { showToast(error.message); }
+  });
+  $('#pairStudioButton').addEventListener('click', async () => {
+    try {
+      const result = await socialRequest('/api/studio/pair', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+      $('#studioPairingCode').hidden = false; $('#studioPairingCode').textContent = result.pairingCode + ' · expires in ' + result.expiresInMinutes + ' min';
+    } catch (error) { showToast(error.message); }
+  });
+  $('#deleteAccountButton').addEventListener('click', async () => {
+    if (!window.confirm('Delete your Portal account? Your username and account access will be removed. This cannot be undone.')) return;
+    const password = window.prompt('Enter your Portal password to confirm account deletion.');
+    if (password === null) return;
+    const confirmation = window.prompt('Type DELETE to confirm.');
+    if (confirmation === null) return;
+    try {
+      await socialRequest('/api/security/account/delete', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ password, confirmation }) });
+      signedInUser = null; renderAccount(); $('#accountModal').hidden = true; showToast('Portal account deleted.');
+    } catch (error) { showToast(error.message); }
+  });
+  $('#logoutAllButton').addEventListener('click', async () => {
+    try {
+      await socialRequest('/api/auth/logout-all', { method: 'POST' });
+      signedInUser = null; renderAccount(); $('#accountModal').hidden = true;
+      showToast('All Portal sessions were logged out.');
+    } catch (error) { $('#socialMessage').textContent = error.message; }
+  });
+  $('#friendRequestForm').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const input = $('#friendUsername');
+    try {
+      await socialRequest('/api/friends/requests', {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ username: input.value.trim() })
+      });
+      input.value = '';
+      $('#socialMessage').textContent = 'Friend request sent.';
+      await loadSocial();
+    } catch (error) { $('#socialMessage').textContent = error.message; }
+  });
+  $('#accountLogoutButton').addEventListener('click', async () => {
+    try {
+      const response = await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' });
+      if (!response.ok) throw new Error('Logout failed.');
+      signedInUser = null; renderAccount(); $('#accountModal').hidden = true; showToast('You are logged out.');
+    } catch { showToast('Could not log out. Please try again.'); }
+  });
+  setAccountMode('login');
+  refreshAccount();
+}
+
 function wireNavigation() {
   document.querySelectorAll('[data-view]').forEach((button) => button.addEventListener('click', () => setView(button.dataset.view)));
-  $('#accountButton').addEventListener('click', () => showToast('Portal accounts are not connected in this browser preview yet.'));
+  // Account button is wired by wireAccount().
   $('#searchInput').addEventListener('input', renderCatalog);
   $('#categoryRow').addEventListener('click', (event) => {
     const button = event.target.closest('[data-category]');
@@ -412,8 +897,9 @@ function handleMultiplayerMessage(message) {
     }
     applySkySnapshot(message.gameState, message.players || []);
     updateRoomDisplay();
-    setFriendsStatus(message.type === 'room_created' ? 'Room created! Share the invite link with your friend.' : 'Joined the room! You can see each other in the game.');
-    showToast(message.type === 'room_created' ? `Room ${multiplayerRoomCode} created.` : `Joined room ${multiplayerRoomCode}.`);
+    setFriendsStatus(multiplayerQuickJoin ? 'Quick play connected you to a public game server.' : (message.type === 'room_created' ? 'Private room created! Share the invite link with your friend.' : 'Joined the private room!'));
+    showToast(multiplayerQuickJoin ? 'Joined a public Portal server.' : (message.type === 'room_created' ? `Room ${multiplayerRoomCode} created.` : `Joined room ${multiplayerRoomCode}.`));
+    multiplayerQuickJoin = false;
     return;
   }
   if (message.type === 'player_joined') {
@@ -518,7 +1004,79 @@ function openFriendsDialog() {
 
 function closeFriendsDialog() { $('#friendsModal').hidden = true; }
 
+function requirePortalAccount() {
+  if (signedInUser) return true;
+  $('#accountModal').hidden = false;
+  setAccountMode('login');
+  setAccountMessage('Create a Portal account or log in before joining multiplayer.');
+  $('#accountIdentity').focus({ preventScroll: true });
+  return false;
+}
+async function quickJoinGame() {
+  if (!requirePortalAccount()) return;
+  if (!currentGame?.id) {
+    setFriendsStatus('Open a game from the Portal catalogue first.');
+    return;
+  }
+  disconnectMultiplayer(false);
+  multiplayerQuickJoin = true;
+  multiplayerClient = new PortalMultiplayer({ onMessage: handleMultiplayerMessage, onStatus: handleNetworkStatus });
+  try {
+    setFriendsStatus('Finding an available public server…');
+    await multiplayerClient.quickJoin($('#playerNickname').value, currentGame.id);
+  } catch (error) {
+    multiplayerQuickJoin = false;
+    setFriendsStatus(error.message);
+  }
+}
+
+async function joinDedicatedServer(serverId) {
+  if (!requirePortalAccount()) return;
+  if (!currentGame?.id) { setFriendsStatus('Open a game from the Portal catalogue first.'); return; }
+  disconnectMultiplayer(false);
+  multiplayerQuickJoin = true;
+  multiplayerClient = new PortalMultiplayer({ onMessage: handleMultiplayerMessage, onStatus: handleNetworkStatus });
+  try {
+    setFriendsStatus('Joining the selected dedicated server…');
+    await multiplayerClient.joinServer(serverId, $('#playerNickname').value, currentGame.id);
+  } catch (error) {
+    multiplayerQuickJoin = false;
+    setFriendsStatus(error.message);
+  }
+}
+async function loadDedicatedServers() {
+  if (!requirePortalAccount()) return;
+  if (!currentGame?.id) { setFriendsStatus('Open a published Portal game before browsing servers.'); return; }
+  const panel = $('#serverBrowser'), host = $('#serverBrowserList');
+  panel.hidden = false;
+  host.textContent = 'Loading available servers…';
+  try {
+    const data = await socialRequest('/api/games/' + encodeURIComponent(currentGame.id) + '/servers');
+    host.replaceChildren();
+    if (!data.servers?.length) {
+      const empty = document.createElement('p'); empty.className = 'friends-footnote';
+      empty.textContent = 'No dedicated servers are available right now. Quick Play can try to wake the configured server.';
+      host.append(empty);
+      return;
+    }
+    for (const server of data.servers) {
+      const row = document.createElement('div'); row.className = 'server-browser-row';
+      const details = document.createElement('span');
+      const region = document.createElement('strong'); region.textContent = server.region.toUpperCase();
+      const players = document.createElement('small'); players.textContent = server.currentPlayers + ' / ' + server.capacity + ' players';
+      details.append(region, players);
+      const join = document.createElement('button'); join.type = 'button'; join.className = 'button button-secondary'; join.textContent = 'Join';
+      join.addEventListener('click', () => void joinDedicatedServer(server.id));
+      row.append(details, join); host.append(row);
+    }
+    setFriendsStatus(data.servers.length + ' dedicated server(s) available.');
+  } catch (error) {
+    host.textContent = error.message || 'Could not load servers.';
+  }
+}
+
 async function createFriendRoom() {
+  if (!requirePortalAccount()) return;
   if (!currentGame?.id) {
     setFriendsStatus('Open a game from the Portal catalogue first. Both players need the same catalogue game.');
     return;
@@ -534,6 +1092,7 @@ async function createFriendRoom() {
 }
 
 async function joinFriendRoom(rawCode) {
+  if (!requirePortalAccount()) return;
   if (!currentGame?.id) {
     setFriendsStatus('Open the same game from the Portal catalogue before joining your friend.');
     return;
@@ -564,7 +1123,10 @@ function wireFriends() {
   $('#friendsButton').addEventListener('click', openFriendsDialog);
   $('#closeFriendsButton').addEventListener('click', closeFriendsDialog);
   document.querySelectorAll('[data-close-friends]').forEach((el) => el.addEventListener('click', closeFriendsDialog));
+  $('#quickJoinButton').addEventListener('click', quickJoinGame);
   $('#createRoomButton').addEventListener('click', createFriendRoom);
+  $('#browseServersButton').addEventListener('click', loadDedicatedServers);
+  $('#refreshServersButton').addEventListener('click', loadDedicatedServers);
   $('#joinRoomButton').addEventListener('click', () => joinFriendRoom());
   $('#joinRoomCode').addEventListener('input', (event) => { event.target.value = event.target.value.toUpperCase().replace(/[^A-HJ-NP-Z2-9]/g, '').slice(0, 6); });
   $('#copyInviteButton').addEventListener('click', async () => {
@@ -686,6 +1248,29 @@ function wireInstall() {
   }
 }
 
+async function handleAccountLinks() {
+  const params = new URLSearchParams(location.search);
+  const verifyToken = params.get('verifyEmail');
+  const resetToken = params.get('resetPassword');
+  if (verifyToken) {
+    try {
+      const response = await fetch('/api/security/email/verify', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token: verifyToken }) });
+      const result = await response.json().catch(() => ({}));
+      showToast(response.ok ? 'Email verified.' : (result.error || 'Verification failed.'));
+      if (response.ok) await refreshAccount();
+    } catch { showToast('Could not verify the email address.'); }
+    history.replaceState(null, '', location.pathname);
+  }
+  if (resetToken) {
+    pendingResetToken = resetToken;
+    $('#accountModal').hidden = false; $('#accountSignedOut').hidden = false; $('#accountSignedIn').hidden = true;
+    $('#accountForm').hidden = true; $('#passwordResetForm').hidden = false;
+    document.querySelectorAll('[data-account-mode]').forEach((button) => { button.hidden = true; });
+    setAccountMessage('Choose a new password with at least 12 characters.');
+  }
+}
+wireAccount();
+void handleAccountLinks();
 wireNavigation();
 wirePlayerButtons();
 wireKeyboard();
