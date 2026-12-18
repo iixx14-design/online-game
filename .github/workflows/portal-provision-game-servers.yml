@@ -1,0 +1,54 @@
+name: Provision Portal game servers
+
+on:
+  workflow_dispatch:
+    inputs:
+      game_id:
+        description: Optional published game ID. Leave blank to provision every approved public game.
+        required: false
+        type: string
+      instances:
+        description: Separate dedicated server processes to create per game (Render Free only).
+        required: true
+        default: "1"
+        type: choice
+        options: ["1", "2", "3"]
+
+jobs:
+  provision:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: Portal_Online_SkyIslands_0.4.0/Portal_Online_SkyIslands_0.3.0
+    env:
+      PORTAL_RENDER_API_KEY: ${{ secrets.PORTAL_RENDER_API_KEY }}
+      PORTAL_RENDER_OWNER_ID: ${{ secrets.PORTAL_RENDER_OWNER_ID }}
+      PORTAL_SERVER_REGISTRATION_TOKEN: ${{ secrets.PORTAL_SERVER_REGISTRATION_TOKEN }}
+      PORTAL_PUBLIC_API_URL: ${{ vars.PORTAL_PUBLIC_API_URL }}
+      PORTAL_ALLOWED_ORIGIN: ${{ vars.PORTAL_ALLOWED_ORIGIN }}
+      PORTAL_RENDER_REPO_URL: https://github.com/iixx14-design/online-game
+      PORTAL_RENDER_BRANCH: portal-platform-foundation
+      PORTAL_GAME_SERVER_REGION: frankfurt
+      PORTAL_GAME_SERVER_CAPACITY: "16"
+      PORTAL_GAME_SERVER_INSTANCES: ${{ inputs.instances }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Validate Render credentials
+        shell: bash
+        run: |
+          test -n "$PORTAL_RENDER_API_KEY" || { echo "Missing Actions secret PORTAL_RENDER_API_KEY"; exit 1; }
+          test -n "$PORTAL_RENDER_OWNER_ID" || { echo "Missing Actions secret PORTAL_RENDER_OWNER_ID"; exit 1; }
+          test -n "$PORTAL_SERVER_REGISTRATION_TOKEN" || { echo "Missing Actions secret PORTAL_SERVER_REGISTRATION_TOKEN"; exit 1; }
+          test -n "$PORTAL_PUBLIC_API_URL" || { echo "Missing Actions variable PORTAL_PUBLIC_API_URL"; exit 1; }
+          test -n "$PORTAL_ALLOWED_ORIGIN" || { echo "Missing Actions variable PORTAL_ALLOWED_ORIGIN"; exit 1; }
+      - name: Provision separate Free game-server services
+        shell: bash
+        env:
+          REQUESTED_GAME_ID: ${{ inputs.game_id }}
+        run: |
+          args=(--apply --instances="$PORTAL_GAME_SERVER_INSTANCES")
+          if [ -n "$REQUESTED_GAME_ID" ]; then args+=(--game="$REQUESTED_GAME_ID"); fi
+          npm run provision:game-servers -- "${args[@]}"
