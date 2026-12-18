@@ -444,10 +444,21 @@ export async function handleSocialRequest(req, res, pathname) {
 
     if (pathname === '/api/friends' && req.method === 'GET') {
       const [friends, incoming, outgoing] = await Promise.all([
-        pool.query(`SELECT u.id, u.username, p.display_name, p.avatar_url
+        pool.query(`SELECT u.id, u.username, p.display_name, p.avatar_url,
+            (EXISTS (SELECT 1 FROM user_sessions s WHERE s.user_id = u.id AND s.revoked_at IS NULL
+              AND s.expires_at > now() AND s.last_seen_at > now() - interval '3 minutes')
+             OR EXISTS (SELECT 1 FROM native_access_tokens t WHERE t.user_id = u.id AND t.revoked_at IS NULL
+              AND t.expires_at > now() AND t.last_used_at > now() - interval '3 minutes')) AS online,
+            active_game.game_id, active_game.game_title
           FROM friendships f
           JOIN users u ON u.id = CASE WHEN f.user_low = $1 THEN f.user_high ELSE f.user_low END
           LEFT JOIN profiles p ON p.user_id = u.id
+          LEFT JOIN LATERAL (
+            SELECT s.game_id, g.title AS game_title FROM game_server_members m
+            JOIN game_servers s ON s.id = m.server_id JOIN games g ON g.id = s.game_id
+            WHERE m.user_id = u.id AND s.last_heartbeat_at > now() - interval '30 seconds'
+              AND s.status IN ('ready','full') ORDER BY m.joined_at DESC LIMIT 1
+          ) active_game ON true
           WHERE f.user_low = $1 OR f.user_high = $1
           ORDER BY COALESCE(p.display_name, u.username)`, [user.id]),
         pool.query(`SELECT r.id, r.created_at, u.id AS user_id, u.username, p.display_name
@@ -516,6 +527,42 @@ export async function handleSocialRequest(req, res, pathname) {
       } catch (error) { await client.query('ROLLBACK'); throw error; }
       finally { client.release(); }
       json(res, 200, { ok: true, status: action === 'accept' ? 'accepted' : action === 'cancel' ? 'cancelled' : 'declined' });
+      return true;
+    }
+
+    const directJoinMatch = pathname.match(/^\/api\/friends\/([0-9a-f-]{36})\/join$/i);
+    if (directJoinMatch && req.method === 'POST') {
+      const targetId = directJoinMatch[1];
+      const relationship = await pool.query(`SELECT 1 FROM friendships f
+        WHERE ((f.user_low = $1 AND f.user_high = $2) OR (f.user_low = $2 AND f.user_high = $1))
+        AND NOT EXISTS (SELECT 1 FROM user_blocks b WHERE
+          (b.blocker_id = $1 AND b.blocked_id = $2) OR (b.blocker_id = $2 AND b.blocked_id = $1))`, [user.id, targetId]);
+      if (!relationship.rowCount) { json(res, 403, { error: 'You can only join a friend who is still on your friends list.' }); return true; }
+      const client = await pool.connect();
+      const reservationToken = randomBytes(32).toString('base64url');
+      try {
+        await client.query('BEGIN');
+        const server = await client.query(`SELECT s.id, s.game_id, s.endpoint_url, s.capacity, s.current_players, g.title AS game_title
+          FROM game_server_members m JOIN game_servers s ON s.id = m.server_id
+          JOIN games g ON g.id = s.game_id
+          WHERE m.user_id = $1 AND s.status = 'ready' AND s.endpoint_url IS NOT NULL
+            AND s.last_heartbeat_at > now() - interval '30 seconds' AND s.current_players < s.capacity
+            AND g.visibility = 'public' AND g.moderation_status = 'approved'
+          ORDER BY m.joined_at DESC LIMIT 1 FOR UPDATE OF s SKIP LOCKED`, [targetId]);
+        if (!server.rowCount) { await client.query('ROLLBACK'); json(res, 409, { error: 'Your friend is not currently in a joinable public server.' }); return true; }
+        const selected = server.rows[0];
+        await client.query(`UPDATE game_servers SET current_players = current_players + 1,
+          status = CASE WHEN current_players + 1 >= capacity THEN 'full' ELSE status END,
+          updated_at = now() WHERE id = $1`, [selected.id]);
+        const reservation = await client.query(`INSERT INTO server_join_reservations
+          (server_id, user_id, reservation_token_hash, expires_at)
+          VALUES ($1, $2, $3, now() + interval '60 seconds') RETURNING id, expires_at`,
+          [selected.id, user.id, sha256(reservationToken)]);
+        await client.query('COMMIT');
+        json(res, 200, { gameId: selected.game_id, gameTitle: selected.game_title, serverId: selected.id,
+          endpointUrl: selected.endpoint_url, reservationId: reservation.rows[0].id,
+          reservationToken, expiresAt: reservation.rows[0].expires_at });
+      } catch (error) { await client.query('ROLLBACK'); throw error; } finally { client.release(); }
       return true;
     }
 
