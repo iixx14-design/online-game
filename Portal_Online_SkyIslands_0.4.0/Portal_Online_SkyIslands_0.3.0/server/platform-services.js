@@ -117,7 +117,7 @@ function parsePacks() {
 function stripeSecret() { return process.env.STRIPE_SECRET_KEY || ''; }
 function validServerCredential(req) {
   const expected = process.env.PORTAL_SERVER_REGISTRATION_TOKEN || '';
-  const supplied = String(req.headers.authorization || '').replace(/^Bearer\\s+/i, '');
+  const supplied = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
   return Boolean(expected) && supplied.length === expected.length &&
     timingSafeEqual(Buffer.from(supplied), Buffer.from(expected));
 }
@@ -539,14 +539,14 @@ export async function handlePlatformRequest(req, res, pathname) {
       let account;
       try {
         await client.query('BEGIN');
-        const found = await client.query(\`SELECT r.user_id, s.game_id, s.id AS server_id, u.username
+        const found = await client.query(`SELECT r.user_id, s.game_id, s.id AS server_id, u.username
           FROM server_join_reservations r
           JOIN game_servers s ON s.id = r.server_id
           JOIN users u ON u.id = r.user_id
           WHERE r.id = $1 AND r.server_id = $2 AND r.reservation_token_hash = $3
             AND r.consumed_at IS NULL AND r.expires_at > now()
             AND s.status IN ('ready','full') AND u.account_status = 'active'
-            FOR UPDATE OF r\`, [reservationId, serverId, hash(token)]);
+            FOR UPDATE OF r`, [reservationId, serverId, hash(token)]);
         if (!found.rowCount) {
           await client.query('ROLLBACK');
           send(res, 400, { error: 'Reservation expired, already used or assigned to another server.' });
@@ -574,9 +574,9 @@ export async function handlePlatformRequest(req, res, pathname) {
         const registered = await client.query("SELECT id FROM game_servers WHERE id = $1 AND game_id = $2 AND status IN ('ready','full') FOR UPDATE", [serverId, gameId]);
         if (!registered.rowCount) { await client.query('ROLLBACK'); send(res, 404, { error: 'Dedicated server is not registered for this game.' }); return true; }
         await client.query('DELETE FROM game_server_members WHERE user_id = $1 AND server_id <> $2', [userId, serverId]);
-        await client.query(\`INSERT INTO game_server_members (server_id, user_id, room_code)
+        await client.query(`INSERT INTO game_server_members (server_id, user_id, room_code)
           VALUES ($1, $2, $3)
-          ON CONFLICT (server_id, user_id) DO UPDATE SET room_code = EXCLUDED.room_code, joined_at = now()\`,
+          ON CONFLICT (server_id, user_id) DO UPDATE SET room_code = EXCLUDED.room_code, joined_at = now()`,
           [serverId, userId, roomCode]);
         await client.query('COMMIT');
       } catch (error) { await client.query('ROLLBACK'); throw error; } finally { client.release(); }
