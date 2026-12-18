@@ -467,9 +467,11 @@ export async function handleSocialRequest(req, res, pathname) {
           JOIN users u ON u.id = CASE WHEN f.user_low = $1 THEN f.user_high ELSE f.user_low END
           LEFT JOIN profiles p ON p.user_id = u.id
           LEFT JOIN LATERAL (
-            SELECT s.game_id, g.title AS game_title FROM game_server_members m
+            SELECT s.game_id, g.title AS game_title, m.room_code, s.id AS server_id, s.endpoint_url
+            FROM game_server_members m
             JOIN game_servers s ON s.id = m.server_id JOIN games g ON g.id = s.game_id
-            WHERE m.user_id = u.id AND s.last_heartbeat_at > now() - interval '30 seconds'
+            WHERE m.user_id = u.id AND m.room_code IS NOT NULL
+              AND s.last_heartbeat_at > now() - interval '30 seconds'
               AND s.status IN ('ready','full') ORDER BY m.joined_at DESC LIMIT 1
           ) active_game ON true
           WHERE f.user_low = $1 OR f.user_high = $1
@@ -490,7 +492,9 @@ export async function handleSocialRequest(req, res, pathname) {
           online: Boolean(presence) || Boolean(friend.online),
           game_id: presence?.gameId || friend.game_id || null,
           game_title: presence ? null : friend.game_title || null,
-          room_code: presence?.roomCode || null
+          room_code: presence?.roomCode || friend.room_code || null,
+          server_id: friend.server_id || null,
+          endpoint_url: friend.endpoint_url || null
         };
       });
       json(res, 200, { friends: friendsWithPresence, incoming: incoming.rows, outgoing: outgoing.rows });
@@ -556,11 +560,21 @@ export async function handleSocialRequest(req, res, pathname) {
     const directJoinMatch = pathname.match(/^\/api\/friends\/([0-9a-f-]{36})\/join$/i);
     if (directJoinMatch && req.method === 'POST') {
       const targetId = directJoinMatch[1];
-      const relationship = await pool.query(`SELECT 1 FROM friendships f
+      const relationship = await pool.query(\`SELECT 1 FROM friendships f
         WHERE ((f.user_low = $1 AND f.user_high = $2) OR (f.user_low = $2 AND f.user_high = $1))
         AND NOT EXISTS (SELECT 1 FROM user_blocks b WHERE
-          (b.blocker_id = $1 AND b.blocked_id = $2) OR (b.blocker_id = $2 AND b.blocked_id = $1))`, [user.id, targetId]);
+          (b.blocker_id = $1 AND b.blocked_id = $2) OR (b.blocker_id = $2 AND b.blocked_id = $1))\`, [user.id, targetId]);
       if (!relationship.rowCount) { json(res, 403, { error: 'You can only join a friend who is still on your friends list.' }); return true; }
+      const dedicated = await pool.query(\`SELECT s.game_id, m.room_code, s.id AS server_id
+        FROM game_server_members m JOIN game_servers s ON s.id = m.server_id
+        WHERE m.user_id = $1 AND m.room_code IS NOT NULL
+          AND s.last_heartbeat_at > now() - interval '30 seconds'
+          AND s.status IN ('ready','full') AND s.current_players < s.capacity
+        ORDER BY s.current_players::decimal / s.capacity, s.created_at LIMIT 1\`, [targetId]);
+      if (dedicated.rowCount) {
+        json(res, 200, { gameId: dedicated.rows[0].game_id, roomCode: dedicated.rows[0].room_code, serverId: dedicated.rows[0].server_id });
+        return true;
+      }
       const presence = getPresence(targetId);
       if (!presence) { json(res, 409, { error: 'Your friend is not currently in a Portal game.' }); return true; }
       json(res, 200, { gameId: presence.gameId, roomCode: presence.roomCode });
