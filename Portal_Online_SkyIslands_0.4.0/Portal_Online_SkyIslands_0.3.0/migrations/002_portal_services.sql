@@ -101,6 +101,12 @@ CREATE TABLE IF NOT EXISTS game_purchases (
 ALTER TABLE game_servers ADD COLUMN IF NOT EXISTS endpoint_url TEXT;
 ALTER TABLE game_servers ADD COLUMN IF NOT EXISTS process_id TEXT;
 ALTER TABLE game_servers ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT now();
+CREATE UNIQUE INDEX IF NOT EXISTS game_servers_process_id_unique_idx
+  ON game_servers(process_id) WHERE process_id IS NOT NULL AND process_id <> '';
+
+ALTER TABLE game_server_members ADD COLUMN IF NOT EXISTS room_code VARCHAR(8);
+CREATE INDEX IF NOT EXISTS game_server_members_room_code_idx
+  ON game_server_members(room_code) WHERE room_code IS NOT NULL;
 CREATE INDEX IF NOT EXISTS game_servers_live_region_idx
   ON game_servers(game_id, region, current_players, last_heartbeat_at)
   WHERE server_type = 'public' AND status = 'ready';
