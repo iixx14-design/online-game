@@ -258,11 +258,15 @@ export async function handlePlatformRequest(req, res, pathname) {
     }
 
     if (pathname === '/api/catalog' && req.method === 'GET') {
-      const result = await pool.query(`SELECT g.id, g.title, g.description, g.price_bytes, u.username AS creator, g.current_version
+      const viewer = await getUser(req);
+      const result = await pool.query(`SELECT g.id, g.title, g.description, g.price_bytes, u.username AS creator, g.current_version,
+          (g.price_bytes = 0 OR g.creator_id = $1 OR EXISTS (
+            SELECT 1 FROM game_purchases p WHERE p.buyer_id = $1 AND p.game_id = g.id
+          )) AS owned
         FROM games g LEFT JOIN users u ON u.id = g.creator_id
         WHERE g.visibility = 'public' AND g.moderation_status = 'approved'
-        ORDER BY g.updated_at DESC LIMIT 200`);
-      send(res, 200, { games: result.rows.map((game) => ({ ...game, scene: '/api/games/' + encodeURIComponent(game.id) + '/scene' })) }); return true;
+        ORDER BY g.updated_at DESC LIMIT 200`, [viewer?.id || null]);
+      send(res, 200, { games: result.rows.map((game) => ({ ...game, owned: Boolean(game.owned), scene: '/api/games/' + encodeURIComponent(game.id) + '/scene' })) }); return true;
     }
 
     const sceneMatch = pathname.match(/^\/api\/games\/([a-zA-Z0-9_-]{1,64})\/scene$/);
