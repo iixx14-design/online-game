@@ -74,7 +74,7 @@ async function serveStatic(req, res) {
 const server = http.createServer((req, res) => {
   let requestPath = '/';
   try { requestPath = new URL(req.url, 'http://portal.local').pathname; } catch {}
-  if (requestPath === '/api/webhooks/stripe' || requestPath.startsWith('/api/catalog') || requestPath.startsWith('/api/games/') || requestPath.startsWith('/api/developer/') || requestPath.startsWith('/api/moderation/') || requestPath.startsWith('/api/bytes/') || requestPath.startsWith('/api/reports/') || requestPath.startsWith('/api/servers/') || requestPath.startsWith('/api/matchmaking/')) {
+  if (requestPath === '/api/webhooks/stripe' || requestPath.startsWith('/api/catalog') || requestPath.startsWith('/api/games/') || requestPath.startsWith('/api/developer/') || requestPath.startsWith('/api/moderation/') || requestPath.startsWith('/api/bytes/') || requestPath.startsWith('/api/reports/') || requestPath.startsWith('/api/servers/') || requestPath.startsWith('/api/matchmaking/') || requestPath.startsWith('/api/studio/')) {
     void handlePlatformRequest(req, res, requestPath);
     return;
   }
