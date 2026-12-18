@@ -65,7 +65,7 @@ async function getUser(req) {
     user = result.rows[0] || null;
   }
   if (!user) {
-    const studioToken = String(req.headers.authorization || '').match(/^Bearer\\s+([A-Za-z0-9_-]{20,128})$/i)?.[1];
+    const studioToken = String(req.headers.authorization || '').match(/^Bearer\s+([A-Za-z0-9_-]{20,128})$/i)?.[1];
     if (studioToken) {
       const result = await pool.query(`SELECT u.id, u.username, u.email, u.email_verified_at, u.role, u.account_status, t.id AS access_token_id
         FROM studio_access_tokens t JOIN users u ON u.id = t.user_id
@@ -83,7 +83,7 @@ async function getUser(req) {
   return user;
 }
 function originAllowed(req) {
-  if (/^Bearer\\s+[A-Za-z0-9_-]{20,128}$/i.test(String(req.headers.authorization || ''))) return true;
+  if (/^Bearer\s+[A-Za-z0-9_-]{20,128}$/i.test(String(req.headers.authorization || ''))) return true;
   if (process.env.NODE_ENV !== 'production') return true;
   try { return Boolean(req.headers.origin) && new URL(req.headers.origin).host === req.headers.host; } catch { return false; }
 }
@@ -194,7 +194,7 @@ export async function handlePlatformRequest(req, res, pathname) {
       res.writeHead(204, { 'access-control-allow-origin': 'null', 'access-control-allow-methods': 'POST, OPTIONS', 'access-control-allow-headers': 'content-type', 'access-control-max-age': '600', 'vary': 'Origin' });
       res.end(); return true;
     }
-    if (req.headers.origin === 'null' && /^Bearer\\s+[A-Za-z0-9_-]{20,128}$/i.test(String(req.headers.authorization || ''))) {
+    if (req.headers.origin === 'null' && /^Bearer\s+[A-Za-z0-9_-]{20,128}$/i.test(String(req.headers.authorization || ''))) {
       res.setHeader('access-control-allow-origin', 'null');
       res.setHeader('access-control-allow-methods', 'GET, POST, OPTIONS');
       res.setHeader('access-control-allow-headers', 'authorization, content-type');
