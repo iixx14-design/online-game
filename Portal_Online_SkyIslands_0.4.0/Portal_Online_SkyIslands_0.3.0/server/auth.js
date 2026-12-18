@@ -55,9 +55,21 @@ async function ensureDatabase() {
   if (initialized) return;
   if (!initialization) {
     initialization = (async () => {
-      const sql = await readFile(path.join(ROOT, 'migrations', '001_platform_foundation.sql'), 'utf8');
-      await pool.query(sql);
-      initialized = true;
+      const client = await pool.connect();
+      let locked = false;
+      try {
+        // Multiple app instances may boot simultaneously; serialize the first schema migration.
+        await client.query("SELECT pg_advisory_lock(hashtext('portal_platform_schema_v1'))");
+        locked = true;
+        if (!initialized) {
+          const sql = await readFile(path.join(ROOT, 'migrations', '001_platform_foundation.sql'), 'utf8');
+          await client.query(sql);
+          initialized = true;
+        }
+      } finally {
+        if (locked) await client.query("SELECT pg_advisory_unlock(hashtext('portal_platform_schema_v1'))");
+        client.release();
+      }
     })().catch((error) => {
       initialization = null;
       throw error;
@@ -65,7 +77,6 @@ async function ensureDatabase() {
   }
   await initialization;
 }
-
 function requestAllowed(req) {
   if (process.env.NODE_ENV !== 'production') return true;
   const origin = req.headers.origin;
