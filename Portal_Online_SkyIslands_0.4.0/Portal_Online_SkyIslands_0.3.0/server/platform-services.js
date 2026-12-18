@@ -386,7 +386,7 @@ export async function handlePlatformRequest(req, res, pathname) {
 
     if (pathname === '/api/moderation/reports' && req.method === 'GET') {
       const user = await requireUser(req, res); if (!user || !admin(user, res)) return true;
-      const result = await pool.query(`SELECT r.id, r.category, r.details, r.status, r.created_at,
+      const result = await pool.query(`SELECT r.id, r.reported_user_id, r.category, r.details, r.status, r.created_at,
         a.username AS reporter, b.username AS reported_user
         FROM user_reports r JOIN users a ON a.id = r.reporter_id JOIN users b ON b.id = r.reported_user_id
         WHERE r.status IN ('open','reviewing') ORDER BY r.created_at ASC LIMIT 100`);
