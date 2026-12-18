@@ -250,6 +250,8 @@ export async function handleAuthRequest(req, res, pathname) {
     }
 
     if (pathname === '/api/auth/sessions' && req.method === 'GET') {
+      const user = await currentUser(req);
+      if (!user) { json(res, 401, { error: 'Not signed in.' }); return true; }
       const result = await pool.query(`SELECT id, created_at, last_seen_at, expires_at, user_agent,
         (id = $2) AS is_current
         FROM user_sessions WHERE user_id = $1 AND revoked_at IS NULL AND expires_at > now()
@@ -260,6 +262,8 @@ export async function handleAuthRequest(req, res, pathname) {
 
     const sessionMatch = pathname.match(/^\/api\/auth\/sessions\/([0-9a-f-]{36})$/i);
     if (sessionMatch && req.method === 'DELETE') {
+      const user = await currentUser(req);
+      if (!user) { json(res, 401, { error: 'Not signed in.' }); return true; }
       const result = await pool.query(`UPDATE user_sessions SET revoked_at = now()
         WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL RETURNING id`, [sessionMatch[1], user.id]);
       if (result.rowCount && sessionMatch[1] === user.session_id) {
@@ -269,6 +273,8 @@ export async function handleAuthRequest(req, res, pathname) {
     }
 
     if (pathname === '/api/auth/logout-all' && req.method === 'POST') {
+      const user = await currentUser(req);
+      if (!user) { json(res, 401, { error: 'Not signed in.' }); return true; }
       await pool.query('UPDATE user_sessions SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL', [user.id]);
       json(res, 200, { ok: true }, { 'set-cookie': cookieHeader('', true) });
       return true;
