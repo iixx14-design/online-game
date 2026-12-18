@@ -129,7 +129,7 @@ function renderCatalog() {
     const footer = document.createElement('div'); footer.className = 'game-card-footer';
     const tag = document.createElement('span'); tag.className = 'game-tag'; tag.textContent = game.category || 'World';
     const price = Number(game.price_bytes || 0);
-    const play = document.createElement('button'); play.className = 'play-card-button'; play.textContent = price > 0 ? 'BUY · ' + formatBytes(price) : 'PLAY';
+    const play = document.createElement('button'); play.className = 'play-card-button'; play.textContent = price > 0 && !game.owned ? 'BUY · ' + formatBytes(price) : 'PLAY';
     play.addEventListener('click', () => openCatalogGame(game));
     footer.append(tag, play); body.append(title, description, footer); card.append(cover, body); gameGrid.append(card);
   }
@@ -160,6 +160,7 @@ async function openCatalogGame(game) {
       const purchase = await socialRequest('/api/games/' + encodeURIComponent(game.id) + '/purchase', {
         method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}'
       });
+      game.owned = true;
       showToast('Purchased for ' + formatBytes(purchase.chargedBytes) + '. Loading world…');
       await loadBytesWallet().catch(() => {});
       response = await fetch(game.scene, { credentials: 'same-origin' });
