@@ -41,6 +41,10 @@ CREATE TABLE IF NOT EXISTS moderation_actions (
 
 ALTER TABLE moderation_actions ADD COLUMN IF NOT EXISTS target_user_id UUID REFERENCES users(id) ON DELETE SET NULL;
 
+ALTER TABLE moderation_actions DROP CONSTRAINT IF EXISTS moderation_actions_action_check;
+ALTER TABLE moderation_actions ADD CONSTRAINT moderation_actions_action_check
+  CHECK (action IN ('approved','rejected','disabled','dismissed','warned','suspended','restored'));
+
 CREATE TABLE IF NOT EXISTS bytes_wallets (
   user_id UUID PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
   balance_bytes BIGINT NOT NULL DEFAULT 0 CHECK (balance_bytes >= 0),
