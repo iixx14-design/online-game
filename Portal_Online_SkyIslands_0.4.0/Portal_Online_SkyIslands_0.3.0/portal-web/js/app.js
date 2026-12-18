@@ -1015,6 +1015,7 @@ async function handleAccountLinks() {
   }
 }
 wireAccount();
+void handleAccountLinks();
 wireNavigation();
 wirePlayerButtons();
 wireKeyboard();
