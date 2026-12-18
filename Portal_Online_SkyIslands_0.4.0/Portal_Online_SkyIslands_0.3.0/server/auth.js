@@ -251,7 +251,7 @@ export async function handleAuthRequest(req, res, pathname) {
 
     if (pathname === '/api/auth/sessions' && req.method === 'GET') {
       const result = await pool.query(`SELECT id, created_at, last_seen_at, expires_at, user_agent,
-        (id = $2) AS current
+        (id = $2) AS is_current
         FROM user_sessions WHERE user_id = $1 AND revoked_at IS NULL AND expires_at > now()
         ORDER BY last_seen_at DESC`, [user.id, user.session_id]);
       json(res, 200, { sessions: result.rows });
