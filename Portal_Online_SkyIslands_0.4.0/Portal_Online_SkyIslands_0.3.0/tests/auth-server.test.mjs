@@ -46,7 +46,8 @@ test('account registration, session, logout and login work against PostgreSQL', 
     env: {
       ...process.env, NODE_ENV: 'test', PORTAL_HOST: '127.0.0.1', PORTAL_PORT: String(port),
       PORTAL_PUBLIC_URL: `http://127.0.0.1:${port}`,
-      PORTAL_TOTP_ENCRYPTION_KEY: Buffer.alloc(32, 7).toString('base64')
+      PORTAL_TOTP_ENCRYPTION_KEY: Buffer.alloc(32, 7).toString('base64'),
+      PORTAL_SERVER_REGISTRATION_TOKEN: 'unit-test-server-registration-token-0123456789'
     },
     stdio: ['ignore', 'pipe', 'pipe']
   });
@@ -104,6 +105,37 @@ test('account registration, session, logout and login work against PostgreSQL', 
   assert.equal(login.status, 200);
   const newCookie = (login.headers.get('set-cookie') || '').split(';')[0];
   assert.ok(newCookie.startsWith('portal_session='));
+
+  const serverRegistration = await fetch(`${base}/api/servers/register`, {
+    method: 'POST',
+    headers: { authorization: 'Bearer unit-test-server-registration-token-0123456789', 'content-type': 'application/json' },
+    body: JSON.stringify({
+      gameId: 'sky-islands-survival', region: 'frankfurt', endpointUrl: 'https://game-server.example.test',
+      capacity: 16, processId: 'auth-test-server-' + suffix
+    })
+  });
+  assert.equal(serverRegistration.status, 201, await serverRegistration.text());
+  const serverData = await serverRegistration.json();
+  const serverList = await fetch(`${base}/api/games/sky-islands-survival/servers`, { headers: { cookie: newCookie } });
+  assert.equal(serverList.status, 200);
+  assert.ok((await serverList.json()).servers.some((server) => server.id === serverData.serverId));
+  const serverReservation = await fetch(`${base}/api/games/sky-islands-survival/servers/${serverData.serverId}/allocate`, {
+    method: 'POST', headers: { cookie: newCookie, 'content-type': 'application/json' }, body: '{}'
+  });
+  assert.equal(serverReservation.status, 200);
+  const reservationData = await serverReservation.json();
+  assert.ok(reservationData.reservationId);
+  assert.ok(reservationData.reservationToken);
+  assert.equal(reservationData.endpointUrl, 'https://game-server.example.test');
+  const reservationConsume = await fetch(`${base}/api/servers/${serverData.serverId}/reservations/consume`, {
+    method: 'POST',
+    headers: { authorization: 'Bearer unit-test-server-registration-token-0123456789', 'content-type': 'application/json' },
+    body: JSON.stringify({ reservationId: reservationData.reservationId, reservationToken: reservationData.reservationToken })
+  });
+  assert.equal(reservationConsume.status, 200);
+  const consumedReservation = await reservationConsume.json();
+  assert.equal(consumedReservation.username, username);
+  assert.equal(consumedReservation.gameId, 'sky-islands-survival');
 
   const sessions = await fetch(`${base}/api/auth/sessions`, { headers: { cookie: newCookie } });
   const sessionList = await sessions.json();
