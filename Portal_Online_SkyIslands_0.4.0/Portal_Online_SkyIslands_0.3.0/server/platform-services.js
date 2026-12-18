@@ -282,14 +282,14 @@ export async function handlePlatformRequest(req, res, pathname) {
     if (serversList && req.method === 'GET') {
       const user = await requireUser(req, res); if (!user) return true;
       const region = new URL(req.url, 'http://portal.local').searchParams.get('region');
-      const result = await pool.query(\`SELECT s.id, s.region, s.capacity, s.current_players, s.last_heartbeat_at
+      const result = await pool.query(`SELECT s.id, s.region, s.capacity, s.current_players, s.last_heartbeat_at
         FROM game_servers s JOIN games g ON g.id = s.game_id
         WHERE s.game_id = $1 AND g.visibility = 'public' AND g.moderation_status = 'approved'
           AND s.server_type = 'public' AND s.status IN ('ready','full')
           AND s.endpoint_url IS NOT NULL AND s.last_heartbeat_at > now() - interval '30 seconds'
           AND s.current_players < s.capacity
           AND ($2::text IS NULL OR s.region = $2)
-        ORDER BY s.current_players::decimal / s.capacity, s.region, s.created_at\`, [serversList[1], region || null]);
+        ORDER BY s.current_players::decimal / s.capacity, s.region, s.created_at`, [serversList[1], region || null]);
       send(res, 200, { gameId: serversList[1], servers: result.rows.map((server) => ({
         id: server.id, region: server.region, capacity: Number(server.capacity),
         currentPlayers: Number(server.current_players), lastHeartbeatAt: server.last_heartbeat_at
@@ -303,22 +303,22 @@ export async function handlePlatformRequest(req, res, pathname) {
       let allocation;
       try {
         await client.query('BEGIN');
-        const server = await client.query(\`SELECT s.id, s.game_id, s.endpoint_url, s.capacity, s.current_players
+        const server = await client.query(`SELECT s.id, s.game_id, s.endpoint_url, s.capacity, s.current_players
           FROM game_servers s JOIN games g ON g.id = s.game_id
           WHERE s.id = $1 AND s.game_id = $2 AND s.server_type = 'public'
             AND s.status IN ('ready','full') AND s.endpoint_url IS NOT NULL
             AND s.last_heartbeat_at > now() - interval '30 seconds'
             AND s.current_players < s.capacity
             AND g.visibility = 'public' AND g.moderation_status = 'approved'
-          FOR UPDATE OF s SKIP LOCKED\`, [serverAllocate[2], serverAllocate[1]]);
+          FOR UPDATE OF s SKIP LOCKED`, [serverAllocate[2], serverAllocate[1]]);
         if (!server.rowCount) { await client.query('ROLLBACK'); send(res, 409, { error: 'That server is full or no longer available. Refresh the server list.' }); return true; }
         const chosen = server.rows[0];
-        await client.query(\`UPDATE game_servers SET current_players = current_players + 1,
+        await client.query(`UPDATE game_servers SET current_players = current_players + 1,
           status = CASE WHEN current_players + 1 >= capacity THEN 'full' ELSE status END, updated_at = now()
-          WHERE id = $1\`, [chosen.id]);
-        const reservation = await client.query(\`INSERT INTO server_join_reservations
+          WHERE id = $1`, [chosen.id]);
+        const reservation = await client.query(`INSERT INTO server_join_reservations
           (server_id, user_id, reservation_token_hash, expires_at)
-          VALUES ($1, $2, $3, now() + interval '60 seconds') RETURNING id, expires_at\`,
+          VALUES ($1, $2, $3, now() + interval '60 seconds') RETURNING id, expires_at`,
           [chosen.id, user.id, hash(reservationToken)]);
         allocation = { serverId: chosen.id, gameId: chosen.game_id, endpointUrl: chosen.endpoint_url,
           reservationId: reservation.rows[0].id, reservationToken, expiresAt: reservation.rows[0].expires_at };
