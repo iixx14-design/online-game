@@ -16,16 +16,27 @@ Portal is the multi-game platform project. The browser player, account system, s
 - Camera-relative player movement, smooth avatar turning and corrected forward/back limb animation.
 - Player movement replication over WebSockets.
 - Application-level 20-second heartbeat for hosted services.
-- One-process HTTP + WebSocket server; no third-party npm packages.
+- Node.js HTTP + WebSocket server with PostgreSQL-backed platform services.
 - Render Blueprint (`render.yaml`) for an online prototype deployment in Frankfurt.
 
 ## Current platform scope
 
-This repository is an active development foundation, not a finished production gaming platform. Implemented on the development branch are browser registration/login, PostgreSQL-backed accounts and sessions, friend requests and blocking, production WebSocket session checks, private rooms, and public quick-play matchmaking.
+The development branch contains substantially more than the original sample-game prototype:
 
-Still to build and verify: email verification and password recovery delivery, two-factor authentication, online friend presence and direct friend joins, durable dedicated game-server allocation and multi-region matchmaking, developer publishing and moderation workflows, Bytes purchases and developer revenue, achievements, the full Portal Studio desktop editor, and the native iOS/Android Portal Player app. The current public quick-play allocator is an in-memory prototype and loses rooms on process restart; it is not a scalable dedicated-server fleet.
+- Browser account registration/login, PostgreSQL sessions, device revocation and global logout.
+- Native Portal Player account integration with secure token storage, friends and Quick Play.
+- Email verification, password recovery, authenticator-based two-factor security and account deletion APIs.
+- Online friend presence and direct joining for rooms hosted by the current single-process WebSocket service.
+- Portal Studio desktop app with editable world files, hierarchy, transform inspector, save/open and account-paired publishing.
+- Creator drafts/versioning, submission for moderation, moderator decisions and player reports.
+- Bytes wallet/ledger, Stripe Checkout integration points, paid-game ownership checks and the developer 80% revenue share.
+- Dedicated-server registration/heartbeat, capacity allocation and reservations as a server control-plane foundation.
 
-Player movement is still client-reported and is not suitable for competitive anti-cheat or public ranked play. Do not treat this prototype as production-ready for real-money transactions or public launch.
+These features are in active development and CI-tested in their respective projects, but the development branch has **not** been merged or deployed to the live Render service. External mail, Stripe and server hosting still require provider credentials and production configuration.
+
+The desktop editor is an early object editor with an isometric canvas preview, not a complete 3D engine. The native app currently passes TypeScript and Expo web-export CI, but a signed iOS/Android release build and physical-device validation are still required.
+
+The public quick-play and direct-friend-join implementation still uses process-local rooms. The dedicated-server registry is not yet a deployed multi-region game fleet; rooms can be lost when the service restarts. Player movement is still client-reported and is not suitable for competitive anti-cheat or public ranked play. Complete a security review, production smoke test, backup/restore test and load test before public launch.
 
 ## Run locally
 
