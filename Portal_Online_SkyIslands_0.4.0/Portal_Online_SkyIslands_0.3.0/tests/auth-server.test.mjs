@@ -82,8 +82,8 @@ test('account registration, session, logout and login work against PostgreSQL', 
   assert.ok(newCookie.startsWith('portal_session='));
 
   const sessions = await fetch(`${base}/api/auth/sessions`, { headers: { cookie: newCookie } });
-  assert.equal(sessions.status, 200);
   const sessionList = await sessions.json();
+  assert.equal(sessions.status, 200, JSON.stringify(sessionList));
   assert.equal(sessionList.sessions.length, 1);
   assert.equal(sessionList.sessions[0].is_current, true);
 
