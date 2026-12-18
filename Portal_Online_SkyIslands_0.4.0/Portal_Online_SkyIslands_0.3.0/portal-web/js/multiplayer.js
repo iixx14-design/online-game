@@ -69,6 +69,11 @@ export class PortalMultiplayer {
     });
   }
 
+  async quickJoin(name, gameId) {
+    await this.connect();
+    this.#send({ type: 'quick_join', name, gameId });
+  }
+
   async createRoom(name, gameId) {
     await this.connect();
     this.#send({ type: 'create', name, gameId });
