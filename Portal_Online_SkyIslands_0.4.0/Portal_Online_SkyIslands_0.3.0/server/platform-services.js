@@ -591,34 +591,77 @@ export async function handlePlatformRequest(req, res, pathname) {
     }
 
     if (pathname === '/api/servers/register' && req.method === 'POST') {
-      const expected = process.env.PORTAL_SERVER_REGISTRATION_TOKEN || '';
-      const supplied = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
-      if (!expected || supplied.length !== expected.length || !timingSafeEqual(Buffer.from(supplied), Buffer.from(expected))) { send(res, 401, { error: 'Invalid server registration credential.' }); return true; }
+      if (!validServerCredential(req)) { send(res, 401, { error: 'Invalid server registration credential.' }); return true; }
       const data = await readBody(req), gameId = String(data.gameId || ''), region = String(data.region || 'frankfurt');
-      const endpointUrl = String(data.endpointUrl || '');
-      if (!/^[a-zA-Z0-9_-]{1,64}$/.test(gameId) || !/^[a-z0-9-]{2,32}$/.test(region) || !Number.isInteger(data.capacity) || data.capacity < 1 || data.capacity > 100) { send(res, 400, { error: 'Invalid server registration details.' }); return true; }
+      const endpointUrl = String(data.endpointUrl || ''), processId = String(data.processId || '').slice(0, 128);
+      if (!/^[a-zA-Z0-9_-]{1,64}$/.test(gameId) || !/^[a-z0-9-]{2,32}$/.test(region) ||
+          !Number.isInteger(data.capacity) || data.capacity < 1 || data.capacity > 100 || !processId) {
+        send(res, 400, { error: 'Invalid server registration details.' }); return true;
+      }
       let parsed;
       try { parsed = new URL(endpointUrl); } catch { send(res, 400, { error: 'A valid server endpoint URL is required.' }); return true; }
       if (process.env.NODE_ENV === 'production' && parsed.protocol !== 'https:') { send(res, 400, { error: 'Production game server endpoints must use HTTPS.' }); return true; }
       const game = await pool.query("SELECT 1 FROM games WHERE id = $1 AND moderation_status = 'approved' AND visibility = 'public'", [gameId]);
       if (!game.rowCount) { send(res, 404, { error: 'Published game not found.' }); return true; }
-      const id = randomUUID();
-      await pool.query(`INSERT INTO game_servers (id, game_id, server_type, status, region, capacity, current_players, endpoint_url, process_id, last_heartbeat_at)
-        VALUES ($1, $2, 'public', 'ready', $3, $4, 0, $5, $6, now())`, [id, gameId, region, data.capacity, endpointUrl, String(data.processId || '').slice(0, 128)]);
-      send(res, 201, { serverId: id, status: 'ready' }); return true;
+      const registered = await pool.query(`INSERT INTO game_servers
+        (id, game_id, server_type, status, region, capacity, current_players, endpoint_url, process_id, last_heartbeat_at, updated_at)
+        VALUES ($1, $2, 'public', 'ready', $3, $4, 0, $5, $6, now(), now())
+        ON CONFLICT (process_id) WHERE process_id IS NOT NULL AND process_id <> ''
+        DO UPDATE SET game_id = EXCLUDED.game_id, server_type = 'public', status = 'ready',
+          region = EXCLUDED.region, capacity = EXCLUDED.capacity, current_players = 0,
+          endpoint_url = EXCLUDED.endpoint_url, last_heartbeat_at = now(), updated_at = now()
+        RETURNING id`, [randomUUID(), gameId, region, data.capacity, endpointUrl, processId]);
+      send(res, 201, { serverId: registered.rows[0].id, status: 'ready' }); return true;
     }
 
     const heartbeatMatch = pathname.match(/^\/api\/servers\/([0-9a-f-]{36})\/heartbeat$/i);
     if (heartbeatMatch && req.method === 'POST') {
-      const expected = process.env.PORTAL_SERVER_REGISTRATION_TOKEN || '';
-      const supplied = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
-      if (!expected || supplied.length !== expected.length || !timingSafeEqual(Buffer.from(supplied), Buffer.from(expected))) { send(res, 401, { error: 'Invalid server registration credential.' }); return true; }
+      if (!validServerCredential(req)) { send(res, 401, { error: 'Invalid server registration credential.' }); return true; }
       const data = await readBody(req), players = Number(data.currentPlayers), status = ['ready','full','stopping','offline'].includes(data.status) ? data.status : 'ready';
       if (!Number.isInteger(players) || players < 0 || players > 100) { send(res, 400, { error: 'Invalid player count.' }); return true; }
-      const updated = await pool.query(`UPDATE game_servers SET current_players = LEAST($2, capacity), status = $3, last_heartbeat_at = now(), updated_at = now()
-        WHERE id = $1 RETURNING id, capacity, current_players`, [heartbeatMatch[1], players, status]);
+      const updated = await pool.query(`UPDATE game_servers s SET
+        current_players = LEAST(s.capacity, GREATEST($2,
+          (SELECT count(*)::integer FROM server_join_reservations r
+            WHERE r.server_id = s.id AND r.consumed_at IS NULL AND r.expires_at > now()))),
+        status = CASE WHEN $3 IN ('offline','stopping') THEN $3
+          WHEN GREATEST($2, (SELECT count(*)::integer FROM server_join_reservations r
+            WHERE r.server_id = s.id AND r.consumed_at IS NULL AND r.expires_at > now())) >= s.capacity THEN 'full'
+          ELSE 'ready' END,
+        last_heartbeat_at = now(), updated_at = now()
+        WHERE s.id = $1 RETURNING s.id, s.capacity, s.current_players`, [heartbeatMatch[1], players, status]);
       if (!updated.rowCount) { send(res, 404, { error: 'Server registration not found.' }); return true; }
       send(res, 200, { ok: true, server: updated.rows[0] }); return true;
+    }
+
+    const roomAllocate = pathname.match(/^\/api\/matchmaking\/rooms\/([A-HJ-NP-Z2-9]{6})\/allocate$/i);
+    if (roomAllocate && req.method === 'POST') {
+      const user = await requireUser(req, res); if (!user) return true;
+      const roomCode = roomAllocate[1].toUpperCase();
+      const region = /^[a-z0-9-]{2,32}$/.test(String(req.headers['x-portal-region'] || '')) ? String(req.headers['x-portal-region']) : 'frankfurt';
+      const client = await pool.connect(), reservationToken = randomBytes(32).toString('base64url');
+      let allocation;
+      try {
+        await client.query('BEGIN');
+        const server = await client.query(`SELECT s.id, s.game_id, s.endpoint_url, s.capacity, s.current_players
+          FROM game_server_members m JOIN game_servers s ON s.id = m.server_id
+          WHERE m.room_code = $1 AND s.region = $2 AND s.status IN ('ready','full')
+            AND s.endpoint_url IS NOT NULL AND s.last_heartbeat_at > now() - interval '30 seconds'
+            AND s.current_players < s.capacity
+            AND NOT EXISTS (SELECT 1 FROM user_blocks b WHERE
+              (b.blocker_id = $3 AND b.blocked_id = m.user_id) OR (b.blocker_id = m.user_id AND b.blocked_id = $3))
+          ORDER BY s.current_players::decimal / s.capacity, s.created_at
+          LIMIT 1 FOR UPDATE OF s SKIP LOCKED`, [roomCode, region, user.id]);
+        if (!server.rowCount) { await client.query('ROLLBACK'); send(res, 404, { error: 'That room is no longer available to join.' }); return true; }
+        const chosen = server.rows[0];
+        await client.query(`UPDATE game_servers SET current_players = current_players + 1,
+          status = CASE WHEN current_players + 1 >= capacity THEN 'full' ELSE status END, updated_at = now() WHERE id = $1`, [chosen.id]);
+        const reservation = await client.query(`INSERT INTO server_join_reservations (server_id, user_id, reservation_token_hash, expires_at)
+          VALUES ($1, $2, $3, now() + interval '60 seconds') RETURNING id, expires_at`, [chosen.id, user.id, hash(reservationToken)]);
+        allocation = { serverId: chosen.id, gameId: chosen.game_id, endpointUrl: chosen.endpoint_url,
+          roomCode, reservationId: reservation.rows[0].id, reservationToken, expiresAt: reservation.rows[0].expires_at };
+        await client.query('COMMIT');
+      } catch (error) { await client.query('ROLLBACK'); throw error; } finally { client.release(); }
+      send(res, 200, allocation); return true;
     }
 
     if (pathname === '/api/matchmaking/leave' && req.method === 'POST') {
