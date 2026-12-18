@@ -29,13 +29,13 @@ The existing prototype's WebSocket rooms are anonymous and in-memory. Do not tre
 
 Implemented on this branch:
 - PostgreSQL schema for accounts, sessions, profiles, friend relationships, blocks, reports, games and game servers.
-- POST /api/auth/register, POST /api/auth/login, GET /api/auth/me and POST /api/auth/logout.
+- POST /api/auth/register, POST /api/auth/login, GET /api/auth/me, POST /api/auth/logout, GET/DELETE /api/auth/sessions and POST /api/auth/logout-all.
 - Argon2id password hashing, random session tokens stored as SHA-256 hashes, HttpOnly/SameSite cookies, request-size checks, basic per-IP attempt limits and same-origin checks for production POST requests.
 - Portal browser-player account dialog wired to the account API, with login, registration and logout.
 
 Not implemented yet:
 - Email verification and password-reset delivery; the API explicitly tells newly registered users verification is not enabled.
-- Two-factor authentication, session/device management UI, account deletion and production-grade distributed rate limiting.
+- Two-factor authentication, account deletion, email verification/password-reset delivery and production-grade distributed rate limiting.
 - Live online presence, public matchmaking, server allocation and private-server management.
 - Publishing workflow, moderation console, Bytes wallet/purchases, achievements, developer earnings or the native Portal Player iOS/Android app.
 
