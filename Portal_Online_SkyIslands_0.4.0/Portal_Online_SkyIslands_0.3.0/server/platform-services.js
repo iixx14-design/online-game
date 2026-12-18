@@ -190,7 +190,7 @@ export async function handlePlatformRequest(req, res, pathname) {
   if (!isPlatform && pathname !== '/api/webhooks/stripe') return false;
   try {
     await ensureSchema();
-    if (req.headers.origin === 'null' && pathname.startsWith('/api/studio/')) {
+    if (req.headers.origin === 'null' && (pathname.startsWith('/api/studio/') || pathname.startsWith('/api/developer/'))) {
       res.setHeader('access-control-allow-origin', 'null');
       res.setHeader('access-control-allow-methods', 'GET, POST, OPTIONS');
       res.setHeader('access-control-allow-headers', 'authorization, content-type');
