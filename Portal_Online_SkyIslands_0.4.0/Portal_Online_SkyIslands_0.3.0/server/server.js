@@ -9,6 +9,7 @@ import { WebSocketPeer } from './websocket-peer.js';
 import { handleAuthRequest, handleSocialRequest, authDatabaseReady, authenticateSession } from './auth.js';
 import { handleSecurityRequest } from './account-security.js';
 import { handlePlatformRequest, platformServicesReady } from './platform-services.js';
+import { setPresence, touchPresence, clearPresence } from './presence.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const WEB_ROOT = path.join(ROOT, 'portal-web');
@@ -16,6 +17,14 @@ const PORT = Number.parseInt(process.env.PORTAL_PORT || process.env.PORT || '808
 const HOST = process.env.PORTAL_HOST || '0.0.0.0';
 const hub = new RoomHub();
 const activePeers = new Set();
+function refreshPeerPresence(peer) {
+  const userId = peer.portalUser?.id;
+  const member = hub.membership.get(peer);
+  if (!userId || !member) { if (userId) clearPresence(userId, peer); return; }
+  const room = hub.rooms.get(member.roomCode);
+  if (!room) { clearPresence(userId, peer); return; }
+  setPresence(userId, peer, { gameId: room.gameId, roomCode: room.roomCode, roomPublic: room.isPublic });
+}
 const serverStartedAt = Date.now();
 const gameTick = setInterval(() => hub.tick(), 1000);
 gameTick.unref?.();
@@ -160,6 +169,7 @@ server.on('upgrade', async (req, socket, head) => {
     catch { peer.send(JSON.stringify({ type: 'error', message: 'Invalid message format.' })); return; }
     if (!message || typeof message !== 'object' || Array.isArray(message)) return;
     if (message.type === 'heartbeat') {
+      if (peer.portalUser?.id) touchPresence(peer.portalUser.id, peer);
       peer.send(JSON.stringify({ type: 'heartbeat_ack', serverTime: Date.now() }));
       return;
     }
@@ -171,17 +181,17 @@ server.on('upgrade', async (req, socket, head) => {
       if (peer.rateCount > 18) { peer.send(JSON.stringify({ type: 'error', message: 'Too many actions. Please slow down.' })); return; }
     }
     switch (message.type) {
-      case 'create': hub.createRoom(peer, peer.portalUser?.username || message.name, message.gameId); break;
-      case 'quick_join': hub.quickJoinRoom(peer, peer.portalUser?.username || message.name, message.gameId); break;
-      case 'join': hub.joinRoom(peer, message.roomCode, peer.portalUser?.username || message.name, message.gameId); break;
+      case 'create': hub.createRoom(peer, peer.portalUser?.username || message.name, message.gameId); refreshPeerPresence(peer); break;
+      case 'quick_join': hub.quickJoinRoom(peer, peer.portalUser?.username || message.name, message.gameId); refreshPeerPresence(peer); break;
+      case 'join': hub.joinRoom(peer, message.roomCode, peer.portalUser?.username || message.name, message.gameId); refreshPeerPresence(peer); break;
       case 'state': hub.updateState(peer, message.state); break;
       case 'open_cache': hub.openNearestCache(peer); break;
       case 'build_bridge': hub.buildBridgeBlock(peer); break;
-      case 'leave': hub.disconnect(peer); peer.send(JSON.stringify({ type: 'left_room' })); break;
+      case 'leave': hub.disconnect(peer); if (peer.portalUser?.id) clearPresence(peer.portalUser.id, peer); peer.send(JSON.stringify({ type: 'left_room' })); break;
       default: peer.send(JSON.stringify({ type: 'error', message: 'Unknown multiplayer command.' }));
     }
   });
-  peer.on('close', () => { hub.disconnect(peer); activePeers.delete(peer); });
+  peer.on('close', () => { hub.disconnect(peer); if (peer.portalUser?.id) clearPresence(peer.portalUser.id, peer); activePeers.delete(peer); });
 });
 
 function lanAddresses() {
