@@ -20,6 +20,7 @@ let renderer = null;
 let currentGame = null;
 let multiplayerClient = null;
 let multiplayerRoomCode = '';
+let multiplayerQuickJoin = false;
 let multiplayerPlayerId = '';
 let remotePlayers = new Map();
 let networkAccumulator = 0;
@@ -595,8 +596,9 @@ function handleMultiplayerMessage(message) {
     }
     applySkySnapshot(message.gameState, message.players || []);
     updateRoomDisplay();
-    setFriendsStatus(message.type === 'room_created' ? 'Room created! Share the invite link with your friend.' : 'Joined the room! You can see each other in the game.');
-    showToast(message.type === 'room_created' ? `Room ${multiplayerRoomCode} created.` : `Joined room ${multiplayerRoomCode}.`);
+    setFriendsStatus(multiplayerQuickJoin ? 'Quick play connected you to a public game server.' : (message.type === 'room_created' ? 'Private room created! Share the invite link with your friend.' : 'Joined the private room!'));
+    showToast(multiplayerQuickJoin ? 'Joined a public Portal server.' : (message.type === 'room_created' ? `Room ${multiplayerRoomCode} created.` : `Joined room ${multiplayerRoomCode}.`));
+    multiplayerQuickJoin = false;
     return;
   }
   if (message.type === 'player_joined') {
@@ -701,6 +703,23 @@ function openFriendsDialog() {
 
 function closeFriendsDialog() { $('#friendsModal').hidden = true; }
 
+async function quickJoinGame() {
+  if (!currentGame?.id) {
+    setFriendsStatus('Open a game from the Portal catalogue first.');
+    return;
+  }
+  disconnectMultiplayer(false);
+  multiplayerQuickJoin = true;
+  multiplayerClient = new PortalMultiplayer({ onMessage: handleMultiplayerMessage, onStatus: handleNetworkStatus });
+  try {
+    setFriendsStatus('Finding an available public server…');
+    await multiplayerClient.quickJoin($('#playerNickname').value, currentGame.id);
+  } catch (error) {
+    multiplayerQuickJoin = false;
+    setFriendsStatus(error.message);
+  }
+}
+
 async function createFriendRoom() {
   if (!currentGame?.id) {
     setFriendsStatus('Open a game from the Portal catalogue first. Both players need the same catalogue game.');
@@ -747,6 +766,7 @@ function wireFriends() {
   $('#friendsButton').addEventListener('click', openFriendsDialog);
   $('#closeFriendsButton').addEventListener('click', closeFriendsDialog);
   document.querySelectorAll('[data-close-friends]').forEach((el) => el.addEventListener('click', closeFriendsDialog));
+  $('#quickJoinButton').addEventListener('click', quickJoinGame);
   $('#createRoomButton').addEventListener('click', createFriendRoom);
   $('#joinRoomButton').addEventListener('click', () => joinFriendRoom());
   $('#joinRoomCode').addEventListener('input', (event) => { event.target.value = event.target.value.toUpperCase().replace(/[^A-HJ-NP-Z2-9]/g, '').slice(0, 6); });
