@@ -284,6 +284,8 @@ export async function handleSecurityRequest(req, res, pathname) {
         await client.query('UPDATE users SET account_status = $2, username = $3, username_normalized = $3, email = $4, email_normalized = $4, password_hash = $5, updated_at = now() WHERE id = $1',
           [user.id, 'deleted', `deleted_${user.id.slice(0, 12)}`, `deleted+${user.id}@example.invalid`, await argon2.hash(randomBytes(32).toString('hex'), passwordOptions)]);
         await client.query('UPDATE user_sessions SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL', [user.id]);
+        await client.query('UPDATE native_access_tokens SET revoked_at = now(), webview_session_id = NULL WHERE user_id = $1 AND revoked_at IS NULL', [user.id]);
+        await client.query("UPDATE games SET visibility = 'private', moderation_status = 'disabled', updated_at = now() WHERE creator_id = $1", [user.id]);
         await client.query('DELETE FROM profiles WHERE user_id = $1', [user.id]);
         await client.query('DELETE FROM friendships WHERE user_low = $1 OR user_high = $1', [user.id]);
         await client.query('DELETE FROM friend_requests WHERE sender_id = $1 OR receiver_id = $1', [user.id]);
