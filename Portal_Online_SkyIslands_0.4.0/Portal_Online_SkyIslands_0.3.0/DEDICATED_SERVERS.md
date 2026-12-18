@@ -1,56 +1,101 @@
 # Portal dedicated game-server deployment
 
-This branch adds a separate dedicated game-server process. The Portal web service remains the authentication, catalogue, matchmaking and database control plane; game-server instances host live WebSocket rooms.
+Portal uses a shared PostgreSQL control plane and separate WebSocket game-server processes. Each game-server process runs its own RoomHub and reports its own endpoint, capacity, heartbeats, and room memberships to the Portal API. The API can then place a player on the correct process and route a friend back to the same room.
 
-## Services
+## What is in this branch
 
-- `portal-friends-play`: the existing Portal website and API, backed by PostgreSQL.
-- `portal-game-server`: a separately deployed Node.js WebSocket game process. It registers itself with the Portal API, receives one-use player reservations, runs rooms, and reports health and player counts.
+- server/game-server.js: dedicated WebSocket process. It registers itself, validates short-lived one-use join reservations against the Portal API, hosts rooms, records memberships and sends heartbeats.
+- server/platform-services.js: shared server registry, matchmaking, reservations, and membership control-plane routes.
+- portal-web/js/multiplayer.js: web client that asks Portal for a server assignment and then connects to that process.
+- scripts/provision-game-servers.mjs: Render service provisioner. It finds published/approved games from /api/catalog, checks existing Render services, and creates one isolated Render Web Service per game-server process.
+- tests/game-server.test.mjs: starts the real game-server process against a local mock control plane and checks registration, authenticated one-use joining, room creation, membership recording, heartbeats and disconnect cleanup.
+- tests/game-server-provisioner.test.mjs: tests Render service generation and checks that dry-run never sends a create request.
 
-The Render Blueprint now declares both services. This is a deployment definition, not proof that the service is deployed. The branch must be deployed through Render before clients can use the dedicated-server allocation path.
+The Render Blueprint defines the Portal API and the first Sky Islands game server. This is source configuration, not proof of a live deployment; the branch still needs to be deployed and smoke-tested.
+
+## Provisioning more games
+
+The provisioner reads only approved public games from the Portal catalogue. Each generated Render service uses a unique service name and process ID; it is not a multi-replica Render service sharing one endpoint.
+
+**Dry run first** (the default, no Render resources are created):
+
+    npm run provision:game-servers
+
+Limit the dry run to one game:
+
+    npm run provision:game-servers -- --game=sky-islands-survival
+
+After the configuration is in place, create the Free services:
+
+    npm run provision:game-servers -- --apply
+
+To add another separate process for each game, raise the requested total. Existing services are skipped, so running this later with instances=2 adds only the second process:
+
+    npm run provision:game-servers -- --apply --instances=2
+
+You can also run the manual **Provision Portal game servers** workflow in GitHub Actions. It uses the same script and creates Free services only. The optional game ID limits the run to one published world; the instances choice is the total desired per game.
+
+### Render/API configuration for the provisioner
+
+The provisioner runs locally or in GitHub Actions, not inside the public Portal web process. Never put a Render API key in browser code or in the Portal web service.
+
+For local use, set these environment variables in the trusted terminal that runs the script:
+
+- PORTAL_RENDER_API_KEY: a Render API key.
+- PORTAL_RENDER_OWNER_ID: the workspace ID from Render workspace settings.
+- PORTAL_PUBLIC_API_URL: the HTTPS Portal API URL that exposes the current /api/catalog endpoint.
+- PORTAL_ALLOWED_ORIGIN: the HTTPS website origin that players use.
+- PORTAL_SERVER_REGISTRATION_TOKEN: the same long random secret configured on the Portal API service. Keep it secret.
+- Optional: PORTAL_RENDER_REPO_URL, PORTAL_RENDER_BRANCH, PORTAL_GAME_SERVER_REGION, PORTAL_GAME_SERVER_CAPACITY, PORTAL_GAME_SERVER_INSTANCES.
+
+For GitHub Actions, add repository secrets PORTAL_RENDER_API_KEY, PORTAL_RENDER_OWNER_ID, and PORTAL_SERVER_REGISTRATION_TOKEN; add Actions variables PORTAL_PUBLIC_API_URL and PORTAL_ALLOWED_ORIGIN. The manual workflow sets the repository URL, development branch and Frankfurt region.
+
+The script is deliberately locked to Render's **Free** plan. It will refuse a paid-plan setting rather than create billable compute. Provisioning a service still consumes workspace free-service quota and can be rejected by Render if the workspace reaches its limits. The script first lists existing Render services and skips matching service names. It defaults to a dry-run; --apply is required for actual creation.
+
+The initial Blueprint's Sky Islands service uses the same naming convention as the provisioner: portal-game-sky-islands-survival-01, with process ID portal-sky-islands-survival-01. This prevents a second service being created for the sample world's first process.
 
 ## Required configuration
 
-On the Portal web service:
-- `DATABASE_URL`: its PostgreSQL connection string.
-- `PORTAL_SERVER_REGISTRATION_TOKEN`: a long random secret, at least 32 characters.
+On the Portal web/API service:
 
-On each `portal-game-server` service:
-- `PORTAL_PUBLIC_API_URL`: the HTTPS URL of the Portal web/API service.
-- `PORTAL_ALLOWED_ORIGIN`: the exact HTTPS website origin that players use.
-- `PORTAL_SERVER_REGISTRATION_TOKEN`: the exact same secret as the Portal web service.
-- `PORTAL_GAME_ID`: the ID of an approved, public game in the Portal catalogue.
-- `PORTAL_SERVER_REGION`: for example `frankfurt`.
-- `PORTAL_SERVER_CAPACITY`: maximum registered concurrent players, up to 100. The current RoomHub still limits a room to 8 (4 for Sky Islands Survival).
-- `PORTAL_SERVER_PUBLIC_URL`: optional explicit public HTTPS URL. Render's `RENDER_EXTERNAL_URL` is used when this is not supplied.
+- DATABASE_URL: PostgreSQL connection string.
+- PORTAL_SERVER_REGISTRATION_TOKEN: a long random secret, at least 32 characters.
 
-Do not put the shared server token in source control or send it in chat. Generate a fresh random secret locally and enter it into both services' secret environment fields.
+On every dedicated game-server service:
+
+- PORTAL_PUBLIC_API_URL: HTTPS URL of the Portal web/API service.
+- PORTAL_ALLOWED_ORIGIN: exact HTTPS website origin used by players.
+- PORTAL_SERVER_REGISTRATION_TOKEN: **exactly the same secret** as on the Portal API service.
+- PORTAL_GAME_ID: ID of an approved, public Portal game.
+- PORTAL_SERVER_REGION: for example frankfurt.
+- PORTAL_SERVER_PROCESS_ID: unique stable ID for this process.
+- PORTAL_SERVER_CAPACITY: maximum concurrent players registered by the process (up to 100). A room is still limited to 8 players (4 for Sky Islands Survival).
+- PORTAL_SERVER_PUBLIC_URL: optional explicit public HTTPS URL. Render's RENDER_EXTERNAL_URL is used when this is not supplied.
+
+For a service created by the provisioner, these variables are generated automatically. For a manually created service, keep the process ID unique for every service.
 
 ## How a join works
 
-1. A signed-in player can browse healthy public servers with `GET /api/games/:gameId/servers`, and join a selected instance with `POST /api/games/:gameId/servers/:serverId/allocate`. Quick Play instead uses `POST /api/matchmaking/allocate`; private-room joining uses `POST /api/matchmaking/rooms/:roomCode/allocate`.
-2. Portal selects a healthy registered server in the selected region and creates a short-lived, single-use reservation. The raw reservation token is only returned to the intended player; its hash is stored in PostgreSQL.
-3. The client connects to that server's secure WebSocket endpoint and sends `server_auth` with the reservation ID and token.
-4. The dedicated server validates the reservation with Portal's server-only API credential. The account ID and username are obtained from the database, not accepted from the client.
-5. The process creates or joins a room, writes the active room membership to PostgreSQL, broadcasts game state, and sends a heartbeat every 10 seconds.
-6. On disconnect, the process removes that membership. On restart, it clears stale room memberships/reservations because the actual RoomHub room state is process-local.
+1. A signed-in player can browse healthy public servers with GET /api/games/:gameId/servers. Quick Play uses POST /api/matchmaking/allocate; a private-room join uses POST /api/matchmaking/rooms/:roomCode/allocate.
+2. Portal picks a healthy registered process and issues a short-lived, single-use reservation. The raw token is returned only to the intended player; PostgreSQL stores its hash.
+3. The client connects to that process's secure WebSocket endpoint and sends server_auth with the reservation ID and token.
+4. The dedicated process validates the reservation using its server-only API credential. The account ID and username are obtained from PostgreSQL, not trusted from the client.
+5. The process creates or joins a room, stores its active room membership and room code in PostgreSQL, broadcasts game state, and sends a heartbeat every 10 seconds.
+6. On disconnect, the process removes that membership. On restart it clears stale memberships/reservations because the actual RoomHub room state is in that process's memory.
 
-The Portal server control plane also exposes room-code allocation for friend joins. The friendship/block relationship is checked before the member receives a reservation for the room's dedicated server.
+The Portal server control plane also exposes room-code allocation for friend joins. Friendship and block relationships are checked before a friend receives a reservation for the room's process.
 
-## Multiple games and capacity
+## Capacity and limitations
 
-Each deployed dedicated-server service is configured for one `PORTAL_GAME_ID`. To host more games, create a separate dedicated game-server service for each approved game ID, using the same API URL and server registration token but a unique service name and region/capacity configuration. Do not blindly scale a single Render service to multiple instances with one shared external URL: each instance must have its own stable, reachable endpoint so reservations are directed to the correct process.
+Each game-server process has its own in-memory room state. PostgreSQL is shared for the service directory, short-lived reservations, and routing memberships; it does not store or replicate live world simulation state. A room is hosted by one process and friend joins are routed back to that process. Do not configure multiple Render replicas behind one shared service URL: the client must connect to the exact process that owns the room.
 
-The current implementation is a first dedicated-server allocation path, not a fully elastic fleet manager. It does not automatically create new service instances when capacity is exhausted. Capacity is selected from already registered, healthy processes. The included sample migration creates the public `sky-islands-survival` test world, and the Render Blueprint points its first dedicated-server service at that ID. Further games require separate game-server services and published game IDs.
+The provisioner can create additional isolated processes on demand, but this is **manual provisioning**, not automatic autoscaling. Portal currently does not watch queue depth and create new services automatically. The configured Free plan does not provide an always-on production fleet; separate services can spin down while idle. Render documents that a free web service spins down after 15 minutes without inbound traffic and takes about a minute to start again. Active WebSocket message traffic can keep it awake. See https://render.com/docs/free.
 
-## Render plan limitations
-
-The Blueprint uses Render's Free plan to avoid enabling paid infrastructure without the owner's permission. Free web services can spin down when idle; the matchmaking API pings a stale server's health URL to wake it and returns a retry message while it starts. This is suitable for a preview, not guaranteed 24/7 hosting. Use an always-on paid service before promising players that game servers are continuously available.
-
-The web service and dedicated server must both be deployed from this branch. Merely adding the YAML service does not create it until Render syncs/deploys the Blueprint.
+For stable, always-on public hosting, the game-server services will eventually need an always-on deployment plan, operational monitoring, backup/restore and load testing. The provisioner is intentionally not allowed to select a paid plan.
 
 ## Validation
 
-- `server/game-server.js` starts the dedicated process, registers the server and exposes `/healthz`.
-- `tests/game-server.test.mjs` runs the process against a local mock control plane, authenticates a one-use ticket, creates a room, confirms the registered account username, checks membership recording, heartbeats, and disconnect cleanup.
-- GitHub Actions runs `npm test` on this branch. Do not treat deployment or production traffic as verified until the latest CI is green and the Render service has been smoke-tested.
+- Run npm test from the Portal project directory.
+- tests/game-server.test.mjs starts the separate process locally and tests the actual websocket join flow against a mock control plane.
+- tests/game-server-provisioner.test.mjs tests the provisioning dry run and mocked Render API create requests.
+- GitHub Actions runs the Portal platform tests. A passing test run is not evidence that a Render service is deployed or publicly reachable; check the Render dashboard and test /healthz after deploying.
