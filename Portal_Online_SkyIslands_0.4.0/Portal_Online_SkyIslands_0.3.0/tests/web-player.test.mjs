@@ -165,7 +165,7 @@ test('Render Portal Player keeps its touch controls and mobile account layout', 
 
 test('Portal PWA cache is versioned for the account and mobile player update', async () => {
   const sw = await readFile(new URL('../portal-web/service-worker.js', import.meta.url), 'utf8');
-  assert.match(sw, /portal-online-play-0\.4\.9/);
+  assert.match(sw, /portal-online-play-0\.5\.0/);
 });
 
 
@@ -178,7 +178,7 @@ test('Portal character creator exposes separate starter slots and account-backed
   const hub = await readFile(new URL('../server/room-hub.js', import.meta.url), 'utf8');
   const renderer = await readFile(new URL('../portal-web/js/renderer.js', import.meta.url), 'utf8');
 
-  assert.match(html, /id="avatarModal"/);
+  assert.match(html, /id="avatarView"/);
   assert.match(html, /id="editCharacterButton"/);
   for (const slot of ['face', 'hair', 'torso', 'pants', 'accessory']) {
     assert.match(creator, new RegExp(slot));
@@ -223,7 +223,7 @@ test('Portal camera supports smoothed R15 orbit, wheel zoom, touch pinch and zoo
   assert.match(renderer, /smoothDampVector\(this\.cameraEye/);
   assert.match(renderer, /this\.cameraDistanceCurrent/);
   assert.match(renderer, /The avatar's 15 rig parts/);
-  assert.match(sw, /portal-online-play-0\.4\.9/);
+  assert.match(sw, /portal-online-play-0\.5\.0/);
 });
 
 test('creator preview itself uses separated R15-style limbs and torso segments', async () => {
@@ -272,7 +272,7 @@ test('Portal mobile install is configured as a home-screen app on iOS and Androi
   assert.ok(manifest.display_override.includes('standalone'));
   assert.match(css, /\.player-toolbar \{ height:54px;/);
   assert.match(css, /\.jump-button \{ width:68px;/);
-  assert.match(sw, /portal-online-play-0\.4\.9/);
+  assert.match(sw, /portal-online-play-0\.5\.0/);
 });
 
 test('Portal logo uses a deep navy pixel frame and a purple pixel swirl', async () => {
