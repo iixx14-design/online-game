@@ -23,6 +23,7 @@ jobs:
           node --check main.cjs
           node --check preload.cjs
           node --check studio.js
+          node --check editor-viewport.js
       - name: Install Studio dependencies
         run: npm install --no-audit --no-fund
       - name: Build Windows installer
