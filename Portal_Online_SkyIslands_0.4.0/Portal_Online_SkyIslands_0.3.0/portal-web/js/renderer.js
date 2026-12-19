@@ -220,9 +220,9 @@ export class PortalRenderer {
       return [1,3,5].map((offset)=>parseInt(hex.slice(offset,offset+2),16)/255).concat(1);
     };
     const skin=color('#D9A780',[.85,.64,.48,1]);
-    const hair=color('#30263B',[.13,.10,.18,1]);
-    const shirt=color('#735BEE',[.45,.36,.93,1]);
-    const pants=color('#29344D',[.16,.20,.30,1]);
+    const hair=color(avatar.hair==='hair-swept-starter'?'#49352E':'#30263B',[.13,.10,.18,1]);
+    const shirt=color(avatar.torso==='torso-sky-tee'?'#239AB3':'#735BEE',[.45,.36,.93,1]);
+    const pants=color(avatar.pants==='pants-olive-starter'?'#53634E':'#29344D',[.16,.20,.30,1]);
     const faceId=avatar.face||'face-classic';
     const hairId=avatar.hair||'hair-short';
     const torsoId=avatar.torso||'torso-portal-tee';
@@ -241,11 +241,19 @@ export class PortalRenderer {
     part([.18,-.54,0],[.36,.72,.36],selectedPants,limbSwing);
     // Hair, expression and any selected accessories are separate avatar parts.
     part([0,.91,-.015],[.39,.16,.39],selectedHair);
+    if(hairId==='hair-swept-starter') part([-.13,.84,.12],[.19,.13,.19],selectedHair,-.2);
     const dark=[.08,.10,.15,1];
-    part([-.08,.755,.187],[.045,.05,.018],dark);
-    part([.08,.755,.187],[.045,.05,.018],dark);
+    if(faceId==='face-wink') {
+      part([-.08,.755,.187],[.045,.018,.018],dark);
+      part([.08,.755,.187],[.045,.05,.018],dark);
+    } else {
+      part([-.08,.755,.187],[.045,.05,.018],dark);
+      part([.08,.755,.187],[.045,.05,.018],dark);
+    }
     part([0,.655,.19],[.105,.02,.018],dark);
-    if(accessoryId==='accessory-cap') {
+    if(accessoryId==='accessory-headband') {
+      part([0,.84,.185],[.39,.065,.045],[.35,.86,.92,1]);
+    } else if(accessoryId==='accessory-cap') {
       part([0,.99,0],[.42,.09,.43],[.35,.86,.92,1]);
       part([0,.92,.16],[.32,.035,.18],[.16,.20,.30,1]);
     } else if(accessoryId==='accessory-headphones') {
