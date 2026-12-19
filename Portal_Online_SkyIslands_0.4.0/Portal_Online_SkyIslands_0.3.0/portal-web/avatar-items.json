@@ -203,5 +203,19 @@
       "style": "halo",
       "color": "#72F4FF"
     }
-  ]
+  ],
+  "uploadPolicy": {
+    "currency": "Bytes",
+    "feePerItem": 25,
+    "appliesTo": "each individual avatar item submitted for moderation",
+    "chargePoint": "submit_for_moderation",
+    "draftUploadsFree": true,
+    "previewFree": true,
+    "insufficientBalance": "reject_submission",
+    "pendingSubmission": "reserve_fee",
+    "onApproval": "capture_reserved_fee",
+    "onRejection": "release_reserved_fee",
+    "onCancellationBeforeReview": "release_reserved_fee",
+    "notes": "Policy configuration only. Live charging requires authenticated accounts and a persistent Bytes wallet transaction service."
+  }
 }
