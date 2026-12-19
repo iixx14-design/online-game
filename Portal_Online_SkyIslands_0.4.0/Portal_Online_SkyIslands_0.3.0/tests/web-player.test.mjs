@@ -243,3 +243,14 @@ test('camera reset restores zoom and smoothed orbit state', async () => {
   assert.match(renderer, /resetCamera\(\)[\s\S]*?cameraAngles = null/);
   assert.match(renderer, /cameraDistanceCurrent = 7\.2/);
 });
+
+test('R15-style avatar uses connected capsule limbs, aligned walking joints and clothing sleeves', async () => {
+  const renderer = await readFile(new URL('../portal-web/js/renderer.js', import.meta.url), 'utf8');
+  assert.match(renderer, /function capsuleData\(\)/);
+  assert.match(renderer, /this\.capsule=createMesh\(gl,capsuleData\(\)\)/);
+  assert.match(renderer, /capsule\(center,\[width,length\+\.035,depth\],paint,-angle\)/);
+  assert.match(renderer, /const longSleeves=avatar\.torso==='torso-hoodie'\|\|avatar\.torso==='torso-bomber'/);
+  assert.match(renderer, /const lowerPaint=longSleeves\?shirt:skin/);
+  assert.match(renderer, /part\(\[0,\.475,0\],\[\.145,\.17,\.15\],skin\)/);
+  assert.match(renderer, /part\(\[ankle\[0\],ankle\[1\]-\.105,ankle\[2\]\+\.07\],\[\.205,\.035,\.29\],sole/);
+});
