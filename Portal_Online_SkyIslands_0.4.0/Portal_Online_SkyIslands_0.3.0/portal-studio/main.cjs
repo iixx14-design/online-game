@@ -10,12 +10,15 @@ let playtestSceneContent = '';
 
 async function ensurePlaytestServer() {
   if (playtestServer) return playtestServer.address().port;
+  const playerRuntimeDirectory = app.isPackaged
+    ? path.join(process.resourcesPath,'portal-web','js')
+    : path.resolve(__dirname,'../portal-web/js');
   const routes = new Map([
     ['/playtest.html', { path: path.join(__dirname,'playtest.html'), type: 'text/html; charset=utf-8' }],
     ['/playtest.js', { path: path.join(__dirname,'playtest.js'), type: 'text/javascript; charset=utf-8' }],
-    ['/js/scene.js', { path: path.resolve(__dirname,'../portal-web/js/scene.js'), type: 'text/javascript; charset=utf-8' }],
-    ['/js/player-runtime.js', { path: path.resolve(__dirname,'../portal-web/js/player-runtime.js'), type: 'text/javascript; charset=utf-8' }],
-    ['/js/renderer.js', { path: path.resolve(__dirname,'../portal-web/js/renderer.js'), type: 'text/javascript; charset=utf-8' }]
+    ['/js/scene.js', { path: path.join(playerRuntimeDirectory,'scene.js'), type: 'text/javascript; charset=utf-8' }],
+    ['/js/player-runtime.js', { path: path.join(playerRuntimeDirectory,'player-runtime.js'), type: 'text/javascript; charset=utf-8' }],
+    ['/js/renderer.js', { path: path.join(playerRuntimeDirectory,'renderer.js'), type: 'text/javascript; charset=utf-8' }]
   ]);
   playtestServer = http.createServer(async (req,res) => {
     if (req.method !== 'GET' && req.method !== 'HEAD') {
