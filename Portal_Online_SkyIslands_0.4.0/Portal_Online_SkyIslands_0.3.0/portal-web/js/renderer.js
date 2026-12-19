@@ -214,29 +214,45 @@ export class PortalRenderer {
       const model=this.modelFor(pos,[limbAngle,yaw,0],size);
       this.draw(this.cube,vp,model,color);
     };
-    // Classic six-piece R6 silhouette, scaled to the controller's 1.8-unit height.
-    // The feet line up with the physics ground instead of extending below it.
-    const palettes = [
-      { skin:[.96,.79,.27,1], shirt:[.20,.43,.86,1], pants:[.23,.65,.38,1] },
-      { skin:[.94,.69,.52,1], shirt:[.61,.35,.88,1], pants:[.12,.17,.29,1] },
-      { skin:[.64,.42,.29,1], shirt:[.12,.67,.76,1], pants:[.22,.25,.36,1] },
-      { skin:[.98,.80,.62,1], shirt:[.88,.37,.45,1], pants:[.16,.22,.35,1] },
-      { skin:[.78,.57,.42,1], shirt:[.93,.62,.20,1], pants:[.20,.40,.34,1] },
-      { skin:[.90,.73,.60,1], shirt:[.26,.66,.48,1], pants:[.31,.25,.48,1] },
-      { skin:[.57,.38,.28,1], shirt:[.32,.48,.91,1], pants:[.15,.18,.24,1] }
-    ];
-    const palette = palettes[((paletteIndex % palettes.length) + palettes.length) % palettes.length];
-    const yellow=palette.skin, blue=palette.shirt, green=palette.pants, dark=[.08,.10,.15,1];
-    part([0,.72,0],[.36,.36,.36],yellow);
-    part([0,.18,0],[.72,.72,.36],blue);
+    const avatar=player.avatar||{};
+    const color=(hex,fallback)=>{
+      if(!/^#[0-9a-f]{6}$/i.test(String(hex||''))) return fallback;
+      return [1,3,5].map((offset)=>parseInt(hex.slice(offset,offset+2),16)/255).concat(1);
+    };
+    const skin=color('#D9A780',[.85,.64,.48,1]);
+    const hair=color('#30263B',[.13,.10,.18,1]);
+    const shirt=color('#735BEE',[.45,.36,.93,1]);
+    const pants=color('#29344D',[.16,.20,.30,1]);
+    const faceId=avatar.face||'face-classic';
+    const hairId=avatar.hair||'hair-short';
+    const torsoId=avatar.torso||'torso-portal-tee';
+    const pantsId=avatar.pants||'pants-classic';
+    const accessoryId=avatar.accessory||'accessory-none';
+    const selectedSkin=faceId==='face-classic'?skin:[.85,.64,.48,1];
+    const selectedHair=hairId==='hair-short'?hair:[.13,.10,.18,1];
+    const selectedShirt=torsoId==='torso-portal-tee'?shirt:[.45,.36,.93,1];
+    const selectedPants=pantsId==='pants-classic'?pants:[.16,.20,.30,1];
+    part([0,.72,0],[.36,.36,.36],selectedSkin);
+    part([0,.18,0],[.72,.72,.36],selectedShirt);
     const limbSwing = player.grounded ? swing : 0;
-    part([-.54,.18,0],[.36,.72,.36],yellow,limbSwing*.55);
-    part([.54,.18,0],[.36,.72,.36],yellow,-limbSwing*.55);
-    part([-.18,-.54,0],[.36,.72,.36],green,-limbSwing);
-    part([.18,-.54,0],[.36,.72,.36],green,limbSwing);
-    // Face details sit on the front (+Z) face of the scaled R6 head.
+    part([-.54,.18,0],[.36,.72,.36],selectedSkin,limbSwing*.55);
+    part([.54,.18,0],[.36,.72,.36],selectedSkin,-limbSwing*.55);
+    part([-.18,-.54,0],[.36,.72,.36],selectedPants,-limbSwing);
+    part([.18,-.54,0],[.36,.72,.36],selectedPants,limbSwing);
+    // Hair, expression and any selected accessories are separate avatar parts.
+    part([0,.91,-.015],[.39,.16,.39],selectedHair);
+    const dark=[.08,.10,.15,1];
     part([-.08,.755,.187],[.045,.05,.018],dark);
     part([.08,.755,.187],[.045,.05,.018],dark);
     part([0,.655,.19],[.105,.02,.018],dark);
+    if(accessoryId==='accessory-cap') {
+      part([0,.99,0],[.42,.09,.43],[.35,.86,.92,1]);
+      part([0,.92,.16],[.32,.035,.18],[.16,.20,.30,1]);
+    } else if(accessoryId==='accessory-headphones') {
+      part([-.21,.73,0],[.08,.38,.4],[.65,.55,1,1]);
+      part([.21,.73,0],[.08,.38,.4],[.65,.55,1,1]);
+    } else if(accessoryId==='accessory-halo') {
+      part([0,1.08,0],[.48,.045,.48],[.45,.95,1,1]);
+    }
   }
 }
