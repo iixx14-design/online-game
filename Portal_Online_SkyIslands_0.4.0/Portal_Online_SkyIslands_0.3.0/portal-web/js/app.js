@@ -28,6 +28,7 @@ let multiplayerClient = null;
 let multiplayerRoomCode = '';
 let multiplayerPlayerId = '';
 let remotePlayers = new Map();
+const gameChatMessages = [];
 let networkAccumulator = 0;
 let currentSpawnIndex = 0;
 let skyGameState = null;
@@ -511,7 +512,10 @@ function frame(timestamp) {
 
 function resetGame() {
   if (!currentScene) return;
-  if (currentGame?.mode === 'sky-islands' && multiplayerRoomCode) { showToast('Leave and create a new room to start another round.'); return; }
+  if (currentGame?.mode === 'sky-islands' && multiplayerRoomCode && !skyLocalAlive) {
+    showToast('You are out of this round. You cannot respawn until a new round starts.');
+    return;
+  }
   currentPlayer = createPlayer(currentScene, currentSpawnIndex);
   currentPlayer.avatar = { ...avatarSelections };
   renderer?.resetCamera();
@@ -879,6 +883,132 @@ function handleNetworkStatus(status) {
   }
 }
 
+function renderGamePlayerList() {
+  const list = $('#gamePlayerList');
+  if (!list) return;
+  list.replaceChildren();
+  const self = document.createElement('div');
+  self.className = 'game-player-row';
+  const selfName = document.createElement('strong');
+  selfName.textContent = (portalAccount?.username || $('#playerNickname')?.value || 'You') + ' (you)';
+  const selfStatus = document.createElement('span');
+  selfStatus.textContent = multiplayerRoomCode ? 'In this server' : 'Playing locally';
+  self.append(selfName, selfStatus);
+  list.append(self);
+  for (const player of remotePlayers.values()) {
+    const row = document.createElement('div');
+    row.className = 'game-player-row';
+    const name = document.createElement('strong');
+    name.textContent = player.name || 'Player';
+    const state = document.createElement('span');
+    state.textContent = player.alive === false ? 'Out' : 'In this server';
+    row.append(name, state);
+    list.append(row);
+  }
+  if (!multiplayerRoomCode) {
+    const note = document.createElement('p');
+    note.className = 'game-menu-empty';
+    note.textContent = 'Join a public server or invite a friend to see other players here.';
+    list.append(note);
+  }
+}
+
+function appendGameChatMessage(message) {
+  if (!message || typeof message.text !== 'string') return;
+  gameChatMessages.push(message);
+  if (gameChatMessages.length > 40) gameChatMessages.shift();
+  const log = $('#gameChatLog');
+  if (!log) return;
+  const row = document.createElement('div');
+  row.className = 'game-chat-message';
+  const name = document.createElement('strong');
+  name.textContent = message.playerName || 'Player';
+  const text = document.createElement('span');
+  text.textContent = message.text;
+  row.append(name, text);
+  log.append(row);
+  log.scrollTop = log.scrollHeight;
+}
+
+function renderGameChatHistory() {
+  $('#gameChatLog').replaceChildren();
+  for (const message of gameChatMessages) {
+    const row = document.createElement('div');
+    row.className = 'game-chat-message';
+    const name = document.createElement('strong'); name.textContent = message.playerName || 'Player';
+    const text = document.createElement('span'); text.textContent = message.text || '';
+    row.append(name, text);
+    $('#gameChatLog').append(row);
+  }
+  $('#gameChatLog').scrollTop = $('#gameChatLog').scrollHeight;
+}
+
+function openGameMenu(tab = 'players') {
+  if (!currentScene) return;
+  $('#gameMenuOverlay').hidden = false;
+  setGameMenuTab(tab);
+  renderGamePlayerList();
+  renderGameChatHistory();
+  $('#closeGameMenuButton').focus({ preventScroll: true });
+}
+
+function closeGameMenu() {
+  $('#gameMenuOverlay').hidden = true;
+  $('#gameMenuButton').focus({ preventScroll: true });
+}
+
+function setGameMenuTab(tab) {
+  const active = tab === 'chat' ? 'chat' : 'players';
+  $('#gamePlayersPanel').hidden = active !== 'players';
+  $('#gameChatPanel').hidden = active !== 'chat';
+  document.querySelectorAll('[data-game-menu-tab]').forEach((button) => {
+    const selected = button.dataset.gameMenuTab === active;
+    button.classList.toggle('active', selected);
+    button.setAttribute('aria-selected', String(selected));
+  });
+  if (active === 'chat') {
+    $('#gameChatInput').focus({ preventScroll: true });
+    renderGameChatHistory();
+  }
+}
+
+function sendGameChatMessage(event) {
+  event.preventDefault();
+  const field = $('#gameChatInput');
+  const message = field.value.trim();
+  if (!message) return;
+  if (!multiplayerClient?.connected || !multiplayerRoomCode) {
+    showToast('Join a server before using server chat.');
+    return;
+  }
+  try {
+    multiplayerClient.sendChat(message);
+    field.value = '';
+  } catch (error) {
+    showToast(error.message || 'Chat is unavailable.');
+  }
+}
+
+function wireGameMenu() {
+  $('#gameMenuButton').addEventListener('click', () => openGameMenu('players'));
+  $('#closeGameMenuButton').addEventListener('click', closeGameMenu);
+  $('#gameMenuOverlay').addEventListener('click', (event) => {
+    if (event.target === $('#gameMenuOverlay')) closeGameMenu();
+  });
+  document.querySelectorAll('[data-game-menu-tab]').forEach((button) => {
+    button.addEventListener('click', () => setGameMenuTab(button.dataset.gameMenuTab));
+  });
+  $('#gameChatForm').addEventListener('submit', sendGameChatMessage);
+  $('#resetCharacterButton').addEventListener('click', () => {
+    resetGame();
+    if (skyLocalAlive) closeGameMenu();
+  });
+  $('#leaveExperienceButton').addEventListener('click', () => {
+    closeGameMenu();
+    leaveGame();
+  });
+}
+
 function renderRoomPlayers() {
   const container = $('#roomPlayers');
   container.replaceChildren();
@@ -895,6 +1025,7 @@ function renderRoomPlayers() {
     chip.append(dot, name);
     container.append(chip);
   }
+  renderGamePlayerList();
 }
 
 function updateRoomDisplay() {
@@ -915,6 +1046,14 @@ function updateRoomDisplay() {
 }
 
 function handleMultiplayerMessage(message) {
+  if (message.type === 'chat_message') {
+    appendGameChatMessage(message.message);
+    return;
+  }
+  if (message.type === 'chat_rejected') {
+    showToast(message.message || 'That chat message could not be sent.');
+    return;
+  }
   if (message.type === 'error') {
     setFriendsStatus(message.message || 'Multiplayer error.');
     showToast(message.message || 'Multiplayer error.');
@@ -936,6 +1075,9 @@ function handleMultiplayerMessage(message) {
       else { skyLocalAlive = player.alive !== false; skyBlocks = Number(player.blocks) || 0; }
     }
     applySkySnapshot(message.gameState, message.players || []);
+    if (Array.isArray(message.chatHistory)) gameChatMessages.splice(0, gameChatMessages.length, ...message.chatHistory.slice(-40));
+    else gameChatMessages.length = 0;
+    renderGameChatHistory();
     updateRoomDisplay();
     setFriendsStatus(message.type === 'room_created' ? 'Room created! Share the invite link with your friend.' : 'Joined the room! You can see each other in the game.');
     showToast(message.type === 'room_created' ? `Room ${multiplayerRoomCode} created.` : `Joined room ${multiplayerRoomCode}.`);
@@ -1111,6 +1253,7 @@ function wireFriends() {
 }
 
 function wirePlayerButtons() {
+  wireGameMenu();
   $('#backButton').addEventListener('click', leaveGame);
   $('#resetButton').addEventListener('click', resetGame);
   $('#cameraZoomIn').addEventListener('click', () => renderer?.zoomBy(-1.1));
@@ -1141,7 +1284,12 @@ function wireKeyboard() {
     if (currentGame?.mode === 'sky-islands' && multiplayerRoomCode && event.code === 'KeyE') { event.preventDefault(); try { multiplayerClient?.openNearestCache(); } catch (error) { showToast(error.message); } return; }
     if (currentGame?.mode === 'sky-islands' && multiplayerRoomCode && event.code === 'KeyQ') { event.preventDefault(); try { multiplayerClient?.buildBridgeBlock(); } catch (error) { showToast(error.message); } return; }
     keys.add(event.code);
-    if (event.code === 'Escape') leaveGame();
+    if (event.code === 'Escape') {
+      event.preventDefault();
+      if ($('#gameMenuOverlay').hidden) openGameMenu('players');
+      else closeGameMenu();
+      return;
+    }
     if (event.code === 'Equal' || event.code === 'NumpadAdd') { event.preventDefault(); renderer?.zoomBy(-0.9); }
     if (event.code === 'Minus' || event.code === 'NumpadSubtract') { event.preventDefault(); renderer?.zoomBy(0.9); }
   });
@@ -1301,6 +1449,7 @@ wirePlayerButtons();
 wireKeyboard();
 wireTouchAndLook();
 wireFriends();
+wireSocial();
 wireInstall();
 $('#playDemo')?.addEventListener('click', () => startGame(makeDemoScene(), 'Portal First World', 'Portal Team'));
 loadCatalog();
