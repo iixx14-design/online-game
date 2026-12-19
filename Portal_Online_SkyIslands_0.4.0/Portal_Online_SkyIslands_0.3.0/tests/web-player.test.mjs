@@ -283,7 +283,7 @@ test('Portal logo uses a deep navy pixel frame and a purple pixel swirl', async 
 
   assert.ok(html.includes('<span class="brand-mark" aria-hidden="true"><img src="./icons/portal.svg" alt=""></span>'));
   assert.ok(icon.includes('fill="#020617"'));
-  assert.ok(icon.includes('fill="#0b1740"'));
+  assert.ok(icon.includes('stroke="#0b1740"'));
   assert.ok(icon.includes('fill="#05091d"'));
   assert.ok(icon.includes('id="portalPixels"'));
   assert.ok(icon.includes('stroke="#7c20d5"'));
