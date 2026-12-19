@@ -15,6 +15,7 @@
       <button id="newButton" class="quiet">New world</button>
       <button id="openButton" class="quiet">Open</button>
       <button id="saveButton" class="quiet">Save</button>
+      <button id="playButton" class="play">▶ Play</button>
       <button id="publishButton" class="primary">Publish</button>
     </div>
   </header>
@@ -24,7 +25,16 @@
       <div class="tree-tools"><span id="objectCount">0 objects</span><button id="duplicateButton" class="mini" disabled>Duplicate</button><button id="deleteButton" class="mini danger" disabled>Delete</button></div>
       <div id="objectTree" class="object-tree" role="tree" aria-label="World objects"></div>
       <div class="hierarchy-footer">
+        <label class="field compact">New part shape
+          <select id="partShape"><option value="box">Block</option><option value="sphere">Sphere</option><option value="cylinder">Cylinder</option><option value="wedge">Wedge</option></select>
+        </label>
         <button id="addSpawnButton" class="wide-button">＋ Add spawn point</button>
+        <div class="terrain-tools">
+          <div class="terrain-heading"><strong>Terrain sculpt</strong><button id="terrainToolButton" class="mini">Enable</button></div>
+          <div class="terrain-actions"><button id="terrainRaiseButton" class="mini active">Raise</button><button id="terrainLowerButton" class="mini">Lower</button></div>
+          <label class="field compact">Brush radius <input id="terrainRadius" type="number" min="1" max="12" step="1" value="3"></label>
+          <label class="field compact">Strength <input id="terrainStrength" type="number" min="0.05" max="2" step="0.05" value="0.25"></label>
+        </div>
         <p>Changes are local until you save or publish a version.</p>
       </div>
     </aside>
@@ -56,6 +66,11 @@
           <label class="field axis-y">Y<input id="sizeY" type="number" min="0.1" max="1000" step="0.1"></label>
           <label class="field axis-z">Z<input id="sizeZ" type="number" min="0.1" max="1000" step="0.1"></label>
         </div></div>
+        <div class="property-section"><h3>Appearance</h3>
+          <label class="field">Shape<select id="propertyShape"><option value="box">Block</option><option value="sphere">Sphere</option><option value="cylinder">Cylinder</option><option value="wedge">Wedge</option></select></label>
+          <label class="field">Colour<input id="propertyColor" type="color" value="#5797c9"></label>
+          <label class="field">Material<select id="propertyMaterial"><option value="standard">Standard</option><option value="matte">Matte</option><option value="metal">Metal</option><option value="glass">Glass</option><option value="neon">Neon</option></select></label>
+        </div>
         <label class="toggle-row"><input id="activeToggle" type="checkbox"><span>Object enabled</span></label>
       </form>
       <div class="inspector-footer"><p>Portal Studio writes editable <code>.cpworld</code> files that Portal Player can open.</p></div>
