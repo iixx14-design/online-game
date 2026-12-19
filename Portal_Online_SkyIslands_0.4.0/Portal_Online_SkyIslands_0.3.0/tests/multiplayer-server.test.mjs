@@ -92,5 +92,28 @@ test('HTTP server serves the player and WebSocket rooms work end-to-end', async 
   guest.send(JSON.stringify({ type: 'state', state: { position: [3, 0.9, -2], yaw: 1, pitch: 0.2, walkPhase: 1, grounded: true } }));
   const update = await updatePromise;
   assert.deepEqual(update.player.state.position, [3, 0.9, -2]);
-  host.close(); guest.close();
+
+  const publicHost = new WebSocket('ws://127.0.0.1:' + port + '/multiplayer');
+  await new Promise((resolve, reject) => { publicHost.addEventListener('open', resolve, { once: true }); publicHost.addEventListener('error', reject, { once: true }); });
+  const publicCreatedPromise = waitForMessage(publicHost, 'room_created');
+  publicHost.send(JSON.stringify({ type: 'create_public', name: 'Public Host', gameId: 'portal-first-world' }));
+  const publicCreated = await publicCreatedPromise;
+  const serverList = await (await fetch('http://127.0.0.1:' + port + '/api/servers?gameId=portal-first-world')).json();
+  assert.equal(serverList.servers.length, 1);
+  assert.equal(serverList.servers[0].roomCode, publicCreated.roomCode);
+
+  const publicGuest = new WebSocket('ws://127.0.0.1:' + port + '/multiplayer');
+  await new Promise((resolve, reject) => { publicGuest.addEventListener('open', resolve, { once: true }); publicGuest.addEventListener('error', reject, { once: true }); });
+  const publicJoinedPromise = waitForMessage(publicGuest, 'room_joined');
+  publicGuest.send(JSON.stringify({ type: 'join', roomCode: publicCreated.roomCode, name: 'Chat Guest', gameId: 'portal-first-world' }));
+  const publicJoined = await publicJoinedPromise;
+  assert.equal(publicJoined.players.length, 2);
+  assert.ok(Array.isArray(publicJoined.chatHistory));
+  const chatPromise = waitForMessage(publicGuest, 'chat_message');
+  publicHost.send(JSON.stringify({ type: 'chat', text: 'Hello server!' }));
+  const chat = await chatPromise;
+  assert.equal(chat.message.text, 'Hello server!');
+  publicHost.close(); publicGuest.close();
+
+    host.close(); guest.close();
 });
