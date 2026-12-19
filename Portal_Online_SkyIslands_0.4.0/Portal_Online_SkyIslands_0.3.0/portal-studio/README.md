@@ -1,6 +1,6 @@
 # Portal Studio
 
-Portal Studio is the standalone desktop world editor for Portal. It edits the same text-based `.cpworld` format used by the Portal browser player; it does not replace Portal Player or the Portal platform service.
+Portal Studio is the standalone desktop world editor for Portal. It edits the same versioned `.cpworld` scene format used by the Portal browser player; it does not replace Portal Player or the Portal platform service.
 
 ## Run from source
 
