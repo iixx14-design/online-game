@@ -202,6 +202,62 @@
       "unlockedByDefault": false,
       "style": "halo",
       "color": "#72F4FF"
+    },
+    {
+      "id": "face-wink",
+      "name": "One-eye Wink",
+      "category": "face",
+      "rarity": "Starter",
+      "description": "A playful starter expression.",
+      "priceBytes": 0,
+      "unlockedByDefault": true,
+      "style": "wink",
+      "color": "#D9A780"
+    },
+    {
+      "id": "hair-swept-starter",
+      "name": "Side Sweep",
+      "category": "hair",
+      "rarity": "Starter",
+      "description": "A side-swept starter hairstyle.",
+      "priceBytes": 0,
+      "unlockedByDefault": true,
+      "style": "swept",
+      "color": "#49352E"
+    },
+    {
+      "id": "torso-sky-tee",
+      "name": "Sky Tee",
+      "category": "torso",
+      "rarity": "Starter",
+      "description": "A bright blue Portal starter shirt.",
+      "priceBytes": 0,
+      "unlockedByDefault": true,
+      "style": "tee",
+      "color": "#239AB3",
+      "secondaryColor": "#B1F4F4"
+    },
+    {
+      "id": "pants-olive-starter",
+      "name": "Olive Pants",
+      "category": "pants",
+      "rarity": "Starter",
+      "description": "A simple olive-coloured starter pair.",
+      "priceBytes": 0,
+      "unlockedByDefault": true,
+      "style": "classic",
+      "color": "#53634E"
+    },
+    {
+      "id": "accessory-headband",
+      "name": "Portal Headband",
+      "category": "accessory",
+      "rarity": "Starter",
+      "description": "A simple bright headband.",
+      "priceBytes": 0,
+      "unlockedByDefault": true,
+      "style": "headband",
+      "color": "#5ADCEB"
     }
   ],
   "uploadPolicy": {
