@@ -1,7 +1,8 @@
 (() => {
   const $ = (id) => document.getElementById(id);
-  const canvas = $('worldCanvas'), ctx = canvas.getContext('2d');
-  let scene = newScene(), selectedId = null, filePath = '', dirty = false, showGrid = true, zoom = 1, panX = 0, panY = 0, drag = null, studioToken = '';
+  const canvas = $('worldCanvas');
+  let viewport;
+  let scene = newScene(), selectedId = null, filePath = '', dirty = false, studioToken = '';
   let toastTimer;
   function notify(message) { $('toast').textContent = message; $('toast').classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => $('toast').classList.remove('show'), 2400); }
   function newScene() { return { version: 2, entities: [
@@ -89,39 +90,17 @@
   $('addSpawnButton').addEventListener('click',()=>addObject('Spawn'));
   $('duplicateButton').addEventListener('click',()=>{const item=entity();if(!item)return;const copy=JSON.parse(JSON.stringify(item));copy.id=Math.max(0,...scene.entities.map((e)=>e.id))+1;copy.name=(copy.name+' Copy').slice(0,80);copy.position[0]+=2;scene.entities.push(copy);setDirty();select(copy.id);});
   $('deleteButton').addEventListener('click',()=>{if(!entity())return;scene.entities=scene.entities.filter((e)=>e.id!==selectedId);selectedId=null;setDirty();renderTree();renderInspector();render();});
-  function project(e,w,h) { const scale=12*zoom; return {x:w/2+panX+(e.position[0]-e.position[2])*scale,y:h*.53+panY+(e.position[0]+e.position[2])*scale*.5-e.position[1]*scale*.9}; }
-  function draw() {
-    const rect=canvas.getBoundingClientRect(), dpr=Math.min(window.devicePixelRatio||1,2);
-    const w=rect.width,h=rect.height;if(!w||!h)return;
-    if(canvas.width!==Math.round(w*dpr)||canvas.height!==Math.round(h*dpr)){canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);}
-    ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,w,h);
-    const gradient=ctx.createRadialGradient(w*.5,h*.45,30,w*.5,h*.5,Math.max(w,h)*.75);gradient.addColorStop(0,'#202a40');gradient.addColorStop(1,'#101725');ctx.fillStyle=gradient;ctx.fillRect(0,0,w,h);
-    if(showGrid){
-      const size=12*zoom;ctx.lineWidth=1;ctx.strokeStyle='rgba(151,169,207,.12)';
-      for(let i=-25;i<=25;i++){ctx.beginPath();ctx.moveTo(w/2+panX+i*size,h*.53+panY-25*size*.5);ctx.lineTo(w/2+panX+(i-25)*size,h*.53+panY+25*size*.5);ctx.stroke();ctx.beginPath();ctx.moveTo(w/2+panX+i*size,h*.53+panY-25*size*.5);ctx.lineTo(w/2+panX+(i+25)*size,h*.53+panY+25*size*.5);ctx.stroke();}
-    }
-    const items=scene.entities.filter((e)=>e.active).slice().sort((a,b)=>(a.position[0]+a.position[2]-a.position[1])-(b.position[0]+b.position[2]-b.position[1]));
-    for(const item of items){
-      const p=project(item,w,h), sx=Math.max(2,item.scale[0]*6*zoom), sz=Math.max(2,item.scale[2]*6*zoom), height=Math.max(2,item.scale[1]*10*zoom);
-      const topY=p.y-height*.5, top=[{x:p.x,y:topY-sz*.5},{x:p.x+sx*.5,y:topY},{x:p.x,y:topY+sz*.5},{x:p.x-sx*.5,y:topY}];
-      let hue=220;for(const ch of item.name)hue=(hue*31+ch.charCodeAt(0))%360;
-      const selected=item.id===selectedId;
-      ctx.beginPath();ctx.moveTo(...Object.values(top[0]));for(let i=1;i<4;i++)ctx.lineTo(top[i].x,top[i].y);ctx.closePath();
-      ctx.fillStyle=selected?'#9a82ff':`hsl(${hue} 52% 55%)`;ctx.strokeStyle=selected?'#e4dcff':'rgba(220,230,255,.35)';ctx.lineWidth=selected?2:1;ctx.fill();ctx.stroke();
-      ctx.beginPath();ctx.moveTo(top[1].x,top[1].y);ctx.lineTo(top[2].x,top[2].y);ctx.lineTo(top[2].x,top[2].y+height);ctx.lineTo(top[1].x,top[1].y+height);ctx.closePath();ctx.fillStyle=selected?'#6250ae':`hsl(${hue} 45% 34%)`;ctx.fill();ctx.stroke();
-      ctx.beginPath();ctx.moveTo(top[2].x,top[2].y);ctx.lineTo(top[3].x,top[3].y);ctx.lineTo(top[3].x,top[3].y+height);ctx.lineTo(top[2].x,top[2].y+height);ctx.closePath();ctx.fillStyle=selected?'#51408f':`hsl(${hue} 48% 27%)`;ctx.fill();ctx.stroke();
-      if(selected){ctx.fillStyle='#fff';ctx.font='11px Segoe UI';ctx.textAlign='center';ctx.fillText(item.name,p.x,topY-height*.1-10);}
-    }
-  }
-  function render(){draw();}
-  function resize(){draw();}window.addEventListener('resize',resize);
-  function frameAll(){if(!scene.entities.length){panX=panY=0;zoom=1;draw();return;}const xs=scene.entities.map(e=>e.position[0]),zs=scene.entities.map(e=>e.position[2]);const span=Math.max(8,Math.max(...xs)-Math.min(...xs),Math.max(...zs)-Math.min(...zs));zoom=Math.min(1.7,Math.max(.35,24/span));panX=panY=0;draw();}
-  $('gridButton').addEventListener('click',()=>{showGrid=!showGrid;$('gridButton').classList.toggle('active',showGrid);draw();});
-  $('frameButton').addEventListener('click',frameAll);
-  canvas.addEventListener('wheel',(event)=>{event.preventDefault();zoom=Math.max(.25,Math.min(2.6,zoom*(event.deltaY<0?1.1:.9)));draw();},{passive:false});
-  canvas.addEventListener('pointerdown',(event)=>{canvas.setPointerCapture(event.pointerId);drag={x:event.clientX,y:event.clientY,moved:false,button:event.button};});
-  canvas.addEventListener('pointermove',(event)=>{if(!drag)return;const dx=event.clientX-drag.x,dy=event.clientY-drag.y;if(Math.abs(dx)+Math.abs(dy)>4)drag.moved=true;if(drag.moved){panX+=dx;panY+=dy;drag.x=event.clientX;drag.y=event.clientY;draw();}});
-  canvas.addEventListener('pointerup',(event)=>{if(!drag)return;if(!drag.moved){const rect=canvas.getBoundingClientRect(),x=event.clientX-rect.left,y=event.clientY-rect.top;let picked=null,best=Infinity;for(const item of scene.entities.filter(e=>e.active)){const p=project(item,rect.width,rect.height),d=Math.hypot(p.x-x,p.y-item.scale[1]*4*zoom-y);if(d<best&&d<Math.max(28,(item.scale[0]+item.scale[2])*4*zoom)){best=d;picked=item;}}select(picked?.id??null);}drag=null;});
+  function draw() { viewport?.draw(scene, selectedId); }
+  function render() { draw(); }
+  viewport = new window.PortalEditorViewport(canvas, (id) => select(id));
+  window.addEventListener('resize', draw);
+  function frameAll() { viewport.frameAll(scene); draw(); }
+  $('gridButton').addEventListener('click', () => {
+    viewport.setGrid(!viewport.showGrid);
+    $('gridButton').classList.toggle('active', viewport.showGrid);
+    draw();
+  });
+  $('frameButton').addEventListener('click', frameAll);
   async function save(){try{const result=await window.portalStudio.saveScene({path:filePath,content:serialize()});if(!result)return;filePath=result.path;$('fileName').textContent=filePath.split(/[\\/]/).pop();dirty=false;$('dirtyMark').hidden=true;notify('World saved.');}catch(error){notify(error.message||'Could not save this world.');}}
   $('saveButton').addEventListener('click',save);
   $('openButton').addEventListener('click',async()=>{try{const result=await window.portalStudio.openScene();if(!result)return;scene=parseWorld(result.content);filePath=result.path;selectedId=null;$('fileName').textContent=filePath.split(/[\\/]/).pop();dirty=false;$('dirtyMark').hidden=true;renderTree();renderInspector();frameAll();notify('World opened.');}catch(error){notify(error.message||'Could not open that world.');}});
