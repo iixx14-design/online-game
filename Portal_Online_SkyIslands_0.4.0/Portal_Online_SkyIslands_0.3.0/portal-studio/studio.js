@@ -92,7 +92,7 @@
   $('deleteButton').addEventListener('click',()=>{if(!entity())return;scene.entities=scene.entities.filter((e)=>e.id!==selectedId);selectedId=null;setDirty();renderTree();renderInspector();render();});
   function draw() { viewport?.draw(scene, selectedId); }
   function render() { draw(); }
-  viewport = new window.PortalEditorViewport(canvas, (id) => select(id));
+  viewport = new window.PortalEditorViewport(canvas, (id) => select(id), () => { setDirty(); renderInspector(); });
   window.addEventListener('resize', draw);
   function frameAll() { viewport.frameAll(scene); draw(); }
   $('gridButton').addEventListener('click', () => {
