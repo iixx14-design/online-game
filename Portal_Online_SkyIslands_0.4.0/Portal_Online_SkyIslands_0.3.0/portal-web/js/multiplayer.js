@@ -74,6 +74,15 @@ export class PortalMultiplayer {
     this.#send({ type: 'create', name, gameId });
   }
 
+  async createPublicRoom(name, gameId) {
+    await this.connect();
+    this.#send({ type: 'create_public', name, gameId });
+  }
+
+  sendChat(text) {
+    this.#send({ type: 'chat', text });
+  }
+
   async joinRoom(roomCode, name, gameId) {
     await this.connect();
     this.#send({ type: 'join', roomCode, name, gameId });
