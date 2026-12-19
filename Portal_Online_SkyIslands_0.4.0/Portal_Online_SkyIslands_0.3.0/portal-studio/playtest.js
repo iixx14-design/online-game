@@ -38,7 +38,7 @@ async function start() {
     const source=await window.portalStudio.getPlaytestScene();
     if(typeof source!=='string'||!source.trim()) throw new Error('Studio did not provide a world to play.');
     scene=parseScene(source);
-    if(!scene.entities.some(e=>e.active&&!/^Spawn(?:\\s+\\d+)?$/i.test(e.name))) {
+    if(!scene.entities.some(e=>e.active&&!/^Spawn(?:\s+\d+)?$/i.test(e.name))) {
       $('playStatus').textContent='EMPTY WORLD';
     }
     player=createPlayer(scene);
