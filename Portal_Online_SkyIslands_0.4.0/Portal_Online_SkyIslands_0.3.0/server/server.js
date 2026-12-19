@@ -60,7 +60,7 @@ async function serveStatic(req, res) {
     res.writeHead(200, {
       'content-type': MIME.get(extension) || 'application/octet-stream',
       'content-length': body.length,
-      'cache-control': extension === '.cpworld' || extension === '.json' ? 'no-cache' : 'public, max-age=300',
+      'cache-control': ['.cpworld', '.json', '.html', '.css', '.js', '.svg', '.webmanifest'].includes(extension) ? 'no-cache' : 'public, max-age=300',
       'x-content-type-options': 'nosniff',
       'referrer-policy': 'same-origin',
       'cross-origin-resource-policy': 'same-origin'
