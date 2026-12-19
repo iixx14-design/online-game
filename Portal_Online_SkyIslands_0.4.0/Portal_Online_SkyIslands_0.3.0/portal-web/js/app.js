@@ -7,6 +7,9 @@ import { initAvatarCreator } from './avatar-creator.js';
 const $ = (selector) => document.querySelector(selector);
 const browseView = $('#browseView');
 const playerView = $('#playerView');
+const avatarView = $('#avatarView');
+const friendsView = $('#friendsView');
+const serversView = $('#serversView');
 const gameGrid = $('#gameGrid');
 const emptyState = $('#emptyState');
 const toast = $('#toast');
@@ -19,6 +22,8 @@ let currentScene = null;
 let currentPlayer = null;
 let renderer = null;
 let currentGame = null;
+let selectedServerGame = null;
+let socialData = { friends: [], incoming: [], outgoing: [] };
 let multiplayerClient = null;
 let multiplayerRoomCode = '';
 let multiplayerPlayerId = '';
@@ -150,7 +155,7 @@ async function syncPortalCharacter(openCreatorWhenMissing = false) {
   try {
     const hasCharacter = await avatarCreator.refresh();
     updateAccountCharacterButton();
-    if (openCreatorWhenMissing && !hasCharacter) void avatarCreator.open({ refreshProfile: false });
+    if (openCreatorWhenMissing && !hasCharacter) openAvatarPage();
     return hasCharacter;
   } catch (error) {
     console.warn('Portal character profile could not be loaded:', error);
@@ -300,6 +305,14 @@ function wireAccount() {
       if (currentPlayer) currentPlayer.avatar = { ...avatarSelections };
       updateAccountCharacterButton();
     }
+  });
+  $('#editCharacterButton').addEventListener('click', () => {
+    closeAccountDialog();
+    openAvatarPage();
+  });
+  $('#closeAvatarButton').addEventListener('click', () => {
+    avatarCreator?.close();
+    setView('discover');
   });
   $('#accountModal').addEventListener('keydown', (event) => {
     if (event.key === 'Escape') closeAccountDialog();
