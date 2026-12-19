@@ -132,3 +132,39 @@ test('Sky Islands catalog entry points to its scene and declares the game mode',
   assert.equal(game.mode, 'sky-islands');
   assert.equal(game.scene, './games/sky-islands-survival.cpworld');
 });
+
+test('Render Portal Player exposes browser account registration and sign-in', async () => {
+  const html = await readFile(new URL('../portal-web/index.html', import.meta.url), 'utf8');
+  const app = await readFile(new URL('../portal-web/js/app.js', import.meta.url), 'utf8');
+  const css = await readFile(new URL('../portal-web/css/portal.css', import.meta.url), 'utf8');
+
+  assert.match(html, /id="accountModal"/);
+  assert.match(html, /id="accountForm"/);
+  assert.match(html, /id="accountUsername"/);
+  assert.match(app, /fetch\('\/api\/accounts\/register'/);
+  assert.match(app, /fetch\('\/api\/accounts\/login'/);
+  assert.match(app, /fetch\('\/api\/accounts\/me'/);
+  assert.match(app, /fetch\('\/api\/accounts\/logout'/);
+  assert.match(app, /localStorage\.setItem\(ACCOUNT_TOKEN_KEY/);
+  assert.match(css, /\.account-card/);
+  assert.match(css, /\.account-status\.error/);
+});
+
+test('Render Portal Player keeps its touch controls and mobile account layout', async () => {
+  const html = await readFile(new URL('../portal-web/index.html', import.meta.url), 'utf8');
+  const css = await readFile(new URL('../portal-web/css/portal.css', import.meta.url), 'utf8');
+
+  assert.match(html, /id="touchControls"/);
+  assert.match(html, /id="joystickZone"/);
+  assert.match(html, /id="jumpButton"/);
+  assert.match(html, /class="mobile-nav"/);
+  assert.match(css, /@media \(max-width: 640px\)/);
+  assert.match(css, /\.account-modal/);
+  assert.match(css, /\.touch-controls \{ display:block; \}/);
+  assert.match(css, /env\(safe-area-inset-bottom\)/);
+});
+
+test('Portal PWA cache is versioned for the account and mobile player update', async () => {
+  const sw = await readFile(new URL('../portal-web/service-worker.js', import.meta.url), 'utf8');
+  assert.match(sw, /portal-online-play-0\.4\.1/);
+});
