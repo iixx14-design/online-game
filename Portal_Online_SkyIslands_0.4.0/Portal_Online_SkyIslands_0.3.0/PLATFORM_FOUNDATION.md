@@ -101,6 +101,7 @@ The server runs migration 002 idempotently at service startup (alongside migrati
 
 Required for persistent account/services:
 - DATABASE_URL: Render PostgreSQL internal connection string.
+- PORTAL_DB_SCHEMA: optional lowercase PostgreSQL schema name. When set, every application connection is scoped to this schema and the app creates it before running migrations. The preview Blueprint uses `portal_preview`; it is a separate logical namespace, not a separate database.
 
 Required for email verification and password resets:
 - PORTAL_PUBLIC_URL: the public HTTPS address of the Portal website.
