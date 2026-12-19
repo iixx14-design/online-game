@@ -118,7 +118,7 @@ ipcMain.handle('portal:open-playtest', async (event,payload) => {
     playtestWindow.close();
     playtestWindow = null;
   }
-  playtestWindow = new BrowserWindow({
+  const nextPlaytestWindow = new BrowserWindow({
     width: 1280, height: 820, minWidth: 800, minHeight: 560,
     parent: windowRef,
     backgroundColor: '#0b111c',
@@ -130,8 +130,9 @@ ipcMain.handle('portal:open-playtest', async (event,payload) => {
       sandbox: true
     }
   });
-  playtestWindow.on('closed', () => { playtestWindow = null; });
-  await playtestWindow.loadURL('http://127.0.0.1:' + port + '/playtest.html');
+  playtestWindow = nextPlaytestWindow;
+  nextPlaytestWindow.on('closed', () => { if (playtestWindow === nextPlaytestWindow) playtestWindow = null; });
+  await nextPlaytestWindow.loadURL('http://127.0.0.1:' + port + '/playtest.html');
   return true;
 });
 ipcMain.handle('portal:get-playtest-scene', (event) => {
