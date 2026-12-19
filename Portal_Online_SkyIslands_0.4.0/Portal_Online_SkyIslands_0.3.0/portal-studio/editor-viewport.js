@@ -468,7 +468,7 @@
         const distance=Math.hypot(point.x-x,point.y-y);
         if(distance>radiusPixels) continue;
         const falloff=1-distance/radiusPixels;
-        const amount=direction*this.brushStrength*falloff*falloff*.45;
+        const amount=direction*this.brushStrength*falloff*falloff*.12;
         const next=Math.max(-30,Math.min(80,world[1]+amount));
         if(Math.abs(next-world[1])>.0001) { terrain.heights[index]=next; changed=true; }
       }
