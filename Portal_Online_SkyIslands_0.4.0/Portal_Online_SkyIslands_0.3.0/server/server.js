@@ -75,10 +75,16 @@ async function serveStatic(req, res) {
 
 const server = http.createServer(async (req, res) => {
   const pathname = new URL(req.url || '/', 'http://portal.local').pathname;
-  if (pathname.startsWith('/api/accounts/') || pathname.startsWith('/api/avatars/')) {
+  if (pathname.startsWith('/api/accounts/') || pathname.startsWith('/api/avatars/') || pathname.startsWith('/api/social/')) {
     await accountsInitialization;
     await handleAccountRequest(req, res, pathname);
     return;
+  }
+  if (pathname === '/api/servers') {
+    if (req.method !== 'GET') return sendJson(res, 405, { error: 'GET only.' });
+    const url = new URL(req.url || '/', 'http://portal.local');
+    const gameId = url.searchParams.get('gameId') || '';
+    return sendJson(res, 200, { servers: hub.listPublicRooms(gameId) });
   }
   if (req.method !== 'GET' && req.method !== 'HEAD') return sendJson(res, 405, { error: 'GET only.' });
   if (req.method === 'HEAD') {
@@ -132,7 +138,7 @@ server.on('upgrade', (req, socket, head) => {
       return;
     }
     // Limit room actions per connection. Movement has its own server-side interval.
-    if (['create', 'join', 'open_cache', 'build_bridge'].includes(message.type)) {
+    if (['create', 'create_public', 'join', 'open_cache', 'build_bridge', 'chat'].includes(message.type)) {
       const now = Date.now();
       if (now - peer.rateWindowAt > 10_000) { peer.rateWindowAt = now; peer.rateCount = 0; }
       peer.rateCount += 1;
@@ -140,10 +146,12 @@ server.on('upgrade', (req, socket, head) => {
     }
     switch (message.type) {
       case 'create': hub.createRoom(peer, message.name, message.gameId); break;
+      case 'create_public': hub.createPublicRoom(peer, message.name, message.gameId); break;
       case 'join': hub.joinRoom(peer, message.roomCode, message.name, message.gameId); break;
       case 'state': hub.updateState(peer, message.state); break;
       case 'open_cache': hub.openNearestCache(peer); break;
       case 'build_bridge': hub.buildBridgeBlock(peer); break;
+      case 'chat': hub.sendChat(peer, message.text); break;
       case 'leave': hub.disconnect(peer); peer.send(JSON.stringify({ type: 'left_room' })); break;
       default: peer.send(JSON.stringify({ type: 'error', message: 'Unknown multiplayer command.' }));
     }
