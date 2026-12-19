@@ -25,7 +25,12 @@ jobs:
           node-version: "22.13"
       - name: Install dependencies
         run: npm install --no-audit --no-fund
-      - name: Check browser player syntax
-        run: node --check portal-web/js/app.js
+      - name: Check browser player and character creator syntax
+        run: |
+          node --check portal-web/js/app.js
+          node --check portal-web/js/avatar-creator.js
+          node --check portal-web/js/renderer.js
+          node --check server/accounts.js
+          node --check server/room-hub.js
       - name: Run test suite
         run: npm test
