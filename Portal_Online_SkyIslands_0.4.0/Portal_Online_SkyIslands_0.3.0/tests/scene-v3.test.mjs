@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parseScene } from '../portal-web/js/scene.js';
+import { sceneToCpworld } from '../server/platform-services.js';
 
 function world(version, rows, terrain = 'TERRAIN 0 2 2 2\n0 0 0 0') {
   return `CODEPILOT_SCENE ${version}
@@ -45,4 +46,27 @@ test('rejects unsupported version 3 shapes and materials', () => {
   assert.throws(() => parseScene(world(3, [
     '1 1 "Bad Material" 0 0 0 0 0 0 1 1 1 box 0.2 0.3 0.4 liquid'
   ])), /unsupported material/i);
+});
+
+
+test('publishing conversion preserves custom geometry and appearance in Portal Player scenes', () => {
+  const serialized = sceneToCpworld({
+    entities: [
+      { id: 1, active: true, name: 'Spawn', position: [0,0,4], rotation: [0,0,0], scale: [1,1,1] },
+      { id: 2, active: true, name: 'Blue Sphere', position: [2,3,0], rotation: [0,0,0], scale: [2,2,2], shape: 'sphere', color: [0.1,0.3,0.9], material: 'glass' }
+    ],
+    terrain: { enabled: true, width: 2, depth: 2, cellSize: 2, heights: [0,1,2,3] }
+  });
+  const scene = parseScene(serialized);
+  assert.equal(serialized.startsWith('CODEPILOT_SCENE 3'), true);
+  assert.equal(scene.entities[1].shape, 'sphere');
+  assert.deepEqual(scene.entities[1].color, [0.1,0.3,0.9]);
+  assert.equal(scene.entities[1].material, 'glass');
+  assert.deepEqual(scene.terrain.heights, [0,1,2,3]);
+});
+
+test('publishing conversion rejects unsupported object materials', () => {
+  assert.throws(() => sceneToCpworld({
+    entities: [{ id: 1, name: 'Invalid', position: [0,0,0], rotation: [0,0,0], scale: [1,1,1], shape: 'box', material: 'liquid' }]
+  }), /unsupported object material/i);
 });
