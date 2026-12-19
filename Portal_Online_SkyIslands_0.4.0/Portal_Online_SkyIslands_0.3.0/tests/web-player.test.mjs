@@ -165,7 +165,7 @@ test('Render Portal Player keeps its touch controls and mobile account layout', 
 
 test('Portal PWA cache is versioned for the account and mobile player update', async () => {
   const sw = await readFile(new URL('../portal-web/service-worker.js', import.meta.url), 'utf8');
-  assert.match(sw, /portal-online-play-0\\.4\\.5/);
+  assert.match(sw, /portal-online-play-0\.4\.5/);
 });
 
 
@@ -223,7 +223,7 @@ test('Portal camera supports smoothed R15 orbit, wheel zoom, touch pinch and zoo
   assert.match(renderer, /smoothDampVector\(this\.cameraEye/);
   assert.match(renderer, /this\.cameraDistanceCurrent/);
   assert.match(renderer, /The avatar's 15 rig parts/);
-  assert.match(sw, /portal-online-play-0\\.4\\.5/);
+  assert.match(sw, /portal-online-play-0\.4\.5/);
 });
 
 test('creator preview itself uses separated R15-style limbs and torso segments', async () => {
