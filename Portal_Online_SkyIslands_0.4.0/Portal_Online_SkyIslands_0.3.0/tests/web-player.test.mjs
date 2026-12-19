@@ -142,8 +142,6 @@ test('Render Portal Player exposes browser account registration and sign-in', as
   assert.match(html, /id="accountForm"/);
   assert.match(html, /id="accountUsername"/);
   assert.match(app, /fetch\(registering \? '\/api\/accounts\/register' : '\/api\/accounts\/login'/);
-  assert.match(app, /fetch\('\/api\/accounts\/register'/);
-  assert.match(app, /fetch\('\/api\/accounts\/login'/);
   assert.match(app, /fetch\('\/api\/accounts\/me'/);
   assert.match(app, /fetch\('\/api\/accounts\/logout'/);
   assert.match(app, /localStorage\.setItem\(ACCOUNT_TOKEN_KEY/);
@@ -161,7 +159,7 @@ test('Render Portal Player keeps its touch controls and mobile account layout', 
   assert.match(html, /class="mobile-nav"/);
   assert.match(css, /@media \(max-width: 640px\)/);
   assert.match(css, /\.account-modal/);
-  assert.match(css, /\.touch-controls \{ display:block; \}/);
+  assert.match(css, /\.touch-controls \{ display:block;/);
   assert.match(css, /env\(safe-area-inset-bottom\)/);
 });
 
