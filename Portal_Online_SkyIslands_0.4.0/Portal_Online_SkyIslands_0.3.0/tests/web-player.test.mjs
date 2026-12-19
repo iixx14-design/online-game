@@ -315,15 +315,17 @@ test('Portal has standalone Avatar and Friends pages and removes the About page'
   const app = await readFile(new URL('../portal-web/js/app.js', import.meta.url), 'utf8');
   const avatar = await readFile(new URL('../portal-web/js/avatar-creator.js', import.meta.url), 'utf8');
 
-  assert.match(html, /id="avatarView"/);
-  assert.match(html, /id="friendsView"/);
-  assert.match(html, /data-view="avatar"/);
-  assert.match(html, /data-view="friends"/);
-  assert.doesNotMatch(html, /data-view="about"|aboutSection|avatarModal/);
-  assert.match(app, /function openAvatarPage\\(\\)/);
-  assert.match(app, /function loadSocialData\\(\\)/);
-  assert.match(app, /\\/api\\/social\\/requests/);
-  assert.match(avatar, /const modal = \\$\\('#avatarView'\\)/);
+  assert.ok(html.includes('id="avatarView"'));
+  assert.ok(html.includes('id="friendsView"'));
+  assert.ok(html.includes('data-view="avatar"'));
+  assert.ok(html.includes('data-view="friends"'));
+  assert.ok(!html.includes('data-view="about"'));
+  assert.ok(!html.includes('aboutSection'));
+  assert.ok(!html.includes('avatarModal'));
+  assert.ok(app.includes('function openAvatarPage()'));
+  assert.ok(app.includes('function loadSocialData()'));
+  assert.ok(app.includes('/api/social/requests'));
+  assert.ok(avatar.includes("const modal = $('#avatarView')"));
 });
 
 test('Portal public server browser and Roblox-style in-game menu expose their actions', async () => {
@@ -338,25 +340,25 @@ test('Portal public server browser and Roblox-style in-game menu expose their ac
   for (const id of ['serversView','serverList','createPublicServerButton','gameMenuButton','gameMenuOverlay','gamePlayerList','gameChatForm','resetCharacterButton','leaveExperienceButton']) {
     assert.ok(html.includes('id="' + id + '"'), 'missing ' + id);
   }
-  assert.match(app, /openServersForGame/);
-  assert.match(app, /function renderGamePlayerList\\(\\)/);
-  assert.match(app, /function sendGameChatMessage\\(event\\)/);
-  assert.match(app, /wireSocial\\(\\);/);
-  assert.match(multiplayer, /createPublicRoom\\(name, gameId\\)/);
-  assert.match(multiplayer, /sendChat\\(text\\)/);
-  assert.match(hub, /listPublicRooms\\(gameId/);
-  assert.match(hub, /sendChat\\(socket, rawText\\)/);
-  assert.match(server, /pathname === '\\/api\\/servers'/);
-  assert.match(css, /\\.game-menu-overlay/);
-  assert.match(css, /\\.social-columns/);
-  assert.match(sw, /portal-online-play-0\\.5\\.0/);
+  assert.ok(app.includes('openServersForGame'));
+  assert.ok(app.includes('function renderGamePlayerList()'));
+  assert.ok(app.includes('function sendGameChatMessage(event)'));
+  assert.ok(app.includes('wireSocial();'));
+  assert.ok(multiplayer.includes('createPublicRoom(name, gameId)'));
+  assert.ok(multiplayer.includes('sendChat(text)'));
+  assert.ok(hub.includes('listPublicRooms(gameId'));
+  assert.ok(hub.includes('sendChat(socket, rawText)'));
+  assert.ok(server.includes("pathname === '/api/servers'"));
+  assert.ok(css.includes('.game-menu-overlay'));
+  assert.ok(css.includes('.social-columns'));
+  assert.ok(sw.includes('portal-online-play-0.5.0'));
 });
 
 test('Portal account service creates persistent friend request and friendship tables', async () => {
   const accounts = await readFile(new URL('../server/accounts.js', import.meta.url), 'utf8');
-  assert.match(accounts, /CREATE TABLE IF NOT EXISTS portal_friend_requests/);
-  assert.match(accounts, /CREATE TABLE IF NOT EXISTS portal_friends/);
-  assert.match(accounts, /pathname === '\\/api\\/social\\/friends'/);
-  assert.match(accounts, /portal_friend_requests/);
-  assert.match(accounts, /portal_friends/);
+  assert.ok(accounts.includes('CREATE TABLE IF NOT EXISTS portal_friend_requests'));
+  assert.ok(accounts.includes('CREATE TABLE IF NOT EXISTS portal_friends'));
+  assert.ok(accounts.includes("pathname === '/api/social/friends'"));
+  assert.ok(accounts.includes('portal_friend_requests'));
+  assert.ok(accounts.includes('portal_friends'));
 });
