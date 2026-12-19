@@ -155,6 +155,7 @@ export class RoomHub {
     const wantedGame = safeGameId(gameId);
     return [...this.rooms.values()]
       .filter((room) => room.isPublic && (!wantedGame || room.gameId === wantedGame))
+      .filter((room) => !room.sky || room.sky.phase === 'waiting' || room.sky.phase === 'countdown')
       .filter((room) => room.players.size < (room.sky ? Math.min(this.maxPlayers, 4) : this.maxPlayers))
       .sort((a, b) => a.createdAt - b.createdAt)
       .map((room) => ({
