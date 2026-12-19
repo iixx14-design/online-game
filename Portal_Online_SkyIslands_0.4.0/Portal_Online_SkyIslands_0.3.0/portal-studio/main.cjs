@@ -1,8 +1,55 @@
 const { app, BrowserWindow, dialog, ipcMain, shell } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs/promises');
+const http = require('node:http');
 
 let windowRef;
+let playtestWindow = null;
+let playtestServer = null;
+let playtestSceneContent = '';
+
+async function ensurePlaytestServer() {
+  if (playtestServer) return playtestServer.address().port;
+  const routes = new Map([
+    ['/playtest.html', { path: path.join(__dirname,'playtest.html'), type: 'text/html; charset=utf-8' }],
+    ['/playtest.js', { path: path.join(__dirname,'playtest.js'), type: 'text/javascript; charset=utf-8' }],
+    ['/js/scene.js', { path: path.resolve(__dirname,'../portal-web/js/scene.js'), type: 'text/javascript; charset=utf-8' }],
+    ['/js/player-runtime.js', { path: path.resolve(__dirname,'../portal-web/js/player-runtime.js'), type: 'text/javascript; charset=utf-8' }],
+    ['/js/renderer.js', { path: path.resolve(__dirname,'../portal-web/js/renderer.js'), type: 'text/javascript; charset=utf-8' }]
+  ]);
+  playtestServer = http.createServer(async (req,res) => {
+    if (req.method !== 'GET' && req.method !== 'HEAD') {
+      res.writeHead(405, { 'content-type':'text/plain; charset=utf-8', 'allow':'GET, HEAD' });
+      res.end('Method not allowed.');
+      return;
+    }
+    let pathname;
+    try { pathname = new URL(req.url || '/', 'http://127.0.0.1').pathname; }
+    catch { res.writeHead(400);res.end();return; }
+    const asset = routes.get(pathname);
+    if (!asset) { res.writeHead(404, { 'content-type':'text/plain; charset=utf-8' });res.end('Not found.');return; }
+    try {
+      const body = await fs.readFile(asset.path);
+      res.writeHead(200, {
+        'content-type':asset.type,
+        'content-length':body.length,
+        'cache-control':'no-store',
+        'x-content-type-options':'nosniff',
+        'referrer-policy':'no-referrer'
+      });
+      res.end(req.method === 'HEAD' ? undefined : body);
+    } catch {
+      res.writeHead(500, { 'content-type':'text/plain; charset=utf-8' });
+      res.end('Playtest asset could not be loaded.');
+    }
+  });
+  await new Promise((resolve,reject) => {
+    playtestServer.once('error',reject);
+    playtestServer.listen(0,'127.0.0.1',resolve);
+  });
+  return playtestServer.address().port;
+}
+
 function createWindow() {
   windowRef = new BrowserWindow({
     width: 1500, height: 940, minWidth: 1050, minHeight: 680,
@@ -59,3 +106,36 @@ ipcMain.handle('portal:confirm', async (_event, message) => {
   const result = await dialog.showMessageBox(windowRef, { type: 'warning', buttons: ['Cancel', 'Continue'], defaultId: 0, cancelId: 0, message: String(message).slice(0, 500) });
   return result.response === 1;
 });
+
+ipcMain.handle('portal:open-playtest', async (event,payload) => {
+  if (!windowRef || event.sender !== windowRef.webContents) throw new Error('Only Portal Studio can start a playtest.');
+  if (!payload || typeof payload.content !== 'string' || payload.content.length > 12 * 1024 * 1024) {
+    throw new Error('Invalid or excessively large playtest world.');
+  }
+  playtestSceneContent = payload.content;
+  const port = await ensurePlaytestServer();
+  if (playtestWindow && !playtestWindow.isDestroyed()) {
+    playtestWindow.close();
+    playtestWindow = null;
+  }
+  playtestWindow = new BrowserWindow({
+    width: 1280, height: 820, minWidth: 800, minHeight: 560,
+    parent: windowRef,
+    backgroundColor: '#0b111c',
+    title: 'Portal Studio · Playtest',
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.cjs'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true
+    }
+  });
+  playtestWindow.on('closed', () => { playtestWindow = null; });
+  await playtestWindow.loadURL('http://127.0.0.1:' + port + '/playtest.html');
+  return true;
+});
+ipcMain.handle('portal:get-playtest-scene', (event) => {
+  if (!playtestWindow || event.sender !== playtestWindow.webContents) throw new Error('Playtest scene access was denied.');
+  return playtestSceneContent;
+});
+app.on('before-quit', () => { if (playtestServer) playtestServer.close(); });
