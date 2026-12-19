@@ -37,6 +37,11 @@ let deferredInstallPrompt = null;
 let joystickMoveX = 0;
 let joystickMoveZ = 0;
 let touchJumpPressed = false;
+let portalAccount = null;
+let portalAccountToken = '';
+let accountMode = 'login';
+let accountBusy = false;
+const ACCOUNT_TOKEN_KEY = 'portal.account.session';
 
 function showToast(message) {
   toast.textContent = message;
@@ -50,6 +55,215 @@ function showMessage(message) {
   box.hidden = false;
 }
 function hideMessage() { $('#playerMessage').hidden = true; }
+
+function setAccountStatus(message = '', kind = '') {
+  const status = $('#accountStatus');
+  status.textContent = message;
+  status.classList.toggle('error', kind === 'error');
+  status.classList.toggle('success', kind === 'success');
+}
+
+function updateAccountButton() {
+  const button = $('#accountButton');
+  const label = portalAccount?.username || 'Sign in to Portal';
+  button.textContent = portalAccount?.username?.slice(0, 1).toUpperCase() || 'P';
+  button.title = portalAccount ? `Signed in as ${label}` : 'Sign in to Portal';
+  button.setAttribute('aria-label', portalAccount ? `Portal account: ${label}` : 'Open Portal account');
+}
+
+function setAccountMode(mode) {
+  accountMode = mode === 'register' ? 'register' : 'login';
+  const register = accountMode === 'register';
+  $('#loginTab').classList.toggle('active', !register);
+  $('#registerTab').classList.toggle('active', register);
+  $('#loginTab').setAttribute('aria-selected', String(!register));
+  $('#registerTab').setAttribute('aria-selected', String(register));
+  $('#accountUsernameWrap').hidden = !register;
+  $('#accountTitle').textContent = register ? 'Create your Portal account' : 'Sign in to Portal';
+  $('#accountIntro').textContent = register
+    ? 'Choose a username and create a Portal account.'
+    : 'Use your Portal username or email to sign in.';
+  $('#accountIdentityLabel').textContent = register ? 'Email address' : 'Email or username';
+  $('#accountIdentity').type = register ? 'email' : 'text';
+  $('#accountIdentity').placeholder = register ? 'you@example.com' : 'Email or username';
+  $('#accountIdentity').setAttribute('autocomplete', register ? 'email' : 'username');
+  $('#accountPassword').setAttribute('autocomplete', register ? 'new-password' : 'current-password');
+  $('#accountPassword').placeholder = register ? 'At least 10 characters' : 'Your password';
+  $('#accountSubmit').textContent = register ? 'Create account' : 'Sign in';
+  $('#accountPassword').value = '';
+  setAccountStatus('');
+}
+
+function renderAccountDialog() {
+  const signedIn = Boolean(portalAccount);
+  $('#accountSignedOut').hidden = signedIn;
+  $('#accountSignedIn').hidden = !signedIn;
+  if (signedIn) {
+    $('#accountTitle').textContent = 'Your Portal account';
+    $('#accountIntro').textContent = 'You are signed in on this device.';
+    $('#accountAvatarLarge').textContent = portalAccount.username.slice(0, 1).toUpperCase();
+    $('#accountUsernameDisplay').textContent = portalAccount.username;
+    $('#accountEmailDisplay').textContent = portalAccount.email;
+    setAccountStatus('Your account session is active.');
+  } else {
+    setAccountMode(accountMode);
+  }
+  updateAccountButton();
+}
+
+function openAccountDialog() {
+  $('#accountModal').hidden = false;
+  renderAccountDialog();
+  if (portalAccount) {
+    $('#signOutButton').focus({ preventScroll: true });
+  } else {
+    window.setTimeout(() => {
+      const field = accountMode === 'register' ? $('#accountUsername') : $('#accountIdentity');
+      field.focus({ preventScroll: true });
+    }, 60);
+  }
+}
+
+function closeAccountDialog() {
+  $('#accountModal').hidden = true;
+  $('#accountPassword').value = '';
+}
+
+async function restorePortalAccount() {
+  try {
+    portalAccountToken = localStorage.getItem(ACCOUNT_TOKEN_KEY) || '';
+  } catch {
+    portalAccountToken = '';
+    console.warn('Portal account storage is unavailable in this browser.');
+    return;
+  }
+  if (!portalAccountToken) { updateAccountButton(); return; }
+  try {
+    const response = await fetch('/api/accounts/me', {
+      headers: { Authorization: `Bearer ${portalAccountToken}` },
+      cache: 'no-store'
+    });
+    if (response.status === 401) {
+      localStorage.removeItem(ACCOUNT_TOKEN_KEY);
+      portalAccountToken = '';
+      return;
+    }
+    const data = await response.json();
+    if (!response.ok || !data?.account?.id || !data?.account?.username) {
+      throw new Error(data?.error || 'Could not restore your Portal session.');
+    }
+    portalAccount = data.account;
+    updateAccountButton();
+  } catch (error) {
+    console.warn('Portal account session could not be restored:', error);
+    updateAccountButton();
+  }
+}
+
+async function submitPortalAccount(event) {
+  event.preventDefault();
+  if (accountBusy) return;
+  const username = $('#accountUsername').value.trim();
+  const identity = $('#accountIdentity').value.trim();
+  const password = $('#accountPassword').value;
+  const registering = accountMode === 'register';
+
+  if (registering && !/^[A-Za-z0-9_]{3,20}$/.test(username)) {
+    setAccountStatus('Username must be 3–20 letters, numbers or underscores.', 'error');
+    $('#accountUsername').focus();
+    return;
+  }
+  if (registering && (identity.length > 254 || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(identity))) {
+    setAccountStatus('Enter a valid email address.', 'error');
+    $('#accountIdentity').focus();
+    return;
+  }
+  if (!registering && !identity) {
+    setAccountStatus('Enter your email or username.', 'error');
+    $('#accountIdentity').focus();
+    return;
+  }
+  if (password.length < 10 || password.length > 128) {
+    setAccountStatus('Password must be at least 10 characters and no more than 128.', 'error');
+    $('#accountPassword').focus();
+    return;
+  }
+
+  accountBusy = true;
+  const submit = $('#accountSubmit');
+  submit.disabled = true;
+  submit.textContent = registering ? 'Creating account…' : 'Signing in…';
+  setAccountStatus('Connecting securely to Portal…');
+
+  try {
+    const response = await fetch(registering ? '/api/accounts/register' : '/api/accounts/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(registering
+        ? { username, email: identity, password }
+        : { identity, password })
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || 'Portal could not complete this request.');
+    if (typeof data?.session?.token !== 'string' || !data?.account?.id || !data?.account?.username) {
+      throw new Error('Portal returned an incomplete account response. Please try again.');
+    }
+
+    try { localStorage.setItem(ACCOUNT_TOKEN_KEY, data.session.token); }
+    catch { throw new Error('This browser blocked local storage, so Portal could not save your sign-in.'); }
+    portalAccountToken = data.session.token;
+    portalAccount = data.account;
+    $('#accountPassword').value = '';
+    renderAccountDialog();
+    showToast(registering ? 'Portal account created.' : `Welcome back, ${portalAccount.username}.`);
+  } catch (error) {
+    setAccountStatus(error?.message || 'Account request failed. Check your connection and try again.', 'error');
+  } finally {
+    accountBusy = false;
+    submit.disabled = false;
+    if (!portalAccount) submit.textContent = registering ? 'Create account' : 'Sign in';
+  }
+}
+
+async function signOutPortalAccount() {
+  if (accountBusy) return;
+  accountBusy = true;
+  $('#signOutButton').disabled = true;
+  try {
+    if (portalAccountToken) {
+      await fetch('/api/accounts/logout', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${portalAccountToken}` }
+      }).catch(() => null);
+    }
+    localStorage.removeItem(ACCOUNT_TOKEN_KEY);
+    portalAccountToken = '';
+    portalAccount = null;
+    renderAccountDialog();
+    showToast('You have signed out of Portal.');
+  } catch {
+    setAccountStatus('This browser could not clear the saved session. Please try again.', 'error');
+  } finally {
+    accountBusy = false;
+    if ($('#signOutButton')) $('#signOutButton').disabled = false;
+  }
+}
+
+function wireAccount() {
+  $('#accountButton').addEventListener('click', openAccountDialog);
+  $('#closeAccountButton').addEventListener('click', closeAccountDialog);
+  document.querySelectorAll('[data-close-account]').forEach((el) => el.addEventListener('click', closeAccountDialog));
+  $('#loginTab').addEventListener('click', () => setAccountMode('login'));
+  $('#registerTab').addEventListener('click', () => setAccountMode('register'));
+  $('#accountForm').addEventListener('submit', submitPortalAccount);
+  $('#signOutButton').addEventListener('click', signOutPortalAccount);
+  $('#accountModal').addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') closeAccountDialog();
+  });
+  setAccountMode('login');
+  updateAccountButton();
+  void restorePortalAccount();
+}
 
 async function loadCatalog() {
   try {
@@ -248,14 +462,13 @@ function setView(view) {
   $('.creator-callout').hidden = view === 'about';
   $('#sectionTitle').textContent = view === 'library' ? 'Your library' : 'Discover games';
   document.querySelectorAll('[data-view]').forEach((button) => button.classList.toggle('active', button.dataset.view === view));
-  if (view === 'library') showToast('This preview lists sample and locally hosted worlds. Account sync is not connected yet.');
+  if (view === 'library') showToast('Your saved worlds are stored on this device in this preview.');
   if (view === 'about') $('#aboutSection').scrollIntoView({ behavior: 'smooth', block: 'center' });
   renderCatalog();
 }
 
 function wireNavigation() {
   document.querySelectorAll('[data-view]').forEach((button) => button.addEventListener('click', () => setView(button.dataset.view)));
-  $('#accountButton').addEventListener('click', () => showToast('Portal accounts are not connected in this browser preview yet.'));
   $('#searchInput').addEventListener('input', renderCatalog);
   $('#categoryRow').addEventListener('click', (event) => {
     const button = event.target.closest('[data-category]');
@@ -687,6 +900,7 @@ function wireInstall() {
 }
 
 wireNavigation();
+wireAccount();
 wirePlayerButtons();
 wireKeyboard();
 wireTouchAndLook();
