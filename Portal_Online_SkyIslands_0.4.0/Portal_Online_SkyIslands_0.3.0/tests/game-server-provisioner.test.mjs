@@ -45,6 +45,14 @@ test('builds one isolated free Render service configuration per game-server proc
   assert.equal(vars.PORTAL_SERVER_REGISTRATION_TOKEN, config.serverToken);
 });
 
+test('preview provisioning uses names that cannot collide with production servers', () => {
+  const payload = buildServicePayload({ ...config, environment: 'preview' }, { id: 'sky-islands-survival', title: 'Sky Islands' }, 1);
+  assert.equal(payload.name, 'portal-game-sky-islands-survival-preview-01');
+  const vars = Object.fromEntries(payload.envVars.map((item) => [item.key, item.value]));
+  assert.equal(vars.PORTAL_SERVER_PROCESS_ID, 'portal-sky-islands-survival-preview-01');
+  assert.equal(vars.PORTAL_PUBLIC_API_URL, config.publicApi);
+});
+
 test('provisioning defaults to dry-run and never sends the Render create request', async () => {
   const calls = [];
   const fetchImpl = async (url, options = {}) => {
