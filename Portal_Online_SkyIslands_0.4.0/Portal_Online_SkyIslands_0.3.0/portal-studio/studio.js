@@ -38,7 +38,7 @@
       entities.push({ id: Number(match[1]), active: match[2] === '1', name: unesc(match[3]), position: values.slice(0,3), rotation: values.slice(3,6), scale: values.slice(6,9), shape, color, material });
     }
     let terrain = { enabled: false, width: 17, depth: 17, cellSize: 2, heights: Array(289).fill(0) };
-    if (version === 2) {
+    if (version >= 2) {
       const section = lines[count]?.trim().split(/\s+/);
       if (!section || section[0] !== 'TERRAIN') throw new Error('Terrain section is missing.');
       const width = Number(section[2]), depth = Number(section[3]), cellSize = Number(section[4]);
