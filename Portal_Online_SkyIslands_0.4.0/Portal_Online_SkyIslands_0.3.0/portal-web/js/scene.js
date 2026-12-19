@@ -52,7 +52,7 @@ export function parseScene(text) {
   };
   if (take('scene header') !== 'CODEPILOT_SCENE') throw new Error('This is not a Portal-compatible .cpworld scene.');
   const version = Number(take('scene version'));
-  if (version !== 1 && version !== 2) throw new Error(`Unsupported scene version ${version}.`);
+  if (version !== 1 && version !== 2 && version !== 3) throw new Error(`Unsupported scene version ${version}.`);
   const count = Number(take('entity count'));
   if (!Number.isInteger(count) || count < 0 || count > MAX_ENTITIES) throw new Error('Scene contains an invalid or excessively large object count.');
   const entities = [];
@@ -64,9 +64,20 @@ export function parseScene(text) {
     for (let k = 0; k < 9; k++) values.push(finiteNumber(take('object transform'), 'object transform'));
     if (!Number.isSafeInteger(id) || id <= 0 || (active !== 0 && active !== 1) || !name) throw new Error(`Object ${n + 1} has invalid data.`);
     if (values.slice(6).some((v) => Math.abs(v) < 0.0001)) throw new Error(`Object "${name}" has a zero or invalid scale.`);
+    let shape='box',color=null,material='standard';
+    if(version>=3) {
+      shape=take('object shape');
+      color=[finiteNumber(take('object red channel'),'object colour'),finiteNumber(take('object green channel'),'object colour'),finiteNumber(take('object blue channel'),'object colour')];
+      material=take('object material');
+      if(!['box','sphere','cylinder','wedge'].includes(shape)) throw new Error(`Object "${name}" has an unsupported shape.`);
+      if(!((color.every(v=>v===-1)) || color.every(v=>v>=0&&v<=1))) throw new Error(`Object "${name}" has an invalid colour.`);
+      if(!['standard','matte','metal','glass','neon'].includes(material)) throw new Error(`Object "${name}" has an unsupported material.`);
+      if(color.every(v=>v===-1)) color=null;
+    }
     entities.push({
       id, active: active === 1, name,
-      position: values.slice(0, 3), rotation: values.slice(3, 6), scale: values.slice(6, 9)
+      position: values.slice(0, 3), rotation: values.slice(3, 6), scale: values.slice(6, 9),
+      shape,color,material
     });
   }
   const terrain = { enabled: false, width: 17, depth: 17, cellSize: 2, heights: new Array(17 * 17).fill(0) };
