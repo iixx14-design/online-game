@@ -178,6 +178,7 @@ export async function handleAccountRequest(req, res, pathname) {
       const body = await readJson(req);
       const identity = typeof body.identity === 'string' ? body.identity.trim().toLowerCase() : '';
       const password = typeof body.password === 'string' ? body.password : '';
+      if (!password || password.length > 128) { send(res, 400, { error: 'Enter a password of no more than 128 characters.' }); return true; }
       const result = await db.query(
         'SELECT id, username, email, created_at, password_hash FROM portal_accounts WHERE username_normalized=$1 OR email_normalized=$1 LIMIT 1',
         [identity]
