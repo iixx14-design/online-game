@@ -18,7 +18,7 @@ A mobile-friendly Portal browser game and WebSocket room server, prepared for a 
 
 ## Important scope
 
-This is a **friend-playtest prototype**, not a production public game platform. It has no Portal accounts, no chat or voice chat, no Byte wallet or purchases, no public matchmaking, and no persistent room storage. Room codes are private invite links, but anyone who receives a code can join that room. Use nicknames, not real names or contact details.
+This is a **friend-playtest prototype**, not a production public game platform. The account API and Player sign-in screens are now present, but require a configured PostgreSQL database. It still has no email verification or recovery, no chat or voice chat, no Byte wallet or purchases, no public matchmaking, and no persistent room storage. Room codes are private invite links, but anyone who receives a code can join that room. Use nicknames, not real names or contact details.
 
 Sky Islands Survival is a non-weapon island survival challenge. Players search caches for bridge blocks, build toward the centre and stay inside the shrinking safe area. Players who fall below the arena or remain outside the storm are eliminated. Floating-island maps no longer have an invisible world-wide floor. The server manages the round state and economy of bridge blocks, but player movement is still client-reported and is not suitable for competitive anti-cheat or public ranked play.
 
