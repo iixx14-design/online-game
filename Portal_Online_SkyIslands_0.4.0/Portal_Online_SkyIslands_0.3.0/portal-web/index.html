@@ -127,7 +127,11 @@
         </div>
         <button class="jump-button" id="jumpButton">JUMP</button>
       </div>
-      <div class="desktop-hint" id="desktopHint">WASD move <span>•</span> Space jump <span>•</span> Drag to look</div>
+      <div class="camera-zoom-controls" id="cameraZoomControls" aria-label="Camera zoom">
+        <button type="button" id="cameraZoomIn" aria-label="Zoom in" title="Zoom in">+</button>
+        <button type="button" id="cameraZoomOut" aria-label="Zoom out" title="Zoom out">−</button>
+      </div>
+      <div class="desktop-hint" id="desktopHint">WASD move <span>•</span> Space jump <span>•</span> Right-drag to look <span>•</span> Scroll to zoom</div>
       <div class="player-message" id="playerMessage" hidden></div>
     </section>
     <div class="player-bottom-bar">
