@@ -165,7 +165,7 @@ test('Render Portal Player keeps its touch controls and mobile account layout', 
 
 test('Portal PWA cache is versioned for the account and mobile player update', async () => {
   const sw = await readFile(new URL('../portal-web/service-worker.js', import.meta.url), 'utf8');
-  assert.match(sw, /portal-online-play-0\.4\.4/);
+  assert.match(sw, /portal-online-play-0\\.4\\.5/);
 });
 
 
@@ -223,7 +223,7 @@ test('Portal camera supports smoothed R15 orbit, wheel zoom, touch pinch and zoo
   assert.match(renderer, /smoothDampVector\(this\.cameraEye/);
   assert.match(renderer, /this\.cameraDistanceCurrent/);
   assert.match(renderer, /The avatar's 15 rig parts/);
-  assert.match(sw, /portal-online-play-0\.4\.4/);
+  assert.match(sw, /portal-online-play-0\\.4\\.5/);
 });
 
 test('creator preview itself uses separated R15-style limbs and torso segments', async () => {
@@ -244,13 +244,33 @@ test('camera reset restores zoom and smoothed orbit state', async () => {
   assert.match(renderer, /cameraDistanceCurrent = 7\.2/);
 });
 
-test('R15-style avatar uses connected capsule limbs, aligned walking joints and clothing sleeves', async () => {
+test('Portal player avatar uses fifteen distinct blocky R15-style body parts', async () => {
   const renderer = await readFile(new URL('../portal-web/js/renderer.js', import.meta.url), 'utf8');
-  assert.match(renderer, /function capsuleData\(\)/);
-  assert.match(renderer, /this\.capsule=createMesh\(gl,capsuleData\(\)\)/);
-  assert.match(renderer, /capsule\(center,\[width,length\+\.035,depth\],paint,-angle\)/);
-  assert.match(renderer, /const longSleeves=avatar\.torso==='torso-hoodie'\|\|avatar\.torso==='torso-bomber'/);
-  assert.match(renderer, /const lowerPaint=longSleeves\?shirt:skin/);
-  assert.match(renderer, /part\(\[0,\.475,0\],\[\.145,\.17,\.15\],skin\)/);
-  assert.match(renderer, /part\(\[ankle\[0\],ankle\[1\]-\.105,ankle\[2\]\+\.07\],\[\.205,\.035,\.29\],sole/);
+  assert.match(renderer, /Fifteen visible, block-shaped R15-style body pieces/);
+  assert.match(renderer, /part\(\[0,\.70,0\],\[\.46,\.40,\.38\],skin\)/);
+  assert.match(renderer, /part\(\[0,\.30,0\],\[\.54,\.40,\.30\],shirt\)/);
+  assert.match(renderer, /const shoulder=\[side\*\.305,\.34,0\]/);
+  assert.match(renderer, /const hip=\[side\*\.135,-\.105,0\]/);
+  assert.match(renderer, /const segment=\(anchor,length,angle,width,depth,paint\)/);
+  assert.doesNotMatch(renderer, /function capsuleData\(\)/);
+  assert.doesNotMatch(renderer, /this\.capsule/);
+});
+
+test('Portal mobile install is configured as a home-screen app on iOS and Android', async () => {
+  const html = await readFile(new URL('../portal-web/index.html', import.meta.url), 'utf8');
+  const app = await readFile(new URL('../portal-web/js/app.js', import.meta.url), 'utf8');
+  const css = await readFile(new URL('../portal-web/css/portal.css', import.meta.url), 'utf8');
+  const manifest = JSON.parse(await readFile(new URL('../portal-web/manifest.webmanifest', import.meta.url), 'utf8'));
+  const sw = await readFile(new URL('../portal-web/service-worker.js', import.meta.url), 'utf8');
+
+  assert.match(html, /apple-mobile-web-app-capable/);
+  assert.match(html, /apple-mobile-web-app-title/);
+  assert.match(app, /beforeinstallprompt/);
+  assert.match(app, /In Safari, tap Share, then choose Add to Home Screen/);
+  assert.match(app, /appinstalled/);
+  assert.equal(manifest.display, 'standalone');
+  assert.ok(manifest.display_override.includes('standalone'));
+  assert.match(css, /\.player-toolbar \{ height:54px;/);
+  assert.match(css, /\.jump-button \{ width:68px;/);
+  assert.match(sw, /portal-online-play-0\.4\.5/);
 });
