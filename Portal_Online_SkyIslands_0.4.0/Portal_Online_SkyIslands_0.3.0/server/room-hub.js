@@ -14,11 +14,11 @@ const SKY_CACHE_REWARD = 8;
 const SKY_MAX_BRIDGE_BLOCKS = 40;
 const AVATAR_DEFAULTS = Object.freeze({ face: 'face-classic', hair: 'hair-short', torso: 'torso-portal-tee', pants: 'pants-classic', accessory: 'accessory-none' });
 const AVATAR_ALLOWED = Object.freeze({
-  face: new Set(['face-classic']),
-  hair: new Set(['hair-short']),
-  torso: new Set(['torso-portal-tee']),
-  pants: new Set(['pants-classic']),
-  accessory: new Set(['accessory-none'])
+  face: new Set(['face-classic', 'face-wink']),
+  hair: new Set(['hair-short', 'hair-swept-starter']),
+  torso: new Set(['torso-portal-tee', 'torso-sky-tee']),
+  pants: new Set(['pants-classic', 'pants-olive-starter']),
+  accessory: new Set(['accessory-none', 'accessory-headband'])
 });
 const SKY_CACHE_LOCATIONS = Object.freeze([
   { id: 'west', position: [-20, 0.7, 3] },
