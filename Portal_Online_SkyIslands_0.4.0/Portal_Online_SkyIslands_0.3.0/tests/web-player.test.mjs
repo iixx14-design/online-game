@@ -246,7 +246,7 @@ test('camera reset restores zoom and smoothed orbit state', async () => {
 
 test('Portal player avatar uses fifteen distinct blocky R15-style body parts', async () => {
   const renderer = await readFile(new URL('../portal-web/js/renderer.js', import.meta.url), 'utf8');
-  assert.match(renderer, /Fifteen visible, block-shaped R15-style body pieces/);
+  assert.match(renderer, /The avatar's 15 rig parts are fifteen visible, block-shaped R15-style body pieces/);
   assert.match(renderer, /part\(\[0,\.70,0\],\[\.46,\.40,\.38\],skin\)/);
   assert.match(renderer, /part\(\[0,\.30,0\],\[\.54,\.40,\.30\],shirt\)/);
   assert.match(renderer, /const shoulder=\[side\*\.305,\.34,0\]/);
