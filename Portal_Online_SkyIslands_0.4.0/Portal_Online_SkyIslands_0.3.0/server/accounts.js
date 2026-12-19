@@ -329,7 +329,7 @@ export async function handleAccountRequest(req, res, pathname) {
       return true;
     }
 
-    const requestAction = pathname.match(/^\\/api\\/social\\/requests\\/([0-9a-f-]{36})\\/(accept|decline)$/i);
+    const requestAction = pathname.match(/^\/api\/social\/requests\/([0-9a-f-]{36})\/(accept|decline)$/i);
     if (requestAction && req.method === 'POST') {
       const accountId = await authenticatedAccountId(db, req);
       if (!accountId) { send(res, 401, { error: 'Sign in to manage friend requests.' }); return true; }
@@ -356,7 +356,7 @@ export async function handleAccountRequest(req, res, pathname) {
       return true;
     }
 
-    const friendMatch = pathname.match(/^\\/api\\/social\\/friends\\/([0-9a-f-]{36})$/i);
+    const friendMatch = pathname.match(/^\/api\/social\/friends\/([0-9a-f-]{36})$/i);
     if (friendMatch && req.method === 'DELETE') {
       const accountId = await authenticatedAccountId(db, req);
       if (!accountId) { send(res, 401, { error: 'Sign in to manage friends.' }); return true; }
