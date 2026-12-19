@@ -348,7 +348,7 @@ export class PortalRenderer {
       return end;
     };
 
-    // Fifteen visible, block-shaped R15-style body pieces:
+    // The avatar's 15 rig parts are fifteen visible, block-shaped R15-style body pieces:
     // Head + UpperTorso + LowerTorso, then UpperArm/LowerArm/Hand
     // and UpperLeg/LowerLeg/Foot on each side. All use the same
     // softly bevelled cuboid mesh so the silhouette stays blocky.
@@ -450,4 +450,5 @@ export class PortalRenderer {
     } else if(accessory==='accessory-halo'){
       part([0,1.075,0],[.49,.045,.46],accent);
     }
-  }}
+  }
+}
