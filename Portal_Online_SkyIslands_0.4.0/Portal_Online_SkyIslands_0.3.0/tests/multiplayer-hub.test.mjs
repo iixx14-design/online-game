@@ -172,3 +172,19 @@ test('server chat broadcasts safe messages and rejects links and contact details
   assert.equal(hub.sendChat(host, 'My email is player@example.com'), false);
   assert.match(host.last('chat_rejected').message, /email addresses/i);
 });
+
+
+test('public server browser hides Sky Islands rounds after the round has started', () => {
+  let now = 1000;
+  const hub = new RoomHub({ now: () => now });
+  const host = new FakePeer();
+  const friend = new FakePeer();
+  hub.createPublicRoom(host, 'Host', 'sky-islands-survival');
+  const code = host.last('room_created').roomCode;
+  assert.equal(hub.listPublicRooms('sky-islands-survival').length, 1);
+  hub.joinRoom(friend, code, 'Friend', 'sky-islands-survival');
+  now += 8000;
+  hub.tick();
+  assert.equal(host.last('game_state').gameState.phase, 'active');
+  assert.equal(hub.listPublicRooms('sky-islands-survival').length, 0);
+});
