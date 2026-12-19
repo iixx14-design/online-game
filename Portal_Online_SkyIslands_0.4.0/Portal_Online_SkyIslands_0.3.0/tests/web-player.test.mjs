@@ -290,7 +290,7 @@ test('Portal logo uses a deep navy pixel frame and a purple pixel swirl', async 
   assert.ok(icon.includes('stroke="#c04bff"'));
   assert.ok(icon.includes('shape-rendering="crispEdges"'));
   assert.equal(manifest.icons[0].src, './icons/portal.svg');
-  assert.ok(sw.includes('portal-online-play-0.4.9'));
+  assert.ok(sw.includes('portal-online-play-0.5.0'));
 });
 
 
@@ -306,5 +306,57 @@ test('Portal home hero uses the shared pixel Nether portal logo', async () => {
   assert.ok(css.includes('background:rgba(95,25,180,.2)'));
   assert.ok(!css.includes('border-color: rgba(75,211,234,.5)'));
   assert.ok(css.includes('background:#55119c'));
-  assert.ok(sw.includes('portal-online-play-0.4.9'));
+  assert.ok(sw.includes('portal-online-play-0.5.0'));
+});
+
+
+test('Portal has standalone Avatar and Friends pages and removes the About page', async () => {
+  const html = await readFile(new URL('../portal-web/index.html', import.meta.url), 'utf8');
+  const app = await readFile(new URL('../portal-web/js/app.js', import.meta.url), 'utf8');
+  const avatar = await readFile(new URL('../portal-web/js/avatar-creator.js', import.meta.url), 'utf8');
+
+  assert.match(html, /id="avatarView"/);
+  assert.match(html, /id="friendsView"/);
+  assert.match(html, /data-view="avatar"/);
+  assert.match(html, /data-view="friends"/);
+  assert.doesNotMatch(html, /data-view="about"|aboutSection|avatarModal/);
+  assert.match(app, /function openAvatarPage\\(\\)/);
+  assert.match(app, /function loadSocialData\\(\\)/);
+  assert.match(app, /\\/api\\/social\\/requests/);
+  assert.match(avatar, /const modal = \\$\\('#avatarView'\\)/);
+});
+
+test('Portal public server browser and Roblox-style in-game menu expose their actions', async () => {
+  const html = await readFile(new URL('../portal-web/index.html', import.meta.url), 'utf8');
+  const app = await readFile(new URL('../portal-web/js/app.js', import.meta.url), 'utf8');
+  const multiplayer = await readFile(new URL('../portal-web/js/multiplayer.js', import.meta.url), 'utf8');
+  const hub = await readFile(new URL('../server/room-hub.js', import.meta.url), 'utf8');
+  const server = await readFile(new URL('../server/server.js', import.meta.url), 'utf8');
+  const css = await readFile(new URL('../portal-web/css/portal.css', import.meta.url), 'utf8');
+  const sw = await readFile(new URL('../portal-web/service-worker.js', import.meta.url), 'utf8');
+
+  for (const id of ['serversView','serverList','createPublicServerButton','gameMenuButton','gameMenuOverlay','gamePlayerList','gameChatForm','resetCharacterButton','leaveExperienceButton']) {
+    assert.ok(html.includes('id="' + id + '"'), 'missing ' + id);
+  }
+  assert.match(app, /openServersForGame/);
+  assert.match(app, /function renderGamePlayerList\\(\\)/);
+  assert.match(app, /function sendGameChatMessage\\(event\\)/);
+  assert.match(app, /wireSocial\\(\\);/);
+  assert.match(multiplayer, /createPublicRoom\\(name, gameId\\)/);
+  assert.match(multiplayer, /sendChat\\(text\\)/);
+  assert.match(hub, /listPublicRooms\\(gameId/);
+  assert.match(hub, /sendChat\\(socket, rawText\\)/);
+  assert.match(server, /pathname === '\\/api\\/servers'/);
+  assert.match(css, /\\.game-menu-overlay/);
+  assert.match(css, /\\.social-columns/);
+  assert.match(sw, /portal-online-play-0\\.5\\.0/);
+});
+
+test('Portal account service creates persistent friend request and friendship tables', async () => {
+  const accounts = await readFile(new URL('../server/accounts.js', import.meta.url), 'utf8');
+  assert.match(accounts, /CREATE TABLE IF NOT EXISTS portal_friend_requests/);
+  assert.match(accounts, /CREATE TABLE IF NOT EXISTS portal_friends/);
+  assert.match(accounts, /pathname === '\\/api\\/social\\/friends'/);
+  assert.match(accounts, /portal_friend_requests/);
+  assert.match(accounts, /portal_friends/);
 });
