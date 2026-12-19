@@ -1,5 +1,6 @@
 import { createHash, randomBytes, scrypt as scryptCallback, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
+import { readFile } from 'node:fs/promises';
 const scrypt = promisify(scryptCallback);
 const SESSION_DAYS = 30;
 const MAX_BODY_BYTES = 16 * 1024;
@@ -50,6 +51,11 @@ export async function initializeAccounts() {
     );
     CREATE INDEX IF NOT EXISTS portal_sessions_account_idx ON portal_sessions(account_id);
     CREATE INDEX IF NOT EXISTS portal_sessions_expiry_idx ON portal_sessions(expires_at);
+    CREATE TABLE IF NOT EXISTS portal_avatars (
+      account_id UUID PRIMARY KEY REFERENCES portal_accounts(id) ON DELETE CASCADE,
+      selections JSONB NOT NULL,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
   `);
   return true;
 }
@@ -144,8 +150,28 @@ function bearer(req) {
   return match?.[1] || null;
 }
 
+
+async function authenticatedAccountId(db, req) {
+  const token = bearer(req);
+  if (!token) return null;
+  const result = await db.query(
+    'SELECT account_id FROM portal_sessions WHERE token_hash=$1 AND expires_at>NOW()',
+    [tokenHash(token)]
+  );
+  return result.rows[0]?.account_id || null;
+}
+
+let avatarCatalogPromise;
+async function readAvatarCatalog() {
+  if (!avatarCatalogPromise) {
+    avatarCatalogPromise = readFile(new URL('../portal-web/avatar-items.json', import.meta.url), 'utf8')
+      .then((source) => JSON.parse(source));
+  }
+  return avatarCatalogPromise;
+}
+
 export async function handleAccountRequest(req, res, pathname) {
-  if (!pathname.startsWith('/api/accounts/')) return false;
+  if (!pathname.startsWith('/api/accounts/') && !pathname.startsWith('/api/avatars/')) return false;
   try {
     const db = await database();
     if (!db) {
@@ -213,6 +239,45 @@ export async function handleAccountRequest(req, res, pathname) {
       const token = bearer(req);
       if (token) await db.query('DELETE FROM portal_sessions WHERE token_hash=$1', [tokenHash(token)]);
       send(res, 200, { ok: true });
+      return true;
+    }
+
+
+    if (pathname === '/api/avatars/me') {
+      const accountId = await authenticatedAccountId(db, req);
+      if (!accountId) { send(res, 401, { error: 'Sign in to manage your character.' }); return true; }
+      if (req.method === 'GET') {
+        const result = await db.query('SELECT selections, updated_at FROM portal_avatars WHERE account_id=$1', [accountId]);
+        const row = result.rows[0];
+        send(res, 200, { avatar: row?.selections || null, updatedAt: row?.updated_at || null });
+        return true;
+      }
+      if (req.method === 'PUT') {
+        const body = await readJson(req);
+        if (!body.selections || typeof body.selections !== 'object' || Array.isArray(body.selections)) {
+          send(res, 400, { error: 'Send a character selection for each body part.' });
+          return true;
+        }
+        const catalog = await readAvatarCatalog();
+        const selections = {};
+        for (const category of catalog.categories) {
+          const selectedId = body.selections[category];
+          const item = catalog.items.find((entry) => entry.id === selectedId && entry.category === category);
+          if (!item) { send(res, 400, { error: `Choose a valid ${category} item.` }); return true; }
+          if (!item.unlockedByDefault) {
+            send(res, 403, { error: `${item.name} is locked. Paid avatar items will be available when the Bytes marketplace launches.` });
+            return true;
+          }
+          selections[category] = item.id;
+        }
+        await db.query(
+          'INSERT INTO portal_avatars (account_id, selections, updated_at) VALUES ($1, $2, NOW()) ON CONFLICT (account_id) DO UPDATE SET selections=EXCLUDED.selections, updated_at=NOW()',
+          [accountId, JSON.stringify(selections)]
+        );
+        send(res, 200, { avatar: selections, saved: true });
+        return true;
+      }
+      send(res, 405, { error: 'Use GET to load or PUT to save your character.' });
       return true;
     }
 
