@@ -19,6 +19,11 @@
     "productName": "Portal Studio",
     "directories": { "output": "dist" },
     "files": ["main.cjs", "preload.cjs", "index.html", "studio.css", "studio.js", "editor-viewport.js", "playtest.html", "playtest.js"],
+    "extraResources": [
+      { "from": "../portal-web/js/scene.js", "to": "portal-web/js/scene.js" },
+      { "from": "../portal-web/js/player-runtime.js", "to": "portal-web/js/player-runtime.js" },
+      { "from": "../portal-web/js/renderer.js", "to": "portal-web/js/renderer.js" }
+    ],
     "win": { "target": ["nsis"] },
     "mac": { "target": ["dmg"] },
     "linux": { "target": ["AppImage"] }
