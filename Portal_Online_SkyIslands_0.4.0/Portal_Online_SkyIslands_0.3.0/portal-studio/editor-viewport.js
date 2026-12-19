@@ -391,6 +391,7 @@
           this.drag={
             x:event.clientX,y:event.clientY,moved:false,mode:'move',
             axis:axis.index,axisScreen:[vx/magnitude,vy/magnitude],pixelsPerUnit:magnitude,
+            pointerStartX:event.clientX,pointerStartY:event.clientY,
             startPosition:[...entity.position],entityId:entity.id
           };
         } else {
@@ -400,10 +401,10 @@
       canvas.addEventListener('pointermove',event=>{
         if(!this.drag) return;
         const dx=event.clientX-this.drag.x, dy=event.clientY-this.drag.y;
-        if(Math.abs(event.clientX-(this.drag.startX??this.drag.x))+Math.abs(event.clientY-(this.drag.startY??this.drag.y))>3) this.drag.moved=true;
+        if(Math.abs(event.clientX-(this.drag.startX??this.drag.pointerStartX??this.drag.x))+Math.abs(event.clientY-(this.drag.startY??this.drag.pointerStartY??this.drag.y))>3) this.drag.moved=true;
         if(this.drag.mode==='move') {
-          const totalX=event.clientX-(this.drag.pointerStartX??(this.drag.pointerStartX=this.drag.x));
-          const totalY=event.clientY-(this.drag.pointerStartY??(this.drag.pointerStartY=this.drag.y));
+          const totalX=event.clientX-this.drag.pointerStartX;
+          const totalY=event.clientY-this.drag.pointerStartY;
           const amount=(totalX*this.drag.axisScreen[0]+totalY*this.drag.axisScreen[1])/this.drag.pixelsPerUnit;
           const entity=this.lastScene?.entities.find(item=>item.id===this.drag.entityId);
           if(entity) {
