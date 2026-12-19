@@ -274,3 +274,19 @@ test('Portal mobile install is configured as a home-screen app on iOS and Androi
   assert.match(css, /\.jump-button \{ width:68px;/);
   assert.match(sw, /portal-online-play-0\.4\.5/);
 });
+
+test('Portal branding matches the original tilted purple doorway sketch', async () => {
+  const html = await readFile(new URL('../portal-web/index.html', import.meta.url), 'utf8');
+  const css = await readFile(new URL('../portal-web/css/portal.css', import.meta.url), 'utf8');
+  const icon = await readFile(new URL('../portal-web/icons/portal.svg', import.meta.url), 'utf8');
+  const manifest = JSON.parse(await readFile(new URL('../portal-web/manifest.webmanifest', import.meta.url), 'utf8'));
+  const sw = await readFile(new URL('../portal-web/service-worker.js', import.meta.url), 'utf8');
+
+  assert.match(html, /class="brand-mark"[^>]*><img src="\\.\\/icons\\/portal\\.svg"/);
+  assert.match(css, /\\.brand-mark img \\{ display:block/);
+  assert.match(icon, /fill="#17141C"/);
+  assert.match(icon, /fill="#8B72A8"/);
+  assert.match(icon, /M174 51 L373 88/);
+  assert.equal(manifest.icons[0].src, './icons/portal.svg');
+  assert.match(sw, /portal-online-play-0\\.4\\.6/);
+});
