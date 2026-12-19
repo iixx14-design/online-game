@@ -78,7 +78,7 @@ function makeRoomCode() {
 function makePlayerId() { return randomBytes(8).toString('hex'); }
 function cleanChatText(value) {
   if (typeof value !== 'string') return '';
-  return value.replace(/[\\u0000-\\u001f\\u007f]/g, ' ').replace(/\\s+/g, ' ').trim().slice(0, MAX_CHAT_LENGTH);
+  return value.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, MAX_CHAT_LENGTH);
 }
 function distanceXZ(a, b) { return Math.hypot(a[0] - b[0], a[2] - b[2]); }
 
