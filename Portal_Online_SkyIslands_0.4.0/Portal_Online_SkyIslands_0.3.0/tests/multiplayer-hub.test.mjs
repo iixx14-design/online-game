@@ -139,3 +139,36 @@ test('Sky Islands falling below the arena ends the round and announces the remai
   assert.equal(friend.last('player_eliminated').reason, 'fell');
   assert.equal(host.last('round_finished').winnerName, 'Host');
 });
+
+
+test('public server browser lists public rooms but hides private invite rooms', () => {
+  const hub = new RoomHub();
+  const privateHost = new FakePeer();
+  const publicHost = new FakePeer();
+  hub.createRoom(privateHost, 'Private Host', 'portal-first-world');
+  const publicCode = hub.createPublicRoom(publicHost, 'Public Host', 'portal-first-world');
+  const servers = hub.listPublicRooms('portal-first-world');
+  assert.equal(servers.length, 1);
+  assert.equal(servers[0].roomCode, publicHost.last('room_created').roomCode);
+  assert.equal(servers[0].playerCount, 1);
+  assert.notEqual(servers[0].roomCode, privateHost.last('room_created').roomCode);
+});
+
+test('server chat broadcasts safe messages and rejects links and contact details', () => {
+  let now = 2000;
+  const hub = new RoomHub({ now: () => now });
+  const host = new FakePeer();
+  const guest = new FakePeer();
+  hub.createPublicRoom(host, 'Host', 'portal-first-world');
+  const code = host.last('room_created').roomCode;
+  hub.joinRoom(guest, code, 'Guest', 'portal-first-world');
+  assert.equal(hub.sendChat(host, '  Hello everyone!  '), true);
+  assert.equal(host.last('chat_message').message.text, 'Hello everyone!');
+  assert.equal(guest.last('chat_message').message.playerName, 'Host');
+  now += 1000;
+  assert.equal(hub.sendChat(host, 'Visit https://example.com'), false);
+  assert.match(host.last('chat_rejected').message, /links/i);
+  now += 1000;
+  assert.equal(hub.sendChat(host, 'My email is player@example.com'), false);
+  assert.match(host.last('chat_rejected').message, /email addresses/i);
+});
