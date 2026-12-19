@@ -201,7 +201,7 @@ export class PortalRenderer {
     this.terrainCache=new WeakMap();
     this.cameraEye=null; this.cameraTarget=null;
     this.cameraVelocity=[0,0,0]; this.cameraTargetVelocity=[0,0,0];
-    this.cameraDistance=7.2;
+    this.cameraDistance=7.2; this.cameraDistanceCurrent=7.2; this.cameraAngles=null;
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.disable(gl.CULL_FACE);
     gl.useProgram(this.program.handle);
   }
@@ -250,8 +250,18 @@ export class PortalRenderer {
     gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
     gl.useProgram(this.program.handle);
     const target=[player.position[0],player.position[1]+(options.targetHeight ?? .62),player.position[2]];
-    const yaw=-player.yaw,pitch=player.pitch;
-    const distance=options.cameraDistance ?? this.cameraDistance;
+    const desiredYaw=-player.yaw,desiredPitch=player.pitch;
+    const angleFollow=1-Math.exp(-18*delta);
+    if(!this.cameraAngles) this.cameraAngles=[desiredYaw,desiredPitch];
+    else {
+      const yawDelta=Math.atan2(Math.sin(desiredYaw-this.cameraAngles[0]),Math.cos(desiredYaw-this.cameraAngles[0]));
+      this.cameraAngles[0]+=yawDelta*angleFollow;
+      this.cameraAngles[1]+=(desiredPitch-this.cameraAngles[1])*angleFollow;
+    }
+    const yaw=this.cameraAngles[0],pitch=this.cameraAngles[1];
+    const targetDistance=options.cameraDistance ?? this.cameraDistance;
+    this.cameraDistanceCurrent+=(targetDistance-this.cameraDistanceCurrent)*(1-Math.exp(-14*delta));
+    const distance=this.cameraDistanceCurrent;
     const cp=Math.cos(pitch);
     const desiredEye=[target[0]+Math.sin(yaw)*distance*cp,target[1]+Math.sin(pitch)*distance,target[2]+Math.cos(yaw)*distance*cp];
     if (!this.cameraEye || !this.cameraTarget) {
@@ -290,19 +300,34 @@ export class PortalRenderer {
   }
   drawAvatar(vp,player,paletteIndex = 0) {
     const p=player.position,yaw=player.facingYaw ?? player.yaw,phase=player.walkPhase||0;
-    const walk=player.grounded?Math.sin(phase)*.48:0;
+    const walk=player.grounded?Math.sin(phase)*.42:0;
     const avatar=player.avatar||{};
     const color=(hex,fallback=[.5,.5,.5,1])=>{
       if(!/^#[0-9a-f]{6}$/i.test(String(hex||''))) return fallback;
       return [1,3,5].map((offset)=>parseInt(hex.slice(offset,offset+2),16)/255).concat(1);
     };
-    const colors = {
-      skin: color(avatar.face==='face-sleepy'?'#E5B58E':'#D9A780',[.85,.64,.48,1]),
-      hair: color(({ 'hair-short':'#30263B','hair-swept':'#49352E','hair-spiky':'#25213A','hair-curly':'#6A4030','hair-swept-starter':'#49352E' })[avatar.hair] || '#30263B',[.13,.10,.18,1]),
-      shirt: color(({ 'torso-portal-tee':'#735BEE','torso-hoodie':'#239AB3','torso-bomber':'#292540','torso-sky-tee':'#239AB3' })[avatar.torso] || '#735BEE',[.45,.36,.93,1]),
-      pants: color(({ 'pants-classic':'#29344D','pants-cargo':'#53634E','pants-track':'#252A3D','pants-olive-starter':'#53634E' })[avatar.pants] || '#29344D',[.16,.20,.30,1]),
-      accent: color(({ 'torso-hoodie':'#B1F4F4','torso-bomber':'#72F4FF','torso-sky-tee':'#B1F4F4','pants-cargo':'#8D9A73','pants-track':'#B9AAFF' })[avatar.torso] || ({ 'pants-cargo':'#8D9A73','pants-track':'#B9AAFF' })[avatar.pants] || '#5ADCEB',[.35,.86,.92,1])
+    const hairColors={
+      'hair-short':'#30263B','hair-swept':'#49352E','hair-spiky':'#25213A',
+      'hair-curly':'#6A4030','hair-swept-starter':'#49352E'
     };
+    const shirtColors={
+      'torso-portal-tee':'#735BEE','torso-hoodie':'#239AB3',
+      'torso-bomber':'#292540','torso-sky-tee':'#239AB3'
+    };
+    const pantColors={
+      'pants-classic':'#29344D','pants-cargo':'#53634E',
+      'pants-track':'#252A3D','pants-olive-starter':'#53634E'
+    };
+    const accentColors={
+      'torso-portal-tee':'#5ADCEB','torso-hoodie':'#B1F4F4',
+      'torso-bomber':'#72F4FF','torso-sky-tee':'#B1F4F4',
+      'pants-cargo':'#8D9A73','pants-track':'#B9AAFF'
+    };
+    const skin=color(avatar.face==='face-sleepy'?'#E5B58E':'#D9A780',[.85,.64,.48,1]);
+    const hair=color(hairColors[avatar.hair]||'#30263B',[.13,.10,.18,1]);
+    const shirt=color(shirtColors[avatar.torso]||'#735BEE',[.45,.36,.93,1]);
+    const pants=color(pantColors[avatar.pants]||'#29344D',[.16,.20,.30,1]);
+    const accent=color(accentColors[avatar.torso]||accentColors[avatar.pants]||'#5ADCEB',[.35,.86,.92,1]);
     const dark=[.07,.09,.14,1];
     const rotate=(x,z)=>[x*Math.cos(yaw)+z*Math.sin(yaw),-x*Math.sin(yaw)+z*Math.cos(yaw)];
     const part=(offset,size,paint,rotationX=0,rotationZ=0)=>{
@@ -310,111 +335,107 @@ export class PortalRenderer {
       const pos=[p[0]+offsetX,p[1]+offset[1],p[2]+offsetZ];
       this.draw(this.cube,vp,this.modelFor(pos,[rotationX,yaw,rotationZ],size),paint);
     };
-    const endpoint=(anchor,length,angle)=>{
-      return [anchor[0],anchor[1]-Math.cos(angle)*length,anchor[2]+Math.sin(angle)*length];
-    };
-    const segment=(anchor,length,angle,width,depth,paint)=>{
-      const end=endpoint(anchor,length,angle);
+    const limbSegment=(anchor,length,angle,width,depth,paint)=>{
+      const end=[anchor[0],anchor[1]-Math.cos(angle)*length,anchor[2]+Math.sin(angle)*length];
       const center=[(anchor[0]+end[0])*.5,(anchor[1]+end[1])*.5,(anchor[2]+end[2])*.5];
-      part(center,[width,length+.035,depth],paint,angle);
+      part(center,[width,length,depth],paint,angle);
       return end;
     };
-    // Portal's custom 18-piece, R15-inspired body: separate torso, neck,
-    // shoulder caps, upper/lower arms, hands, upper/lower legs and feet.
-    const skin=colors.skin,shirt=colors.shirt,pants=colors.pants,hair=colors.hair,accent=colors.accent;
-    part([0,.69,0],[.34,.33,.31],skin);                         // 1 Head
-    part([0,.485,0],[.14,.13,.15],skin);                        // 2 Neck
-    part([0,.255,0],[.43,.39,.27],shirt);                       // 3 Upper torso
-    part([0,-.075,0],[.37,.27,.25],shirt);                      // 4 Lower torso
-    part([-.29,.38,0],[.20,.19,.25],shirt);                     // 5 Left shoulder
-    part([.29,.38,0],[.20,.19,.25],shirt);                      // 6 Right shoulder
+
+    // The avatar's 15 rig parts are Head, Upper/Lower Torso,
+    // and three parts for each arm and leg (Upper, Lower, Hand/Foot).
+    // Clothing trims and face details below are visual overlays, not joints.
+    part([0,.66,0],[.34,.33,.31],skin);                         // 1 Head
+    part([0,.265,0],[.43,.39,.27],shirt);                       // 2 UpperTorso
+    part([0,-.045,0],[.37,.25,.25],shirt);                      // 3 LowerTorso
 
     const arms=[];
     for(const side of [-1,1]){
-      const shoulder=[side*.36,.36,0];
-      const upperAngle=walk*(side===-1?1:-1)*.92;
-      const elbow=segment(shoulder,.285,upperAngle,.17,.19,skin);
-      const elbowAngle=upperAngle+Math.max(0,Math.sin(phase+(side===-1?0:Math.PI)))*.18;
-      const wrist=segment(elbow,.255,elbowAngle,.15,.16,skin);
-      part([wrist[0],wrist[1]-.065,wrist[2]],[.16,.14,.17],skin,elbowAngle);
-      arms.push({side,shoulder,elbow,wrist,upperAngle,elbowAngle});
+      const shoulder=[side*.275,.39,0];
+      const upperAngle=walk*(side===-1?1:-1)*.86;
+      const elbow=limbSegment(shoulder,.285,upperAngle,.155,.18,skin); // UpperArm
+      const lowerAngle=upperAngle+Math.max(0,Math.sin(phase+(side===-1?0:Math.PI)))*.12;
+      const wrist=limbSegment(elbow,.27,lowerAngle,.14,.16,skin); // LowerArm
+      part([wrist[0],wrist[1]-.055,wrist[2]+.012],[.145,.135,.16],skin,lowerAngle); // Hand
+      arms.push({side,shoulder,elbow,wrist,upperAngle,lowerAngle});
     }
     const legs=[];
     for(const side of [-1,1]){
-      const hip=[side*.115,-.18,0];
-      const upperAngle=walk*(side===-1?-1:1)*.8;
-      const knee=segment(hip,.31,upperAngle,.19,.21,pants);
-      const kneeAngle=upperAngle+(Math.max(0,Math.sin(phase+(side===-1?Math.PI:0)))*.45);
-      const ankle=segment(knee,.29,kneeAngle,.16,.18,pants);
-      part([ankle[0],ankle[1]-.055,ankle[2]+.065],[.20,.13,.29],pants,kneeAngle);
-      legs.push({side,hip,knee,ankle,upperAngle,kneeAngle});
+      const hip=[side*.115,-.17,0];
+      const upperAngle=walk*(side===-1?-1:1)*.78;
+      const knee=limbSegment(hip,.305,upperAngle,.18,.20,pants); // UpperLeg
+      const lowerAngle=upperAngle+Math.max(0,Math.sin(phase+(side===-1?Math.PI:0)))*.34;
+      const ankle=limbSegment(knee,.295,lowerAngle,.155,.17,pants); // LowerLeg
+      part([ankle[0],ankle[1]-.055,ankle[2]+.065],[.18,.12,.27],pants,lowerAngle); // Foot
+      legs.push({side,hip,knee,ankle,upperAngle,lowerAngle});
     }
 
-    // Layer details are separate meshes so the chosen clothing reads clearly.
+    // Distinct clothing details.
     if(avatar.torso==='torso-hoodie'){
-      part([0,-.13,.145],[.23,.11,.025],accent);
-      part([-.045,.32,.145],[.018,.12,.02],accent);
-      part([.045,.32,.145],[.018,.12,.02],accent);
+      part([0,.13,.142],[.22,.105,.025],accent);
+      part([-.05,.31,.141],[.018,.14,.022],accent);
+      part([.05,.31,.141],[.018,.14,.022],accent);
+      part([0,.46,-.105],[.22,.11,.08],shirt);
     } else if(avatar.torso==='torso-bomber'){
-      part([0,.23,.145],[.025,.39,.025],accent);
-      part([-.19,.34,.145],[.035,.10,.025],accent);
-      part([.19,.34,.145],[.035,.10,.025],accent);
+      part([0,.25,.142],[.022,.38,.025],accent);
+      part([-.18,.35,.142],[.045,.085,.025],accent);
+      part([.18,.35,.142],[.045,.085,.025],accent);
     } else {
-      part([0,.25,.145],[.12,.10,.025],accent);
+      part([0,.26,.142],[.12,.10,.025],accent);
     }
     if(avatar.pants==='pants-cargo'){
-      part([-.115,-.38,.11],[.07,.12,.025],colors.accent);
-      part([.115,-.38,.11],[.07,.12,.025],colors.accent);
+      part([-.115,-.37,.105],[.07,.12,.025],accent);
+      part([.115,-.37,.105],[.07,.12,.025],accent);
     } else if(avatar.pants==='pants-track'){
-      part([-.105,-.48,.105],[.025,.40,.025],accent);
-      part([.105,-.48,.105],[.025,.40,.025],accent);
+      part([-.105,-.40,.105],[.025,.34,.025],accent);
+      part([.105,-.40,.105],[.025,.34,.025],accent);
     }
 
-    // Hair silhouettes and facial features are independent of the body rig.
+    // Hair and face.
     const hairId=avatar.hair||'hair-short';
-    part([0,.885,-.015],[.36,.13,.34],hair);
+    part([0,.845,-.015],[.36,.13,.34],hair);
     if(hairId==='hair-swept'||hairId==='hair-swept-starter'){
-      part([-.12,.82,.12],[.19,.15,.18],hair,-.22);
+      part([-.12,.79,.12],[.19,.15,.18],hair,-.22);
     } else if(hairId==='hair-spiky'){
-      part([-.12,.99,0],[.12,.19,.12],hair,-.18);
-      part([0,1.005,0],[.12,.22,.12],hair,.08);
-      part([.12,.98,0],[.12,.17,.12],hair,.22);
+      part([-.12,.94,0],[.12,.19,.12],hair,-.18);
+      part([0,.955,0],[.12,.22,.12],hair,.08);
+      part([.12,.93,0],[.12,.17,.12],hair,.22);
     } else if(hairId==='hair-curly'){
-      part([-.16,.86,.03],[.15,.16,.16],hair);
-      part([.16,.86,.03],[.15,.16,.16],hair);
-      part([0,.96,-.02],[.18,.13,.18],hair);
+      part([-.16,.82,.03],[.15,.16,.16],hair);
+      part([.16,.82,.03],[.15,.16,.16],hair);
+      part([0,.92,-.02],[.18,.13,.18],hair);
     }
     if(avatar.face==='face-cool'){
-      part([-.075,.71,.163],[.12,.052,.045],dark);
-      part([.075,.71,.163],[.12,.052,.045],dark);
-      part([0,.712,.17],[.06,.025,.04],accent);
+      part([-.075,.675,.157],[.12,.052,.045],dark);
+      part([.075,.675,.157],[.12,.052,.045],dark);
+      part([0,.677,.17],[.06,.025,.04],accent);
     } else {
       if(avatar.face==='face-wink'){
-        part([-.075,.72,.163],[.055,.018,.02],dark);
-        part([.075,.72,.163],[.045,.055,.02],dark);
+        part([-.075,.685,.157],[.055,.018,.02],dark);
+        part([.075,.685,.157],[.045,.055,.02],dark);
       } else if(avatar.face==='face-sleepy'){
-        part([-.075,.72,.163],[.055,.018,.02],dark);
-        part([.075,.72,.163],[.055,.018,.02],dark);
+        part([-.075,.685,.157],[.055,.018,.02],dark);
+        part([.075,.685,.157],[.055,.018,.02],dark);
       } else {
-        part([-.075,.72,.163],[.045,.052,.02],dark);
-        part([.075,.72,.163],[.045,.052,.02],dark);
+        part([-.075,.685,.157],[.045,.052,.02],dark);
+        part([.075,.685,.157],[.045,.052,.02],dark);
       }
     }
-    part([0,.615,.166],[.10,.022,.02],dark);
+    part([0,.58,.16],[.10,.022,.02],dark);
 
-    // Individual accessories use head-relative placements.
+    // Independent accessories.
     const accessory=avatar.accessory||'accessory-none';
     if(accessory==='accessory-headband'){
-      part([0,.82,.16],[.36,.065,.045],accent);
+      part([0,.79,.155],[.36,.065,.045],accent);
     } else if(accessory==='accessory-cap'){
-      part([0,.94,-.015],[.40,.10,.38],accent);
-      part([0,.89,.16],[.32,.035,.18],dark);
+      part([0,.90,-.015],[.40,.10,.38],accent);
+      part([0,.85,.16],[.32,.035,.18],dark);
     } else if(accessory==='accessory-headphones'){
-      part([-.19,.69,0],[.075,.25,.27],accent);
-      part([.19,.69,0],[.075,.25,.27],accent);
-      part([0,.835,-.03],[.32,.045,.24],dark);
+      part([-.19,.65,0],[.075,.25,.27],accent);
+      part([.19,.65,0],[.075,.25,.27],accent);
+      part([0,.795,-.03],[.32,.045,.24],dark);
     } else if(accessory==='accessory-halo'){
-      part([0,1.08,0],[.46,.045,.46],accent);
+      part([0,1.02,0],[.46,.045,.46],accent);
     }
   }
 }
