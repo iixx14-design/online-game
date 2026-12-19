@@ -141,6 +141,7 @@ test('Render Portal Player exposes browser account registration and sign-in', as
   assert.match(html, /id="accountModal"/);
   assert.match(html, /id="accountForm"/);
   assert.match(html, /id="accountUsername"/);
+  assert.match(app, /fetch\(registering \? '\/api\/accounts\/register' : '\/api\/accounts\/login'/);
   assert.match(app, /fetch\('\/api\/accounts\/register'/);
   assert.match(app, /fetch\('\/api\/accounts\/login'/);
   assert.match(app, /fetch\('\/api\/accounts\/me'/);
