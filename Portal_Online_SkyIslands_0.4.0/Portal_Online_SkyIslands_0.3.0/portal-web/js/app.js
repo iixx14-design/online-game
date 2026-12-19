@@ -990,15 +990,48 @@ function wireTouchAndLook() {
 }
 
 function wireInstall() {
+  const installButton = $('#installButton');
+  const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent)
+    || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const isStandalone = window.matchMedia('(display-mode: standalone)').matches
+    || navigator.standalone === true;
+
+  if (isIOS && !isStandalone) {
+    installButton.hidden = false;
+    installButton.textContent = 'Add to Home';
+  }
+
   window.addEventListener('beforeinstallprompt', (event) => {
-    event.preventDefault(); deferredInstallPrompt = event; $('#installButton').hidden = false;
+    event.preventDefault();
+    deferredInstallPrompt = event;
+    installButton.textContent = 'Install';
+    installButton.hidden = false;
   });
-  $('#installButton').addEventListener('click', async () => {
-    if (!deferredInstallPrompt) { showToast('Use your browser menu and choose Add to Home Screen.'); return; }
-    deferredInstallPrompt.prompt(); await deferredInstallPrompt.userChoice; deferredInstallPrompt = null; $('#installButton').hidden = true;
+
+  installButton.addEventListener('click', async () => {
+    if (deferredInstallPrompt) {
+      deferredInstallPrompt.prompt();
+      await deferredInstallPrompt.userChoice;
+      deferredInstallPrompt = null;
+      installButton.hidden = true;
+      return;
+    }
+    if (isIOS) {
+      showToast('In Safari, tap Share, then choose Add to Home Screen to install Portal.');
+    } else {
+      showToast('Open your browser menu and choose Install app or Add to Home Screen.');
+    }
   });
+
+  window.addEventListener('appinstalled', () => {
+    deferredInstallPrompt = null;
+    installButton.hidden = true;
+    showToast('Portal has been added to your device.');
+  });
+
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
-    navigator.serviceWorker.register('./service-worker.js').catch((error) => console.warn('Portal offline shell was not registered:', error));
+    navigator.serviceWorker.register('./service-worker.js')
+      .catch((error) => console.warn('Portal offline shell was not registered:', error));
   }
 }
 
