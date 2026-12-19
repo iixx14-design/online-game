@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { configurePortalClient, createPortalPool, ensurePortalDbSchema } from '../server/db-pool.js';
 
-function withDatabaseEnv(values, run) {
+async function withDatabaseEnv(values, run) {
   const keys = ['DATABASE_URL', 'PORTAL_DB_SCHEMA'];
   const previous = Object.fromEntries(keys.map((key) => [key, process.env[key]]));
   for (const key of keys) {
@@ -10,7 +10,7 @@ function withDatabaseEnv(values, run) {
     else delete process.env[key];
   }
   try {
-    return run();
+    return await run();
   } finally {
     for (const key of keys) {
       if (previous[key] === undefined) delete process.env[key];
