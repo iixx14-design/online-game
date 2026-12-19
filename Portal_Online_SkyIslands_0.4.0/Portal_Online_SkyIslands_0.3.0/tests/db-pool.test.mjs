@@ -19,8 +19,8 @@ async function withDatabaseEnv(values, run) {
   }
 }
 
-test('preview DB configuration rejects unsafe schema names before opening a pool', () => {
-  withDatabaseEnv({
+test('preview DB configuration rejects unsafe schema names before opening a pool', async () => {
+  await withDatabaseEnv({
     DATABASE_URL: 'postgres://portal:unit-test@localhost/portal',
     PORTAL_DB_SCHEMA: 'portal_preview; DROP SCHEMA public'
   }, () => {
