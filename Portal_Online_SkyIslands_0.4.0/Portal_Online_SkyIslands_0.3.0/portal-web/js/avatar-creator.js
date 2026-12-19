@@ -113,7 +113,7 @@ function itemArtwork(item) {
 }
 
 export function initAvatarCreator({ getToken, onAvatarChanged = () => {} }) {
-  const modal = $('#avatarModal');
+  const modal = $('#avatarView');
   const tabs = $('#avatarSlotTabs');
   const options = $('#avatarOptionGrid');
   const preview = $('#avatarPreview');
@@ -334,7 +334,6 @@ export function initAvatarCreator({ getToken, onAvatarChanged = () => {} }) {
     }
   }
 
-  $('#editCharacterButton').addEventListener('click', () => { void open(); });
   $('#closeAvatarButton').addEventListener('click', close);
   document.querySelectorAll('[data-close-avatar]').forEach((el) => el.addEventListener('click', close));
   saveButton.addEventListener('click', save);
