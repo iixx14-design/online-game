@@ -1,0 +1,221 @@
+import { createHash, randomBytes, scrypt as scryptCallback, timingSafeEqual } from 'node:crypto';
+import { promisify } from 'node:util';
+import pg from 'pg';
+
+const { Pool } = pg;
+const scrypt = promisify(scryptCallback);
+const SESSION_DAYS = 30;
+const MAX_BODY_BYTES = 16 * 1024;
+const attempts = new Map();
+let pool;
+
+function database() {
+  if (!process.env.DATABASE_URL) return null;
+  if (!pool) pool = new Pool({
+    connectionString: process.env.DATABASE_URL,
+    ssl: process.env.NODE_ENV === 'production' ? { rejectUnauthorized: false } : undefined,
+    max: 5,
+    idleTimeoutMillis: 30_000,
+    connectionTimeoutMillis: 5_000,
+  });
+  return pool;
+}
+
+export async function initializeAccounts() {
+  const db = database();
+  if (!db) return false;
+  await db.query(`
+    CREATE TABLE IF NOT EXISTS portal_accounts (
+      id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+      username VARCHAR(20) NOT NULL,
+      username_normalized VARCHAR(20) NOT NULL UNIQUE,
+      email VARCHAR(254) NOT NULL,
+      email_normalized VARCHAR(254) NOT NULL UNIQUE,
+      password_hash TEXT NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+    CREATE TABLE IF NOT EXISTS portal_sessions (
+      id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+      account_id UUID NOT NULL REFERENCES portal_accounts(id) ON DELETE CASCADE,
+      token_hash CHAR(64) NOT NULL UNIQUE,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      expires_at TIMESTAMPTZ NOT NULL,
+      last_used_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+    CREATE INDEX IF NOT EXISTS portal_sessions_account_idx ON portal_sessions(account_id);
+    CREATE INDEX IF NOT EXISTS portal_sessions_expiry_idx ON portal_sessions(expires_at);
+  `);
+  return true;
+}
+
+function send(res, status, value) {
+  const body = Buffer.from(JSON.stringify(value));
+  res.writeHead(status, {
+    'content-type': 'application/json; charset=utf-8',
+    'content-length': body.length,
+    'cache-control': 'no-store',
+    'x-content-type-options': 'nosniff',
+    'referrer-policy': 'no-referrer',
+  });
+  res.end(body);
+}
+
+async function readJson(req) {
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > MAX_BODY_BYTES) throw Object.assign(new Error('Request too large.'), { status: 413 });
+    chunks.push(chunk);
+  }
+  try {
+    const value = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+    if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error();
+    return value;
+  } catch {
+    throw Object.assign(new Error('Send a valid JSON object.'), { status: 400 });
+  }
+}
+
+function rateLimited(req, route) {
+  const key = `${route}:${req.socket.remoteAddress || 'unknown'}`;
+  const now = Date.now();
+  let item = attempts.get(key);
+  if (!item || now - item.startedAt > 15 * 60_000) {
+    item = { startedAt: now, count: 0 };
+    attempts.set(key, item);
+  }
+  item.count += 1;
+  if (attempts.size > 5000) {
+    for (const [k, v] of attempts) if (now - v.startedAt > 15 * 60_000) attempts.delete(k);
+  }
+  return item.count > (route === 'register' ? 8 : 20);
+}
+
+async function passwordHash(password, salt = randomBytes(16)) {
+  const derived = await scrypt(password, salt, 64, { N: 16384, r: 8, p: 1 });
+  return `scrypt:${salt.toString('hex')}:${Buffer.from(derived).toString('hex')}`;
+}
+
+async function verifyPassword(password, encoded) {
+  const [scheme, saltHex, hashHex] = String(encoded).split(':');
+  if (scheme !== 'scrypt' || !/^[a-f0-9]{32}$/i.test(saltHex || '') || !/^[a-f0-9]{128}$/i.test(hashHex || '')) return false;
+  const actual = Buffer.from(await passwordHash(password, Buffer.from(saltHex, 'hex')).then(x => x.split(':')[2]), 'hex');
+  const expected = Buffer.from(hashHex, 'hex');
+  return timingSafeEqual(actual, expected);
+}
+
+function tokenHash(token) {
+  return createHash('sha256').update(token).digest('hex');
+}
+
+function validEmail(value) {
+  return typeof value === 'string' && value.length <= 254 &&
+    /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim());
+}
+
+function validUsername(value) {
+  return typeof value === 'string' && /^[A-Za-z0-9_]{3,20}$/.test(value.trim());
+}
+
+function publicAccount(row) {
+  return { id: row.id, username: row.username, email: row.email, createdAt: row.created_at };
+}
+
+async function createSession(db, accountId) {
+  const token = randomBytes(32).toString('base64url');
+  const expiresAt = new Date(Date.now() + SESSION_DAYS * 86400_000);
+  await db.query(
+    'INSERT INTO portal_sessions (account_id, token_hash, expires_at) VALUES ($1, $2, $3)',
+    [accountId, tokenHash(token), expiresAt]
+  );
+  return { token, expiresAt: expiresAt.toISOString() };
+}
+
+function bearer(req) {
+  const header = req.headers.authorization || '';
+  const match = /^Bearer ([A-Za-z0-9_-]{40,60})$/.exec(header);
+  return match?.[1] || null;
+}
+
+export async function handleAccountRequest(req, res, pathname) {
+  if (!pathname.startsWith('/api/accounts/')) return false;
+  const db = database();
+  if (!db) {
+    send(res, 503, { error: 'Accounts are not available yet: the persistent database is not configured.' });
+    return true;
+  }
+  try {
+    if (req.method === 'POST' && pathname === '/api/accounts/register') {
+      if (rateLimited(req, 'register')) { send(res, 429, { error: 'Too many registration attempts. Try again later.' }); return true; }
+      const body = await readJson(req);
+      const username = typeof body.username === 'string' ? body.username.trim() : '';
+      const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+      const password = body.password;
+      if (!validUsername(username)) { send(res, 400, { error: 'Username must be 3–20 characters and use letters, numbers or underscores.' }); return true; }
+      if (!validEmail(email)) { send(res, 400, { error: 'Enter a valid email address.' }); return true; }
+      if (typeof password !== 'string' || password.length < 10 || password.length > 128) {
+        send(res, 400, { error: 'Password must be at least 10 characters and no more than 128.' }); return true;
+      }
+      const hash = await passwordHash(password);
+      try {
+        const created = await db.query(
+          'INSERT INTO portal_accounts (username, username_normalized, email, email_normalized, password_hash) VALUES ($1,$2,$3,$4,$5) RETURNING id, username, email, created_at',
+          [username, username.toLowerCase(), email, email, hash]
+        );
+        const session = await createSession(db, created.rows[0].id);
+        send(res, 201, { account: publicAccount(created.rows[0]), session });
+      } catch (error) {
+        if (error.code === '23505') send(res, 409, { error: 'That username or email is already registered.' });
+        else throw error;
+      }
+      return true;
+    }
+
+    if (req.method === 'POST' && pathname === '/api/accounts/login') {
+      if (rateLimited(req, 'login')) { send(res, 429, { error: 'Too many login attempts. Try again later.' }); return true; }
+      const body = await readJson(req);
+      const identity = typeof body.identity === 'string' ? body.identity.trim().toLowerCase() : '';
+      const password = typeof body.password === 'string' ? body.password : '';
+      const result = await db.query(
+        'SELECT id, username, email, created_at, password_hash FROM portal_accounts WHERE username_normalized=$1 OR email_normalized=$1 LIMIT 1',
+        [identity]
+      );
+      const row = result.rows[0];
+      const valid = row ? await verifyPassword(password, row.password_hash) : await verifyPassword(password || 'invalid-password-placeholder', 'scrypt:00000000000000000000000000000000:' + '0'.repeat(128));
+      if (!row || !valid) { send(res, 401, { error: 'Email/username or password is incorrect.' }); return true; }
+      const session = await createSession(db, row.id);
+      send(res, 200, { account: publicAccount(row), session });
+      return true;
+    }
+
+    if (req.method === 'GET' && pathname === '/api/accounts/me') {
+      const token = bearer(req);
+      if (!token) { send(res, 401, { error: 'Sign in to continue.' }); return true; }
+      const result = await db.query(
+        'SELECT a.id, a.username, a.email, a.created_at FROM portal_sessions s JOIN portal_accounts a ON a.id=s.account_id WHERE s.token_hash=$1 AND s.expires_at>NOW()',
+        [tokenHash(token)]
+      );
+      if (!result.rows[0]) { send(res, 401, { error: 'Your session has expired. Please sign in again.' }); return true; }
+      await db.query('UPDATE portal_sessions SET last_used_at=NOW() WHERE token_hash=$1', [tokenHash(token)]);
+      send(res, 200, { account: publicAccount(result.rows[0]) });
+      return true;
+    }
+
+    if (req.method === 'POST' && pathname === '/api/accounts/logout') {
+      const token = bearer(req);
+      if (token) await db.query('DELETE FROM portal_sessions WHERE token_hash=$1', [tokenHash(token)]);
+      send(res, 200, { ok: true });
+      return true;
+    }
+
+    send(res, 404, { error: 'Account endpoint not found.' });
+    return true;
+  } catch (error) {
+    if (error?.status) { send(res, error.status, { error: error.message }); return true; }
+    console.error('Account request failed:', error);
+    send(res, 500, { error: 'The account request could not be completed.' });
+    return true;
+  }
+}
