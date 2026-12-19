@@ -56,6 +56,25 @@ export async function initializeAccounts() {
       selections JSONB NOT NULL,
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
+    CREATE TABLE IF NOT EXISTS portal_friend_requests (
+      id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+      sender_id UUID NOT NULL REFERENCES portal_accounts(id) ON DELETE CASCADE,
+      recipient_id UUID NOT NULL REFERENCES portal_accounts(id) ON DELETE CASCADE,
+      status VARCHAR(12) NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','accepted','declined')),
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      CHECK (sender_id <> recipient_id),
+      UNIQUE (sender_id, recipient_id)
+    );
+    CREATE INDEX IF NOT EXISTS portal_friend_requests_incoming_idx
+      ON portal_friend_requests(recipient_id, status, created_at DESC);
+    CREATE TABLE IF NOT EXISTS portal_friends (
+      account_a UUID NOT NULL REFERENCES portal_accounts(id) ON DELETE CASCADE,
+      account_b UUID NOT NULL REFERENCES portal_accounts(id) ON DELETE CASCADE,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      PRIMARY KEY (account_a, account_b),
+      CHECK (account_a < account_b)
+    );
+    CREATE INDEX IF NOT EXISTS portal_friends_account_b_idx ON portal_friends(account_b);
   `);
   return true;
 }
@@ -171,7 +190,7 @@ async function readAvatarCatalog() {
 }
 
 export async function handleAccountRequest(req, res, pathname) {
-  if (!pathname.startsWith('/api/accounts/') && !pathname.startsWith('/api/avatars/')) return false;
+  if (!pathname.startsWith('/api/accounts/') && !pathname.startsWith('/api/avatars/') && !pathname.startsWith('/api/social/')) return false;
   try {
     const db = await database();
     if (!db) {
@@ -239,6 +258,115 @@ export async function handleAccountRequest(req, res, pathname) {
       const token = bearer(req);
       if (token) await db.query('DELETE FROM portal_sessions WHERE token_hash=$1', [tokenHash(token)]);
       send(res, 200, { ok: true });
+      return true;
+    }
+
+    if (pathname === '/api/social/friends' && req.method === 'GET') {
+      const accountId = await authenticatedAccountId(db, req);
+      if (!accountId) { send(res, 401, { error: 'Sign in to see your friends.' }); return true; }
+      const [friends, incoming, outgoing] = await Promise.all([
+        db.query(`
+          SELECT a.id, a.username, f.created_at AS "since"
+          FROM portal_friends f
+          JOIN portal_accounts a ON a.id = CASE WHEN f.account_a=$1 THEN f.account_b ELSE f.account_a END
+          WHERE f.account_a=$1 OR f.account_b=$1
+          ORDER BY a.username_normalized
+        `, [accountId]),
+        db.query(`
+          SELECT r.id, a.id AS "accountId", a.username, r.created_at AS "sentAt"
+          FROM portal_friend_requests r
+          JOIN portal_accounts a ON a.id=r.sender_id
+          WHERE r.recipient_id=$1 AND r.status='pending'
+          ORDER BY r.created_at DESC
+        `, [accountId]),
+        db.query(`
+          SELECT r.id, a.id AS "accountId", a.username, r.created_at AS "sentAt"
+          FROM portal_friend_requests r
+          JOIN portal_accounts a ON a.id=r.recipient_id
+          WHERE r.sender_id=$1 AND r.status='pending'
+          ORDER BY r.created_at DESC
+        `, [accountId])
+      ]);
+      send(res, 200, { friends: friends.rows, incoming: incoming.rows, outgoing: outgoing.rows });
+      return true;
+    }
+
+    if (req.method === 'POST' && pathname === '/api/social/requests') {
+      const accountId = await authenticatedAccountId(db, req);
+      if (!accountId) { send(res, 401, { error: 'Sign in to send a friend request.' }); return true; }
+      if (rateLimited(req, 'friend_request')) { send(res, 429, { error: 'Too many friend requests. Try again later.' }); return true; }
+      const body = await readJson(req);
+      const username = typeof body.username === 'string' ? body.username.trim() : '';
+      if (!validUsername(username)) { send(res, 400, { error: 'Enter a username with 3–20 letters, numbers or underscores.' }); return true; }
+      const target = await db.query(
+        'SELECT id, username FROM portal_accounts WHERE username_normalized=$1',
+        [username.toLowerCase()]
+      );
+      const recipient = target.rows[0];
+      if (!recipient) { send(res, 404, { error: 'No Portal account has that username.' }); return true; }
+      if (recipient.id === accountId) { send(res, 400, { error: 'You cannot add yourself.' }); return true; }
+      const pair = await db.query(
+        'SELECT 1 FROM portal_friends WHERE account_a=LEAST($1::uuid,$2::uuid) AND account_b=GREATEST($1::uuid,$2::uuid)',
+        [accountId, recipient.id]
+      );
+      if (pair.rowCount) { send(res, 409, { error: 'You are already friends.' }); return true; }
+      const reverse = await db.query(
+        `SELECT id FROM portal_friend_requests
+         WHERE sender_id=$1 AND recipient_id=$2 AND status='pending'`,
+        [recipient.id, accountId]
+      );
+      if (reverse.rowCount) { send(res, 409, { error: `${recipient.username} has already sent you a request. Accept it in Friend Requests.` }); return true; }
+      const inserted = await db.query(`
+        INSERT INTO portal_friend_requests (sender_id, recipient_id, status)
+        VALUES ($1,$2,'pending')
+        ON CONFLICT (sender_id, recipient_id) DO UPDATE
+          SET status='pending', created_at=NOW()
+          WHERE portal_friend_requests.status='declined'
+        RETURNING id, created_at
+      `, [accountId, recipient.id]);
+      if (!inserted.rowCount) { send(res, 409, { error: 'A friend request is already waiting for this person.' }); return true; }
+      send(res, 201, { request: { id: inserted.rows[0].id, username: recipient.username, sentAt: inserted.rows[0].created_at } });
+      return true;
+    }
+
+    const requestAction = pathname.match(/^\\/api\\/social\\/requests\\/([0-9a-f-]{36})\\/(accept|decline)$/i);
+    if (requestAction && req.method === 'POST') {
+      const accountId = await authenticatedAccountId(db, req);
+      if (!accountId) { send(res, 401, { error: 'Sign in to manage friend requests.' }); return true; }
+      const [, requestId, action] = requestAction;
+      const updated = await db.query(
+        `UPDATE portal_friend_requests
+         SET status=$1
+         WHERE id=$2 AND recipient_id=$3 AND status='pending'
+         RETURNING sender_id, recipient_id`,
+        [action === 'accept' ? 'accepted' : 'declined', requestId, accountId]
+      );
+      if (!updated.rowCount) { send(res, 404, { error: 'That friend request is no longer available.' }); return true; }
+      if (action === 'accept') {
+        const { sender_id: senderId, recipient_id: recipientId } = updated.rows[0];
+        await db.query(`
+          INSERT INTO portal_friends (account_a, account_b)
+          VALUES (LEAST($1::uuid,$2::uuid), GREATEST($1::uuid,$2::uuid))
+          ON CONFLICT DO NOTHING
+        `, [senderId, recipientId]);
+        send(res, 200, { accepted: true });
+      } else {
+        send(res, 200, { declined: true });
+      }
+      return true;
+    }
+
+    const friendMatch = pathname.match(/^\\/api\\/social\\/friends\\/([0-9a-f-]{36})$/i);
+    if (friendMatch && req.method === 'DELETE') {
+      const accountId = await authenticatedAccountId(db, req);
+      if (!accountId) { send(res, 401, { error: 'Sign in to manage friends.' }); return true; }
+      const friendId = friendMatch[1];
+      if (friendId === accountId) { send(res, 400, { error: 'Invalid friend account.' }); return true; }
+      const removed = await db.query(
+        'DELETE FROM portal_friends WHERE account_a=LEAST($1::uuid,$2::uuid) AND account_b=GREATEST($1::uuid,$2::uuid)',
+        [accountId, friendId]
+      );
+      send(res, removed.rowCount ? 200 : 404, removed.rowCount ? { removed: true } : { error: 'Friend not found.' });
       return true;
     }
 
