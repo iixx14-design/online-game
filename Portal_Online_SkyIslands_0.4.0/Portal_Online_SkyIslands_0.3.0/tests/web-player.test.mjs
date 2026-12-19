@@ -223,7 +223,7 @@ test('Portal camera supports smoothed R15 orbit, wheel zoom, touch pinch and zoo
   assert.match(renderer, /smoothDampVector\(this\.cameraEye/);
   assert.match(renderer, /this\.cameraDistanceCurrent/);
   assert.match(renderer, /The avatar's 15 rig parts/);
-  assert.match(sw, /portal-online-play-0\.4\.8/);
+  assert.match(sw, /portal-online-play-0\.4\.9/);
 });
 
 test('creator preview itself uses separated R15-style limbs and torso segments', async () => {
@@ -272,7 +272,7 @@ test('Portal mobile install is configured as a home-screen app on iOS and Androi
   assert.ok(manifest.display_override.includes('standalone'));
   assert.match(css, /\.player-toolbar \{ height:54px;/);
   assert.match(css, /\.jump-button \{ width:68px;/);
-  assert.match(sw, /portal-online-play-0\.4\.8/);
+  assert.match(sw, /portal-online-play-0\.4\.9/);
 });
 
 test('Portal logo uses a deep navy pixel frame and a purple pixel swirl', async () => {
@@ -290,7 +290,7 @@ test('Portal logo uses a deep navy pixel frame and a purple pixel swirl', async 
   assert.ok(icon.includes('stroke="#c04bff"'));
   assert.ok(icon.includes('shape-rendering="crispEdges"'));
   assert.equal(manifest.icons[0].src, './icons/portal.svg');
-  assert.ok(sw.includes('portal-online-play-0.4.8'));
+  assert.ok(sw.includes('portal-online-play-0.4.9'));
 });
 
 
