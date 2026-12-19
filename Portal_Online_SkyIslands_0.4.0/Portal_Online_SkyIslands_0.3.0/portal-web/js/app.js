@@ -156,7 +156,10 @@ async function syncPortalCharacter(openCreatorWhenMissing = false) {
   try {
     const hasCharacter = await avatarCreator.refresh();
     updateAccountCharacterButton();
-    if (openCreatorWhenMissing && !hasCharacter) openAvatarPage();
+    if (openCreatorWhenMissing && !hasCharacter) {
+      closeAccountDialog();
+      openAvatarPage();
+    }
     return hasCharacter;
   } catch (error) {
     console.warn('Portal character profile could not be loaded:', error);
