@@ -2,11 +2,10 @@ import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import pg from 'pg';
+import { createPortalPool, ensurePortalDbSchema } from './db-pool.js';
 
-const { Pool } = pg;
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const pool = process.env.DATABASE_URL ? new Pool({ connectionString: process.env.DATABASE_URL, max: 8, idleTimeoutMillis: 30_000, connectionTimeoutMillis: 5_000 }) : null;
+const pool = createPortalPool({ max: 8 });
 const SESSION_COOKIE = 'portal_session';
 const hash = (value) => createHash('sha256').update(value).digest();
 const platformAttempts = new Map();
@@ -45,6 +44,7 @@ async function ensureSchema() {
     schemaInitialization = (async () => {
       const client = await pool.connect(); let locked = false;
       try {
+        await ensurePortalDbSchema(client);
         await client.query("SELECT pg_advisory_lock(hashtext('portal_platform_schema_v1'))"); locked = true;
         if (!schemaReady) {
           const sql = await readFile(path.join(ROOT, 'migrations', '002_portal_services.sql'), 'utf8');
