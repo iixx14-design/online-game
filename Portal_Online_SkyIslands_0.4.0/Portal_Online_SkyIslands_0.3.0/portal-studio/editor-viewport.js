@@ -412,8 +412,7 @@
             this.onTransform?.(entity);
             this.render(this.lastScene,this.lastSelected);
           }
-        } else if(Math.abs(dx)+Math.abs(dy)>0) {
-          this.drag.moved=true;
+        } else if(this.drag.moved) {
           if(this.drag.mode==='orbit') {
             this.yaw-=dx*.008;
             this.pitch=Math.max(.08,Math.min(1.48,this.pitch+dy*.008));
