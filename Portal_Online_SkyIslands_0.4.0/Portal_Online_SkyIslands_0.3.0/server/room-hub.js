@@ -12,6 +12,8 @@ const SKY_STORM_DELAY_MS = 90_000;
 const SKY_ROUND_LIMIT_MS = 300_000;
 const SKY_CACHE_REWARD = 8;
 const SKY_MAX_BRIDGE_BLOCKS = 40;
+const MAX_CHAT_LENGTH = 180;
+const MAX_CHAT_HISTORY = 40;
 const AVATAR_DEFAULTS = Object.freeze({ face: 'face-classic', hair: 'hair-short', torso: 'torso-portal-tee', pants: 'pants-classic', accessory: 'accessory-none' });
 const AVATAR_ALLOWED = Object.freeze({
   face: new Set(['face-classic', 'face-wink']),
@@ -74,6 +76,10 @@ function makeRoomCode() {
 }
 
 function makePlayerId() { return randomBytes(8).toString('hex'); }
+function cleanChatText(value) {
+  if (typeof value !== 'string') return '';
+  return value.replace(/[\\u0000-\\u001f\\u007f]/g, ' ').replace(/\\s+/g, ' ').trim().slice(0, MAX_CHAT_LENGTH);
+}
 function distanceXZ(a, b) { return Math.hypot(a[0] - b[0], a[2] - b[2]); }
 
 function playerView(player) {
@@ -116,7 +122,7 @@ export class RoomHub {
     this.nextColor = 0;
   }
 
-  createRoom(socket, rawName, rawGameId) {
+  createRoom(socket, rawName, rawGameId, isPublic = false) {
     if (this.rooms.size >= this.maxRooms) return this.#error(socket, 'The Portal room service is full. Try again later.');
     const gameId = safeGameId(rawGameId);
     if (!gameId) return this.#error(socket, 'Choose a game from the Portal catalogue first.');
@@ -126,7 +132,7 @@ export class RoomHub {
     while (this.rooms.has(roomCode)) roomCode = makeRoomCode();
     const now = this.now();
     const room = {
-      roomCode, gameId, createdAt: now, players: new Map(), nextSpawnIndex: 0,
+      roomCode, gameId, createdAt: now, isPublic: Boolean(isPublic), chat: [], players: new Map(), nextSpawnIndex: 0,
       sky: gameId === SKY_GAME_ID ? newSkyState(now) : null
     };
     this.rooms.set(roomCode, room);
@@ -139,6 +145,55 @@ export class RoomHub {
       players: [...room.players.values()].map(playerView), gameState: this.#skyView(room)
     });
     return roomCode;
+  }
+
+  createPublicRoom(socket, rawName, rawGameId) {
+    return this.createRoom(socket, rawName, rawGameId, true);
+  }
+
+  listPublicRooms(gameId = '') {
+    const wantedGame = safeGameId(gameId);
+    return [...this.rooms.values()]
+      .filter((room) => room.isPublic && (!wantedGame || room.gameId === wantedGame))
+      .filter((room) => room.players.size < (room.sky ? Math.min(this.maxPlayers, 4) : this.maxPlayers))
+      .sort((a, b) => a.createdAt - b.createdAt)
+      .map((room) => ({
+        roomCode: room.roomCode,
+        gameId: room.gameId,
+        playerCount: room.players.size,
+        maxPlayers: room.sky ? Math.min(this.maxPlayers, 4) : this.maxPlayers,
+        createdAt: room.createdAt
+      }));
+  }
+
+  sendChat(socket, rawText) {
+    const context = this.#getMember(socket);
+    if (!context) return false;
+    const { room, player } = context;
+    const text = cleanChatText(rawText);
+    if (!text) return this.#send(socket, { type: 'chat_rejected', message: 'Type a message first.' });
+    if (text.length > MAX_CHAT_LENGTH) return this.#send(socket, { type: 'chat_rejected', message: 'Chat messages must be 180 characters or fewer.' });
+    if (/(https?:\\/\\/|www\\.)/i.test(text) || /[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}/i.test(text) || /(?:\\+?\\d[\\d ()-]{7,}\\d)/.test(text)) {
+      return this.#send(socket, { type: 'chat_rejected', message: 'For safety, Portal chat does not allow links, email addresses or phone numbers.' });
+    }
+    const now = this.now();
+    player.chatTimes = (player.chatTimes || []).filter((time) => now - time < 10_000);
+    if (now - (player.lastChatAt || 0) < 800 || player.chatTimes.length >= 6) {
+      return this.#send(socket, { type: 'chat_rejected', message: 'You are sending messages too quickly. Please slow down.' });
+    }
+    player.lastChatAt = now;
+    player.chatTimes.push(now);
+    const message = {
+      id: randomBytes(6).toString('hex'),
+      playerId: player.playerId,
+      playerName: player.name,
+      text,
+      sentAt: now
+    };
+    room.chat.push(message);
+    if (room.chat.length > MAX_CHAT_HISTORY) room.chat.splice(0, room.chat.length - MAX_CHAT_HISTORY);
+    this.#broadcast(room, { type: 'chat_message', message });
+    return true;
   }
 
   joinRoom(socket, rawRoomCode, rawName, rawGameId) {
@@ -397,7 +452,7 @@ export class RoomHub {
       socket, playerId, name: cleanName(name), colorIndex: this.nextColor++ % 6,
       spawnIndex: 0,
       state: { position: [0, 0.9, 5], yaw: 0, pitch: 0.22, walkPhase: 0, grounded: true },
-      lastStateAt: 0, alive: true, blocks: 0, outsideSince: null
+      lastStateAt: 0, alive: true, blocks: 0, outsideSince: null, lastChatAt: 0, chatTimes: []
     };
   }
 
