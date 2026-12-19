@@ -173,7 +173,7 @@ async function submitPortalAccount(event) {
     $('#accountUsername').focus();
     return;
   }
-  if (registering && (identity.length > 254 || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(identity))) {
+  if (registering && (identity.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(identity))) {
     setAccountStatus('Enter a valid email address.', 'error');
     $('#accountIdentity').focus();
     return;
