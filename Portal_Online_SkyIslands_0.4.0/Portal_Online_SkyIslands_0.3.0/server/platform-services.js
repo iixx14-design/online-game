@@ -178,10 +178,10 @@ function validScene(value) {
   const entities = value.entities ?? value.objects;
   return Array.isArray(entities) && entities.length <= 20_000 && entities.every((item) => item && typeof item === 'object' && !Array.isArray(item));
 }
-function sceneToCpworld(value) {
+export function sceneToCpworld(value) {
   const quote = (text) => JSON.stringify(String(text)).slice(1, -1);
   const entities = value.entities ?? value.objects ?? [];
-  const rows = ['CODEPILOT_SCENE 2', String(entities.length)];
+  const rows = ['CODEPILOT_SCENE 3', String(entities.length)];
   entities.forEach((item, index) => {
     const id = Number(item.id ?? index + 1);
     const position = Array.isArray(item.position) ? item.position : [0, 0, 0];
@@ -189,7 +189,15 @@ function sceneToCpworld(value) {
     const scale = Array.isArray(item.scale) ? item.scale : Array.isArray(item.size) ? item.size : [3, 3, 3];
     const values = [...position, ...rotation, ...scale];
     if (!Number.isSafeInteger(id) || id < 1 || values.length !== 9 || values.some((n) => !Number.isFinite(Number(n))) || scale.some((n) => Number(n) <= 0)) throw new Error('Published scene contains invalid object transforms.');
-    rows.push([id, item.active === false ? 0 : 1, '"' + quote(item.name || ('Part ' + id)) + '"', ...values.map((n) => Number(n).toString())].join(' '));
+    const shape = item.shape ?? 'box';
+    const material = item.material ?? 'standard';
+    const color = item.color == null ? [-1,-1,-1] : item.color;
+    if (!['box','sphere','cylinder','wedge'].includes(shape)) throw new Error('Published scene contains an unsupported object shape.');
+    if (!['standard','matte','metal','glass','neon'].includes(material)) throw new Error('Published scene contains an unsupported object material.');
+    if (!Array.isArray(color) || color.length !== 3 || color.some((channel) => !Number.isFinite(Number(channel)) || !(color.every((v) => Number(v) === -1) || (Number(channel) >= 0 && Number(channel) <= 1)))) throw new Error('Published scene contains an invalid object colour.');
+    const appearanceColor = color.every((channel) => Number(channel) === -1) ? [-1,-1,-1] : color.map((channel) => Number(channel));
+    rows.push([id, item.active === false ? 0 : 1, '"' + quote(item.name || ('Part ' + id)) + '"',
+      ...values.map((n) => Number(n).toString()), shape, ...appearanceColor.map((n) => Number(n).toString()), material].join(' '));
   });
   const terrain = value.terrain || { enabled: false, width: 17, depth: 17, cellSize: 2, heights: Array(289).fill(0) };
   const width = Number(terrain.width || 17), depth = Number(terrain.depth || 17), cellSize = Number(terrain.cellSize || 2);
