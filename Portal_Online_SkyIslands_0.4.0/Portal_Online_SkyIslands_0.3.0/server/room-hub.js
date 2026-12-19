@@ -171,15 +171,21 @@ export class RoomHub {
     if (!context) return false;
     const { room, player } = context;
     const text = cleanChatText(rawText);
-    if (!text) return this.#send(socket, { type: 'chat_rejected', message: 'Type a message first.' });
-    if (text.length > MAX_CHAT_LENGTH) return this.#send(socket, { type: 'chat_rejected', message: 'Chat messages must be 180 characters or fewer.' });
-    if (/(https?:\\/\\/|www\\.)/i.test(text) || /[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}/i.test(text) || /(?:\\+?\\d[\\d ()-]{7,}\\d)/.test(text)) {
-      return this.#send(socket, { type: 'chat_rejected', message: 'For safety, Portal chat does not allow links, email addresses or phone numbers.' });
+    if (!text) {
+      this.#send(socket, { type: 'chat_rejected', message: 'Type a message first.' });
+      return false;
+    }
+    if (/(https?:\/\/|www\.)/i.test(text)
+      || /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i.test(text)
+      || /(?:\+?\d[\d ()-]{7,}\d)/.test(text)) {
+      this.#send(socket, { type: 'chat_rejected', message: 'For safety, Portal chat does not allow links, email addresses or phone numbers.' });
+      return false;
     }
     const now = this.now();
     player.chatTimes = (player.chatTimes || []).filter((time) => now - time < 10_000);
     if (now - (player.lastChatAt || 0) < 800 || player.chatTimes.length >= 6) {
-      return this.#send(socket, { type: 'chat_rejected', message: 'You are sending messages too quickly. Please slow down.' });
+      this.#send(socket, { type: 'chat_rejected', message: 'You are sending messages too quickly. Please slow down.' });
+      return false;
     }
     player.lastChatAt = now;
     player.chatTimes.push(now);
