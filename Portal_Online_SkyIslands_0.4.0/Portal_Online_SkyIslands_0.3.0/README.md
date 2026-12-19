@@ -97,6 +97,6 @@ Tests cover scene parsing, movement/collision basics, Bytes display formatting, 
 
 ## Avatar-item upload fee policy
 
-The configured initial submission fee is **25 Bytes per individual avatar item**. Draft uploads and previews are free. The fee is reserved when a creator submits an item for moderation; approval captures the fee, while rejection or cancellation before review releases it. A submission must be refused when the account cannot cover the fee.
+The configured submission fee is **10 Bytes per face or hair item** and **25 Bytes per torso, pants, or accessory item**. The fee applies to each individual avatar item. Draft uploads and previews are free. The applicable fee is reserved when a creator submits an item for moderation; approval captures the fee, while rejection or cancellation before review releases it. A submission must be refused when the account cannot cover the applicable fee.
 
 This is policy configuration only at present. The live fee cannot be charged until Portal has authenticated accounts, a persistent Bytes ledger, transactional balance operations, upload storage, and a Portal Studio upload screen. Do not treat this configuration as a working payment or upload endpoint.
