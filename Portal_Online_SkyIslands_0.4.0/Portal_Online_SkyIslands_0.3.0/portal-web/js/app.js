@@ -870,8 +870,8 @@ function wirePlayerButtons() {
     } catch { showToast('Fullscreen is not available in this browser.'); }
   });
   $('#helpButton').addEventListener('click', () => showToast(currentGame?.mode === 'sky-islands'
-    ? (matchMedia('(pointer:coarse)').matches ? 'Use the joystick to move, drag to look, tap Jump. Open Cache and Build Step are in the game HUD.' : 'WASD move, Space jumps, E opens a nearby cache, Q builds a cloud step. Drag to look.')
-    : (matchMedia('(pointer:coarse)').matches ? 'Move with the left joystick. Drag the right side to look. Tap JUMP to jump.' : 'Move with WASD or arrow keys. Space jumps. Drag the game view to look around.')));
+    ? (matchMedia('(pointer:coarse)').matches ? 'Use the joystick to move, drag the right side to look, pinch or use +/− to zoom, and tap Jump. Open Cache and Build Step are in the game HUD.' : 'WASD move, Space jumps, E opens a nearby cache, Q builds a cloud step. Right-drag to look and scroll to zoom.')
+    : (matchMedia('(pointer:coarse)').matches ? 'Move with the left joystick. Drag the right side to look. Pinch or use +/− to zoom. Tap JUMP to jump.' : 'Move with WASD or arrow keys. Space jumps. Hold right mouse and drag to look; use the scroll wheel to zoom.')));
 }
 
 function wireKeyboard() {
