@@ -387,9 +387,13 @@ function renderCatalog() {
     const description = document.createElement('p'); description.textContent = game.description || 'A Portal world.';
     const footer = document.createElement('div'); footer.className = 'game-card-footer';
     const tag = document.createElement('span'); tag.className = 'game-tag'; tag.textContent = game.category || 'World';
+    const actions = document.createElement('div'); actions.className = 'game-card-actions';
     const play = document.createElement('button'); play.className = 'play-card-button'; play.textContent = 'PLAY';
     play.addEventListener('click', () => openCatalogGame(game));
-    footer.append(tag, play); body.append(title, description, footer); card.append(cover, body); gameGrid.append(card);
+    const servers = document.createElement('button'); servers.className = 'server-card-button'; servers.textContent = 'SERVERS';
+    servers.addEventListener('click', () => openServersForGame(game));
+    actions.append(play, servers);
+    footer.append(tag, actions); body.append(title, description, footer); card.append(cover, body); gameGrid.append(card);
   }
   emptyState.hidden = filtered.length !== 0;
 }
@@ -431,6 +435,9 @@ function startGame(scene, title = 'Imported Portal world', creator = 'Local file
   $('#gameStatus').textContent = multiplayerRoomCode ? `ROOM ${multiplayerRoomCode}` : 'RUNNING LOCALLY';
   $('#desktopHint').hidden = matchMedia('(pointer:coarse)').matches;
   browseView.hidden = true;
+  avatarView.hidden = true;
+  friendsView.hidden = true;
+  serversView.hidden = true;
   playerView.hidden = false;
   $('.topbar').hidden = true;
   $('.mobile-nav').hidden = true;
@@ -454,10 +461,7 @@ function leaveGame() {
   skyGameState = null; skyLocalAlive = true; skyBlocks = 0;
   $('#skyModeHud').hidden = true;
   playerView.hidden = true;
-  browseView.hidden = false;
-  $('.topbar').hidden = false;
-  $('.mobile-nav').hidden = false;
-  document.body.style.overflow = '';
+  setView('discover');
   input.moveX = input.moveZ = input.lookX = input.lookY = 0; input.jump = false;
   joystickMoveX = joystickMoveZ = 0; touchJumpPressed = false;
   joystickPointer = lookPointer = null;
@@ -518,15 +522,258 @@ function resetGame() {
   showToast('World restarted.');
 }
 
+function openAvatarPage() {
+  if (!portalAccount) {
+    openAccountDialog();
+    setAccountStatus('Sign in to save a character to your Portal account.');
+    return;
+  }
+  setView('avatar');
+}
+
+async function openServersForGame(game) {
+  selectedServerGame = game;
+  $('#serversPageTitle').textContent = game.title + ' servers';
+  $('#serversPageDescription').textContent = 'Join an open ' + game.title + ' server or create a new public server.';
+  setView('servers');
+  await refreshPublicServers();
+}
+
+async function refreshPublicServers() {
+  if (!selectedServerGame) {
+    $('#serversStatus').textContent = 'Choose a game first.';
+    return;
+  }
+  const status = $('#serversStatus');
+  const list = $('#serverList');
+  status.textContent = 'Finding public servers…';
+  list.replaceChildren();
+  try {
+    const response = await fetch('/api/servers?gameId=' + encodeURIComponent(selectedServerGame.id), { cache: 'no-store' });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || 'Could not load servers.');
+    const servers = Array.isArray(data.servers) ? data.servers : [];
+    status.textContent = servers.length
+      ? servers.length + ' public server' + (servers.length === 1 ? '' : 's') + ' available.'
+      : 'No public servers are open yet. Create one to start playing.';
+    for (const server of servers) {
+      const row = document.createElement('article');
+      row.className = 'server-row';
+      const details = document.createElement('div');
+      details.className = 'server-row-details';
+      const name = document.createElement('strong');
+      name.textContent = 'Server ' + server.roomCode;
+      const count = document.createElement('span');
+      count.textContent = server.playerCount + ' / ' + server.maxPlayers + ' players';
+      details.append(name, count);
+      const join = document.createElement('button');
+      join.type = 'button';
+      join.className = 'button button-primary';
+      join.textContent = 'Join';
+      join.addEventListener('click', () => joinPublicServer(server.roomCode));
+      row.append(details, join);
+      list.append(row);
+    }
+  } catch (error) {
+    status.textContent = error.message || 'Could not load public servers.';
+  }
+}
+
+async function loadSelectedServerScene() {
+  if (!selectedServerGame) throw new Error('Choose a game first.');
+  const response = await fetch(selectedServerGame.scene);
+  if (!response.ok) throw new Error('Could not load world (' + response.status + ').');
+  return parseScene(await response.text());
+}
+
+async function createPublicServer() {
+  if (!selectedServerGame) return;
+  try {
+    const scene = await loadSelectedServerScene();
+    startGame(scene, selectedServerGame.title, selectedServerGame.creator || 'Portal creator', selectedServerGame.id, selectedServerGame.mode || '');
+    disconnectMultiplayer(false);
+    multiplayerClient = new PortalMultiplayer({ onMessage: handleMultiplayerMessage, onStatus: handleNetworkStatus });
+    await multiplayerClient.createPublicRoom($('#playerNickname').value, currentGame.id);
+  } catch (error) {
+    showToast(error.message || 'Could not create a public server.');
+  }
+}
+
+async function joinPublicServer(roomCode) {
+  if (!selectedServerGame) return;
+  try {
+    const scene = await loadSelectedServerScene();
+    startGame(scene, selectedServerGame.title, selectedServerGame.creator || 'Portal creator', selectedServerGame.id, selectedServerGame.mode || '');
+    disconnectMultiplayer(false);
+    multiplayerClient = new PortalMultiplayer({ onMessage: handleMultiplayerMessage, onStatus: handleNetworkStatus });
+    await multiplayerClient.joinRoom(roomCode, $('#playerNickname').value, currentGame.id);
+  } catch (error) {
+    showToast(error.message || 'Could not join that server.');
+  }
+}
+
+async function loadSocialData() {
+  if (!portalAccount || !portalAccountToken) {
+    $('#socialStatus').textContent = 'Sign in to send friend requests and manage your friends.';
+    $('#incomingFriendRequests').replaceChildren();
+    $('#outgoingFriendRequests').replaceChildren();
+    $('#portalFriendList').replaceChildren();
+    return;
+  }
+  $('#socialStatus').textContent = 'Loading friends…';
+  try {
+    const response = await fetch('/api/social/friends', {
+      headers: { Authorization: 'Bearer ' + portalAccountToken },
+      cache: 'no-store'
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || 'Could not load your friends.');
+    socialData = {
+      friends: Array.isArray(data.friends) ? data.friends : [],
+      incoming: Array.isArray(data.incoming) ? data.incoming : [],
+      outgoing: Array.isArray(data.outgoing) ? data.outgoing : []
+    };
+    renderSocialData();
+  } catch (error) {
+    $('#socialStatus').textContent = error.message || 'Could not load friends.';
+  }
+}
+
+function socialRow(primary, secondary = '') {
+  const row = document.createElement('div');
+  row.className = 'social-row';
+  const details = document.createElement('div');
+  details.className = 'social-row-details';
+  const title = document.createElement('strong'); title.textContent = primary;
+  const subtitle = document.createElement('span'); subtitle.textContent = secondary;
+  details.append(title, subtitle);
+  row.append(details);
+  return row;
+}
+
+function renderSocialData() {
+  const incoming = $('#incomingFriendRequests');
+  const outgoing = $('#outgoingFriendRequests');
+  const friends = $('#portalFriendList');
+  incoming.replaceChildren();
+  outgoing.replaceChildren();
+  friends.replaceChildren();
+  $('#socialStatus').textContent = socialData.friends.length + ' friend' + (socialData.friends.length === 1 ? '' : 's')
+    + ' · ' + socialData.incoming.length + ' incoming request' + (socialData.incoming.length === 1 ? '' : 's');
+  for (const request of socialData.incoming) {
+    const row = socialRow(request.username, 'Wants to be your friend');
+    for (const [label, action] of [['Accept', 'accept'], ['Decline', 'decline']]) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = action === 'accept' ? 'button button-primary' : 'button button-quiet';
+      button.textContent = label;
+      button.addEventListener('click', () => respondFriendRequest(request.id, action));
+      row.append(button);
+    }
+    incoming.append(row);
+  }
+  for (const request of socialData.outgoing) outgoing.append(socialRow(request.username, 'Request sent'));
+  for (const friend of socialData.friends) {
+    const row = socialRow(friend.username, 'Portal friend');
+    const remove = document.createElement('button');
+    remove.type = 'button'; remove.className = 'button button-quiet'; remove.textContent = 'Remove';
+    remove.addEventListener('click', () => removePortalFriend(friend.id));
+    row.append(remove);
+    friends.append(row);
+  }
+  if (!incoming.children.length) incoming.append(emptySocialMessage('No incoming requests.'));
+  if (!outgoing.children.length) outgoing.append(emptySocialMessage('No pending sent requests.'));
+  if (!friends.children.length) friends.append(emptySocialMessage('Your friend list is empty for now.'));
+}
+
+function emptySocialMessage(message) {
+  const empty = document.createElement('p');
+  empty.className = 'social-empty';
+  empty.textContent = message;
+  return empty;
+}
+
+async function socialRequest(url, method = 'POST', body = null) {
+  if (!portalAccountToken) throw new Error('Sign in to use Portal Friends.');
+  const response = await fetch(url, {
+    method,
+    headers: {
+      Authorization: 'Bearer ' + portalAccountToken,
+      ...(body ? { 'Content-Type': 'application/json' } : {})
+    },
+    ...(body ? { body: JSON.stringify(body) } : {})
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error || 'Portal Friends could not complete that request.');
+  return data;
+}
+
+async function sendPortalFriendRequest(event) {
+  event.preventDefault();
+  const username = $('#friendUsernameInput').value.trim();
+  if (!username) { $('#socialStatus').textContent = 'Enter a Portal username.'; return; }
+  const submit = $('#sendFriendRequestButton');
+  submit.disabled = true;
+  try {
+    await socialRequest('/api/social/requests', 'POST', { username });
+    $('#friendUsernameInput').value = '';
+    $('#socialStatus').textContent = 'Friend request sent to ' + username + '.';
+    await loadSocialData();
+  } catch (error) {
+    $('#socialStatus').textContent = error.message;
+  } finally {
+    submit.disabled = false;
+  }
+}
+
+async function respondFriendRequest(requestId, action) {
+  try {
+    await socialRequest('/api/social/requests/' + encodeURIComponent(requestId) + '/' + action, 'POST', {});
+    await loadSocialData();
+  } catch (error) {
+    $('#socialStatus').textContent = error.message;
+  }
+}
+
+async function removePortalFriend(friendId) {
+  try {
+    await socialRequest('/api/social/friends/' + encodeURIComponent(friendId), 'DELETE');
+    await loadSocialData();
+  } catch (error) {
+    $('#socialStatus').textContent = error.message;
+  }
+}
+
+function wireSocial() {
+  $('#friendRequestForm').addEventListener('submit', sendPortalFriendRequest);
+  $('#refreshFriendsButton').addEventListener('click', loadSocialData);
+  $('#refreshServersButton').addEventListener('click', refreshPublicServers);
+  $('#createPublicServerButton').addEventListener('click', createPublicServer);
+  $('#quickJoinServerButton').addEventListener('click', async () => {
+    await refreshPublicServers();
+    const first = $('#serverList .server-row');
+    const join = first && first.querySelector('button');
+    if (join) join.click();
+    else await createPublicServer();
+  });
+}
+
 function setView(view) {
-  $('#aboutSection').hidden = view !== 'about';
-  $('#games').hidden = view === 'about';
-  $('.creator-callout').hidden = view === 'about';
+  const browse = view === 'discover' || view === 'library';
+  browseView.hidden = !browse;
+  avatarView.hidden = view !== 'avatar';
+  friendsView.hidden = view !== 'friends';
+  serversView.hidden = view !== 'servers';
+  playerView.hidden = true;
+  $('.topbar').hidden = false;
+  $('.mobile-nav').hidden = false;
+  document.body.style.overflow = '';
   $('#sectionTitle').textContent = view === 'library' ? 'Your library' : 'Discover games';
   document.querySelectorAll('[data-view]').forEach((button) => button.classList.toggle('active', button.dataset.view === view));
   if (view === 'library') showToast('Your saved worlds are stored on this device in this preview.');
-  if (view === 'about') $('#aboutSection').scrollIntoView({ behavior: 'smooth', block: 'center' });
-  renderCatalog();
+  if (view === 'avatar') void avatarCreator?.open();
+  if (view === 'friends') void loadSocialData();
+  if (browse) renderCatalog();
 }
 
 function wireNavigation() {
