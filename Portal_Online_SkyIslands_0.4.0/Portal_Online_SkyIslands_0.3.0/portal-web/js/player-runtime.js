@@ -21,7 +21,7 @@ function topSurfaceAt(entity,x,z) {
   if(entity.shape==='sphere') {
     const dx=(x-entity.position[0])/h[0],dz=(z-entity.position[2])/h[2];
     const radiusSquared=dx*dx+dz*dz;
-    return radiusSquared>=1 ? entity.position[1] : entity.position[1]+h[1]*Math.sqrt(Math.max(0,1-radiusSquared));
+    return radiusSquared>=1 ? entity.position[1]-h[1] : entity.position[1]+h[1]*Math.sqrt(Math.max(0,1-radiusSquared));
   }
   if(entity.shape==='wedge') {
     const t=clamp((x-(entity.position[0]-h[0]))/(h[0]*2),0,1);
