@@ -48,7 +48,7 @@ This is a functioning dedicated-process and provisioning path, but it is not yet
 
 ### Portal Studio
 - A Windows/macOS/Linux Electron desktop app under portal-studio/.
-- Local editable .cpworld project files; object hierarchy, add/duplicate/delete, transform inspector, enable/disable, canvas world preview, open/save and a publish dialog.
+- Local editable .cpworld project files; object hierarchy, add/duplicate/delete, transform inspector, enable/disable, interactive WebGL 3D viewport with orbit/pan/zoom, object selection and a selected-object outline, heightmap terrain preview, open/save and a publish dialog. Object transforms are still edited numerically in the inspector; direct move/rotate/scale gizmos and terrain sculpting are next editor tasks.
 - One-time code pairing connects Studio to a verified Portal account without entering the Portal password into the desktop app.
 - Current preview is an isometric canvas representation, not a finished production 3D engine. Terrain authoring, scripting/debugging, asset marketplace and full runtime integration remain future work.
 
