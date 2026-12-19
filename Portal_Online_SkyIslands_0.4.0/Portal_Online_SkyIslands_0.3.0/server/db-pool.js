@@ -27,12 +27,16 @@ export function createPortalPool({ max = 5 } = {}) {
   // transaction stays inside the selected schema rather than falling back
   // to the live application's public tables.
   if (schema) {
-    options.onConnect = async (client) => {
-      await client.query(`SET search_path TO "${schema}"`);
-    };
+    options.onConnect = configurePortalClient;
   }
 
   return new Pool(options);
+}
+
+export async function configurePortalClient(client) {
+  const schema = configuredSchema();
+  if (!schema) return;
+  await client.query(`SET search_path TO "${schema}"`);
 }
 
 export async function ensurePortalDbSchema(client) {
