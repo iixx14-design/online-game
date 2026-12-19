@@ -18,7 +18,7 @@
     "appId": "com.portal.studio",
     "productName": "Portal Studio",
     "directories": { "output": "dist" },
-    "files": ["main.cjs", "preload.cjs", "index.html", "studio.css", "studio.js"],
+    "files": ["main.cjs", "preload.cjs", "index.html", "studio.css", "studio.js", "editor-viewport.js"],
     "win": { "target": ["nsis"] },
     "mac": { "target": ["dmg"] },
     "linux": { "target": ["AppImage"] }
