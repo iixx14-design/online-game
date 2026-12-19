@@ -101,8 +101,10 @@ function primitiveData(shape) {
   const triangle=(a,b,c)=>{
     const ux=b[0]-a[0],uy=b[1]-a[1],uz=b[2]-a[2];
     const vx=c[0]-a[0],vy=c[1]-a[1],vz=c[2]-a[2];
-    const n=[uy*vz-uz*vy,uz*vx-ux*vz,ux*vy-uy*vx],length=Math.hypot(...n)||1;
-    const normal=n.map(v=>v/length);
+    let n=[uy*vz-uz*vy,uz*vx-ux*vz,ux*vy-uy*vx];
+    const facing=n[0]*(a[0]+b[0]+c[0])+n[1]*(a[1]+b[1]+c[1])+n[2]*(a[2]+b[2]+c[2]);
+    if(facing<0){n=n.map(v=>-v);const swap=b;b=c;c=swap;}
+    const length=Math.hypot(...n)||1,normal=n.map(v=>v/length);
     for(const point of [a,b,c]) data.push(...point,...normal);
   };
   const quad=(a,b,c,d)=>{triangle(a,b,c);triangle(a,c,d);};
