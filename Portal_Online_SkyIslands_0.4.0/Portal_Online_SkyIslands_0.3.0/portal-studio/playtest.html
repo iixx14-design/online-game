@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'">
+  <title>Portal Studio · Playtest</title>
+  <style>
+    *{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#0b111c;color:#eff4ff;font-family:Inter,Segoe UI,system-ui,sans-serif}
+    header{height:54px;display:flex;align-items:center;gap:14px;padding:0 18px;background:#121a28;border-bottom:1px solid #29364b}
+    .brand{font-weight:800;letter-spacing:-.03em}.brand span{color:#aa96ff}
+    .status{font-size:11px;color:#8ee0c2}.hint{margin-left:auto;font-size:11px;color:#9daac0}
+    button{border:1px solid #34435d;background:#202b40;color:#eff4ff;border-radius:8px;padding:7px 12px;cursor:pointer}
+    button:hover{background:#2c3b56}
+    main{position:relative;height:calc(100% - 54px)}
+    canvas{display:block;width:100%;height:100%;touch-action:none}
+    .overlay{position:absolute;left:18px;bottom:18px;padding:10px 13px;border:1px solid #ffffff20;background:#111a2bcc;border-radius:10px;font-size:11px;color:#cbd6e8;pointer-events:none}
+    .error{position:absolute;inset:0;display:grid;place-items:center;background:#0b111c;color:#ffd2d2;padding:30px;text-align:center}
+    .error[hidden]{display:none}
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">portal <span>studio</span></div>
+    <div class="status" id="playStatus">PLAYTEST</div>
+    <div class="hint">WASD move · Space jump · Drag to look</div>
+    <button id="closeButton" type="button">Stop playtest</button>
+  </header>
+  <main>
+    <canvas id="gameCanvas" aria-label="Portal game playtest"></canvas>
+    <div class="overlay">Local playtest · Changes are not published or saved automatically.</div>
+    <div class="error" id="errorPanel" hidden></div>
+  </main>
+  <script type="module" src="./playtest.js"></script>
+</body>
+</html>
