@@ -15,4 +15,4 @@ Portal Studio is the standalone desktop world editor for Portal. It edits the sa
 - macOS: `npm run pack:mac`
 - Linux: `npm run pack:linux`
 
-The editor currently provides object creation, selection, transform editing, scene import/export and an isometric canvas preview. Publishing is connected to the Portal developer API when the hosted Portal origin is configured in the Publish dialog. This project is an initial editor foundation, not a complete engine, asset marketplace or scripting debugger.
+The editor currently provides object creation, selection, transform editing, scene import/export and a WebGL 3D viewport. In the viewport, left-drag orbits the camera, right-drag pans, the mouse wheel zooms, clicking selects an object, and double-clicking an object focuses it. Scene objects and heightmap terrain are displayed from the same `.cpworld` data used by the browser player. Publishing is connected to the Portal developer API when the hosted Portal origin is configured in the Publish dialog. This project is an initial editor foundation, not a complete engine, asset marketplace or scripting debugger.
