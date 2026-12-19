@@ -23,7 +23,7 @@
     </nav>
     <div class="topbar-actions">
       <button class="button button-quiet" id="installButton" hidden>Install</button>
-      <button class="avatar-button" id="accountButton" title="Account">P</button>
+      <button class="avatar-button" id="accountButton" title="Sign in to Portal" aria-label="Open Portal account">P</button>
     </div>
   </header>
 
@@ -142,6 +142,51 @@
     <button class="mobile-nav-item" data-view="library"><span>▣</span>Library</button>
     <button class="mobile-nav-item" data-view="about"><span>◉</span>About</button>
   </nav>
+
+  <div class="account-modal" id="accountModal" hidden>
+    <div class="account-backdrop" data-close-account></div>
+    <section class="account-card" role="dialog" aria-modal="true" aria-labelledby="accountTitle">
+      <div class="account-card-heading">
+        <div>
+          <p class="eyebrow">YOUR PORTAL ID</p>
+          <h2 id="accountTitle">Sign in to Portal</h2>
+          <p class="account-intro" id="accountIntro">Use your Portal account to sign in on this device.</p>
+        </div>
+        <button class="icon-button" id="closeAccountButton" aria-label="Close account">×</button>
+      </div>
+
+      <div id="accountSignedOut">
+        <div class="account-tabs" role="tablist" aria-label="Account action">
+          <button type="button" class="account-tab active" id="loginTab" role="tab" aria-selected="true">Sign in</button>
+          <button type="button" class="account-tab" id="registerTab" role="tab" aria-selected="false">Create account</button>
+        </div>
+        <form id="accountForm" novalidate>
+          <div class="account-field" id="accountUsernameWrap" hidden>
+            <label class="field-label" for="accountUsername">Username</label>
+            <input class="friends-input" id="accountUsername" name="username" maxlength="20" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="3–20 letters, numbers or underscores">
+          </div>
+          <div class="account-field">
+            <label class="field-label" id="accountIdentityLabel" for="accountIdentity">Email or username</label>
+            <input class="friends-input" id="accountIdentity" name="identity" required autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="Email or username">
+          </div>
+          <div class="account-field">
+            <label class="field-label" for="accountPassword">Password</label>
+            <input class="friends-input" id="accountPassword" name="password" type="password" required minlength="10" maxlength="128" autocomplete="current-password" placeholder="At least 10 characters">
+          </div>
+          <button class="button button-primary account-submit" id="accountSubmit" type="submit">Sign in</button>
+        </form>
+        <p class="account-security-note">Use a unique password. Portal never needs your real name here. Email verification and password recovery are not available yet.</p>
+      </div>
+
+      <div class="account-signed-in" id="accountSignedIn" hidden>
+        <div class="account-avatar-large" id="accountAvatarLarge">P</div>
+        <strong class="account-username" id="accountUsernameDisplay">Player</strong>
+        <span class="account-email" id="accountEmailDisplay"></span>
+        <button class="button button-secondary account-submit" id="signOutButton" type="button">Sign out</button>
+      </div>
+      <p class="account-status" id="accountStatus" role="status" aria-live="polite"></p>
+    </section>
+  </div>
 
   <div class="friends-modal" id="friendsModal" hidden>
     <div class="friends-backdrop" data-close-friends></div>
