@@ -142,8 +142,7 @@ export class RoomHub {
     this.membership.set(socket, { roomCode, playerId: player.playerId });
     this.#send(socket, {
       type: 'room_created', roomCode, gameId, playerId: player.playerId, spawnIndex: player.spawnIndex,
-      players: [...room.players.values()].map(playerView), gameState: this.#skyView(room),
-      chatHistory: [...room.chat]
+      players: [...room.players.values()].map(playerView), gameState: this.#skyView(room)
     });
     return roomCode;
   }
@@ -223,7 +222,8 @@ export class RoomHub {
     if (room.sky) this.#beginCountdown(room);
     this.#send(socket, {
       type: 'room_joined', roomCode, gameId, playerId: player.playerId, spawnIndex: player.spawnIndex,
-      players: [...room.players.values()].map(playerView), gameState: this.#skyView(room)
+      players: [...room.players.values()].map(playerView), gameState: this.#skyView(room),
+      chatHistory: [...room.chat]
     });
     this.#broadcast(room, { type: 'player_joined', player: playerView(player) }, player.playerId);
     return player.playerId;
