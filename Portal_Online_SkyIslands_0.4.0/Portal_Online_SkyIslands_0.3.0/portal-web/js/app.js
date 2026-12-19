@@ -33,6 +33,8 @@ let previousFrame = 0;
 let joystickPointer = null;
 let lookPointer = null;
 let lastLook = null;
+const cameraPointers = new Map();
+let lastPinchDistance = 0;
 let toastTimer = 0;
 let deferredInstallPrompt = null;
 let joystickMoveX = 0;
@@ -401,7 +403,7 @@ function startGame(scene, title = 'Imported Portal world', creator = 'Local file
     return;
   }
   currentScene = scene;
-  if (renderer) renderer.cameraEye = null;
+  if (renderer) renderer.resetCamera();
   currentSpawnIndex = 0;
   currentPlayer = createPlayer(scene, currentSpawnIndex);
   currentPlayer.avatar = { ...avatarSelections };
@@ -446,6 +448,7 @@ function leaveGame() {
   input.moveX = input.moveZ = input.lookX = input.lookY = 0; input.jump = false;
   joystickMoveX = joystickMoveZ = 0; touchJumpPressed = false;
   joystickPointer = lookPointer = null;
+  cameraPointers.clear(); lastLook = null; lastPinchDistance = 0;
   resetJoystickVisual();
 }
 function frame(timestamp) {
@@ -494,6 +497,7 @@ function resetGame() {
   if (currentGame?.mode === 'sky-islands' && multiplayerRoomCode) { showToast('Leave and create a new room to start another round.'); return; }
   currentPlayer = createPlayer(currentScene, currentSpawnIndex);
   currentPlayer.avatar = { ...avatarSelections };
+  renderer?.resetCamera();
   input.moveX = input.moveZ = input.lookX = input.lookY = 0; input.jump = false;
   joystickMoveX = joystickMoveZ = 0; touchJumpPressed = false;
   keys.clear();
@@ -849,6 +853,8 @@ function wireFriends() {
 function wirePlayerButtons() {
   $('#backButton').addEventListener('click', leaveGame);
   $('#resetButton').addEventListener('click', resetGame);
+  $('#cameraZoomIn').addEventListener('click', () => renderer?.zoomBy(-1.1));
+  $('#cameraZoomOut').addEventListener('click', () => renderer?.zoomBy(1.1));
   $('#openCacheButton').addEventListener('click', () => {
     if (!multiplayerClient?.connected) { showToast('Join an online Sky Islands room first.'); return; }
     try { multiplayerClient.openNearestCache(); } catch (error) { showToast(error.message); }
@@ -876,6 +882,8 @@ function wireKeyboard() {
     if (currentGame?.mode === 'sky-islands' && multiplayerRoomCode && event.code === 'KeyQ') { event.preventDefault(); try { multiplayerClient?.buildBridgeBlock(); } catch (error) { showToast(error.message); } return; }
     keys.add(event.code);
     if (event.code === 'Escape') leaveGame();
+    if (event.code === 'Equal' || event.code === 'NumpadAdd') { event.preventDefault(); renderer?.zoomBy(-0.9); }
+    if (event.code === 'Minus' || event.code === 'NumpadSubtract') { event.preventDefault(); renderer?.zoomBy(0.9); }
   });
   window.addEventListener('keyup', (event) => keys.delete(event.code));
   window.addEventListener('blur', () => { keys.clear(); input.jump = false; touchJumpPressed = false; joystickMoveX = joystickMoveZ = 0; });
@@ -917,21 +925,68 @@ function wireTouchAndLook() {
   jump.addEventListener('pointerup', releaseJump); jump.addEventListener('pointercancel', releaseJump); jump.addEventListener('lostpointercapture', releaseJump);
 
   canvas.addEventListener('contextmenu', (event) => event.preventDefault());
+  canvas.addEventListener('wheel', (event) => {
+    event.preventDefault();
+    renderer?.zoomBy(event.deltaY * .012);
+  }, { passive: false });
+
   canvas.addEventListener('pointerdown', (event) => {
-    if (event.target.closest('.touch-controls, .sky-mode-hud')) return;
-    if (event.pointerType === 'mouse' && event.button !== 0 && event.button !== 2) return;
-    lookPointer = event.pointerId; lastLook = { x: event.clientX, y: event.clientY };
+    if (event.target.closest('.touch-controls, .sky-mode-hud, .camera-zoom-controls')) return;
+    if (event.pointerType === 'mouse' && event.button !== 2) return;
+    if (event.pointerType === 'touch') {
+      const rect = canvas.getBoundingClientRect();
+      if (event.clientX < rect.left + rect.width * .42) return;
+    }
+    event.preventDefault();
+    cameraPointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
     canvas.setPointerCapture(event.pointerId);
+    if (cameraPointers.size === 1) {
+      lookPointer = event.pointerId;
+      lastLook = { x: event.clientX, y: event.clientY };
+      lastPinchDistance = 0;
+    } else if (cameraPointers.size === 2) {
+      lookPointer = null;
+      lastLook = null;
+      const points = [...cameraPointers.values()];
+      lastPinchDistance = Math.hypot(points[0].x - points[1].x, points[0].y - points[1].y);
+    }
   });
+
   canvas.addEventListener('pointermove', (event) => {
+    if (!cameraPointers.has(event.pointerId)) return;
+    const previous = cameraPointers.get(event.pointerId);
+    cameraPointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    if (cameraPointers.size >= 2 && event.pointerType === 'touch') {
+      const points = [...cameraPointers.values()].slice(0, 2);
+      const distance = Math.hypot(points[0].x - points[1].x, points[0].y - points[1].y);
+      if (lastPinchDistance > 0) renderer?.zoomBy((lastPinchDistance - distance) * .035);
+      lastPinchDistance = distance;
+      return;
+    }
     if (event.pointerId !== lookPointer || !lastLook) return;
-    const dx = event.clientX - lastLook.x, dy = event.clientY - lastLook.y;
-    input.lookX += dx * 0.32;
-    input.lookY += dy * 0.32;
+    const dx = event.clientX - lastLook.x;
+    const dy = event.clientY - lastLook.y;
+    input.lookX += dx * .22;
+    input.lookY += dy * .22;
     lastLook = { x: event.clientX, y: event.clientY };
   });
-  const releaseLook = (event) => { if (event.pointerId === lookPointer) { lookPointer = null; lastLook = null; } };
-  canvas.addEventListener('pointerup', releaseLook); canvas.addEventListener('pointercancel', releaseLook);
+
+  const releaseLook = (event) => {
+    cameraPointers.delete(event.pointerId);
+    if (event.pointerId === lookPointer) {
+      lookPointer = null;
+      lastLook = null;
+    }
+    if (cameraPointers.size < 2) lastPinchDistance = 0;
+    if (cameraPointers.size === 1) {
+      const [pointerId, point] = [...cameraPointers.entries()][0];
+      lookPointer = pointerId;
+      lastLook = { ...point };
+    }
+  };
+  canvas.addEventListener('pointerup', releaseLook);
+  canvas.addEventListener('pointercancel', releaseLook);
+  canvas.addEventListener('lostpointercapture', releaseLook);
 }
 
 function wireInstall() {
