@@ -1,4 +1,4 @@
-const CACHE_NAME = 'portal-online-play-0.4.6';
+const CACHE_NAME = 'portal-online-play-0.4.7';
 const APP_SHELL = [
   './', './index.html', './css/portal.css', './js/app.js', './js/scene.js',
   './js/player-runtime.js', './js/renderer.js', './js/multiplayer.js', './js/avatar-creator.js', './avatar-items.json', './manifest.webmanifest', './icons/portal.svg', './games/catalog.json'
