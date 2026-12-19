@@ -10,6 +10,25 @@ const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
 const half = (value) => Math.max(0.001, Math.abs(value) * 0.5);
 const isSpawnMarker = (name) => /^Spawn(?:\s+\d+)?$/i.test(String(name || ''));
 const solid = (e) => e.active && !isSpawnMarker(e.name) && !e.name.startsWith('Player ');
+function horizontalFootprintOverlap(entity,x,z) {
+  const hx=RADIUS+half(entity.scale[0]),hz=RADIUS+half(entity.scale[2]);
+  const dx=x-entity.position[0],dz=z-entity.position[2];
+  if(entity.shape==='sphere'||entity.shape==='cylinder') return (dx*dx)/(hx*hx)+(dz*dz)/(hz*hz)<1;
+  return Math.abs(dx)<hx&&Math.abs(dz)<hz;
+}
+function topSurfaceAt(entity,x,z) {
+  const h=entity.scale.map(half);
+  if(entity.shape==='sphere') {
+    const dx=(x-entity.position[0])/h[0],dz=(z-entity.position[2])/h[2];
+    const radiusSquared=dx*dx+dz*dz;
+    return radiusSquared>=1 ? entity.position[1] : entity.position[1]+h[1]*Math.sqrt(Math.max(0,1-radiusSquared));
+  }
+  if(entity.shape==='wedge') {
+    const t=clamp((x-(entity.position[0]-h[0]))/(h[0]*2),0,1);
+    return entity.position[1]+h[1]-(t*h[1]*2);
+  }
+  return entity.position[1]+h[1];
+}
 
 export function createPlayer(scene, spawnIndex = 0) {
   const spawnIndexSafe = Math.max(0, Math.trunc(Number(spawnIndex) || 0));
@@ -38,9 +57,16 @@ function overlaps(scene, p) {
   for (const e of scene.entities) {
     if (!solid(e)) continue;
     const d = e.position, s = e.scale;
-    if (Math.abs(p[0] - d[0]) < RADIUS + half(s[0]) - 1e-8
-      && Math.abs(p[1] - d[1]) < HALF_HEIGHT + half(s[1]) - 1e-8
-      && Math.abs(p[2] - d[2]) < RADIUS + half(s[2]) - 1e-8) return true;
+    const dx=(p[0]-d[0])/(RADIUS+half(s[0]));
+    const dy=(p[1]-d[1])/(HALF_HEIGHT+half(s[1]));
+    const dz=(p[2]-d[2])/(RADIUS+half(s[2]));
+    if(e.shape==='sphere') {
+      if(dx*dx+dy*dy+dz*dz<1) return true;
+    } else if(e.shape==='cylinder') {
+      if(dx*dx+dz*dz<1 && Math.abs(p[1]-d[1])<HALF_HEIGHT+half(s[1])-1e-8) return true;
+    } else if(Math.abs(p[0]-d[0])<RADIUS+half(s[0])-1e-8
+      && Math.abs(p[1]-d[1])<HALF_HEIGHT+half(s[1])-1e-8
+      && Math.abs(p[2]-d[2])<RADIUS+half(s[2])-1e-8) return true;
   }
   return false;
 }
@@ -122,9 +148,15 @@ export function stepPlayer(scene, old, input, deltaSeconds) {
         if (!solid(e)) continue;
         const h = e.scale.map(half);
         const verticalOverlap = Math.abs(s.position[1] - e.position[1]) < HALF_HEIGHT + h[1] - 1e-8;
-        const otherOverlap = Math.abs(other - e.position[otherAxis]) < RADIUS + h[otherAxis] - 1e-8;
-        if (!verticalOverlap || !otherOverlap) continue;
-        const extent = RADIUS + h[axis], center = e.position[axis];
+        if (!verticalOverlap) continue;
+        const center = e.position[axis];
+        let extent = RADIUS + h[axis];
+        if(e.shape==='sphere'||e.shape==='cylinder') {
+          const otherRadius=RADIUS+h[otherAxis];
+          const otherRatio=(other-e.position[otherAxis])/otherRadius;
+          if(Math.abs(otherRatio)>=1) continue;
+          extent*=Math.sqrt(Math.max(0,1-otherRatio*otherRatio));
+        } else if(Math.abs(other-e.position[otherAxis])>=RADIUS+h[otherAxis]-1e-8) continue;
         const minFace = center - extent, maxFace = center + extent;
         const inside = current > minFace && current < maxFace;
         const candidateInside = candidate > minFace && candidate < maxFace;
@@ -142,9 +174,8 @@ export function stepPlayer(scene, old, input, deltaSeconds) {
     for (const e of scene.entities) {
       if (!solid(e)) continue;
       const h = e.scale.map(half);
-      if (Math.abs(s.position[0] - e.position[0]) >= RADIUS + h[0] - 1e-8
-        || Math.abs(s.position[2] - e.position[2]) >= RADIUS + h[2] - 1e-8) continue;
-      const top = e.position[1] + h[1], bottom = e.position[1] - h[1];
+      if (!horizontalFootprintOverlap(e,s.position[0],s.position[2])) continue;
+      const top = topSurfaceAt(e,s.position[0],s.position[2]), bottom = e.position[1] - h[1];
       const previousFeet = previousY - HALF_HEIGHT, candidateFeet = candidateY - HALF_HEIGHT;
       const previousHead = previousY + HALF_HEIGHT, candidateHead = candidateY + HALF_HEIGHT;
       if (s.velocity[1] <= 0 && previousFeet >= top - SKIN && candidateFeet <= top) {
