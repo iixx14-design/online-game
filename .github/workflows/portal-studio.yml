@@ -24,6 +24,7 @@ jobs:
           node --check preload.cjs
           node --check studio.js
           node --check editor-viewport.js
+          node --check playtest.js
       - name: Install Studio dependencies
         run: npm install --no-audit --no-fund
       - name: Build Windows installer
