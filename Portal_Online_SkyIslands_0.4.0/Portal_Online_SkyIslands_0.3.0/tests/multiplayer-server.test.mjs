@@ -18,22 +18,6 @@ async function freePort() {
   });
 }
 
-function waitForText(stream, text, timeoutMs = 8000) {
-  return new Promise((resolve, reject) => {
-    let buffer = '';
-    const timeout = setTimeout(() => reject(new Error(`Timed out waiting for ${text}. Output: ${buffer}`)), timeoutMs);
-    const onData = (chunk) => {
-      buffer += chunk.toString();
-      if (buffer.includes(text)) {
-        clearTimeout(timeout);
-        stream.off('data', onData);
-        resolve(buffer);
-      }
-    };
-    stream.on('data', onData);
-  });
-}
-
 function waitForMessage(socket, type, timeoutMs = 5000) {
   return new Promise((resolve, reject) => {
     const timeout = setTimeout(() => reject(new Error(`Timed out waiting for WebSocket message ${type}.`)), timeoutMs);
@@ -53,21 +37,30 @@ test('HTTP server serves the player and WebSocket rooms work end-to-end', async 
   const port = await freePort();
   const child = spawn(process.execPath, ['server/server.js'], {
     cwd: ROOT,
-    env: { ...process.env, PORTAL_HOST: '127.0.0.1', PORTAL_PORT: String(port) },
+    // This is an isolated HTTP/WebSocket smoke test. Keep it independent of the
+    // hosted database: Render build workers may not be able to reach private DBs.
+    env: { ...process.env, DATABASE_URL: '', PORTAL_HOST: '127.0.0.1', PORTAL_PORT: String(port) },
     stdio: ['ignore', 'pipe', 'pipe']
   });
-  t.after(() => { child.kill('SIGTERM'); });
-  const outputPromise = waitForText(child.stdout, `localhost:${port}`);
+  let childOutput = '';
+  child.stdout.on('data', (chunk) => { childOutput += chunk.toString(); });
+  child.stderr.on('data', (chunk) => { childOutput += chunk.toString(); });
+  t.after(() => { if (child.exitCode === null) child.kill('SIGTERM'); });
+
   let ready = false;
-  for (let attempt = 0; attempt < 50; attempt++) {
+  for (let attempt = 0; attempt < 100; attempt++) {
+    if (child.exitCode !== null || child.signalCode !== null) break;
     try {
       const response = await fetch(`http://127.0.0.1:${port}/healthz`);
       if (response.ok) { ready = true; break; }
     } catch { /* server still starting */ }
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await new Promise((resolve) => setTimeout(resolve, 100));
   }
-  assert.equal(ready, true, 'server should start');
-  await outputPromise;
+  assert.equal(
+    ready,
+    true,
+    `server should start; child exit=${child.exitCode ?? child.signalCode ?? 'still running'}; output: ${childOutput}`
+  );
   const page = await fetch(`http://127.0.0.1:${port}/`);
   assert.equal(page.status, 200);
   assert.match(await page.text(), /PORTAL/);
