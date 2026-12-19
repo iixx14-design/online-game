@@ -175,9 +175,10 @@
   }
 
   class PortalEditorViewport {
-    constructor(canvas, onSelect) {
+    constructor(canvas, onSelect, onTransform) {
       this.canvas = canvas;
       this.onSelect = onSelect;
+      this.onTransform = onTransform;
       const gl = canvas.getContext('webgl', { alpha:false, antialias:true, powerPreference:'high-performance' })
         || canvas.getContext('experimental-webgl');
       if (!gl) throw new Error('This computer/browser does not support WebGL. Update your graphics driver or browser and try again.');
@@ -188,6 +189,12 @@
       this.grid = makeMesh(gl, makeGridData(), gl.LINES);
       this.xAxis = makeMesh(gl, makeAxisData('x'), gl.LINES);
       this.zAxis = makeMesh(gl, makeAxisData('z'), gl.LINES);
+      const axisLine = (axis) => makeMesh(gl, new Float32Array([
+        0,0,0,0,1,0, axis[0],axis[1],axis[2],0,1,0
+      ]), gl.LINES);
+      this.gizmoX = axisLine([1,0,0]);
+      this.gizmoY = axisLine([0,1,0]);
+      this.gizmoZ = axisLine([0,0,1]);
       this.terrainMesh = null;
       this.terrainKey = '';
       this.showGrid = true;
@@ -280,6 +287,49 @@
         this.drawMesh(this.cube,model,color);
         if(entity.id===selectedId) this.drawMesh(this.wireCube,this.modelFor(entity,1.025),[.96,.88,1,1]);
       }
+      this.drawMoveGizmo(scene,selectedId);
+    }
+    gizmoOrigin(entity) {
+      return [entity.position[0],entity.position[1]+Math.abs(entity.scale[1])*.5+.22,entity.position[2]];
+    }
+    gizmoLength(entity) {
+      return Math.max(2.5,Math.min(7,Math.max(...entity.scale.map(v=>Math.abs(v)))*.35+2));
+    }
+    drawMoveGizmo(scene,selectedId) {
+      const entity=scene.entities.find(item=>item.id===selectedId && item.active);
+      if(!entity) return;
+      const origin=this.gizmoOrigin(entity), length=this.gizmoLength(entity);
+      const base=translate(origin[0],origin[1],origin[2]);
+      this.drawMesh(this.gizmoX,multiply(base,scale(length,1,1)),[.96,.31,.34,1]);
+      this.drawMesh(this.gizmoY,multiply(base,scale(1,length,1)),[.30,.86,.54,1]);
+      this.drawMesh(this.gizmoZ,multiply(base,scale(1,1,length)),[.35,.61,1,1]);
+      this.drawMesh(this.cube,multiply(translate(origin[0]+length,origin[1],origin[2]),scale(.18,.18,.18)),[.96,.31,.34,1]);
+      this.drawMesh(this.cube,multiply(translate(origin[0],origin[1]+length,origin[2]),scale(.18,.18,.18)),[.30,.86,.54,1]);
+      this.drawMesh(this.cube,multiply(translate(origin[0],origin[1],origin[2]+length),scale(.18,.18,.18)),[.35,.61,1,1]);
+    }
+    pickMoveAxis(scene,selectedId,x,y) {
+      const entity=scene.entities.find(item=>item.id===selectedId && item.active);
+      if(!entity) return null;
+      const origin=this.gizmoOrigin(entity), length=this.gizmoLength(entity);
+      const start=this.project(origin);
+      if(!start) return null;
+      const axes=[
+        {index:0,vector:[1,0,0]},
+        {index:1,vector:[0,1,0]},
+        {index:2,vector:[0,0,1]}
+      ];
+      let best=null, bestDistance=12;
+      for(const axis of axes) {
+        const end=this.project(origin.map((value,i)=>value+axis.vector[i]*length));
+        if(!end) continue;
+        const dx=end.x-start.x,dy=end.y-start.y;
+        const length2=dx*dx+dy*dy;
+        if(length2<1) continue;
+        const t=Math.max(0,Math.min(1,((x-start.x)*dx+(y-start.y)*dy)/length2));
+        const distance=Math.hypot(x-(start.x+t*dx),y-(start.y+t*dy));
+        if(distance<bestDistance) { bestDistance=distance; best=axis; }
+      }
+      return best;
     }
     project(point) {
       const m=this.viewProjection;
@@ -327,13 +377,42 @@
       canvas.addEventListener('contextmenu',event=>event.preventDefault());
       canvas.addEventListener('pointerdown',event=>{
         canvas.setPointerCapture(event.pointerId);
-        this.drag={x:event.clientX,y:event.clientY,moved:false,mode:(event.button===1||event.button===2)?'pan':'orbit'};
+        const rect=canvas.getBoundingClientRect();
+        const x=event.clientX-rect.left, y=event.clientY-rect.top;
+        const axis=event.button===0 && this.lastScene
+          ? this.pickMoveAxis(this.lastScene,this.lastSelected,x,y) : null;
+        if(axis) {
+          const entity=this.lastScene.entities.find(item=>item.id===this.lastSelected);
+          const origin=this.gizmoOrigin(entity), length=this.gizmoLength(entity);
+          const end=origin.map((value,i)=>value+axis.vector[i]);
+          const a=this.project(origin), b=this.project(end);
+          const vx=b.x-a.x, vy=b.y-a.y, pixelsPerUnit=Math.hypot(vx,vy);
+          const magnitude=pixelsPerUnit>0?(pixelsPerUnit):1;
+          this.drag={
+            x:event.clientX,y:event.clientY,moved:false,mode:'move',
+            axis:axis.index,axisScreen:[vx/magnitude,vy/magnitude],pixelsPerUnit:magnitude,
+            startPosition:[...entity.position],entityId:entity.id
+          };
+        } else {
+          this.drag={x:event.clientX,y:event.clientY,moved:false,mode:(event.button===1||event.button===2)?'pan':'orbit'};
+        }
       });
       canvas.addEventListener('pointermove',event=>{
         if(!this.drag) return;
         const dx=event.clientX-this.drag.x, dy=event.clientY-this.drag.y;
-        if(Math.abs(dx)+Math.abs(dy)>3) this.drag.moved=true;
-        if(this.drag.moved) {
+        if(Math.abs(event.clientX-(this.drag.startX??this.drag.x))+Math.abs(event.clientY-(this.drag.startY??this.drag.y))>3) this.drag.moved=true;
+        if(this.drag.mode==='move') {
+          const totalX=event.clientX-(this.drag.pointerStartX??(this.drag.pointerStartX=this.drag.x));
+          const totalY=event.clientY-(this.drag.pointerStartY??(this.drag.pointerStartY=this.drag.y));
+          const amount=(totalX*this.drag.axisScreen[0]+totalY*this.drag.axisScreen[1])/this.drag.pixelsPerUnit;
+          const entity=this.lastScene?.entities.find(item=>item.id===this.drag.entityId);
+          if(entity) {
+            entity.position[this.drag.axis]=this.drag.startPosition[this.drag.axis]+(event.shiftKey?Math.round(amount*2)/2:amount);
+            this.onTransform?.(entity);
+            this.render(this.lastScene,this.lastSelected);
+          }
+        } else if(Math.abs(dx)+Math.abs(dy)>0) {
+          this.drag.moved=true;
           if(this.drag.mode==='orbit') {
             this.yaw-=dx*.008;
             this.pitch=Math.max(.08,Math.min(1.48,this.pitch+dy*.008));
@@ -343,18 +422,20 @@
             this.target[2]+=Math.sin(this.yaw)*dx*amount;
             this.target[1]+=dy*amount;
           }
-          this.drag.x=event.clientX; this.drag.y=event.clientY;
-          if(this.lastScene) this.render(this.lastScene,this.lastSelected);
+          this.render(this.lastScene,this.lastSelected);
         }
+        this.drag.x=event.clientX; this.drag.y=event.clientY;
       });
       canvas.addEventListener('pointerup',event=>{
         if(!this.drag) return;
         const wasClick=!this.drag.moved && this.drag.mode==='orbit';
+        const moved=this.drag.mode==='move' && this.drag.moved;
         this.drag=null;
         if(wasClick && this.lastScene) {
           const rect=canvas.getBoundingClientRect();
           this.onSelect?.(this.pick(this.lastScene,event.clientX-rect.left,event.clientY-rect.top));
         }
+        if(moved && this.lastScene) this.render(this.lastScene,this.lastSelected);
       });
       canvas.addEventListener('pointercancel',()=>{this.drag=null;});
       canvas.addEventListener('wheel',event=>{
