@@ -94,3 +94,9 @@ npm test
 ```
 
 Tests cover scene parsing, movement/collision basics, Bytes display formatting, private room creation/joining, rate-limited state relay, heartbeat, server HTTP/WebSocket flow, Sky Islands countdown, cache distance checks, bridge-block rewards, shared bridge placement, falling elimination and winner announcement.
+
+## Avatar-item upload fee policy
+
+The configured initial submission fee is **25 Bytes per individual avatar item**. Draft uploads and previews are free. The fee is reserved when a creator submits an item for moderation; approval captures the fee, while rejection or cancellation before review releases it. A submission must be refused when the account cannot cover the fee.
+
+This is policy configuration only at present. The live fee cannot be charged until Portal has authenticated accounts, a persistent Bytes ledger, transactional balance operations, upload storage, and a Portal Studio upload screen. Do not treat this configuration as a working payment or upload endpoint.
