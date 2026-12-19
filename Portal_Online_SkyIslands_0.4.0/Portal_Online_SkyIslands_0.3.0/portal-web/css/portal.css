@@ -354,3 +354,6 @@ code { color:#c8baff; }
   .avatar-slot-tab { min-height:38px;padding:0 11px; }
   .avatar-save-button { min-height:48px; }
 }
+
+.avatar-preview[data-accessory-style="headband"] .avatar-accessory { top:38px;left:48px;width:75px;height:7px;border-radius:4px;background:var(--accessory-color);opacity:1; }
+.avatar-preview[data-face-style="wink"] .avatar-eye-left { height:2px;top:30px;border-radius:0; }
