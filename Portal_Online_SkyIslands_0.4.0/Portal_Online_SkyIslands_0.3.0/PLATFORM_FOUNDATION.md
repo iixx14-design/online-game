@@ -48,9 +48,9 @@ This is a functioning dedicated-process and provisioning path, but it is not yet
 
 ### Portal Studio
 - A Windows/macOS/Linux Electron desktop app under portal-studio/.
-- Local editable .cpworld project files; object hierarchy, add/duplicate/delete, transform inspector, enable/disable, interactive WebGL 3D viewport with orbit/pan/zoom, object selection and a selected-object outline, heightmap terrain preview, open/save and a publish dialog. Object transforms are still edited numerically in the inspector; direct move/rotate/scale gizmos and terrain sculpting are next editor tasks.
+- Local editable version 3 `.cpworld` project files; object hierarchy, add/duplicate/delete, a WebGL 3D viewport, selection outline and X/Y/Z move gizmo; blocks, spheres, cylinders and wedges; per-object colour and standard/matte/metal/glass/neon materials; numeric transform inspector; heightmap terrain raise/lower brush; open/save and moderated publishing. Portal Player's parser, renderer and the publish-to-CPWORLD conversion also preserve these new properties.
 - One-time code pairing connects Studio to a verified Portal account without entering the Portal password into the desktop app.
-- Current preview is an isometric canvas representation, not a finished production 3D engine. Terrain authoring, scripting/debugging, asset marketplace and full runtime integration remain future work.
+- The Play button opens a separate local playtest using Portal Player's renderer and movement physics; it does not publish or start multiplayer. Rotation and scale gizmos, terrain smoothing/painting, advanced material rendering, asset import, scripting/debugging, animation tools and full production engine workflows remain future work. Round-part player collisions now use a rounded footprint; wedge and other advanced collision behaviour still needs refinement.
 
 ### Portal Player
 - Native Expo app in the separate iixx14-design/Poral-Player repository and branch portal-native-account-integration.
