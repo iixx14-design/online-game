@@ -142,7 +142,8 @@ export class RoomHub {
     this.membership.set(socket, { roomCode, playerId: player.playerId });
     this.#send(socket, {
       type: 'room_created', roomCode, gameId, playerId: player.playerId, spawnIndex: player.spawnIndex,
-      players: [...room.players.values()].map(playerView), gameState: this.#skyView(room)
+      players: [...room.players.values()].map(playerView), gameState: this.#skyView(room),
+      chatHistory: [...room.chat]
     });
     return roomCode;
   }
