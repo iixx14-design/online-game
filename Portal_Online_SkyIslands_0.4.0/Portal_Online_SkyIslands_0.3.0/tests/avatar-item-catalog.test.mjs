@@ -37,7 +37,13 @@ test('every slot has a free default item and paid items remain locked', () => {
 
 test('avatar uploads require a configurable Bytes fee only at moderation submission', () => {
   assert.equal(catalog.uploadPolicy.currency, 'Bytes');
-  assert.equal(catalog.uploadPolicy.feePerItem, 25);
+  assert.deepEqual(catalog.uploadPolicy.feesByCategory, {
+    face: 10,
+    hair: 10,
+    torso: 25,
+    pants: 25,
+    accessory: 25
+  });
   assert.equal(catalog.uploadPolicy.chargePoint, 'submit_for_moderation');
   assert.equal(catalog.uploadPolicy.draftUploadsFree, true);
   assert.equal(catalog.uploadPolicy.previewFree, true);
