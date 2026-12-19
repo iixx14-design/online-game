@@ -3,17 +3,14 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import argon2 from 'argon2';
-import pg from 'pg';
+import { createPortalPool, ensurePortalDbSchema } from './db-pool.js';
 import { verifyTwoFactorCode } from './account-security.js';
 import { getPresence } from './presence.js';
 
-const { Pool } = pg;
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SESSION_DAYS = 30;
 const SESSION_COOKIE = 'portal_session';
-const pool = process.env.DATABASE_URL
-  ? new Pool({ connectionString: process.env.DATABASE_URL, max: 5, idleTimeoutMillis: 30_000, connectionTimeoutMillis: 5_000 })
-  : null;
+const pool = createPortalPool({ max: 5 });
 
 let initialized = false;
 let initialization;
@@ -63,6 +60,7 @@ async function ensureDatabase() {
       const client = await pool.connect();
       let locked = false;
       try {
+        await ensurePortalDbSchema(client);
         // Multiple app instances may boot simultaneously; serialize the first schema migration.
         await client.query("SELECT pg_advisory_lock(hashtext('portal_platform_schema_v1'))");
         locked = true;
