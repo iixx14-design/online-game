@@ -239,7 +239,9 @@ export class PortalRenderer {
     this.cameraTarget = null;
     this.cameraVelocity = [0,0,0];
     this.cameraTargetVelocity = [0,0,0];
+    this.cameraAngles = null;
     this.cameraDistance = 7.2;
+    this.cameraDistanceCurrent = 7.2;
   }
   render(scene, player, dt, remotePlayers = [], options = {}) {
     this.resize();
