@@ -395,7 +395,7 @@
             startPosition:[...entity.position],entityId:entity.id
           };
         } else {
-          this.drag={x:event.clientX,y:event.clientY,moved:false,mode:(event.button===1||event.button===2)?'pan':'orbit'};
+          this.drag={x:event.clientX,y:event.clientY,startX:event.clientX,startY:event.clientY,moved:false,mode:(event.button===1||event.button===2)?'pan':'orbit'};
         }
       });
       canvas.addEventListener('pointermove',event=>{
