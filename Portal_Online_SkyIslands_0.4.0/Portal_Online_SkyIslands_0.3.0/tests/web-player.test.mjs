@@ -225,3 +225,21 @@ test('Portal camera supports smoothed R15 orbit, wheel zoom, touch pinch and zoo
   assert.match(renderer, /The avatar's 15 rig parts/);
   assert.match(sw, /portal-online-play-0\.4\.3/);
 });
+
+test('creator preview itself uses separated R15-style limbs and torso segments', async () => {
+  const html = await readFile(new URL('../portal-web/index.html', import.meta.url), 'utf8');
+  assert.match(html, /avatar-upper-torso/);
+  assert.match(html, /avatar-lower-torso/);
+  assert.match(html, /avatar-upper-arm/);
+  assert.match(html, /avatar-lower-arm/);
+  assert.match(html, /avatar-hand/);
+  assert.match(html, /avatar-upper-leg/);
+  assert.match(html, /avatar-lower-leg/);
+  assert.match(html, /avatar-foot/);
+});
+
+test('camera reset restores zoom and smoothed orbit state', async () => {
+  const renderer = await readFile(new URL('../portal-web/js/renderer.js', import.meta.url), 'utf8');
+  assert.match(renderer, /resetCamera\(\)[\s\S]*?cameraAngles = null/);
+  assert.match(renderer, /cameraDistanceCurrent = 7\.2/);
+});
