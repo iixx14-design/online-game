@@ -1,28 +1,35 @@
 import { createHash, randomBytes, scrypt as scryptCallback, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
-import pg from 'pg';
 
 const { Pool } = pg;
 const scrypt = promisify(scryptCallback);
 const SESSION_DAYS = 30;
 const MAX_BODY_BYTES = 16 * 1024;
 const attempts = new Map();
-let pool;
+let poolPromise;
 
-function database() {
+async function database() {
   if (!process.env.DATABASE_URL) return null;
-  if (!pool) pool = new Pool({
-    connectionString: process.env.DATABASE_URL,
-    ssl: process.env.NODE_ENV === 'production' ? { rejectUnauthorized: false } : undefined,
-    max: 5,
-    idleTimeoutMillis: 30_000,
-    connectionTimeoutMillis: 5_000,
-  });
-  return pool;
+  if (!poolPromise) {
+    poolPromise = import('pg').then(({ default: pg }) => {
+      const { Pool } = pg;
+      return new Pool({
+        connectionString: process.env.DATABASE_URL,
+        ssl: process.env.NODE_ENV === 'production' ? { rejectUnauthorized: false } : undefined,
+        max: 5,
+        idleTimeoutMillis: 30_000,
+        connectionTimeoutMillis: 5_000,
+      });
+    }).catch((error) => {
+      poolPromise = null;
+      throw error;
+    });
+  }
+  return poolPromise;
 }
 
 export async function initializeAccounts() {
-  const db = database();
+  const db = await database();
   if (!db) return false;
   await db.query(`
     CREATE TABLE IF NOT EXISTS portal_accounts (
@@ -141,12 +148,12 @@ function bearer(req) {
 
 export async function handleAccountRequest(req, res, pathname) {
   if (!pathname.startsWith('/api/accounts/')) return false;
-  const db = database();
-  if (!db) {
-    send(res, 503, { error: 'Accounts are not available yet: the persistent database is not configured.' });
-    return true;
-  }
   try {
+    const db = await database();
+    if (!db) {
+      send(res, 503, { error: 'Accounts are not available yet: the persistent database is not configured.' });
+      return true;
+    }
     if (req.method === 'POST' && pathname === '/api/accounts/register') {
       if (rateLimited(req, 'register')) { send(res, 429, { error: 'Too many registration attempts. Try again later.' }); return true; }
       const body = await readJson(req);
