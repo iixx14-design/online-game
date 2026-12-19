@@ -435,6 +435,8 @@ function startGame(scene, title = 'Imported Portal world', creator = 'Local file
   $('#worldInfo').textContent = `${scene.entities.length} objects · ${gameId ? 'Portal preview' : 'local file'}`;
   $('#gameStatus').textContent = multiplayerRoomCode ? `ROOM ${multiplayerRoomCode}` : 'RUNNING LOCALLY';
   $('#desktopHint').hidden = matchMedia('(pointer:coarse)').matches;
+  gameChatMessages.length = 0;
+  $('#gameMenuOverlay').hidden = true;
   browseView.hidden = true;
   avatarView.hidden = true;
   friendsView.hidden = true;
@@ -461,6 +463,7 @@ function leaveGame() {
   currentScene = currentPlayer = currentGame = null;
   skyGameState = null; skyLocalAlive = true; skyBlocks = 0;
   $('#skyModeHud').hidden = true;
+  $('#gameMenuOverlay').hidden = true;
   playerView.hidden = true;
   setView('discover');
   input.moveX = input.moveZ = input.lookX = input.lookY = 0; input.jump = false;
@@ -473,6 +476,13 @@ function frame(timestamp) {
   if (!currentScene || !currentPlayer || playerView.hidden) return;
   const dt = previousFrame === 0 ? 1 / 60 : Math.min((timestamp - previousFrame) / 1000, 0.05);
   previousFrame = timestamp;
+  if (!$('#gameMenuOverlay').hidden) {
+    input.moveX = input.moveZ = input.lookX = input.lookY = 0;
+    input.jump = false;
+    joystickMoveX = joystickMoveZ = 0;
+    touchJumpPressed = false;
+    keys.clear();
+  }
   input.moveX = joystickMoveX; input.moveZ = joystickMoveZ;
   if (currentGame?.mode === 'sky-islands' && multiplayerRoomCode && !skyLocalAlive) { input.moveX = 0; input.moveZ = 0; input.jump = false; }
   if (keys.has('KeyA') || keys.has('ArrowLeft')) input.moveX -= 1;
@@ -1280,6 +1290,10 @@ function wirePlayerButtons() {
 function wireKeyboard() {
   window.addEventListener('keydown', (event) => {
     if (playerView.hidden) return;
+    if (event.target?.matches?.('input, textarea, select')) {
+      if (event.code === 'Escape' && !$('#gameMenuOverlay').hidden) { event.preventDefault(); closeGameMenu(); }
+      return;
+    }
     if (['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(event.code)) event.preventDefault();
     if (currentGame?.mode === 'sky-islands' && multiplayerRoomCode && event.code === 'KeyE') { event.preventDefault(); try { multiplayerClient?.openNearestCache(); } catch (error) { showToast(error.message); } return; }
     if (currentGame?.mode === 'sky-islands' && multiplayerRoomCode && event.code === 'KeyQ') { event.preventDefault(); try { multiplayerClient?.buildBridgeBlock(); } catch (error) { showToast(error.message); } return; }
