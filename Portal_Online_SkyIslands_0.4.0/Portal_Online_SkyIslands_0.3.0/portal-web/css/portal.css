@@ -421,3 +421,53 @@ code { color:#c8baff; }
 .avatar-preview[data-accessory-style="headband"] .avatar-accessory { top:38px;left:48px;width:75px;height:7px;border-radius:4px;background:var(--accessory-color);opacity:1; }
 .avatar-preview[data-accessory-style="headphones"] .avatar-accessory { left:38px;top:38px;width:94px;height:56px;border:8px solid var(--accessory-color);border-bottom-color:transparent;background:transparent;opacity:1; }
 .avatar-preview[data-accessory-style="halo"] .avatar-accessory { top:0;left:42px;width:86px;height:14px;border:5px solid var(--accessory-color);background:transparent;opacity:1; }
+
+
+/* Mobile-first Portal Player shell and matching blocky avatar preview */
+@media (max-width: 640px) {
+  .player-toolbar { height:54px; padding:0 10px; gap:8px; }
+  .playing-title strong { max-width:38vw; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:12px; }
+  .playing-title span { display:none; }
+  .player-toolbar-actions { gap:4px; }
+  .player-toolbar .icon-button { width:36px; height:36px; }
+  .friend-button { min-height:36px; padding:0 8px; }
+  .friend-button span { display:none; }
+  .player-bottom-bar { display:none; }
+  .game-stage { min-height:0; }
+  .stage-hud { top:9px; left:9px; font-size:8px; padding:7px 9px; }
+  .touch-controls { display:block; }
+  .joystick-zone { width:126px; height:126px; bottom:max(18px,env(safe-area-inset-bottom)); }
+  .joystick-base { left:9px; bottom:9px; width:108px; height:108px; }
+  .joystick-knob { left:30px; top:30px; width:46px; height:46px; }
+  .jump-button { width:68px; height:68px; right:max(18px,env(safe-area-inset-right)); bottom:max(30px,env(safe-area-inset-bottom)); }
+  .desktop-hint { display:none; }
+  .camera-zoom-controls { top:43%; }
+  .sky-mode-hud { top:47px; right:7px; }
+  .avatar-card { width:100%; max-height:calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 12px); }
+  .avatar-preview { min-height:190px; }
+  .avatar-option-grid { overscroll-behavior:contain; }
+}
+.avatar-r15-figure { width:180px; height:252px; }
+.avatar-r15-figure .avatar-head { left:58px; top:19px; width:64px; height:64px; border-radius:8px; }
+.avatar-r15-figure .avatar-hair { left:54px; top:10px; width:74px; height:29px; border-radius:9px 9px 3px 3px; }
+.avatar-r15-figure .avatar-eye { top:28px; width:6px; height:7px; }
+.avatar-r15-figure .avatar-eye-left { left:17px; }
+.avatar-r15-figure .avatar-eye-right { right:17px; }
+.avatar-r15-figure .avatar-mouth { left:25px; top:45px; width:14px; }
+.avatar-r15-figure .avatar-upper-torso { left:41px; top:88px; width:98px; height:49px; border-radius:5px; }
+.avatar-r15-figure .avatar-lower-torso { left:45px; top:135px; width:90px; height:30px; border-radius:4px; }
+.avatar-r15-figure .avatar-arm { top:91px; width:28px; height:78px; }
+.avatar-r15-figure .avatar-arm-left { left:11px; }
+.avatar-r15-figure .avatar-arm-right { right:11px; }
+.avatar-r15-figure .avatar-upper-arm { top:0; left:0; width:28px; height:37px; border-radius:5px; }
+.avatar-r15-figure .avatar-lower-arm { top:40px; left:2px; width:24px; height:26px; border-radius:5px; }
+.avatar-r15-figure .avatar-hand { top:67px; left:1px; width:26px; height:16px; border-radius:5px; }
+.avatar-r15-figure .avatar-leg { top:165px; width:46px; height:82px; }
+.avatar-r15-figure .avatar-leg-left { left:37px; }
+.avatar-r15-figure .avatar-leg-right { right:37px; }
+.avatar-r15-figure .avatar-upper-leg { top:0; left:1px; width:44px; height:37px; border-radius:4px; }
+.avatar-r15-figure .avatar-lower-leg { top:40px; left:4px; width:38px; height:28px; border-radius:4px; }
+.avatar-r15-figure .avatar-foot { top:68px; left:-1px; width:46px; height:14px; border-radius:4px; }
+@media (max-width: 640px) {
+  .avatar-r15-figure { transform:scale(.68); transform-origin:center; }
+}
