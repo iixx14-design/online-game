@@ -4,8 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       game_id:
-        description: Optional published game ID. Leave blank to provision every approved public game.
-        required: false
+        description: Published game ID to provision (the preview default is Sky Islands Survival).
+        required: true
+        default: sky-islands-survival
         type: string
       instances:
         description: Separate dedicated server processes to create per game (Render Free only).
@@ -24,8 +25,9 @@ jobs:
       PORTAL_RENDER_API_KEY: ${{ secrets.PORTAL_RENDER_API_KEY }}
       PORTAL_RENDER_OWNER_ID: ${{ secrets.PORTAL_RENDER_OWNER_ID }}
       PORTAL_SERVER_REGISTRATION_TOKEN: ${{ secrets.PORTAL_SERVER_REGISTRATION_TOKEN }}
-      PORTAL_PUBLIC_API_URL: ${{ vars.PORTAL_PUBLIC_API_URL }}
-      PORTAL_ALLOWED_ORIGIN: ${{ vars.PORTAL_ALLOWED_ORIGIN }}
+      PORTAL_PUBLIC_API_URL: https://portal-friends-play-preview.onrender.com
+      PORTAL_ALLOWED_ORIGIN: https://portal-friends-play-preview.onrender.com
+      PORTAL_GAME_SERVER_ENVIRONMENT: preview
       PORTAL_RENDER_REPO_URL: https://github.com/iixx14-design/online-game
       PORTAL_RENDER_BRANCH: portal-platform-foundation
       PORTAL_GAME_SERVER_REGION: frankfurt
@@ -42,8 +44,8 @@ jobs:
           test -n "$PORTAL_RENDER_API_KEY" || { echo "Missing Actions secret PORTAL_RENDER_API_KEY"; exit 1; }
           test -n "$PORTAL_RENDER_OWNER_ID" || { echo "Missing Actions secret PORTAL_RENDER_OWNER_ID"; exit 1; }
           test -n "$PORTAL_SERVER_REGISTRATION_TOKEN" || { echo "Missing Actions secret PORTAL_SERVER_REGISTRATION_TOKEN"; exit 1; }
-          test -n "$PORTAL_PUBLIC_API_URL" || { echo "Missing Actions variable PORTAL_PUBLIC_API_URL"; exit 1; }
-          test -n "$PORTAL_ALLOWED_ORIGIN" || { echo "Missing Actions variable PORTAL_ALLOWED_ORIGIN"; exit 1; }
+          test "$PORTAL_PUBLIC_API_URL" = "https://portal-friends-play-preview.onrender.com" || { echo "Refusing to provision outside the Portal preview API"; exit 1; }
+          test "$PORTAL_ALLOWED_ORIGIN" = "https://portal-friends-play-preview.onrender.com" || { echo "Refusing to provision outside the Portal preview origin"; exit 1; }
       - name: Provision separate Free game-server services
         shell: bash
         env:
