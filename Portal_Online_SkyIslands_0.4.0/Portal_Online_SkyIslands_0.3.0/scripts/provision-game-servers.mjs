@@ -35,6 +35,8 @@ function getConfig(env, args = {}) {
   }
   const capacity = Number(env.PORTAL_GAME_SERVER_CAPACITY || 16);
   if (!Number.isInteger(capacity) || capacity < 1 || capacity > 100) throw new Error('PORTAL_GAME_SERVER_CAPACITY must be 1–100.');
+  const environment = String(env.PORTAL_GAME_SERVER_ENVIRONMENT || '').trim().toLowerCase();
+  if (environment && !/^[a-z0-9-]{1,16}$/.test(environment)) throw new Error('PORTAL_GAME_SERVER_ENVIRONMENT must be a short lowercase label.');
   const plan = String(env.PORTAL_GAME_SERVER_PLAN || 'free').toLowerCase();
   if (plan !== 'free') throw new Error('This provisioning tool is intentionally restricted to Render Free services. It will not create billable compute.');
   const publicApi = required(env, 'PORTAL_PUBLIC_API_URL').replace(/\/+$/, '');
@@ -51,21 +53,24 @@ function getConfig(env, args = {}) {
     serverToken: required(env, 'PORTAL_SERVER_REGISTRATION_TOKEN'),
     region,
     capacity,
-    instances
+    instances,
+    environment
   };
 }
 
-function serviceName(gameId, instance) {
+function serviceName(gameId, instance, environment = '') {
   const slug = safeSlug(gameId);
   if (!slug) throw new Error('Game ID cannot be converted into a Render service name.');
-  return ('portal-game-' + slug + '-' + String(instance).padStart(2, '0')).slice(0, 60);
+  const environmentPart = environment ? '-' + environment : '';
+  return ('portal-game-' + slug + environmentPart + '-' + String(instance).padStart(2, '0')).slice(0, 60);
 }
 
 export function buildServicePayload(config, game, instance) {
   const id = String(game.id || '');
   if (!/^[a-zA-Z0-9_-]{1,64}$/.test(id)) throw new Error('Invalid public game ID.');
-  const name = serviceName(id, instance);
-  const processId = ('portal-' + safeSlug(id) + '-' + String(instance).padStart(2, '0')).slice(0, 128);
+  const name = serviceName(id, instance, config.environment || '');
+  const environmentPart = config.environment ? '-' + config.environment : '';
+  const processId = ('portal-' + safeSlug(id) + environmentPart + '-' + String(instance).padStart(2, '0')).slice(0, 128);
   const envVars = [
     ['NODE_ENV', 'production'],
     ['PORTAL_PUBLIC_API_URL', config.publicApi],
