@@ -47,7 +47,7 @@
       if (heights.length !== width * depth || heights.some((n) => !Number.isFinite(n))) throw new Error('Invalid terrain height data.');
       terrain = { enabled: section[1] === '1', width, depth, cellSize, heights };
     }
-    return { version: 2, entities, terrain };
+    return { version: 3, entities, terrain };
   }
   function serialize() {
     const rows = ['CODEPILOT_SCENE 3', String(scene.entities.length)];
@@ -119,15 +119,45 @@
   $('deleteButton').addEventListener('click',()=>{if(!entity())return;scene.entities=scene.entities.filter((e)=>e.id!==selectedId);selectedId=null;setDirty();renderTree();renderInspector();render();});
   function draw() { viewport?.draw(scene, selectedId); }
   function render() { draw(); }
-  viewport = new window.PortalEditorViewport(canvas, (id) => select(id), () => { setDirty(); renderInspector(); });
+  viewport = new window.PortalEditorViewport(
+    canvas,
+    (id) => select(id),
+    () => { setDirty(); renderInspector(); },
+    () => { setDirty(); }
+  );
   window.addEventListener('resize', draw);
   function frameAll() { viewport.frameAll(scene); draw(); }
+  function setTerrainMode(mode) {
+    if(mode && !scene.terrain) scene.terrain={enabled:true,width:17,depth:17,cellSize:2,heights:Array(289).fill(0)};
+    if(mode && !scene.terrain.enabled) { scene.terrain.enabled=true; setDirty(); }
+    const active=Boolean(mode);
+    $('terrainToolButton').classList.toggle('active',active);
+    $('terrainToolButton').textContent=active?'Enabled':'Enable';
+    $('terrainRaiseButton').classList.toggle('active',mode==='raise');
+    $('terrainLowerButton').classList.toggle('active',mode==='lower');
+    $('terrainToolButton').setAttribute('aria-pressed',String(active));
+    document.querySelector('.viewport').classList.toggle('terrain-active',active);
+    viewport.setTerrainTool(mode,$('terrainRadius').value,$('terrainStrength').value);
+    draw();
+  }
+  $('terrainToolButton').addEventListener('click',()=>setTerrainMode(viewport.terrainMode?null:'raise'));
+  $('terrainRaiseButton').addEventListener('click',()=>setTerrainMode('raise'));
+  $('terrainLowerButton').addEventListener('click',()=>setTerrainMode('lower'));
+  for(const id of ['terrainRadius','terrainStrength']) $(id).addEventListener('change',()=>{
+    viewport.setTerrainTool(viewport.terrainMode,$('terrainRadius').value,$('terrainStrength').value);
+  });
   $('gridButton').addEventListener('click', () => {
     viewport.setGrid(!viewport.showGrid);
     $('gridButton').classList.toggle('active', viewport.showGrid);
     draw();
   });
   $('frameButton').addEventListener('click', frameAll);
+  $('playButton').addEventListener('click',async()=>{
+    try {
+      await window.portalStudio.openPlaytest({content:serialize()});
+      notify('Playtest opened.');
+    } catch(error) { notify(error.message||'Could not start playtest.'); }
+  });
   async function save(){try{const result=await window.portalStudio.saveScene({path:filePath,content:serialize()});if(!result)return;filePath=result.path;$('fileName').textContent=filePath.split(/[\\/]/).pop();dirty=false;$('dirtyMark').hidden=true;notify('World saved.');}catch(error){notify(error.message||'Could not save this world.');}}
   $('saveButton').addEventListener('click',save);
   $('openButton').addEventListener('click',async()=>{try{const result=await window.portalStudio.openScene();if(!result)return;scene=parseWorld(result.content);filePath=result.path;selectedId=null;$('fileName').textContent=filePath.split(/[\\/]/).pop();dirty=false;$('dirtyMark').hidden=true;renderTree();renderInspector();frameAll();notify('World opened.');}catch(error){notify(error.message||'Could not open that world.');}});
