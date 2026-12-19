@@ -165,7 +165,7 @@ test('Render Portal Player keeps its touch controls and mobile account layout', 
 
 test('Portal PWA cache is versioned for the account and mobile player update', async () => {
   const sw = await readFile(new URL('../portal-web/service-worker.js', import.meta.url), 'utf8');
-  assert.match(sw, /portal-online-play-0\.4\.6/);
+  assert.match(sw, /portal-online-play-0\.4\.7/);
 });
 
 
@@ -223,7 +223,7 @@ test('Portal camera supports smoothed R15 orbit, wheel zoom, touch pinch and zoo
   assert.match(renderer, /smoothDampVector\(this\.cameraEye/);
   assert.match(renderer, /this\.cameraDistanceCurrent/);
   assert.match(renderer, /The avatar's 15 rig parts/);
-  assert.match(sw, /portal-online-play-0\.4\.6/);
+  assert.match(sw, /portal-online-play-0\.4\.7/);
 });
 
 test('creator preview itself uses separated R15-style limbs and torso segments', async () => {
@@ -272,21 +272,21 @@ test('Portal mobile install is configured as a home-screen app on iOS and Androi
   assert.ok(manifest.display_override.includes('standalone'));
   assert.match(css, /\.player-toolbar \{ height:54px;/);
   assert.match(css, /\.jump-button \{ width:68px;/);
-  assert.match(sw, /portal-online-play-0\.4\.6/);
+  assert.match(sw, /portal-online-play-0\.4\.7/);
 });
 
-test('Portal branding matches the original tilted purple doorway sketch', async () => {
+test('Portal logo is a tilted obsidian frame with a glowing purple portal', async () => {
   const html = await readFile(new URL('../portal-web/index.html', import.meta.url), 'utf8');
-  const css = await readFile(new URL('../portal-web/css/portal.css', import.meta.url), 'utf8');
   const icon = await readFile(new URL('../portal-web/icons/portal.svg', import.meta.url), 'utf8');
   const manifest = JSON.parse(await readFile(new URL('../portal-web/manifest.webmanifest', import.meta.url), 'utf8'));
   const sw = await readFile(new URL('../portal-web/service-worker.js', import.meta.url), 'utf8');
 
   assert.ok(html.includes('<span class="brand-mark" aria-hidden="true"><img src="./icons/portal.svg" alt=""></span>'));
-  assert.ok(css.includes('.brand-mark img { display:block'));
-  assert.ok(icon.includes('fill="#17141C"'));
-  assert.ok(icon.includes('fill="#8B72A8"'));
-  assert.ok(icon.includes('M174 51 L373 88'));
+  assert.ok(icon.includes('id="obsidian"'));
+  assert.ok(icon.includes('id="portal"'));
+  assert.ok(icon.includes('clipPath id="frameClip"'));
+  assert.ok(icon.includes('clipPath id="riftClip"'));
+  assert.ok(icon.includes('stroke="#e9a1ff"'));
   assert.equal(manifest.icons[0].src, './icons/portal.svg');
-  assert.ok(sw.includes('portal-online-play-0.4.6'));
+  assert.ok(sw.includes('portal-online-play-0.4.7'));
 });
