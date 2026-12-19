@@ -6,6 +6,7 @@ import { readFile, stat } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { RoomHub } from './room-hub.js';
 import { WebSocketPeer } from './websocket-peer.js';
+import { handleAccountRequest, initializeAccounts } from './accounts.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const WEB_ROOT = path.join(ROOT, 'portal-web');
@@ -68,7 +69,12 @@ async function serveStatic(req, res) {
   }
 }
 
-const server = http.createServer((req, res) => {
+const server = http.createServer(async (req, res) => {
+  const pathname = new URL(req.url || '/', 'http://portal.local').pathname;
+  if (pathname.startsWith('/api/accounts/')) {
+    await handleAccountRequest(req, res, pathname);
+    return;
+  }
   if (req.method !== 'GET' && req.method !== 'HEAD') return sendJson(res, 405, { error: 'GET only.' });
   if (req.method === 'HEAD') {
     const originalEnd = res.end.bind(res);
@@ -150,7 +156,13 @@ function lanAddresses() {
   return [...new Set(addresses)];
 }
 
-server.listen(PORT, HOST, () => {
+server.listen(PORT, HOST, async () => {
+  try {
+    const accountsReady = await initializeAccounts();
+    console.log(accountsReady ? 'Portal account database connected.' : 'Portal accounts disabled: DATABASE_URL is not configured.');
+  } catch (error) {
+    console.error('Portal account database initialization failed:', error);
+  }
   const address = server.address();
   const port = typeof address === 'object' && address ? address.port : PORT;
   console.log('\n==========================================');
