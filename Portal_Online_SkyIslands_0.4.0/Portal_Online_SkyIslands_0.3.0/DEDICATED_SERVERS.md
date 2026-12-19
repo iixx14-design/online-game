@@ -11,7 +11,7 @@ Portal uses a shared PostgreSQL control plane and separate WebSocket game-server
 - tests/game-server.test.mjs: starts the real game-server process against a local mock control plane and checks registration, authenticated one-use joining, room creation, membership recording, heartbeats and disconnect cleanup.
 - tests/game-server-provisioner.test.mjs: tests Render service generation and checks that dry-run never sends a create request.
 
-The Render Blueprint defines the Portal API and the first Sky Islands game server. This is source configuration, not proof of a live deployment; the branch still needs to be deployed and smoke-tested.
+The production `render.yaml` and the separate `render.preview.yaml` are source configuration, not proof of a live deployment. For the safe, non-production setup, follow `PREVIEW_DEPLOYMENT.md`.
 
 ## Provisioning more games
 
@@ -48,17 +48,18 @@ For local use, set these environment variables in the trusted terminal that runs
 - PORTAL_SERVER_REGISTRATION_TOKEN: the same long random secret configured on the Portal API service. Keep it secret.
 - Optional: PORTAL_RENDER_REPO_URL, PORTAL_RENDER_BRANCH, PORTAL_GAME_SERVER_REGION, PORTAL_GAME_SERVER_CAPACITY, PORTAL_GAME_SERVER_INSTANCES.
 
-For GitHub Actions, add repository secrets PORTAL_RENDER_API_KEY, PORTAL_RENDER_OWNER_ID, and PORTAL_SERVER_REGISTRATION_TOKEN; add Actions variables PORTAL_PUBLIC_API_URL and PORTAL_ALLOWED_ORIGIN. The manual workflow sets the repository URL, development branch and Frankfurt region.
+For GitHub Actions, add repository secrets PORTAL_RENDER_API_KEY, PORTAL_RENDER_OWNER_ID, and PORTAL_SERVER_REGISTRATION_TOKEN. The repository workflow hard-codes the preview API/origin and preview server-name suffix; no Actions variables are needed. See `PREVIEW_DEPLOYMENT.md`.
 
 The script is deliberately locked to Render's **Free** plan. It will refuse a paid-plan setting rather than create billable compute. Provisioning a service still consumes workspace free-service quota and can be rejected by Render if the workspace reaches its limits. The script first lists existing Render services and skips matching service names. It defaults to a dry-run; --apply is required for actual creation.
 
-The initial Blueprint's Sky Islands service uses the same naming convention as the provisioner: portal-game-sky-islands-survival-01, with process ID portal-sky-islands-survival-01. This prevents a second service being created for the sample world's first process.
+The production Blueprint's initial Sky Islands service uses the production name `portal-game-sky-islands-survival-01`. The preview Blueprint uses `portal-game-sky-islands-survival-preview-01`; the provisioner has a separate preview suffix so it will not confuse production and preview processes.
 
 ## Required configuration
 
 On the Portal web/API service:
 
 - DATABASE_URL: PostgreSQL connection string.
+- PORTAL_DB_SCHEMA: optional lowercase schema identifier used to isolate a preview database namespace (the schema is created automatically). For the preview Blueprint this is `portal_preview`.
 - PORTAL_SERVER_REGISTRATION_TOKEN: a long random secret, at least 32 characters.
 
 On every dedicated game-server service:
