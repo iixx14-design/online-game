@@ -292,3 +292,19 @@ test('Portal logo uses a deep navy pixel frame and a purple pixel swirl', async 
   assert.equal(manifest.icons[0].src, './icons/portal.svg');
   assert.ok(sw.includes('portal-online-play-0.4.8'));
 });
+
+
+test('Portal home hero uses the shared pixel Nether portal logo', async () => {
+  const html = await readFile(new URL('../portal-web/index.html', import.meta.url), 'utf8');
+  const css = await readFile(new URL('../portal-web/css/portal.css', import.meta.url), 'utf8');
+  const sw = await readFile(new URL('../portal-web/service-worker.js', import.meta.url), 'utf8');
+
+  assert.ok(html.includes('<img class="hero-portal-logo" src="./icons/portal.svg"'));
+  assert.ok(!html.includes('portal-ring'));
+  assert.ok(!html.includes('orb-one'));
+  assert.ok(css.includes('.hero-portal-logo'));
+  assert.ok(css.includes('background:rgba(95,25,180,.2)'));
+  assert.ok(!css.includes('border-color: rgba(75,211,234,.5)'));
+  assert.ok(css.includes('background:#55119c'));
+  assert.ok(sw.includes('portal-online-play-0.4.9'));
+});
