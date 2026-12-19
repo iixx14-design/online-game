@@ -100,3 +100,24 @@ Tests cover scene parsing, movement/collision basics, Bytes display formatting, 
 The configured submission fee is **10 Bytes per face or hair item** and **25 Bytes per torso, pants, or accessory item**. The fee applies to each individual avatar item. Draft uploads and previews are free. The applicable fee is reserved when a creator submits an item for moderation; approval captures the fee, while rejection or cancellation before review releases it. A submission must be refused when the account cannot cover the applicable fee.
 
 This is policy configuration only at present. The live fee cannot be charged until Portal has authenticated accounts, a persistent Bytes ledger, transactional balance operations, upload storage, and a Portal Studio upload screen. Do not treat this configuration as a working payment or upload endpoint.
+
+
+## Portal accounts (early implementation)
+
+The backend now includes:
+- `POST /api/accounts/register` with username, email and password.
+- `POST /api/accounts/login` with email or username and password.
+- `GET /api/accounts/me` using an `Authorization: Bearer <session-token>` header.
+- `POST /api/accounts/logout` to revoke the current session.
+- PostgreSQL tables for accounts and hashed, expiring sessions.
+- Scrypt password hashing, SHA-256 session-token hashes, bounded JSON request bodies and per-IP registration/login rate limits.
+
+### Required database configuration
+
+Set the Render web service environment variable `DATABASE_URL` to the connection string of a PostgreSQL database you control. Keep the connection string private; never put it in the app source or send it in chat. On startup the backend creates the required account/session tables. Without `DATABASE_URL`, account routes intentionally return HTTP 503 and registration/login will not work.
+
+The Player app now contains sign-in and account-creation screens and stores the returned session token in its private app storage. It restores the session on launch and can sign out.
+
+### Not implemented yet
+
+This is the first account foundation, not the finished identity system. Email verification, password reset/recovery, multi-factor authentication, account deletion, moderation/admin tools, and persistent Bytes wallets are not implemented. Do not treat email ownership as verified. Before public launch, add email verification and recovery through a properly configured mail provider, stronger abuse controls, monitoring, and a reviewed privacy policy.
