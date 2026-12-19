@@ -121,6 +121,57 @@
     for (const [normal, ...points] of faces) for (const point of points) data.push(...point, ...normal);
     return new Float32Array(data);
   }
+  function primitiveData(shape) {
+    const data=[];
+    const triangle=(a,b,c)=>{
+      const ux=b[0]-a[0],uy=b[1]-a[1],uz=b[2]-a[2];
+      const vx=c[0]-a[0],vy=c[1]-a[1],vz=c[2]-a[2];
+      const n=[uy*vz-uz*vy,uz*vx-ux*vz,ux*vy-uy*vx];
+      const length=Math.hypot(...n)||1;
+      const normal=n.map(v=>v/length);
+      for(const point of [a,b,c]) data.push(...point,...normal);
+    };
+    const quad=(a,b,c,d)=>{triangle(a,b,c);triangle(a,c,d);};
+    if(shape==='sphere'){
+      const rings=14,segments=20;
+      for(let y=0;y<rings;y++) for(let x=0;x<segments;x++){
+        const point=(u,v)=>{
+          const phi=v*Math.PI,theta=u*Math.PI*2;
+          return [.5*Math.sin(phi)*Math.cos(theta),.5*Math.cos(phi),.5*Math.sin(phi)*Math.sin(theta)];
+        };
+        const a=point(x/segments,y/rings),b=point((x+1)/segments,y/rings);
+        const d=point(x/segments,(y+1)/rings),e=point((x+1)/segments,(y+1)/rings);
+        triangle(a,d,b);triangle(b,d,e);
+      }
+    } else if(shape==='cylinder'){
+      const segments=24;
+      for(let i=0;i<segments;i++){
+        const a=i/segments*Math.PI*2,b=(i+1)/segments*Math.PI*2;
+        const p0=[.5*Math.cos(a),-.5,.5*Math.sin(a)],p1=[.5*Math.cos(b),-.5,.5*Math.sin(b)];
+        const p2=[.5*Math.cos(b),.5,.5*Math.sin(b)],p3=[.5*Math.cos(a),.5,.5*Math.sin(a)];
+        quad(p0,p1,p2,p3);
+        triangle([0,.5,0],p3,p2);
+        triangle([0,-.5,0],p1,p0);
+      }
+    } else if(shape==='wedge'){
+      const a=[-.5,-.5,-.5],b=[.5,-.5,-.5],c=[.5,-.5,.5],d=[-.5,-.5,.5];
+      const e=[-.5,.5,-.5],f=[-.5,.5,.5];
+      quad(a,d,c,b);
+      quad(a,e,f,d);
+      quad(b,c,f,e);
+      triangle(a,b,e);triangle(b,f,e);
+      triangle(d,f,c);
+    }
+    return new Float32Array(data);
+  }
+  function applyMaterial(color,material) {
+    const c=color.slice();
+    if(material==='matte') { c[0]*=.88;c[1]*=.88;c[2]*=.88; }
+    else if(material==='metal') { c[0]=Math.min(1,c[0]*1.12+.05);c[1]=Math.min(1,c[1]*1.12+.05);c[2]=Math.min(1,c[2]*1.12+.05); }
+    else if(material==='neon') { c[0]=Math.min(1,c[0]*1.28+.08);c[1]=Math.min(1,c[1]*1.28+.08);c[2]=Math.min(1,c[2]*1.28+.08); }
+    else if(material==='glass') c[3]=.42;
+    return c;
+  }
   function wireCubeData() {
     const points = [], corners = [];
     for (const x of [-.5,.5]) for (const y of [-.5,.5]) for (const z of [-.5,.5]) corners.push([x,y,z]);
@@ -168,6 +219,7 @@
     return new Float32Array(data);
   }
   function colorFor(entity) {
+    if(Array.isArray(entity.color) && entity.color.length===3) return [...entity.color,1];
     if (/^Spawn(?:\s+\d+)?$/i.test(entity.name)) return [0.22,0.82,0.56,1];
     const palette = [[.34,.66,.82,1],[.57,.43,.83,1],[.30,.72,.62,1],[.86,.57,.34,1],[.58,.65,.76,1]];
     let hash=0; for(let i=0;i<entity.name.length;i++) hash=(hash*31+entity.name.charCodeAt(i))>>>0;
@@ -185,6 +237,7 @@
       this.gl = gl;
       this.program = makeProgram(gl);
       this.cube = makeMesh(gl, cubeData());
+      this.shapeMeshes = { box:this.cube };
       this.wireCube = makeMesh(gl, wireCubeData(), gl.LINES);
       this.grid = makeMesh(gl, makeGridData(), gl.LINES);
       this.xAxis = makeMesh(gl, makeAxisData('x'), gl.LINES);
@@ -239,16 +292,26 @@
       model=multiply(model,rotateZ(entity.rotation[2]||0));
       return multiply(model,scale(entity.scale[0]*inflate,entity.scale[1]*inflate,entity.scale[2]*inflate));
     }
-    drawMesh(mesh, model, color) {
+    meshFor(shape) {
+      const kind=['box','sphere','cylinder','wedge'].includes(shape) ? shape : 'box';
+      if(!this.shapeMeshes[kind]) this.shapeMeshes[kind]=makeMesh(this.gl,primitiveData(kind));
+      return this.shapeMeshes[kind];
+    }
+    drawMesh(mesh, model, color, material='standard') {
       const gl=this.gl, p=this.program;
+      const tint=applyMaterial(color,material);
+      const transparent=tint[3]<1;
+      if(transparent){gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);}
+      else gl.disable(gl.BLEND);
       gl.bindBuffer(gl.ARRAY_BUFFER,mesh.buffer);
       gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0,3,gl.FLOAT,false,24,0);
       gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1,3,gl.FLOAT,false,24,12);
       gl.uniformMatrix4fv(p.vp,false,this.viewProjection);
       gl.uniformMatrix4fv(p.model,false,model);
-      gl.uniform4fv(p.color,color);
+      gl.uniform4fv(p.color,tint);
       gl.uniform3fv(p.camera,this.cameraPosition);
       gl.drawArrays(mesh.mode,0,mesh.count);
+      if(transparent){gl.depthMask(true);gl.disable(gl.BLEND);}
     }
     render(scene, selectedId) {
       this.resize();
@@ -284,7 +347,7 @@
           color=[.14,.72,.49,1];
         }
         if(entity.id===selectedId) color=[.63,.48,.98,1];
-        this.drawMesh(this.cube,model,color);
+        this.drawMesh(this.meshFor(entity.shape),model,color,entity.material);
         if(entity.id===selectedId) this.drawMesh(this.wireCube,this.modelFor(entity,1.025),[.96,.88,1,1]);
       }
       this.drawMoveGizmo(scene,selectedId);
