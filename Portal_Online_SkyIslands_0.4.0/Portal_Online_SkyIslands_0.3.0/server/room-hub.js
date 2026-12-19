@@ -12,6 +12,14 @@ const SKY_STORM_DELAY_MS = 90_000;
 const SKY_ROUND_LIMIT_MS = 300_000;
 const SKY_CACHE_REWARD = 8;
 const SKY_MAX_BRIDGE_BLOCKS = 40;
+const AVATAR_DEFAULTS = Object.freeze({ face: 'face-classic', hair: 'hair-short', torso: 'torso-portal-tee', pants: 'pants-classic', accessory: 'accessory-none' });
+const AVATAR_ALLOWED = Object.freeze({
+  face: new Set(['face-classic']),
+  hair: new Set(['hair-short']),
+  torso: new Set(['torso-portal-tee']),
+  pants: new Set(['pants-classic']),
+  accessory: new Set(['accessory-none'])
+});
 const SKY_CACHE_LOCATIONS = Object.freeze([
   { id: 'west', position: [-20, 0.7, 3] },
   { id: 'east', position: [20, 0.7, -3] },
@@ -32,6 +40,15 @@ function safeGameId(value) {
   return /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,79}$/.test(id) ? id : '';
 }
 
+function safeAvatar(value) {
+  const avatar = {};
+  for (const [category, fallback] of Object.entries(AVATAR_DEFAULTS)) {
+    const selected = typeof value?.[category] === 'string' ? value[category] : fallback;
+    avatar[category] = AVATAR_ALLOWED[category].has(selected) ? selected : fallback;
+  }
+  return avatar;
+}
+
 function safeState(value) {
   if (!value || typeof value !== 'object') return null;
   const position = value.position;
@@ -46,7 +63,8 @@ function safeState(value) {
     pitch: Number.isFinite(pitch) ? Math.max(-1.4, Math.min(1.4, pitch)) : 0.22,
     walkPhase: Number.isFinite(walkPhase) ? Math.max(-1e6, Math.min(1e6, walkPhase)) : 0,
     facingYaw: Number.isFinite(Number(value.facingYaw)) ? Math.max(-1000, Math.min(1000, Number(value.facingYaw))) : (Number.isFinite(yaw) ? yaw : 0),
-    grounded: Boolean(value.grounded)
+    grounded: Boolean(value.grounded),
+    avatar: safeAvatar(value.avatar)
   };
 }
 
