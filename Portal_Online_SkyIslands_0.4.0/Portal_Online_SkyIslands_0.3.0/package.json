@@ -6,6 +6,7 @@
   "description": "Portal mobile browser play with remote private multiplayer and Sky Islands Survival.",
   "scripts": {
     "start": "node server/server.js",
+    "pretest": "npm install --no-audit --no-fund",
     "test": "node --test tests/avatar-item-catalog.test.mjs tests/multiplayer-hub.test.mjs tests/multiplayer-server.test.mjs tests/web-player.test.mjs"
   },
   "engines": {
