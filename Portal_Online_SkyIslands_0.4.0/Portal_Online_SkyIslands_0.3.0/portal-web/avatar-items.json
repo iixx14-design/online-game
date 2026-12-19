@@ -206,7 +206,6 @@
   ],
   "uploadPolicy": {
     "currency": "Bytes",
-    "feePerItem": 25,
     "appliesTo": "each individual avatar item submitted for moderation",
     "chargePoint": "submit_for_moderation",
     "draftUploadsFree": true,
@@ -216,6 +215,13 @@
     "onApproval": "capture_reserved_fee",
     "onRejection": "release_reserved_fee",
     "onCancellationBeforeReview": "release_reserved_fee",
-    "notes": "Policy configuration only. Live charging requires authenticated accounts and a persistent Bytes wallet transaction service."
+    "notes": "Policy configuration only. Live charging requires authenticated accounts and a persistent Bytes wallet transaction service.",
+    "feesByCategory": {
+      "face": 10,
+      "hair": 10,
+      "torso": 25,
+      "pants": 25,
+      "accessory": 25
+    }
   }
 }
