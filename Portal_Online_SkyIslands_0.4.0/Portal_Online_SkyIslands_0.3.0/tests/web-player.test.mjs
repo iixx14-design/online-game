@@ -200,3 +200,28 @@ test('avatar creator and controls include compact mobile layouts', async () => {
   assert.match(css, /\.avatar-builder-layout \{ grid-template-columns:1fr;/);
   assert.match(css, /\.avatar-slot-tabs/);
 });
+
+test('Portal item options create a real visual thumbnail for every clothing and face item', async () => {
+  const creator = await readFile(new URL('../portal-web/js/avatar-creator.js', import.meta.url), 'utf8');
+  assert.match(creator, /function itemArtwork\(item\)/);
+  assert.match(creator, /createElementNS\(SVG_NS/);
+  assert.match(creator, /button\.append\(itemArtwork\(item\)\)/);
+  assert.match(creator, /Preview only/);
+  assert.match(creator, /function isSaveable\(\)/);
+  assert.match(creator, /button\.disabled = busy/);
+});
+
+test('Portal camera supports smoothed R15 orbit, wheel zoom, touch pinch and zoom buttons', async () => {
+  const html = await readFile(new URL('../portal-web/index.html', import.meta.url), 'utf8');
+  const app = await readFile(new URL('../portal-web/js/app.js', import.meta.url), 'utf8');
+  const renderer = await readFile(new URL('../portal-web/js/renderer.js', import.meta.url), 'utf8');
+  const sw = await readFile(new URL('../portal-web/service-worker.js', import.meta.url), 'utf8');
+  assert.match(html, /id="cameraZoomIn"/);
+  assert.match(html, /id="cameraZoomOut"/);
+  assert.match(app, /event\.deltaY \* \.012/);
+  assert.match(app, /lastPinchDistance - distance/);
+  assert.match(renderer, /smoothDampVector\(this\.cameraEye/);
+  assert.match(renderer, /this\.cameraDistanceCurrent/);
+  assert.match(renderer, /The avatar's 15 rig parts/);
+  assert.match(sw, /portal-online-play-0\.4\.3/);
+});
