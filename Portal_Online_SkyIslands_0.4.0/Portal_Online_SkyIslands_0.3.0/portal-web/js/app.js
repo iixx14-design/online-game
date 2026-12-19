@@ -2,6 +2,7 @@ import { parseScene, makeDemoScene } from './scene.js';
 import { createPlayer, stepPlayer } from './player-runtime.js';
 import { PortalRenderer } from './renderer.js';
 import { PortalMultiplayer } from './multiplayer.js';
+import { initAvatarCreator } from './avatar-creator.js';
 
 const $ = (selector) => document.querySelector(selector);
 const browseView = $('#browseView');
@@ -42,6 +43,9 @@ let portalAccountToken = '';
 let accountMode = 'login';
 let accountBusy = false;
 const ACCOUNT_TOKEN_KEY = 'portal.account.session';
+const DEFAULT_AVATAR = Object.freeze({ face: 'face-classic', hair: 'hair-short', torso: 'torso-portal-tee', pants: 'pants-classic', accessory: 'accessory-none' });
+let avatarSelections = { ...DEFAULT_AVATAR };
+let avatarCreator = null;
 
 function showToast(message) {
   toast.textContent = message;
@@ -69,6 +73,15 @@ function updateAccountButton() {
   button.textContent = portalAccount?.username?.slice(0, 1).toUpperCase() || 'P';
   button.title = portalAccount ? `Signed in as ${label}` : 'Sign in to Portal';
   button.setAttribute('aria-label', portalAccount ? `Portal account: ${label}` : 'Open Portal account');
+}
+
+function updateAccountCharacterButton() {
+  const button = $('#editCharacterButton');
+  const status = $('#accountCharacterStatus');
+  if (!button || !status) return;
+  const hasCharacter = Boolean(avatarCreator?.hasSaved());
+  button.textContent = hasCharacter ? 'Edit character' : 'Create your character';
+  status.textContent = hasCharacter ? 'Your character is saved to this account.' : 'You have not saved a character yet.';
 }
 
 function setAccountMode(mode) {
@@ -109,6 +122,7 @@ function renderAccountDialog() {
     setAccountMode(accountMode);
   }
   updateAccountButton();
+  updateAccountCharacterButton();
 }
 
 function openAccountDialog() {
@@ -127,6 +141,20 @@ function openAccountDialog() {
 function closeAccountDialog() {
   $('#accountModal').hidden = true;
   $('#accountPassword').value = '';
+}
+
+async function syncPortalCharacter(openCreatorWhenMissing = false) {
+  if (!avatarCreator || !portalAccount) return false;
+  try {
+    const hasCharacter = await avatarCreator.refresh();
+    updateAccountCharacterButton();
+    if (openCreatorWhenMissing && !hasCharacter) void avatarCreator.open({ refreshProfile: false });
+    return hasCharacter;
+  } catch (error) {
+    console.warn('Portal character profile could not be loaded:', error);
+    if (!$('#accountModal').hidden) setAccountStatus('Signed in, but your character profile could not be loaded. Try again from Create your character.', 'error');
+    return false;
+  }
 }
 
 async function restorePortalAccount() {
@@ -154,6 +182,8 @@ async function restorePortalAccount() {
     }
     portalAccount = data.account;
     updateAccountButton();
+    await syncPortalCharacter(true);
+    updateAccountCharacterButton();
   } catch (error) {
     console.warn('Portal account session could not be restored:', error);
     updateAccountButton();
@@ -215,6 +245,8 @@ async function submitPortalAccount(event) {
     portalAccount = data.account;
     $('#accountPassword').value = '';
     renderAccountDialog();
+    await syncPortalCharacter(true);
+    renderAccountDialog();
     showToast(registering ? 'Portal account created.' : `Welcome back, ${portalAccount.username}.`);
   } catch (error) {
     setAccountStatus(error?.message || 'Account request failed. Check your connection and try again.', 'error');
@@ -239,6 +271,8 @@ async function signOutPortalAccount() {
     localStorage.removeItem(ACCOUNT_TOKEN_KEY);
     portalAccountToken = '';
     portalAccount = null;
+    avatarCreator?.reset();
+    updateAccountCharacterButton();
     renderAccountDialog();
     showToast('You have signed out of Portal.');
   } catch {
@@ -257,6 +291,14 @@ function wireAccount() {
   $('#registerTab').addEventListener('click', () => setAccountMode('register'));
   $('#accountForm').addEventListener('submit', submitPortalAccount);
   $('#signOutButton').addEventListener('click', signOutPortalAccount);
+  avatarCreator = initAvatarCreator({
+    getToken: () => portalAccountToken,
+    onAvatarChanged: (avatar) => {
+      avatarSelections = { ...DEFAULT_AVATAR, ...avatar };
+      if (currentPlayer) currentPlayer.avatar = { ...avatarSelections };
+      updateAccountCharacterButton();
+    }
+  });
   $('#accountModal').addEventListener('keydown', (event) => {
     if (event.key === 'Escape') closeAccountDialog();
   });
@@ -362,6 +404,7 @@ function startGame(scene, title = 'Imported Portal world', creator = 'Local file
   if (renderer) renderer.cameraEye = null;
   currentSpawnIndex = 0;
   currentPlayer = createPlayer(scene, currentSpawnIndex);
+  currentPlayer.avatar = { ...avatarSelections };
   currentGame = { title, creator, id: gameId, mode };
   skyGameState = null; skyLocalAlive = true; skyBlocks = 0;
   $('#skyModeHud').hidden = mode !== 'sky-islands';
@@ -421,10 +464,11 @@ function frame(timestamp) {
   input.jump = keys.has('Space') || touchJumpPressed;
   if (currentGame?.mode === 'sky-islands' && multiplayerRoomCode && !skyLocalAlive) input.jump = false;
   currentPlayer = stepPlayer(currentScene, currentPlayer, input, dt);
+  currentPlayer.avatar = { ...avatarSelections };
   networkAccumulator += dt;
   if (multiplayerClient?.connected && multiplayerRoomCode && skyLocalAlive && networkAccumulator >= 0.066) {
     networkAccumulator = 0;
-    multiplayerClient.sendState({ position: currentPlayer.position, yaw: currentPlayer.yaw, pitch: currentPlayer.pitch, facingYaw: currentPlayer.facingYaw ?? currentPlayer.yaw, walkPhase: currentPlayer.walkPhase || 0, grounded: currentPlayer.grounded });
+    multiplayerClient.sendState({ position: currentPlayer.position, yaw: currentPlayer.yaw, pitch: currentPlayer.pitch, facingYaw: currentPlayer.facingYaw ?? currentPlayer.yaw, walkPhase: currentPlayer.walkPhase || 0, grounded: currentPlayer.grounded, avatar: avatarSelections });
   }
   const remotes = [];
   for (const remote of remotePlayers.values()) {
@@ -433,7 +477,7 @@ function frame(timestamp) {
     for (let axis = 0; axis < 3; axis++) remote.renderPosition[axis] += (remote.state.position[axis] - remote.renderPosition[axis]) * smoothing;
     const yawDelta = Math.atan2(Math.sin(remote.state.yaw - (remote.renderYaw ?? remote.state.yaw)), Math.cos(remote.state.yaw - (remote.renderYaw ?? remote.state.yaw)));
     remote.renderYaw = (remote.renderYaw ?? remote.state.yaw) + yawDelta * smoothing;
-    remotes.push({ ...remote.state, position: remote.renderPosition, yaw: remote.renderYaw, colorIndex: remote.colorIndex, alive: remote.alive });
+    remotes.push({ ...remote.state, position: remote.renderPosition, yaw: remote.renderYaw, colorIndex: remote.colorIndex, alive: remote.alive, avatar: remote.state.avatar });
   }
   try {
     renderer.render(currentScene, currentPlayer, dt, remotes);
@@ -449,6 +493,7 @@ function resetGame() {
   if (!currentScene) return;
   if (currentGame?.mode === 'sky-islands' && multiplayerRoomCode) { showToast('Leave and create a new room to start another round.'); return; }
   currentPlayer = createPlayer(currentScene, currentSpawnIndex);
+  currentPlayer.avatar = { ...avatarSelections };
   input.moveX = input.moveZ = input.lookX = input.lookY = 0; input.jump = false;
   joystickMoveX = joystickMoveZ = 0; touchJumpPressed = false;
   keys.clear();
@@ -614,7 +659,10 @@ function handleMultiplayerMessage(message) {
   if (message.type === 'room_created' || message.type === 'room_joined') {
     multiplayerRoomCode = message.roomCode;
     currentSpawnIndex = Math.max(0, Number(message.spawnIndex) || 0);
-    if (currentScene) currentPlayer = createPlayer(currentScene, currentSpawnIndex);
+    if (currentScene) {
+      currentPlayer = createPlayer(currentScene, currentSpawnIndex);
+      currentPlayer.avatar = { ...avatarSelections };
+    }
     multiplayerPlayerId = message.playerId;
     remotePlayers.clear();
     for (const player of message.players || []) {
