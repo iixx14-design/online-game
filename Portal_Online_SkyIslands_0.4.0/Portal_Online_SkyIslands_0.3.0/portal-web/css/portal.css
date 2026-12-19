@@ -386,3 +386,38 @@ code { color:#c8baff; }
   .avatar-item-option strong { font-size:10px; }
   .avatar-item-option small { font-size:8px; }
 }
+
+/* Articulated R15-like character preview in the creator */
+.avatar-r15-figure { width:170px;height:250px; }
+.avatar-r15-figure .avatar-head { left:54px;top:24px;width:62px;height:62px; }
+.avatar-r15-figure .avatar-hair { left:49px;top:14px;width:73px;height:28px; }
+.avatar-upper-torso { position:absolute;z-index:2;left:39px;top:91px;width:92px;height:48px;border-radius:12px 12px 8px 8px;background:var(--shirt-color);box-shadow:inset 0 -7px 0 rgba(0,0,0,.08); }
+.avatar-lower-torso { position:absolute;z-index:2;left:44px;top:136px;width:82px;height:34px;border-radius:5px 5px 9px 9px;background:var(--shirt-color);box-shadow:inset 0 -5px 0 rgba(0,0,0,.1); }
+.avatar-limb { position:absolute;z-index:1; }
+.avatar-arm { top:94px;width:25px;height:78px; }
+.avatar-arm-left { left:13px; }
+.avatar-arm-right { right:13px; }
+.avatar-arm i,.avatar-leg i { position:absolute;display:block;background:var(--skin-color); }
+.avatar-upper-arm { top:0;left:0;width:25px;height:36px;border-radius:10px;background:var(--shirt-color)!important; }
+.avatar-lower-arm { top:39px;left:2px;width:21px;height:27px;border-radius:8px; }
+.avatar-hand { top:67px;left:1px;width:23px;height:15px;border-radius:7px; }
+.avatar-leg { top:168px;width:42px;height:79px; }
+.avatar-leg-left { left:39px; }
+.avatar-leg-right { right:39px; }
+.avatar-upper-leg { top:0;left:1px;width:40px;height:36px;border-radius:7px;background:var(--pants-color)!important; }
+.avatar-lower-leg { top:39px;left:4px;width:33px;height:27px;border-radius:7px;background:var(--pants-color)!important; }
+.avatar-foot { top:66px;left:-1px;width:43px;height:14px;border-radius:5px;background:var(--pants-color)!important; }
+.avatar-preview[data-hair-style="swept"] .avatar-hair { transform:rotate(-13deg);border-radius:20px 4px 10px 10px; }
+.avatar-preview[data-hair-style="spiky"] .avatar-hair { clip-path:polygon(0 100%,0 40%,16% 58%,23% 0,39% 57%,54% 5%,68% 58%,83% 18%,100% 42%,100% 100%);border-radius:0; }
+.avatar-preview[data-hair-style="curly"] .avatar-hair { border-radius:50%;box-shadow:15px 3px 0 -2px var(--hair-color),-12px 5px 0 -2px var(--hair-color); }
+.avatar-preview[data-torso-style="hoodie"] .avatar-upper-torso,
+.avatar-preview[data-torso-style="hoodie"] .avatar-lower-torso { background:var(--shirt-color); }
+.avatar-preview[data-torso-style="hoodie"] .avatar-upper-torso::after { content:"";position:absolute;left:27px;bottom:5px;width:38px;height:13px;border:2px solid var(--torso-secondary);border-radius:5px; }
+.avatar-preview[data-torso-style="bomber"] .avatar-upper-torso::after { content:"";position:absolute;left:44px;top:0;width:4px;height:100%;background:var(--torso-secondary); }
+.avatar-preview[data-pants-style="cargo"] .avatar-leg-left::after,
+.avatar-preview[data-pants-style="cargo"] .avatar-leg-right::after { content:"";position:absolute;top:22px;left:0;width:100%;height:13px;background:var(--pants-secondary);border-radius:3px; }
+.avatar-preview[data-pants-style="track"] .avatar-leg-left::after,
+.avatar-preview[data-pants-style="track"] .avatar-leg-right::after { content:"";position:absolute;top:0;left:4px;width:3px;height:65px;background:var(--pants-secondary); }
+.avatar-preview[data-accessory-style="headband"] .avatar-accessory { top:38px;left:48px;width:75px;height:7px;border-radius:4px;background:var(--accessory-color);opacity:1; }
+.avatar-preview[data-accessory-style="headphones"] .avatar-accessory { left:38px;top:38px;width:94px;height:56px;border:8px solid var(--accessory-color);border-bottom-color:transparent;background:transparent;opacity:1; }
+.avatar-preview[data-accessory-style="halo"] .avatar-accessory { top:0;left:42px;width:86px;height:14px;border:5px solid var(--accessory-color);background:transparent;opacity:1; }
