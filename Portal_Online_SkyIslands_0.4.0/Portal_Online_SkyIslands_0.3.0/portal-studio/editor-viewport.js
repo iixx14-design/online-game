@@ -227,10 +227,14 @@
   }
 
   class PortalEditorViewport {
-    constructor(canvas, onSelect, onTransform) {
+    constructor(canvas, onSelect, onTransform, onTerrainChange) {
       this.canvas = canvas;
       this.onSelect = onSelect;
       this.onTransform = onTransform;
+      this.onTerrainChange = onTerrainChange;
+      this.terrainMode = null;
+      this.brushRadius = 3;
+      this.brushStrength = .25;
       const gl = canvas.getContext('webgl', { alpha:false, antialias:true, powerPreference:'high-performance' })
         || canvas.getContext('experimental-webgl');
       if (!gl) throw new Error('This computer/browser does not support WebGL. Update your graphics driver or browser and try again.');
@@ -435,6 +439,44 @@
       this.distance=Math.max(10,Math.min(450,span*1.65));
     }
     setGrid(value) { this.showGrid=Boolean(value); }
+    setTerrainTool(mode, radius=this.brushRadius, strength=this.brushStrength) {
+      this.terrainMode = mode === 'raise' || mode === 'lower' ? mode : null;
+      this.brushRadius = Math.max(1,Math.min(12,Number(radius)||3));
+      this.brushStrength = Math.max(.05,Math.min(2,Number(strength)||.25));
+    }
+    paintTerrain(scene,clientX,clientY) {
+      const terrain=scene?.terrain;
+      if(!terrain?.enabled || !Array.isArray(terrain.heights)) return false;
+      const rect=this.canvas.getBoundingClientRect();
+      const x=clientX-rect.left,y=clientY-rect.top;
+      const center=this.project([0,0,0]), neighbor=this.project([terrain.cellSize,0,0]);
+      const cellPixels=center&&neighbor?Math.hypot(neighbor.x-center.x,neighbor.y-center.y):8;
+      const radiusPixels=Math.max(7,cellPixels*this.brushRadius);
+      const direction=this.terrainMode==='lower'?-1:1;
+      let changed=false;
+      for(let z=0;z<terrain.depth;z++) for(let ix=0;ix<terrain.width;ix++) {
+        const index=z*terrain.width+ix;
+        const world=[
+          (ix-(terrain.width-1)*.5)*terrain.cellSize,
+          terrain.heights[index]||0,
+          (z-(terrain.depth-1)*.5)*terrain.cellSize
+        ];
+        const point=this.project(world);
+        if(!point) continue;
+        const distance=Math.hypot(point.x-x,point.y-y);
+        if(distance>radiusPixels) continue;
+        const falloff=1-distance/radiusPixels;
+        const amount=direction*this.brushStrength*falloff*falloff*.45;
+        const next=Math.max(-30,Math.min(80,world[1]+amount));
+        if(Math.abs(next-world[1])>.0001) { terrain.heights[index]=next; changed=true; }
+      }
+      if(changed) {
+        this.terrainKey='';
+        this.onTerrainChange?.(terrain);
+        this.render(scene,this.lastSelected);
+      }
+      return changed;
+    }
     bindControls() {
       const canvas=this.canvas;
       canvas.addEventListener('contextmenu',event=>event.preventDefault());
@@ -442,6 +484,11 @@
         canvas.setPointerCapture(event.pointerId);
         const rect=canvas.getBoundingClientRect();
         const x=event.clientX-rect.left, y=event.clientY-rect.top;
+        if(event.button===0 && this.terrainMode && this.lastScene?.terrain?.enabled) {
+          this.drag={x:event.clientX,y:event.clientY,moved:false,mode:'terrain'};
+          this.paintTerrain(this.lastScene,event.clientX,event.clientY);
+          return;
+        }
         const axis=event.button===0 && this.lastScene
           ? this.pickMoveAxis(this.lastScene,this.lastSelected,x,y) : null;
         if(axis) {
@@ -465,7 +512,12 @@
         if(!this.drag) return;
         const dx=event.clientX-this.drag.x, dy=event.clientY-this.drag.y;
         if(Math.abs(event.clientX-(this.drag.startX??this.drag.pointerStartX??this.drag.x))+Math.abs(event.clientY-(this.drag.startY??this.drag.pointerStartY??this.drag.y))>3) this.drag.moved=true;
-        if(this.drag.mode==='move') {
+        if(this.drag.mode==='terrain') {
+          if(Math.abs(dx)+Math.abs(dy)>0) {
+            this.drag.moved=true;
+            this.paintTerrain(this.lastScene,event.clientX,event.clientY);
+          }
+        } else if(this.drag.mode==='move') {
           const totalX=event.clientX-this.drag.pointerStartX;
           const totalY=event.clientY-this.drag.pointerStartY;
           const amount=(totalX*this.drag.axisScreen[0]+totalY*this.drag.axisScreen[1])/this.drag.pixelsPerUnit;
@@ -493,12 +545,14 @@
         if(!this.drag) return;
         const wasClick=!this.drag.moved && this.drag.mode==='orbit';
         const moved=this.drag.mode==='move' && this.drag.moved;
+        const sculpted=this.drag.mode==='terrain' && this.drag.moved;
         this.drag=null;
         if(wasClick && this.lastScene) {
           const rect=canvas.getBoundingClientRect();
           this.onSelect?.(this.pick(this.lastScene,event.clientX-rect.left,event.clientY-rect.top));
         }
         if(moved && this.lastScene) this.render(this.lastScene,this.lastSelected);
+        if(sculpted && this.lastScene) this.render(this.lastScene,this.lastSelected);
       });
       canvas.addEventListener('pointercancel',()=>{this.drag=null;});
       canvas.addEventListener('wheel',event=>{
