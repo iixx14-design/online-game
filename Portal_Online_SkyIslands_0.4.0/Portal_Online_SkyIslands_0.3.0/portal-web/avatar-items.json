@@ -1,0 +1,207 @@
+{
+  "schemaVersion": 1,
+  "currency": "Bytes",
+  "categories": [
+    "face",
+    "hair",
+    "torso",
+    "pants",
+    "accessory"
+  ],
+  "items": [
+    {
+      "id": "face-classic",
+      "name": "Classic Smile",
+      "category": "face",
+      "rarity": "Starter",
+      "description": "The original friendly Portal expression.",
+      "priceBytes": 0,
+      "unlockedByDefault": true,
+      "style": "smile",
+      "color": "#D9A780"
+    },
+    {
+      "id": "face-cool",
+      "name": "Cool",
+      "category": "face",
+      "rarity": "Uncommon",
+      "description": "A confident look with shades.",
+      "priceBytes": 40,
+      "unlockedByDefault": false,
+      "style": "cool",
+      "color": "#D9A780"
+    },
+    {
+      "id": "face-sleepy",
+      "name": "Sleepy",
+      "category": "face",
+      "rarity": "Rare",
+      "description": "A relaxed expression.",
+      "priceBytes": 65,
+      "unlockedByDefault": false,
+      "style": "sleepy",
+      "color": "#E5B58E"
+    },
+    {
+      "id": "hair-short",
+      "name": "Short Hair",
+      "category": "hair",
+      "rarity": "Starter",
+      "description": "A clean everyday hairstyle.",
+      "priceBytes": 0,
+      "unlockedByDefault": true,
+      "style": "short",
+      "color": "#30263B"
+    },
+    {
+      "id": "hair-swept",
+      "name": "Swept Hair",
+      "category": "hair",
+      "rarity": "Uncommon",
+      "description": "A side-swept style.",
+      "priceBytes": 50,
+      "unlockedByDefault": false,
+      "style": "swept",
+      "color": "#49352E"
+    },
+    {
+      "id": "hair-spiky",
+      "name": "Spiky Hair",
+      "category": "hair",
+      "rarity": "Rare",
+      "description": "A bold, spiked hairstyle.",
+      "priceBytes": 85,
+      "unlockedByDefault": false,
+      "style": "spiky",
+      "color": "#25213A"
+    },
+    {
+      "id": "hair-curly",
+      "name": "Curly Hair",
+      "category": "hair",
+      "rarity": "Rare",
+      "description": "A soft curly hairstyle.",
+      "priceBytes": 85,
+      "unlockedByDefault": false,
+      "style": "curly",
+      "color": "#6A4030"
+    },
+    {
+      "id": "torso-portal-tee",
+      "name": "Portal Tee",
+      "category": "torso",
+      "rarity": "Starter",
+      "description": "The classic Portal purple shirt.",
+      "priceBytes": 0,
+      "unlockedByDefault": true,
+      "style": "tee",
+      "color": "#735BEE",
+      "secondaryColor": "#5ADCEB"
+    },
+    {
+      "id": "torso-hoodie",
+      "name": "Everyday Hoodie",
+      "category": "torso",
+      "rarity": "Uncommon",
+      "description": "A relaxed hoodie with a front pocket.",
+      "priceBytes": 100,
+      "unlockedByDefault": false,
+      "style": "hoodie",
+      "color": "#239AB3",
+      "secondaryColor": "#B1F4F4"
+    },
+    {
+      "id": "torso-bomber",
+      "name": "Neon Bomber",
+      "category": "torso",
+      "rarity": "Rare",
+      "description": "A dark jacket with bright trim.",
+      "priceBytes": 145,
+      "unlockedByDefault": false,
+      "style": "bomber",
+      "color": "#292540",
+      "secondaryColor": "#72F4FF"
+    },
+    {
+      "id": "pants-classic",
+      "name": "Classic Pants",
+      "category": "pants",
+      "rarity": "Starter",
+      "description": "Simple dark everyday trousers.",
+      "priceBytes": 0,
+      "unlockedByDefault": true,
+      "style": "classic",
+      "color": "#29344D"
+    },
+    {
+      "id": "pants-cargo",
+      "name": "Cargo Pants",
+      "category": "pants",
+      "rarity": "Uncommon",
+      "description": "Utility pockets on both legs.",
+      "priceBytes": 80,
+      "unlockedByDefault": false,
+      "style": "cargo",
+      "color": "#53634E",
+      "secondaryColor": "#8D9A73"
+    },
+    {
+      "id": "pants-track",
+      "name": "Track Pants",
+      "category": "pants",
+      "rarity": "Rare",
+      "description": "Sporty trousers with side stripes.",
+      "priceBytes": 95,
+      "unlockedByDefault": false,
+      "style": "track",
+      "color": "#252A3D",
+      "secondaryColor": "#B9AAFF"
+    },
+    {
+      "id": "accessory-none",
+      "name": "None",
+      "category": "accessory",
+      "rarity": "Starter",
+      "description": "No accessory equipped.",
+      "priceBytes": 0,
+      "unlockedByDefault": true,
+      "style": "none",
+      "color": "#000000"
+    },
+    {
+      "id": "accessory-cap",
+      "name": "Street Cap",
+      "category": "accessory",
+      "rarity": "Uncommon",
+      "description": "A cap with a Portal-colour brim.",
+      "priceBytes": 45,
+      "unlockedByDefault": false,
+      "style": "cap",
+      "color": "#5ADCEB",
+      "secondaryColor": "#29344D"
+    },
+    {
+      "id": "accessory-headphones",
+      "name": "Headphones",
+      "category": "accessory",
+      "rarity": "Rare",
+      "description": "Over-ear headphones for your avatar.",
+      "priceBytes": 75,
+      "unlockedByDefault": false,
+      "style": "headphones",
+      "color": "#A58BFF",
+      "secondaryColor": "#25213A"
+    },
+    {
+      "id": "accessory-halo",
+      "name": "Orbit Halo",
+      "category": "accessory",
+      "rarity": "Epic",
+      "description": "A floating ring above your avatar.",
+      "priceBytes": 180,
+      "unlockedByDefault": false,
+      "style": "halo",
+      "color": "#72F4FF"
+    }
+  ]
+}
