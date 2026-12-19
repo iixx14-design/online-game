@@ -167,3 +167,36 @@ test('Portal PWA cache is versioned for the account and mobile player update', a
   const sw = await readFile(new URL('../portal-web/service-worker.js', import.meta.url), 'utf8');
   assert.match(sw, /portal-online-play-0\.4\.1/);
 });
+
+
+test('Portal character creator exposes separate starter slots and account-backed profile saving', async () => {
+  const html = await readFile(new URL('../portal-web/index.html', import.meta.url), 'utf8');
+  const app = await readFile(new URL('../portal-web/js/app.js', import.meta.url), 'utf8');
+  const creator = await readFile(new URL('../portal-web/js/avatar-creator.js', import.meta.url), 'utf8');
+  const accounts = await readFile(new URL('../server/accounts.js', import.meta.url), 'utf8');
+  const server = await readFile(new URL('../server/server.js', import.meta.url), 'utf8');
+  const hub = await readFile(new URL('../server/room-hub.js', import.meta.url), 'utf8');
+  const renderer = await readFile(new URL('../portal-web/js/renderer.js', import.meta.url), 'utf8');
+
+  assert.match(html, /id="avatarModal"/);
+  assert.match(html, /id="editCharacterButton"/);
+  for (const slot of ['face', 'hair', 'torso', 'pants', 'accessory']) {
+    assert.match(creator, new RegExp(slot));
+  }
+  assert.match(creator, /fetch\('\/api\/avatars\/me'/);
+  assert.match(creator, /method: 'PUT'/);
+  assert.match(accounts, /CREATE TABLE IF NOT EXISTS portal_avatars/);
+  assert.match(accounts, /pathname === '\/api\/avatars\/me'/);
+  assert.match(accounts, /item\.unlockedByDefault/);
+  assert.match(server, /pathname\.startsWith\('\/api\/avatars\/'\)/);
+  assert.match(app, /avatar: avatarSelections/);
+  assert.match(hub, /avatar: safeAvatar\(value\.avatar\)/);
+  assert.match(renderer, /player\.avatar/);
+});
+
+test('avatar creator and controls include compact mobile layouts', async () => {
+  const css = await readFile(new URL('../portal-web/css/portal.css', import.meta.url), 'utf8');
+  assert.match(css, /\.avatar-modal/);
+  assert.match(css, /\.avatar-builder-layout \{ grid-template-columns:1fr;/);
+  assert.match(css, /\.avatar-slot-tabs/);
+});
