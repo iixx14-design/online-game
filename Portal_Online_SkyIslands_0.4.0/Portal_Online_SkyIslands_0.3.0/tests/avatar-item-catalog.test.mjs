@@ -53,3 +53,10 @@ test('avatar uploads require a configurable Bytes fee only at moderation submiss
   assert.equal(catalog.uploadPolicy.onRejection, 'release_reserved_fee');
   assert.equal(catalog.uploadPolicy.onCancellationBeforeReview, 'release_reserved_fee');
 });
+
+test('every character slot has multiple free starter choices', () => {
+  for (const category of categories) {
+    const freeItems = catalog.items.filter((item) => item.category === category && item.unlockedByDefault);
+    assert.ok(freeItems.length >= 2, 'expected at least two free starter choices for ' + category);
+  }
+});
