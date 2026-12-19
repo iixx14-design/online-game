@@ -24,7 +24,8 @@
     <nav class="desktop-nav" aria-label="Main navigation">
       <button class="nav-link active" data-view="discover">Discover</button>
       <button class="nav-link" data-view="library">Library</button>
-      <button class="nav-link" data-view="about">About</button>
+      <button class="nav-link" data-view="avatar">Avatar</button>
+      <button class="nav-link" data-view="friends">Friends</button>
     </nav>
     <div class="topbar-actions">
       <button class="button button-quiet" id="installButton" hidden>Install</button>
@@ -86,11 +87,90 @@
       <input id="sceneUploadBottom" class="visually-hidden" type="file" accept=".cpworld,.world,text/plain">
     </section>
 
-    <section id="aboutSection" class="about-section" hidden>
-      <p class="eyebrow">About Portal</p>
-      <h2>One platform. Different worlds.</h2>
-      <p>This is Portal's early browser-player preview. It runs compatible saved scenes in your browser and supports private multiplayer rooms when hosted. Portal account sign-in is available. Public matchmaking, persistent friends, chat, Bytes and purchases are still in development.</p>
+  </main>
+
+  <main id="serversView" class="browse-view portal-subpage" hidden>
+    <div class="page-heading">
+      <div>
+        <p class="eyebrow">PUBLIC SERVERS</p>
+        <h1 id="serversPageTitle">Servers</h1>
+        <p class="page-description" id="serversPageDescription">Find an open server or start a new one.</p>
+      </div>
+      <button class="button button-quiet" id="refreshServersButton" type="button">Refresh</button>
+    </div>
+    <div class="server-page-actions">
+      <button class="button button-primary" id="createPublicServerButton" type="button">Create server</button>
+      <button class="button button-secondary" id="quickJoinServerButton" type="button">Quick join</button>
+    </div>
+    <p class="page-status" id="serversStatus" role="status" aria-live="polite"></p>
+    <div class="server-list" id="serverList"></div>
+  </main>
+
+  <main id="avatarView" class="browse-view portal-subpage avatar-page" hidden>
+    <div class="avatar-card-heading avatar-page-heading">
+      <div>
+        <p class="eyebrow">YOUR PORTAL CHARACTER</p>
+        <h1 id="avatarTitle">Avatar editor</h1>
+        <p class="avatar-intro">Choose each body part separately. Preview your character and save changes to your Portal account.</p>
+      </div>
+      <button class="button button-quiet" id="closeAvatarButton" type="button">Back</button>
+    </div>
+    <section class="avatar-card avatar-page-card" aria-labelledby="avatarTitle">
+      <div class="avatar-builder-layout">
+        <div class="avatar-preview-column">
+          <div class="avatar-preview" id="avatarPreview" aria-label="Live character preview">
+            <div class="avatar-figure avatar-r15-figure">
+              <div class="avatar-hair"></div>
+              <div class="avatar-head"><span class="avatar-eye avatar-eye-left"></span><span class="avatar-eye avatar-eye-right"></span><span class="avatar-mouth"></span></div>
+              <div class="avatar-upper-torso"></div>
+              <div class="avatar-lower-torso"></div>
+              <div class="avatar-limb avatar-arm avatar-arm-left"><i class="avatar-upper-arm"></i><i class="avatar-lower-arm"></i><i class="avatar-hand"></i></div>
+              <div class="avatar-limb avatar-arm avatar-arm-right"><i class="avatar-upper-arm"></i><i class="avatar-lower-arm"></i><i class="avatar-hand"></i></div>
+              <div class="avatar-limb avatar-leg avatar-leg-left"><i class="avatar-upper-leg"></i><i class="avatar-lower-leg"></i><i class="avatar-foot"></i></div>
+              <div class="avatar-limb avatar-leg avatar-leg-right"><i class="avatar-upper-leg"></i><i class="avatar-lower-leg"></i><i class="avatar-foot"></i></div>
+              <div class="avatar-accessory"></div>
+            </div>
+          </div>
+          <p class="avatar-preview-caption" id="avatarPreviewCaption">Classic Smile · Short Hair · Portal Tee · Classic Pants · None</p>
+        </div>
+        <div class="avatar-options-column">
+          <div class="avatar-slot-tabs" id="avatarSlotTabs" aria-label="Character parts"></div>
+          <div class="avatar-option-grid" id="avatarOptionGrid" aria-live="polite"></div>
+        </div>
+      </div>
+      <p class="avatar-marketplace-note">Free starter items are available now. Locked items can be previewed, but Bytes purchases and custom uploads are not active yet.</p>
+      <p class="avatar-status" id="avatarStatus" role="status" aria-live="polite"></p>
+      <button class="button button-primary avatar-save-button" id="saveCharacterButton" type="button">Save character</button>
     </section>
+  </main>
+
+  <main id="friendsView" class="browse-view portal-subpage" hidden>
+    <div class="page-heading">
+      <div>
+        <p class="eyebrow">YOUR PEOPLE</p>
+        <h1>Friends</h1>
+        <p class="page-description">Add Portal friends by username and accept requests.</p>
+      </div>
+      <button class="button button-quiet" id="refreshFriendsButton" type="button">Refresh</button>
+    </div>
+    <form class="friend-request-form" id="friendRequestForm">
+      <input class="friends-input" id="friendUsernameInput" maxlength="20" placeholder="Portal username" autocomplete="off" autocapitalize="none" spellcheck="false">
+      <button class="button button-primary" id="sendFriendRequestButton" type="submit">Add friend</button>
+    </form>
+    <p class="page-status" id="socialStatus" role="status" aria-live="polite">Sign in to manage your Portal friends.</p>
+    <div class="social-columns">
+      <section class="social-panel">
+        <h2>Friend requests</h2>
+        <div class="social-list" id="incomingFriendRequests"></div>
+        <h3>Sent requests</h3>
+        <div class="social-list" id="outgoingFriendRequests"></div>
+      </section>
+      <section class="social-panel">
+        <h2>Your friends</h2>
+        <div class="social-list" id="portalFriendList"></div>
+      </section>
+    </div>
+    <p class="social-safety-note">Only use usernames here. Don't share your email, phone number, address or other personal information in game chat.</p>
   </main>
 
   <main id="playerView" class="player-view" hidden>
@@ -101,7 +181,8 @@
         <span id="playingGameSubtitle">Browser preview</span>
       </div>
       <div class="player-toolbar-actions">
-        <button class="friend-button" id="friendsButton" title="Play with a friend">♧ <span>Friends</span></button>
+        <button class="icon-button game-menu-button" id="gameMenuButton" title="Game menu" aria-label="Open game menu">☰</button>
+        <button class="friend-button" id="friendsButton" title="Private room invite">♧ <span>Invite</span></button>
         <button class="icon-button" id="resetButton" title="Restart game" aria-label="Restart game">↻</button>
         <button class="icon-button" id="fullscreenButton" title="Fullscreen" aria-label="Fullscreen">⛶</button>
       </div>
@@ -122,6 +203,36 @@
           <button class="sky-action-button sky-action-secondary" id="buildBridgeButton" disabled>BUILD STEP · <span id="bridgeBlocksCount">0</span></button>
         </div>
         <p class="sky-notice" id="skyNotice">Join a friend to start the round.</p>
+      </div>
+      <div class="game-menu-overlay" id="gameMenuOverlay" hidden>
+        <section class="game-menu-card" role="dialog" aria-modal="true" aria-labelledby="gameMenuTitle">
+          <header class="game-menu-header">
+            <div>
+              <p class="eyebrow">IN EXPERIENCE</p>
+              <h2 id="gameMenuTitle">Game menu</h2>
+            </div>
+            <button class="icon-button" id="closeGameMenuButton" type="button" aria-label="Close game menu">×</button>
+          </header>
+          <div class="game-menu-tabs" role="tablist" aria-label="Game menu">
+            <button class="game-menu-tab active" data-game-menu-tab="players" type="button" role="tab" aria-selected="true">Players</button>
+            <button class="game-menu-tab" data-game-menu-tab="chat" type="button" role="tab" aria-selected="false">Chat</button>
+          </div>
+          <section class="game-menu-panel" id="gamePlayersPanel">
+            <div class="game-player-list" id="gamePlayerList"></div>
+          </section>
+          <section class="game-menu-panel" id="gameChatPanel" hidden>
+            <div class="game-chat-log" id="gameChatLog" aria-live="polite"></div>
+            <form class="game-chat-form" id="gameChatForm">
+              <input id="gameChatInput" maxlength="180" placeholder="Message this server…" autocomplete="off">
+              <button class="button button-primary" type="submit">Send</button>
+            </form>
+            <p class="game-chat-safety">No links, email addresses or phone numbers. Keep personal information private.</p>
+          </section>
+          <footer class="game-menu-actions">
+            <button class="button button-secondary" id="resetCharacterButton" type="button">Reset character</button>
+            <button class="button button-danger" id="leaveExperienceButton" type="button">Leave game</button>
+          </footer>
+        </section>
       </div>
       <div class="touch-controls" id="touchControls">
         <div class="joystick-zone" id="joystickZone" aria-label="Movement joystick">
@@ -146,7 +257,8 @@
   <nav class="mobile-nav" aria-label="Mobile navigation">
     <button class="mobile-nav-item active" data-view="discover"><span>⌂</span>Discover</button>
     <button class="mobile-nav-item" data-view="library"><span>▣</span>Library</button>
-    <button class="mobile-nav-item" data-view="about"><span>◉</span>About</button>
+    <button class="mobile-nav-item" data-view="avatar"><span>◉</span>Avatar</button>
+    <button class="mobile-nav-item" data-view="friends"><span>♧</span>Friends</button>
   </nav>
 
   <div class="account-modal" id="accountModal" hidden>
@@ -196,45 +308,6 @@
     </section>
   </div>
 
-
-  <div class="avatar-modal" id="avatarModal" hidden>
-    <div class="avatar-backdrop" data-close-avatar></div>
-    <section class="avatar-card" role="dialog" aria-modal="true" aria-labelledby="avatarTitle">
-      <div class="avatar-card-heading">
-        <div>
-          <p class="eyebrow">YOUR PORTAL CHARACTER</p>
-          <h2 id="avatarTitle">Create your character</h2>
-          <p class="avatar-intro">Choose each part separately. Build your blocky R15-style Portal character and save it to your account.</p>
-        </div>
-        <button class="icon-button" id="closeAvatarButton" aria-label="Close character creator">×</button>
-      </div>
-      <div class="avatar-builder-layout">
-        <div class="avatar-preview-column">
-          <div class="avatar-preview" id="avatarPreview" aria-label="Live character preview">
-            <div class="avatar-figure avatar-r15-figure">
-              <div class="avatar-hair"></div>
-              <div class="avatar-head"><span class="avatar-eye avatar-eye-left"></span><span class="avatar-eye avatar-eye-right"></span><span class="avatar-mouth"></span></div>
-              <div class="avatar-upper-torso"></div>
-              <div class="avatar-lower-torso"></div>
-              <div class="avatar-limb avatar-arm avatar-arm-left"><i class="avatar-upper-arm"></i><i class="avatar-lower-arm"></i><i class="avatar-hand"></i></div>
-              <div class="avatar-limb avatar-arm avatar-arm-right"><i class="avatar-upper-arm"></i><i class="avatar-lower-arm"></i><i class="avatar-hand"></i></div>
-              <div class="avatar-limb avatar-leg avatar-leg-left"><i class="avatar-upper-leg"></i><i class="avatar-lower-leg"></i><i class="avatar-foot"></i></div>
-              <div class="avatar-limb avatar-leg avatar-leg-right"><i class="avatar-upper-leg"></i><i class="avatar-lower-leg"></i><i class="avatar-foot"></i></div>
-              <div class="avatar-accessory"></div>
-            </div>
-          </div>
-          <p class="avatar-preview-caption" id="avatarPreviewCaption">Classic Smile · Short Hair · Portal Tee · Classic Pants · None</p>
-        </div>
-        <div class="avatar-options-column">
-          <div class="avatar-slot-tabs" id="avatarSlotTabs" aria-label="Character parts"></div>
-          <div class="avatar-option-grid" id="avatarOptionGrid" aria-live="polite"></div>
-        </div>
-      </div>
-      <p class="avatar-marketplace-note">Free starter items are available now. Locked items show their Bytes price, but purchases and custom uploads are not active until the Bytes marketplace launches.</p>
-      <p class="avatar-status" id="avatarStatus" role="status" aria-live="polite"></p>
-      <button class="button button-primary avatar-save-button" id="saveCharacterButton" type="button">Save character</button>
-    </section>
-  </div>
 
   <div class="friends-modal" id="friendsModal" hidden>
     <div class="friends-backdrop" data-close-friends></div>
