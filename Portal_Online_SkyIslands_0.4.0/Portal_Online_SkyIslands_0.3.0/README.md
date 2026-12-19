@@ -110,3 +110,7 @@ npm test
 ```
 
 Tests cover account registration/login/session lifecycle, friend requests/acceptance/blocking, browser UI syntax, scene parsing, movement/collision basics, Bytes display formatting, private room creation/joining, public quick-play matchmaking, rate-limited state relay, heartbeat, server HTTP/WebSocket flow, Sky Islands countdown, cache distance checks, bridge-block rewards, shared bridge placement, falling elimination and winner announcement.
+
+## Safe preview deployment
+
+For the separate non-production Render setup, use [PREVIEW_DEPLOYMENT.md](./PREVIEW_DEPLOYMENT.md) and the dedicated `render.preview.yaml` Blueprint. Do not deploy the production `render.yaml` to create a preview.
