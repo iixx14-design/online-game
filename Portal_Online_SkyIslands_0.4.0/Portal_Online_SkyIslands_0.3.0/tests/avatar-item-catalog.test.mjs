@@ -33,3 +33,17 @@ test('every slot has a free default item and paid items remain locked', () => {
   }
   assert.ok(catalog.items.some((item) => !item.unlockedByDefault && item.priceBytes > 0));
 });
+
+
+test('avatar uploads require a configurable Bytes fee only at moderation submission', () => {
+  assert.equal(catalog.uploadPolicy.currency, 'Bytes');
+  assert.equal(catalog.uploadPolicy.feePerItem, 25);
+  assert.equal(catalog.uploadPolicy.chargePoint, 'submit_for_moderation');
+  assert.equal(catalog.uploadPolicy.draftUploadsFree, true);
+  assert.equal(catalog.uploadPolicy.previewFree, true);
+  assert.equal(catalog.uploadPolicy.insufficientBalance, 'reject_submission');
+  assert.equal(catalog.uploadPolicy.pendingSubmission, 'reserve_fee');
+  assert.equal(catalog.uploadPolicy.onApproval, 'capture_reserved_fee');
+  assert.equal(catalog.uploadPolicy.onRejection, 'release_reserved_fee');
+  assert.equal(catalog.uploadPolicy.onCancellationBeforeReview, 'release_reserved_fee');
+});
