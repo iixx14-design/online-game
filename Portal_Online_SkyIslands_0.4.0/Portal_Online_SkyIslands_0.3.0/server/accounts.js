@@ -1,7 +1,5 @@
 import { createHash, randomBytes, scrypt as scryptCallback, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
-
-const { Pool } = pg;
 const scrypt = promisify(scryptCallback);
 const SESSION_DAYS = 30;
 const MAX_BODY_BYTES = 16 * 1024;
