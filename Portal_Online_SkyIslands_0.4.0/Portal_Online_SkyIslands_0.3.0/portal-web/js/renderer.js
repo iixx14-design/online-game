@@ -96,6 +96,46 @@ function cubeData() {
   for (const [normal,...points] of faces) for (const p of points) data.push(...p,...normal);
   return new Float32Array(data);
 }
+function primitiveData(shape) {
+  const data=[];
+  const triangle=(a,b,c)=>{
+    const ux=b[0]-a[0],uy=b[1]-a[1],uz=b[2]-a[2];
+    const vx=c[0]-a[0],vy=c[1]-a[1],vz=c[2]-a[2];
+    const n=[uy*vz-uz*vy,uz*vx-ux*vz,ux*vy-uy*vx],length=Math.hypot(...n)||1;
+    const normal=n.map(v=>v/length);
+    for(const point of [a,b,c]) data.push(...point,...normal);
+  };
+  const quad=(a,b,c,d)=>{triangle(a,b,c);triangle(a,c,d);};
+  if(shape==='sphere') {
+    const rings=14,segments=20;
+    for(let y=0;y<rings;y++) for(let x=0;x<segments;x++) {
+      const point=(u,v)=>{const phi=v*Math.PI,theta=u*Math.PI*2;return [.5*Math.sin(phi)*Math.cos(theta),.5*Math.cos(phi),.5*Math.sin(phi)*Math.sin(theta)];};
+      const a=point(x/segments,y/rings),b=point((x+1)/segments,y/rings);
+      const d=point(x/segments,(y+1)/rings),e=point((x+1)/segments,(y+1)/rings);
+      triangle(a,d,b);triangle(b,d,e);
+    }
+  } else if(shape==='cylinder') {
+    const segments=24;
+    for(let i=0;i<segments;i++) {
+      const a=i/segments*Math.PI*2,b=(i+1)/segments*Math.PI*2;
+      const p0=[.5*Math.cos(a),-.5,.5*Math.sin(a)],p1=[.5*Math.cos(b),-.5,.5*Math.sin(b)];
+      const p2=[.5*Math.cos(b),.5,.5*Math.sin(b)],p3=[.5*Math.cos(a),.5,.5*Math.sin(a)];
+      quad(p0,p1,p2,p3);triangle([0,.5,0],p3,p2);triangle([0,-.5,0],p1,p0);
+    }
+  } else if(shape==='wedge') {
+    const a=[-.5,-.5,-.5],b=[.5,-.5,-.5],c=[.5,-.5,.5],d=[-.5,-.5,.5],e=[-.5,.5,-.5],f=[-.5,.5,.5];
+    quad(a,d,c,b);quad(a,e,f,d);quad(b,c,f,e);triangle(a,b,e);triangle(b,f,e);triangle(d,f,c);
+  }
+  return new Float32Array(data);
+}
+function applyMaterial(color,material) {
+  const c=color.slice();
+  if(material==='matte'){c[0]*=.88;c[1]*=.88;c[2]*=.88;}
+  else if(material==='metal'){c[0]=Math.min(1,c[0]*1.12+.05);c[1]=Math.min(1,c[1]*1.12+.05);c[2]=Math.min(1,c[2]*1.12+.05);}
+  else if(material==='neon'){c[0]=Math.min(1,c[0]*1.28+.08);c[1]=Math.min(1,c[1]*1.28+.08);c[2]=Math.min(1,c[2]*1.28+.08);}
+  else if(material==='glass')c[3]=.42;
+  return c;
+}
 function createMesh(gl, data, mode = gl.TRIANGLES) {
   const buffer = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buffer); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
   return { buffer, count: data.length / 6, mode };
@@ -118,8 +158,9 @@ function lineData() {
   for(let i=-32;i<=32;i++) { d.push(-32,-.485,i,0,1,0, 32,-.485,i,0,1,0); d.push(i,-.485,-32,0,1,0, i,-.485,32,0,1,0); }
   return new Float32Array(d);
 }
-function entityColor(name) {
-  const n=name.toLowerCase();
+function entityColor(entity) {
+  if(Array.isArray(entity.color)&&entity.color.length===3) return [...entity.color,1];
+  const n=entity.name.toLowerCase();
   if(n.includes('base')||n.includes('ground')) return [0.35,0.42,0.52,1];
   if(n.includes('purple')) return [0.49,0.33,0.86,1];
   if(n.includes('blue')) return [0.23,0.61,0.9,1];
@@ -143,6 +184,7 @@ export class PortalRenderer {
       || canvas.getContext('experimental-webgl');
     if (!gl) throw new Error('This browser does not support WebGL. Try an updated version of Chrome, Edge or Safari.');
     this.gl=gl; this.program=program(gl); this.cube=createMesh(gl,cubeData()); this.grid=createMesh(gl,lineData(),gl.LINES);
+    this.shapeMeshes={box:this.cube};
     this.terrainCache=new WeakMap();
     this.cameraEye=null;
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.disable(gl.CULL_FACE);
@@ -157,11 +199,15 @@ export class PortalRenderer {
   }
   draw(mesh, vp, model, color) {
     const gl=this.gl,p=this.program;
+    const transparent=color[3]<1;
+    if(transparent){gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);}
+    else gl.disable(gl.BLEND);
     gl.bindBuffer(gl.ARRAY_BUFFER,mesh.buffer);
     gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,3,gl.FLOAT,false,24,0);
     gl.enableVertexAttribArray(1);gl.vertexAttribPointer(1,3,gl.FLOAT,false,24,12);
     gl.uniformMatrix4fv(p.vp,false,vp);gl.uniformMatrix4fv(p.model,false,model);gl.uniform4fv(p.color,color);
     gl.drawArrays(mesh.mode,0,mesh.count);
+    if(transparent){gl.depthMask(true);gl.disable(gl.BLEND);}
   }
   modelFor(position, rotation, dimensions) {
     let m=translate(position[0],position[1],position[2]);
@@ -169,6 +215,11 @@ export class PortalRenderer {
     m=multiply(mat4(),m,rotateX(rotation[0]||0));
     m=multiply(mat4(),m,rotateZ(rotation[2]||0));
     return multiply(mat4(),m,scale(dimensions[0],dimensions[1],dimensions[2]));
+  }
+  meshFor(shape) {
+    const kind=['box','sphere','cylinder','wedge'].includes(shape)?shape:'box';
+    if(!this.shapeMeshes[kind]) this.shapeMeshes[kind]=createMesh(this.gl,primitiveData(kind));
+    return this.shapeMeshes[kind];
   }
   render(scene, player, dt, remotePlayers = []) {
     this.resize();
@@ -194,7 +245,7 @@ export class PortalRenderer {
     }
     for(const entity of scene.entities){
       if(!entity.active||/^Spawn(?:\s+\d+)?$/i.test(entity.name)||entity.name.startsWith('Player ')) continue;
-      this.draw(this.cube,vp,this.modelFor(entity.position,entity.rotation,entity.scale),entityColor(entity.name));
+      this.draw(this.meshFor(entity.shape),vp,this.modelFor(entity.position,entity.rotation,entity.scale),applyMaterial(entityColor(entity),entity.material));
     }
     this.drawAvatar(vp,player,0);
     for (const remote of remotePlayers) {
