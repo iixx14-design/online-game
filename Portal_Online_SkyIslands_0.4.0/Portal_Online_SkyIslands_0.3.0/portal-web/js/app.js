@@ -1254,7 +1254,7 @@ function openFriendsDialog() {
 
 function closeFriendsDialog() { $('#friendsModal').hidden = true; }
 
-async function createFriendRoom() {
+async async function createFriendRoom() {
   if (!currentGame?.id) {
     setFriendsStatus('Open a game from the Portal catalogue first. Both players need the same catalogue game.');
     return;
