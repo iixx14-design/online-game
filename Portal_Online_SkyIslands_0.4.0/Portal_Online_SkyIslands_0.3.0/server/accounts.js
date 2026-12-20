@@ -170,6 +170,24 @@ function bearer(req) {
 }
 
 
+export async function authenticateMultiplayerToken(token) {
+  if (typeof token !== 'string' || !/^[A-Za-z0-9_-]{40,60}$/.test(token)) return null;
+  const db = await database();
+  if (!db) return null;
+  const hash = tokenHash(token);
+  const result = await db.query(
+    `SELECT a.id, a.username
+     FROM portal_sessions s
+     JOIN portal_accounts a ON a.id=s.account_id
+     WHERE s.token_hash=$1 AND s.expires_at>NOW()`,
+    [hash]
+  );
+  const row = result.rows[0];
+  if (!row) return null;
+  await db.query('UPDATE portal_sessions SET last_used_at=NOW() WHERE token_hash=$1', [hash]);
+  return { id: row.id, username: row.username };
+}
+
 async function authenticatedAccountId(db, req) {
   const token = bearer(req);
   if (!token) return null;
