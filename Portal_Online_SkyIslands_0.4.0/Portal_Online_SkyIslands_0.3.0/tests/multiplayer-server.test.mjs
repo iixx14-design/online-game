@@ -4,6 +4,7 @@ import { spawn } from 'node:child_process';
 import net from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { RoomHub } from '../server/room-hub.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -116,4 +117,39 @@ test('HTTP server serves the player and WebSocket rooms work end-to-end', async 
   publicHost.close(); publicGuest.close();
 
     host.close(); guest.close();
+});
+
+
+test('public matchmaking joins an available server and creates another when full', () => {
+  const hub = new RoomHub({ maxPlayers: 2 });
+  const makeSocket = () => ({
+    messages: [],
+    send(raw) { this.messages.push(JSON.parse(raw)); }
+  });
+
+  const first = makeSocket();
+  hub.quickJoinPublicRoom(first, 'FirstPlayer', 'match-test');
+  const firstMessage = first.messages.at(-1);
+  assert.equal(firstMessage.type, 'room_created');
+
+  const second = makeSocket();
+  hub.quickJoinPublicRoom(second, 'SecondPlayer', 'match-test');
+  const secondMessage = second.messages.at(-1);
+  assert.equal(secondMessage.type, 'room_joined');
+  assert.equal(secondMessage.roomCode, firstMessage.roomCode);
+
+  const third = makeSocket();
+  hub.quickJoinPublicRoom(third, 'ThirdPlayer', 'match-test');
+  const thirdMessage = third.messages.at(-1);
+  assert.equal(thirdMessage.type, 'room_created');
+  assert.notEqual(thirdMessage.roomCode, firstMessage.roomCode);
+
+  const servers = hub.listPublicRooms('match-test');
+  assert.equal(servers.length, 2);
+  assert.deepEqual(servers.map((room) => room.playerCount).sort(), [1, 2]);
+
+  const otherGame = makeSocket();
+  hub.quickJoinPublicRoom(otherGame, 'OtherGamePlayer', 'another-game');
+  assert.equal(otherGame.messages.at(-1).type, 'room_created');
+  assert.equal(hub.listPublicRooms('another-game').length, 1);
 });
