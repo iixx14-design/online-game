@@ -6,7 +6,7 @@ import { readFile, stat } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { RoomHub } from './room-hub.js';
 import { WebSocketPeer } from './websocket-peer.js';
-import { handleAccountRequest, initializeAccounts } from './accounts.js';
+import { authenticateMultiplayerToken, handleAccountRequest, initializeAccounts } from './accounts.js';
 const accountsInitialization = initializeAccounts().catch((error) => {
   console.error('Portal account database initialization failed:', error);
   return false;
@@ -127,7 +127,7 @@ server.on('upgrade', (req, socket, head) => {
   peer.rateWindowAt = Date.now();
   peer.rateCount = 0;
   activePeers.add(peer);
-  peer.on('message', (raw) => {
+  peer.on('message', async (raw) => {
     if (Buffer.byteLength(raw, 'utf8') > 8192) return peer.close(1009, 'message too large');
     let message;
     try { message = JSON.parse(raw); }
@@ -138,16 +138,42 @@ server.on('upgrade', (req, socket, head) => {
       return;
     }
     // Limit room actions per connection. Movement has its own server-side interval.
-    if (['create', 'create_public', 'join', 'open_cache', 'build_bridge', 'chat'].includes(message.type)) {
+    if (['create', 'create_public', 'join', 'quick_join_public', 'open_cache', 'build_bridge', 'chat'].includes(message.type)) {
       const now = Date.now();
       if (now - peer.rateWindowAt > 10_000) { peer.rateWindowAt = now; peer.rateCount = 0; }
       peer.rateCount += 1;
       if (peer.rateCount > 18) { peer.send(JSON.stringify({ type: 'error', message: 'Too many actions. Please slow down.' })); return; }
     }
+    let playerName = message.name;
+    if (['create', 'create_public', 'join', 'quick_join_public'].includes(message.type)) {
+      if (message.accountToken !== undefined && typeof message.accountToken !== 'string') {
+        peer.send(JSON.stringify({ type: 'error', message: 'Your Portal sign-in could not be verified. Please sign in again.' }));
+        return;
+      }
+      const accountToken = message.accountToken || '';
+      peer.portalAccount = null;
+      if (accountToken) {
+        try {
+          await accountsInitialization;
+          const account = await authenticateMultiplayerToken(accountToken);
+          if (!account) {
+            peer.send(JSON.stringify({ type: 'error', message: 'Your Portal session has expired. Please sign in again.' }));
+            return;
+          }
+          peer.portalAccount = account;
+          playerName = account.username;
+        } catch (error) {
+          console.error('Multiplayer account verification failed:', error);
+          peer.send(JSON.stringify({ type: 'error', message: 'Portal could not verify your account right now. Please try again.' }));
+          return;
+        }
+      }
+    }
     switch (message.type) {
-      case 'create': hub.createRoom(peer, message.name, message.gameId); break;
-      case 'create_public': hub.createPublicRoom(peer, message.name, message.gameId); break;
-      case 'join': hub.joinRoom(peer, message.roomCode, message.name, message.gameId); break;
+      case 'create': hub.createRoom(peer, playerName, message.gameId); break;
+      case 'create_public': hub.createPublicRoom(peer, playerName, message.gameId); break;
+      case 'join': hub.joinRoom(peer, message.roomCode, playerName, message.gameId); break;
+      case 'quick_join_public': hub.quickJoinPublicRoom(peer, playerName, message.gameId); break;
       case 'state': hub.updateState(peer, message.state); break;
       case 'open_cache': hub.openNearestCache(peer); break;
       case 'build_bridge': hub.buildBridgeBlock(peer); break;
