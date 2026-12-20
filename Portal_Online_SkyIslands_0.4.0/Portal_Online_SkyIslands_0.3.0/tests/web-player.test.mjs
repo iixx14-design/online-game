@@ -290,7 +290,7 @@ test('Portal logo uses a deep navy pixel frame and a purple pixel swirl', async 
   assert.ok(icon.includes('stroke="#c04bff"'));
   assert.ok(icon.includes('shape-rendering="crispEdges"'));
   assert.equal(manifest.icons[0].src, './icons/portal.svg');
-  assert.ok(sw.includes('portal-online-play-0.5.0'));
+  assert.ok(sw.includes('portal-online-play-0.5.1'));
 });
 
 
@@ -306,7 +306,7 @@ test('Portal home hero uses the shared pixel Nether portal logo', async () => {
   assert.ok(css.includes('background:rgba(95,25,180,.2)'));
   assert.ok(!css.includes('border-color: rgba(75,211,234,.5)'));
   assert.ok(css.includes('background:#55119c'));
-  assert.ok(sw.includes('portal-online-play-0.5.0'));
+  assert.ok(sw.includes('portal-online-play-0.5.1'));
 });
 
 
@@ -351,7 +351,7 @@ test('Portal public server browser and Roblox-style in-game menu expose their ac
   assert.ok(server.includes("pathname === '/api/servers'"));
   assert.ok(css.includes('.game-menu-overlay'));
   assert.ok(css.includes('.social-columns'));
-  assert.ok(sw.includes('portal-online-play-0.5.0'));
+  assert.ok(sw.includes('portal-online-play-0.5.1'));
 });
 
 test('Portal account service creates persistent friend request and friendship tables', async () => {
@@ -361,4 +361,25 @@ test('Portal account service creates persistent friend request and friendship ta
   assert.ok(accounts.includes("pathname === '/api/social/friends'"));
   assert.ok(accounts.includes('portal_friend_requests'));
   assert.ok(accounts.includes('portal_friends'));
+});
+
+
+test('In-game toolbar uses one menu button instead of the old back, Friends and duplicate reset buttons', async () => {
+  const html = await readFile(new URL('../portal-web/index.html', import.meta.url), 'utf8');
+  const app = await readFile(new URL('../portal-web/js/app.js', import.meta.url), 'utf8');
+  const css = await readFile(new URL('../portal-web/css/portal.css', import.meta.url), 'utf8');
+
+  assert.equal((html.match(/id="gameMenuButton"/g) || []).length, 1);
+  assert.match(html, /id="gameMenuButton"[^>]*>☰/);
+  assert.doesNotMatch(html, /id="backButton"|id="friendsButton"|id="resetButton"/);
+  assert.ok(html.includes('id="invitePlayersButton"'));
+  assert.ok(html.includes('id="resetCharacterButton"'));
+  assert.ok(html.includes('id="leaveExperienceButton"'));
+  assert.ok(app.includes("$('#invitePlayersButton').addEventListener('click'"));
+  assert.ok(app.includes("$('#gameMenuButton').addEventListener('click'"));
+  assert.ok(!app.includes("$('#backButton')"));
+  assert.ok(!app.includes("$('#friendsButton')"));
+  assert.ok(!app.includes("$('#resetButton')"));
+  assert.ok(css.includes('.game-menu-button'));
+  assert.ok(css.includes('.game-menu-invite'));
 });
