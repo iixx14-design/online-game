@@ -819,26 +819,256 @@ function wireSocial() {
   });
 }
 
+function formatByteBalance(value) {
+  let amount = Math.max(0, Number(value) || 0);
+  const units = ['B', 'kB', 'MB', 'GB', 'TB'];
+  let unit = 0;
+  while (amount >= 1000 && unit < units.length - 1) { amount /= 1000; unit += 1; }
+  return `${amount.toLocaleString(undefined, { maximumFractionDigits: unit ? 2 : 0 })} ${units[unit]}`;
+}
+
+async function creatorApi(url, options = {}) {
+  await accountRestorePromise;
+  if (!portalAccountToken) throw new Error('Sign in to your Portal account first.');
+  const response = await fetch(url, {
+    ...options,
+    headers: {
+      ...(options.headers || {}),
+      Authorization: `Bearer ${portalAccountToken}`,
+      ...(options.body ? { 'Content-Type': 'application/json' } : {})
+    },
+    cache: 'no-store'
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error || `Request failed (${response.status}).`);
+  return data;
+}
+
+function renderMyPublishRequests(requests = []) {
+  const host = $('#myPublishRequests');
+  host.replaceChildren();
+  if (!requests.length) {
+    const empty = document.createElement('p');
+    empty.className = 'creator-muted';
+    empty.textContent = 'No publishing requests yet.';
+    host.append(empty);
+    return;
+  }
+  for (const request of requests) {
+    const row = document.createElement('div');
+    row.className = 'publish-request-row';
+    const title = document.createElement('div');
+    title.textContent = request.title;
+    const note = document.createElement('small');
+    note.textContent = request.moderatorNote || `Submitted ${new Date(request.submittedAt).toLocaleString()}`;
+    title.append(note);
+    const status = document.createElement('span');
+    status.className = `publish-status ${request.status}`;
+    status.textContent = request.status;
+    row.append(title, status);
+    host.append(row);
+  }
+}
+
+function renderByteLedger(entries = []) {
+  const host = $('#bytesLedger');
+  host.replaceChildren();
+  if (!entries.length) {
+    const empty = document.createElement('p');
+    empty.className = 'creator-muted';
+    empty.textContent = 'No Bytes activity yet.';
+    host.append(empty);
+    return;
+  }
+  for (const entry of entries) {
+    const row = document.createElement('div');
+    row.className = 'byte-ledger-row';
+    const label = document.createElement('div');
+    label.className = 'byte-ledger-description';
+    label.textContent = entry.description || entry.type || 'Bytes activity';
+    const date = document.createElement('small');
+    date.textContent = new Date(entry.createdAt).toLocaleString();
+    label.append(date);
+    const amount = document.createElement('span');
+    const value = Number(entry.amount) || 0;
+    amount.className = value >= 0 ? 'byte-amount-positive' : 'byte-amount-negative';
+    amount.textContent = `${value > 0 ? '+' : ''}${value.toLocaleString()} B`;
+    row.append(label, amount);
+    host.append(row);
+  }
+}
+
+function renderModerationQueue(requests = []) {
+  const panel = $('#creatorModerationPanel');
+  const host = $('#moderationQueue');
+  panel.hidden = false;
+  host.replaceChildren();
+  if (!requests.length) {
+    const empty = document.createElement('p');
+    empty.className = 'creator-muted';
+    empty.textContent = 'No games are waiting for review.';
+    host.append(empty);
+    return;
+  }
+  for (const request of requests) {
+    const card = document.createElement('article');
+    card.className = 'moderation-request';
+    const title = document.createElement('h3');
+    title.textContent = request.title;
+    const meta = document.createElement('p');
+    meta.className = 'creator-muted';
+    meta.textContent = `By ${request.creator} · Submitted ${new Date(request.submittedAt).toLocaleString()}`;
+    const description = document.createElement('p');
+    description.className = 'creator-muted';
+    description.textContent = request.description || 'No description supplied.';
+    const details = document.createElement('details');
+    const summary = document.createElement('summary');
+    summary.textContent = 'Inspect submitted project data';
+    const pre = document.createElement('pre');
+    pre.textContent = JSON.stringify(request.project, null, 2);
+    details.append(summary, pre);
+    const actions = document.createElement('div');
+    actions.className = 'moderation-actions';
+    for (const action of ['approve', 'reject']) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = action === 'approve' ? 'button button-primary' : 'button button-secondary';
+      button.textContent = action === 'approve' ? 'Approve request' : 'Reject request';
+      button.addEventListener('click', async () => {
+        const note = window.prompt(action === 'approve' ? 'Optional approval note:' : 'Reason for rejection:') ?? '';
+        if (action === 'reject' && !note.trim()) {
+          showToast('Add a short reason before rejecting a game.');
+          return;
+        }
+        button.disabled = true;
+        try {
+          await creatorApi(`/api/creator/moderation/publish-requests/${request.id}/${action}`, {
+            method: 'POST', body: JSON.stringify({ note })
+          });
+          showToast(action === 'approve' ? 'Publishing request approved.' : 'Game request rejected.');
+          await loadCreatorDashboard();
+        } catch (error) {
+          showToast(error.message || 'Could not review that request.');
+          button.disabled = false;
+        }
+      });
+      actions.append(button);
+    }
+    card.append(title, meta, description, details, actions);
+    host.append(card);
+  }
+}
+
+async function loadCreatorDashboard() {
+  const balance = $('#bytesBalance');
+  const bytesStatus = $('#bytesStatus');
+  if (!portalAccountToken) {
+    balance.textContent = '— B';
+    bytesStatus.textContent = 'Sign in to receive and manage your free beta credits.';
+    $('#myPublishRequests').textContent = 'Sign in to view your requests.';
+    $('#bytesLedger').textContent = 'Sign in to view wallet activity.';
+    $('#creatorModerationPanel').hidden = true;
+    return;
+  }
+  try {
+    const [wallet, mine] = await Promise.all([
+      creatorApi('/api/bytes/wallet'),
+      creatorApi('/api/creator/publish-requests')
+    ]);
+    balance.textContent = formatByteBalance(wallet.balance);
+    bytesStatus.textContent = 'Free beta test credits · no real-money purchases or cashouts.';
+    renderByteLedger(wallet.ledger || []);
+    renderMyPublishRequests(mine.requests || []);
+  } catch (error) {
+    bytesStatus.textContent = error.message || 'Could not load your Bytes wallet.';
+    return;
+  }
+  try {
+    const moderation = await creatorApi('/api/creator/moderation/publish-requests');
+    renderModerationQueue(moderation.requests || []);
+  } catch {
+    $('#creatorModerationPanel').hidden = true;
+  }
+}
+
+async function submitPublishRequest(event) {
+  event.preventDefault();
+  const status = $('#publishRequestStatus');
+  const file = $('#publishProjectFile').files?.[0];
+  if (!file) { status.textContent = 'Choose a project export first.'; return; }
+  if (file.size > 1500000) { status.textContent = 'Project files must be 1.5 MB or smaller for this review form.'; return; }
+  status.textContent = 'Reading project…';
+  try {
+    await accountRestorePromise;
+    if (!portalAccountToken) throw new Error('Sign in to Portal before submitting a game.');
+    const projectText = await file.text();
+    let project;
+    try { project = JSON.parse(projectText); }
+    catch { throw new Error('This export is not valid JSON. Export a JSON-based .cpworld or Portal project file.'); }
+    if (!project || typeof project !== 'object' || Array.isArray(project)) throw new Error('The project file must contain a JSON object.');
+    const result = await creatorApi('/api/creator/publish-requests', {
+      method: 'POST',
+      body: JSON.stringify({
+        title: $('#publishTitle').value.trim(),
+        description: $('#publishDescription').value.trim(),
+        project
+      })
+    });
+    status.textContent = result.message || 'Request sent for review.';
+    $('#publishRequestForm').reset();
+    await loadCreatorDashboard();
+  } catch (error) {
+    status.textContent = error.message || 'Could not send publishing request.';
+  }
+}
+
+async function submitTestByteSpend(event) {
+  event.preventDefault();
+  const status = $('#bytesSpendStatus');
+  const amount = Number($('#bytesAmount').value);
+  const developerUsername = $('#bytesDeveloper').value.trim();
+  const description = $('#bytesDescription').value.trim() || 'Portal test purchase';
+  const requestId = crypto.randomUUID();
+  status.textContent = 'Processing free-beta test transaction…';
+  try {
+    const result = await creatorApi('/api/bytes/spend', {
+      method: 'POST',
+      body: JSON.stringify({ requestId, developerUsername, amount, description })
+    });
+    status.textContent = result.alreadyProcessed
+      ? 'This transaction was already recorded.'
+      : `Spent ${result.spent} B · creator received ${result.developerEarned} B · platform share ${result.platformShare} B.`;
+    await loadCreatorDashboard();
+  } catch (error) {
+    status.textContent = error.message || 'Could not spend test Bytes.';
+  }
+}
+
 function setView(view) {
   const browse = view === 'discover' || view === 'library';
   browseView.hidden = !browse;
   avatarView.hidden = view !== 'avatar';
   friendsView.hidden = view !== 'friends';
   serversView.hidden = view !== 'servers';
+  $('#creatorView').hidden = view !== 'creator';
   playerView.hidden = true;
   $('.topbar').hidden = false;
   $('.mobile-nav').hidden = false;
   document.body.style.overflow = '';
-  $('#sectionTitle').textContent = view === 'library' ? 'Your library' : 'Discover games';
+  $('#sectionTitle').textContent = view === 'library' ? 'Your library' : view === 'creator' ? 'Creator dashboard' : 'Discover games';
   document.querySelectorAll('[data-view]').forEach((button) => button.classList.toggle('active', button.dataset.view === view));
   if (view === 'library') showToast('Your saved worlds are stored on this device in this preview.');
   if (view === 'avatar') void avatarCreator?.open();
   if (view === 'friends') void loadSocialData();
+  if (view === 'creator') void loadCreatorDashboard();
   if (browse) renderCatalog();
 }
 
 function wireNavigation() {
   document.querySelectorAll('[data-view]').forEach((button) => button.addEventListener('click', () => setView(button.dataset.view)));
+  $('#refreshCreatorButton').addEventListener('click', () => void loadCreatorDashboard());
+  $('#publishRequestForm').addEventListener('submit', submitPublishRequest);
+  $('#bytesSpendForm').addEventListener('submit', submitTestByteSpend);
   $('#searchInput').addEventListener('input', renderCatalog);
   $('#categoryRow').addEventListener('click', (event) => {
     const button = event.target.closest('[data-category]');
