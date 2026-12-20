@@ -945,6 +945,14 @@ function appendGameChatMessage(message) {
 
 function renderGameChatHistory() {
   $('#gameChatLog').replaceChildren();
+  if (!gameChatMessages.length) {
+    const empty = document.createElement('p');
+    empty.className = 'game-menu-empty';
+    empty.textContent = multiplayerRoomCode
+      ? 'No messages yet. Say hello to your server.'
+      : 'Chat is available after you join a public or private server.';
+    $('#gameChatLog').append(empty);
+  }
   for (const message of gameChatMessages) {
     const row = document.createElement('div');
     row.className = 'game-chat-message';
