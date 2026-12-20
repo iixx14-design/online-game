@@ -555,3 +555,41 @@ code { color:#c8baff; }
   .game-menu-button { width:36px;height:36px; }
   .avatar-page .avatar-preview { min-height:210px; }
 }
+
+
+/* Cleaner in-game navigation and clearer action hierarchy */
+.player-toolbar { gap:12px; }
+.player-toolbar-actions { gap:8px; }
+.game-menu-button {
+  flex:none;
+  width:42px;
+  height:42px;
+  display:grid;
+  place-items:center;
+  border-color:rgba(171,151,255,.32);
+  background:linear-gradient(145deg,rgba(132,104,235,.25),rgba(70,81,120,.35));
+  color:#f7f4ff;
+  font-size:21px;
+  line-height:1;
+  touch-action:manipulation;
+}
+.game-menu-button:hover { background:rgba(132,104,235,.42); }
+.game-menu-subtitle { margin:5px 0 0;color:var(--muted);font-size:11px;line-height:1.45; }
+.game-menu-intro { margin:0 0 12px;color:#b5bfd4;font-size:12px;line-height:1.55; }
+.game-menu-invite { width:100%;min-height:42px;margin-bottom:15px; }
+.game-menu-tabs { gap:8px; }
+.game-menu-tab { min-height:38px; }
+.game-menu-panel { padding-top:16px;padding-bottom:18px; }
+.game-menu-actions { justify-content:stretch; }
+.game-menu-actions .button { min-height:44px; }
+#leaveExperienceButton { min-width:128px; }
+@media (max-width:640px) {
+  .player-toolbar { height:56px;padding:0 10px;gap:10px; }
+  .game-menu-button { width:40px;height:40px;font-size:20px; }
+  .playing-title { flex:1; }
+  .player-toolbar-actions { margin-left:0; }
+  .player-toolbar-actions .icon-button { width:38px;height:38px; }
+  .game-menu-header h2 { font-size:23px; }
+  .game-menu-subtitle { font-size:10px; }
+  .game-menu-intro { font-size:11px; }
+}
