@@ -6,7 +6,7 @@ import { readFile, stat } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { RoomHub } from './room-hub.js';
 import { WebSocketPeer } from './websocket-peer.js';
-import { authenticateMultiplayerToken, handleAccountRequest, initializeAccounts } from './accounts.js';
+import { authenticateMultiplayerToken, handleAccountRequest, initializeAccounts, isRegisteredPortalUsername } from './accounts.js';
 const accountsInitialization = initializeAccounts().catch((error) => {
   console.error('Portal account database initialization failed:', error);
   return false;
@@ -165,6 +165,18 @@ server.on('upgrade', (req, socket, head) => {
         } catch (error) {
           console.error('Multiplayer account verification failed:', error);
           peer.send(JSON.stringify({ type: 'error', message: 'Portal could not verify your account right now. Please try again.' }));
+          return;
+        }
+      } else {
+        try {
+          await accountsInitialization;
+          if (await isRegisteredPortalUsername(playerName)) {
+            peer.send(JSON.stringify({ type: 'error', message: 'That name belongs to a Portal account. Sign in to use it, or choose another nickname.' }));
+            return;
+          }
+        } catch (error) {
+          console.error('Multiplayer guest-name check failed:', error);
+          peer.send(JSON.stringify({ type: 'error', message: 'Portal could not check that player name right now. Please try again.' }));
           return;
         }
       }
