@@ -1005,6 +1005,10 @@ function sendGameChatMessage(event) {
 function wireGameMenu() {
   $('#gameMenuButton').addEventListener('click', () => openGameMenu('players'));
   $('#closeGameMenuButton').addEventListener('click', closeGameMenu);
+  $('#invitePlayersButton').addEventListener('click', () => {
+    closeGameMenu();
+    openFriendsDialog();
+  });
   $('#gameMenuOverlay').addEventListener('click', (event) => {
     if (event.target === $('#gameMenuOverlay')) closeGameMenu();
   });
@@ -1241,7 +1245,7 @@ function wireFriends() {
   $('#playerNickname').addEventListener('change', () => {
     try { localStorage.setItem('portal-player-nickname', $('#playerNickname').value.trim().slice(0, 18)); } catch { /* optional preference */ }
   });
-  $('#friendsButton').addEventListener('click', openFriendsDialog);
+
   $('#closeFriendsButton').addEventListener('click', closeFriendsDialog);
   document.querySelectorAll('[data-close-friends]').forEach((el) => el.addEventListener('click', closeFriendsDialog));
   $('#createRoomButton').addEventListener('click', createFriendRoom);
@@ -1267,8 +1271,6 @@ function wireFriends() {
 
 function wirePlayerButtons() {
   wireGameMenu();
-  $('#backButton').addEventListener('click', leaveGame);
-  $('#resetButton').addEventListener('click', resetGame);
   $('#cameraZoomIn').addEventListener('click', () => renderer?.zoomBy(-1.1));
   $('#cameraZoomOut').addEventListener('click', () => renderer?.zoomBy(1.1));
   $('#openCacheButton').addEventListener('click', () => {
