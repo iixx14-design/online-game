@@ -1,7 +1,8 @@
 export class PortalMultiplayer {
-  constructor({ onMessage = () => {}, onStatus = () => {} } = {}) {
+  constructor({ onMessage = () => {}, onStatus = () => {}, getAuthToken = () => '' } = {}) {
     this.onMessage = onMessage;
     this.onStatus = onStatus;
+    this.getAuthToken = getAuthToken;
     this.socket = null;
     this.playerId = null;
     this.roomCode = null;
@@ -71,12 +72,12 @@ export class PortalMultiplayer {
 
   async createRoom(name, gameId) {
     await this.connect();
-    this.#send({ type: 'create', name, gameId });
+    this.#send({ type: 'create', name, gameId, accountToken: this.#readAuthToken() });
   }
 
   async createPublicRoom(name, gameId) {
     await this.connect();
-    this.#send({ type: 'create_public', name, gameId });
+    this.#send({ type: 'create_public', name, gameId, accountToken: this.#readAuthToken() });
   }
 
   sendChat(text) {
@@ -85,7 +86,21 @@ export class PortalMultiplayer {
 
   async joinRoom(roomCode, name, gameId) {
     await this.connect();
-    this.#send({ type: 'join', roomCode, name, gameId });
+    this.#send({ type: 'join', roomCode, name, gameId, accountToken: this.#readAuthToken() });
+  }
+
+  async quickJoinPublicRoom(name, gameId) {
+    await this.connect();
+    this.#send({ type: 'quick_join_public', name, gameId, accountToken: this.#readAuthToken() });
+  }
+
+  #readAuthToken() {
+    try {
+      const token = this.getAuthToken?.();
+      return typeof token === 'string' ? token : '';
+    } catch {
+      return '';
+    }
   }
 
   sendState(state) {
