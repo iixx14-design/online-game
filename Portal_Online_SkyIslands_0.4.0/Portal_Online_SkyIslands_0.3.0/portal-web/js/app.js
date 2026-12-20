@@ -440,6 +440,7 @@ function startGame(scene, title = 'Imported Portal world', creator = 'Local file
   $('#desktopHint').hidden = matchMedia('(pointer:coarse)').matches;
   gameChatMessages.length = 0;
   $('#gameMenuOverlay').hidden = true;
+  $('#gameChatOverlay').hidden = true;
   browseView.hidden = true;
   avatarView.hidden = true;
   friendsView.hidden = true;
@@ -964,12 +965,11 @@ function renderGameChatHistory() {
   $('#gameChatLog').scrollTop = $('#gameChatLog').scrollHeight;
 }
 
-function openGameMenu(tab = 'players') {
+function openGameMenu() {
   if (!currentScene) return;
+  $('#gameChatOverlay').hidden = true;
   $('#gameMenuOverlay').hidden = false;
-  setGameMenuTab(tab);
   renderGamePlayerList();
-  renderGameChatHistory();
   $('#closeGameMenuButton').focus({ preventScroll: true });
 }
 
@@ -978,19 +978,17 @@ function closeGameMenu() {
   $('#gameMenuButton').focus({ preventScroll: true });
 }
 
-function setGameMenuTab(tab) {
-  const active = tab === 'chat' ? 'chat' : 'players';
-  $('#gamePlayersPanel').hidden = active !== 'players';
-  $('#gameChatPanel').hidden = active !== 'chat';
-  document.querySelectorAll('[data-game-menu-tab]').forEach((button) => {
-    const selected = button.dataset.gameMenuTab === active;
-    button.classList.toggle('active', selected);
-    button.setAttribute('aria-selected', String(selected));
-  });
-  if (active === 'chat') {
-    $('#gameChatInput').focus({ preventScroll: true });
-    renderGameChatHistory();
-  }
+function openGameChat() {
+  if (!currentScene) return;
+  $('#gameMenuOverlay').hidden = true;
+  $('#gameChatOverlay').hidden = false;
+  renderGameChatHistory();
+  $('#gameChatInput').focus({ preventScroll: true });
+}
+
+function closeGameChat() {
+  $('#gameChatOverlay').hidden = true;
+  $('#gameChatButton').focus({ preventScroll: true });
 }
 
 function sendGameChatMessage(event) {
@@ -1011,8 +1009,10 @@ function sendGameChatMessage(event) {
 }
 
 function wireGameMenu() {
-  $('#gameMenuButton').addEventListener('click', () => openGameMenu('players'));
+  $('#gameMenuButton').addEventListener('click', openGameMenu);
+  $('#gameChatButton').addEventListener('click', openGameChat);
   $('#closeGameMenuButton').addEventListener('click', closeGameMenu);
+  $('#closeGameChatButton').addEventListener('click', closeGameChat);
   $('#invitePlayersButton').addEventListener('click', () => {
     closeGameMenu();
     openFriendsDialog();
@@ -1020,8 +1020,8 @@ function wireGameMenu() {
   $('#gameMenuOverlay').addEventListener('click', (event) => {
     if (event.target === $('#gameMenuOverlay')) closeGameMenu();
   });
-  document.querySelectorAll('[data-game-menu-tab]').forEach((button) => {
-    button.addEventListener('click', () => setGameMenuTab(button.dataset.gameMenuTab));
+  $('#gameChatOverlay').addEventListener('click', (event) => {
+    if (event.target === $('#gameChatOverlay')) closeGameChat();
   });
   $('#gameChatForm').addEventListener('submit', sendGameChatMessage);
   $('#resetCharacterButton').addEventListener('click', () => {
@@ -1313,7 +1313,8 @@ function wireKeyboard() {
     keys.add(event.code);
     if (event.code === 'Escape') {
       event.preventDefault();
-      if ($('#gameMenuOverlay').hidden) openGameMenu('players');
+      if (!$('#gameChatOverlay').hidden) closeGameChat();
+      else if ($('#gameMenuOverlay').hidden) openGameMenu();
       else closeGameMenu();
       return;
     }
