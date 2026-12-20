@@ -145,8 +145,9 @@ test('public matchmaking joins an available server and creates another when full
   assert.notEqual(thirdMessage.roomCode, firstMessage.roomCode);
 
   const servers = hub.listPublicRooms('match-test');
-  assert.equal(servers.length, 2);
-  assert.deepEqual(servers.map((room) => room.playerCount).sort(), [1, 2]);
+  assert.equal(servers.length, 1, 'full servers should not appear in the joinable server list');
+  assert.equal(servers[0].roomCode, thirdMessage.roomCode);
+  assert.equal(servers[0].playerCount, 1);
 
   const otherGame = makeSocket();
   hub.quickJoinPublicRoom(otherGame, 'OtherGamePlayer', 'another-game');
