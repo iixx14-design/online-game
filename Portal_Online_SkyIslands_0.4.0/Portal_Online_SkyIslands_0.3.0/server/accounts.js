@@ -75,6 +75,51 @@ export async function initializeAccounts() {
       CHECK (account_a < account_b)
     );
     CREATE INDEX IF NOT EXISTS portal_friends_account_b_idx ON portal_friends(account_b);
+    CREATE TABLE IF NOT EXISTS portal_bytes_wallets (
+      account_id UUID PRIMARY KEY REFERENCES portal_accounts(id) ON DELETE CASCADE,
+      balance BIGINT NOT NULL DEFAULT 1000 CHECK (balance >= 0),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+    CREATE TABLE IF NOT EXISTS portal_bytes_ledger (
+      id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+      account_id UUID NOT NULL REFERENCES portal_accounts(id) ON DELETE CASCADE,
+      amount BIGINT NOT NULL,
+      balance_after BIGINT NOT NULL,
+      entry_type VARCHAR(24) NOT NULL,
+      description VARCHAR(160) NOT NULL,
+      transaction_id UUID,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+    CREATE INDEX IF NOT EXISTS portal_bytes_ledger_account_idx
+      ON portal_bytes_ledger(account_id, created_at DESC);
+    CREATE TABLE IF NOT EXISTS portal_bytes_transactions (
+      id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+      request_key VARCHAR(80) NOT NULL UNIQUE,
+      buyer_id UUID NOT NULL REFERENCES portal_accounts(id),
+      developer_id UUID NOT NULL REFERENCES portal_accounts(id),
+      gross_amount BIGINT NOT NULL CHECK (gross_amount > 0),
+      developer_amount BIGINT NOT NULL CHECK (developer_amount >= 0),
+      platform_amount BIGINT NOT NULL CHECK (platform_amount >= 0),
+      description VARCHAR(160) NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+    CREATE TABLE IF NOT EXISTS portal_publish_requests (
+      id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+      account_id UUID NOT NULL REFERENCES portal_accounts(id) ON DELETE CASCADE,
+      title VARCHAR(60) NOT NULL,
+      description VARCHAR(2000) NOT NULL DEFAULT '',
+      project JSONB NOT NULL,
+      status VARCHAR(12) NOT NULL DEFAULT 'pending'
+        CHECK (status IN ('pending','approved','rejected')),
+      moderator_note VARCHAR(500) NOT NULL DEFAULT '',
+      submitted_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      reviewed_at TIMESTAMPTZ,
+      reviewed_by UUID REFERENCES portal_accounts(id)
+    );
+    CREATE INDEX IF NOT EXISTS portal_publish_requests_owner_idx
+      ON portal_publish_requests(account_id, submitted_at DESC);
+    CREATE INDEX IF NOT EXISTS portal_publish_requests_queue_idx
+      ON portal_publish_requests(status, submitted_at ASC);
   `);
   return true;
 }
@@ -91,12 +136,12 @@ function send(res, status, value) {
   res.end(body);
 }
 
-async function readJson(req) {
+async function readJson(req, maxBytes = MAX_BODY_BYTES) {
   const chunks = [];
   let size = 0;
   for await (const chunk of req) {
     size += chunk.length;
-    if (size > MAX_BODY_BYTES) throw Object.assign(new Error('Request too large.'), { status: 413 });
+    if (size > maxBytes) throw Object.assign(new Error('Request too large.'), { status: 413 });
     chunks.push(chunk);
   }
   try {
@@ -219,14 +264,210 @@ async function readAvatarCatalog() {
   return avatarCatalogPromise;
 }
 
+function configuredModeratorUsernames() {
+  return new Set(String(process.env.PORTAL_MODERATOR_USERNAMES || '')
+    .split(',')
+    .map((name) => name.trim().toLowerCase())
+    .filter(Boolean));
+}
+
+async function moderatorAccountId(db, req) {
+  const token = bearer(req);
+  if (!token) return null;
+  const result = await db.query(
+    `SELECT a.id, a.username_normalized
+     FROM portal_sessions s
+     JOIN portal_accounts a ON a.id=s.account_id
+     WHERE s.token_hash=$1 AND s.expires_at>NOW()`,
+    [tokenHash(token)]
+  );
+  const row = result.rows[0];
+  return row && configuredModeratorUsernames().has(row.username_normalized) ? row.id : null;
+}
+
+async function ensureBytesWallet(db, accountId) {
+  await db.query(`
+    WITH created AS (
+      INSERT INTO portal_bytes_wallets (account_id, balance)
+      VALUES ($1, 1000)
+      ON CONFLICT (account_id) DO NOTHING
+      RETURNING account_id, balance
+    )
+    INSERT INTO portal_bytes_ledger
+      (account_id, amount, balance_after, entry_type, description)
+    SELECT account_id, balance, balance, 'beta_grant', 'Free Portal beta test credits'
+    FROM created
+  `, [accountId]);
+}
+
 export async function handleAccountRequest(req, res, pathname) {
-  if (!pathname.startsWith('/api/accounts/') && !pathname.startsWith('/api/avatars/') && !pathname.startsWith('/api/social/')) return false;
+  if (!pathname.startsWith('/api/accounts/') && !pathname.startsWith('/api/avatars/') && !pathname.startsWith('/api/social/') && !pathname.startsWith('/api/bytes/') && !pathname.startsWith('/api/creator/')) return false;
   try {
     const db = await database();
     if (!db) {
       send(res, 503, { error: 'Accounts are not available yet: the persistent database is not configured.' });
       return true;
     }
+    if (pathname === '/api/bytes/wallet' && req.method === 'GET') {
+      const accountId = await authenticatedAccountId(db, req);
+      if (!accountId) { send(res, 401, { error: 'Sign in to view your Bytes wallet.' }); return true; }
+      await ensureBytesWallet(db, accountId);
+      const [wallet, ledger] = await Promise.all([
+        db.query('SELECT balance, updated_at FROM portal_bytes_wallets WHERE account_id=$1', [accountId]),
+        db.query('SELECT amount, balance_after AS "balanceAfter", entry_type AS "type", description, created_at AS "createdAt" FROM portal_bytes_ledger WHERE account_id=$1 ORDER BY created_at DESC LIMIT 50', [accountId])
+      ]);
+      send(res, 200, { mode: 'free-beta', paymentsEnabled: false, cashoutsEnabled: false,
+        balance: Number(wallet.rows[0]?.balance || 0), ledger: ledger.rows });
+      return true;
+    }
+
+    if (pathname === '/api/bytes/spend' && req.method === 'POST') {
+      const buyerId = await authenticatedAccountId(db, req);
+      if (!buyerId) { send(res, 401, { error: 'Sign in to spend Bytes.' }); return true; }
+      const body = await readJson(req);
+      const requestId = typeof body.requestId === 'string' ? body.requestId.trim() : '';
+      const username = typeof body.developerUsername === 'string' ? body.developerUsername.trim() : '';
+      const amount = Number(body.amount);
+      const description = typeof body.description === 'string' ? body.description.trim().slice(0, 160) : 'Portal purchase';
+      if (!/^[A-Za-z0-9_-]{12,80}$/.test(requestId)) { send(res, 400, { error: 'A unique requestId is required for safe retries.' }); return true; }
+      if (!validUsername(username)) { send(res, 400, { error: 'Enter the developer Portal username.' }); return true; }
+      if (!Number.isSafeInteger(amount) || amount < 1 || amount > 1000000) { send(res, 400, { error: 'Byte amount must be a whole number between 1 and 1,000,000.' }); return true; }
+      const developerResult = await db.query('SELECT id FROM portal_accounts WHERE username_normalized=$1 LIMIT 1', [username.toLowerCase()]);
+      const developerId = developerResult.rows[0]?.id;
+      if (!developerId) { send(res, 404, { error: 'Developer account not found.' }); return true; }
+      if (developerId === buyerId) { send(res, 400, { error: 'You cannot spend Bytes on your own account.' }); return true; }
+      const client = await db.connect();
+      try {
+        await client.query('BEGIN');
+        await ensureBytesWallet(client, buyerId);
+        await ensureBytesWallet(client, developerId);
+        const inserted = await client.query(
+          `INSERT INTO portal_bytes_transactions
+             (request_key, buyer_id, developer_id, gross_amount, developer_amount, platform_amount, description)
+           VALUES ($1,$2,$3,$4,0,0,$5)
+           ON CONFLICT (request_key) DO NOTHING
+           RETURNING id`,
+          [requestId, buyerId, developerId, amount, description || 'Portal purchase']
+        );
+        if (!inserted.rowCount) {
+          const prior = await client.query('SELECT buyer_id, gross_amount FROM portal_bytes_transactions WHERE request_key=$1', [requestId]);
+          await client.query('ROLLBACK');
+          if (prior.rows[0]?.buyer_id !== buyerId) { send(res, 409, { error: 'That requestId has already been used.' }); return true; }
+          send(res, 200, { alreadyProcessed: true, mode: 'free-beta' });
+          return true;
+        }
+        const transactionId = inserted.rows[0].id;
+        const debit = await client.query(
+          'UPDATE portal_bytes_wallets SET balance=balance-$2, updated_at=NOW() WHERE account_id=$1 AND balance >= $2 RETURNING balance',
+          [buyerId, amount]
+        );
+        if (!debit.rowCount) {
+          await client.query('ROLLBACK');
+          send(res, 402, { error: 'Not enough Bytes in your free beta wallet.' });
+          return true;
+        }
+        const developerAmount = Math.floor(amount * 0.8);
+        const platformAmount = amount - developerAmount;
+        const credit = await client.query(
+          'UPDATE portal_bytes_wallets SET balance=balance+$2, updated_at=NOW() WHERE account_id=$1 RETURNING balance',
+          [developerId, developerAmount]
+        );
+        await client.query(
+          `UPDATE portal_bytes_transactions
+           SET developer_amount=$2, platform_amount=$3 WHERE id=$1`,
+          [transactionId, developerAmount, platformAmount]
+        );
+        await client.query(
+          `INSERT INTO portal_bytes_ledger
+           (account_id, amount, balance_after, entry_type, description, transaction_id)
+           VALUES ($1,$2,$3,'spend',$4,$5),($6,$7,$8,'developer_earnings',$9,$5)`,
+          [buyerId, -amount, Number(debit.rows[0].balance), description || 'Portal purchase', transactionId,
+           developerId, developerAmount, Number(credit.rows[0].balance), description || 'Creator share (80%)']
+        );
+        await client.query('COMMIT');
+        send(res, 200, { mode: 'free-beta', paymentsEnabled: false, cashoutsEnabled: false,
+          spent: amount, developerEarned: developerAmount, platformShare: platformAmount,
+          buyerBalance: Number(debit.rows[0].balance), developerBalance: Number(credit.rows[0].balance) });
+      } catch (error) {
+        await client.query('ROLLBACK').catch(() => {});
+        throw error;
+      } finally {
+        client.release();
+      }
+      return true;
+    }
+
+    if (pathname === '/api/creator/publish-requests' && req.method === 'GET') {
+      const accountId = await authenticatedAccountId(db, req);
+      if (!accountId) { send(res, 401, { error: 'Sign in to view your publishing requests.' }); return true; }
+      const result = await db.query(
+        `SELECT id, title, description, status, moderator_note AS "moderatorNote",
+                submitted_at AS "submittedAt", reviewed_at AS "reviewedAt"
+         FROM portal_publish_requests WHERE account_id=$1 ORDER BY submitted_at DESC LIMIT 50`,
+        [accountId]
+      );
+      send(res, 200, { requests: result.rows });
+      return true;
+    }
+
+    if (pathname === '/api/creator/publish-requests' && req.method === 'POST') {
+      const accountId = await authenticatedAccountId(db, req);
+      if (!accountId) { send(res, 401, { error: 'Sign in before requesting publication.' }); return true; }
+      const body = await readJson(req, 2 * 1024 * 1024);
+      const title = typeof body.title === 'string' ? body.title.trim() : '';
+      const description = typeof body.description === 'string' ? body.description.trim() : '';
+      const project = body.project;
+      if (title.length < 3 || title.length > 60) { send(res, 400, { error: 'Game title must be between 3 and 60 characters.' }); return true; }
+      if (description.length > 2000) { send(res, 400, { error: 'Description cannot exceed 2,000 characters.' }); return true; }
+      if (!project || typeof project !== 'object' || Array.isArray(project)) { send(res, 400, { error: 'Include the game project data.' }); return true; }
+      const projectText = JSON.stringify(project);
+      if (Buffer.byteLength(projectText, 'utf8') > 1500000) { send(res, 413, { error: 'Game project is too large for a publishing request.' }); return true; }
+      const result = await db.query(
+        `INSERT INTO portal_publish_requests (account_id, title, description, project)
+         VALUES ($1,$2,$3,$4::jsonb)
+         RETURNING id, title, description, status, submitted_at AS "submittedAt"`,
+        [accountId, title, description, projectText]
+      );
+      send(res, 201, { request: result.rows[0], message: 'Your game is queued for Portal review. It is not public yet.' });
+      return true;
+    }
+
+    if (pathname === '/api/creator/moderation/publish-requests' && req.method === 'GET') {
+      const moderatorId = await moderatorAccountId(db, req);
+      if (!moderatorId) { send(res, 403, { error: 'Moderator access is not enabled for this account.' }); return true; }
+      const result = await db.query(
+        `SELECT r.id, r.title, r.description, r.project, r.status,
+                r.submitted_at AS "submittedAt", a.username AS creator
+         FROM portal_publish_requests r
+         JOIN portal_accounts a ON a.id=r.account_id
+         WHERE r.status='pending'
+         ORDER BY r.submitted_at ASC LIMIT 100`
+      );
+      send(res, 200, { requests: result.rows });
+      return true;
+    }
+
+    const moderationAction = pathname.match(/^\/api\/creator\/moderation\/publish-requests\/([0-9a-f-]{36})\/(approve|reject)$/i);
+    if (moderationAction && req.method === 'POST') {
+      const moderatorId = await moderatorAccountId(db, req);
+      if (!moderatorId) { send(res, 403, { error: 'Moderator access is not enabled for this account.' }); return true; }
+      const [, requestId, action] = moderationAction;
+      const body = await readJson(req);
+      const note = typeof body.note === 'string' ? body.note.trim().slice(0, 500) : '';
+      const result = await db.query(
+        `UPDATE portal_publish_requests
+         SET status=$2, moderator_note=$3, reviewed_at=NOW(), reviewed_by=$4
+         WHERE id=$1 AND status='pending'
+         RETURNING id, title, status, moderator_note AS "moderatorNote", reviewed_at AS "reviewedAt"`,
+        [requestId, action.toLowerCase() === 'approve' ? 'approved' : 'rejected', note, moderatorId]
+      );
+      if (!result.rowCount) { send(res, 404, { error: 'That pending publishing request was not found.' }); return true; }
+      send(res, 200, { request: result.rows[0], message: action.toLowerCase() === 'approve'
+        ? 'Approved. The game is cleared for publication but still needs to be added to the public game catalogue.'
+        : 'Rejected. The game remains unpublished.' });
+      return true;
+    }
+
     if (req.method === 'POST' && pathname === '/api/accounts/register') {
       if (rateLimited(req, 'register')) { send(res, 429, { error: 'Too many registration attempts. Try again later.' }); return true; }
       const body = await readJson(req);
