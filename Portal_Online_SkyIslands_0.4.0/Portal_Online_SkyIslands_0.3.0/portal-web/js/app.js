@@ -666,6 +666,7 @@ async function createPublicServer() {
 async function joinPublicServer(roomCode) {
   if (!selectedServerGame) return;
   try {
+    await accountRestorePromise;
     const scene = await loadSelectedServerScene();
     startGame(scene, selectedServerGame.title, selectedServerGame.creator || 'Portal creator', selectedServerGame.id, selectedServerGame.mode || '');
     disconnectMultiplayer(false);
