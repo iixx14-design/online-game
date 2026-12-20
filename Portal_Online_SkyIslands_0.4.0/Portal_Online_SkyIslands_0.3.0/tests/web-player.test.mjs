@@ -430,3 +430,14 @@ test('Portal Play uses public matchmaking and signed-in Portal usernames for mul
   assert.match(server, /authenticateMultiplayerToken\(accountToken\)/);
   assert.match(accounts, /export async function authenticateMultiplayerToken\(token\)/);
 });
+
+
+test('Portal multiplayer prevents guests from claiming a registered account username', async () => {
+  const accounts = await readFile(new URL('../server/accounts.js', import.meta.url), 'utf8');
+  const server = await readFile(new URL('../server/server.js', import.meta.url), 'utf8');
+
+  assert.match(accounts, /export async function isRegisteredPortalUsername\(value\)/);
+  assert.match(accounts, /username_normalized=\$1 LIMIT 1/);
+  assert.match(server, /isRegisteredPortalUsername\(playerName\)/);
+  assert.match(server, /That name belongs to a Portal account/);
+});
