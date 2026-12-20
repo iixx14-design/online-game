@@ -175,7 +175,13 @@
 
   <main id="playerView" class="player-view" hidden>
     <div class="player-toolbar">
-      <button class="icon-button game-menu-button" id="gameMenuButton" type="button" title="Game menu · press Escape" aria-label="Open game menu with players, chat, reset and leave options">☰</button>
+      <div class="player-toolbar-nav" aria-label="Game controls">
+        <button class="icon-button game-menu-button" id="gameMenuButton" type="button" title="Game menu · press Escape" aria-label="Open game menu">☰</button>
+        <button class="icon-button game-chat-button" id="gameChatButton" type="button" title="Open server chat" aria-label="Open server chat">
+          <svg class="toolbar-chat-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 5.75A2.75 2.75 0 0 1 7.75 3h8.5A2.75 2.75 0 0 1 19 5.75v6.5A2.75 2.75 0 0 1 16.25 15H11l-4.5 4v-4.2A2.75 2.75 0 0 1 5 12.25z"/></svg>
+          <span class="toolbar-button-label">Chat</span>
+        </button>
+      </div>
       <div class="playing-title">
         <strong id="playingGameTitle">Portal demo</strong>
         <span id="playingGameSubtitle">Browser preview</span>
@@ -211,27 +217,35 @@
             </div>
             <button class="icon-button" id="closeGameMenuButton" type="button" aria-label="Close game menu">×</button>
           </header>
-          <div class="game-menu-tabs" role="tablist" aria-label="Game menu">
-            <button class="game-menu-tab active" data-game-menu-tab="players" type="button" role="tab" aria-selected="true">Players</button>
-            <button class="game-menu-tab" data-game-menu-tab="chat" type="button" role="tab" aria-selected="false">Chat</button>
-          </div>
           <section class="game-menu-panel" id="gamePlayersPanel">
             <p class="game-menu-intro">See who's playing with you. Invite someone or check the player list below.</p>
             <button class="button button-primary game-menu-invite" id="invitePlayersButton" type="button">Invite players</button>
             <div class="game-player-list" id="gamePlayerList"></div>
           </section>
-          <section class="game-menu-panel" id="gameChatPanel" hidden>
-            <div class="game-chat-log" id="gameChatLog" aria-live="polite"></div>
-            <form class="game-chat-form" id="gameChatForm">
-              <input id="gameChatInput" maxlength="180" placeholder="Message this server…" autocomplete="off">
-              <button class="button button-primary" type="submit">Send</button>
-            </form>
-            <p class="game-chat-safety">No links, email addresses or phone numbers. Keep personal information private.</p>
-          </section>
           <footer class="game-menu-actions">
             <button class="button button-secondary" id="resetCharacterButton" type="button">Reset character</button>
             <button class="button button-danger" id="leaveExperienceButton" type="button">Leave game</button>
           </footer>
+        </section>
+      </div>
+      <div class="game-menu-overlay game-chat-overlay" id="gameChatOverlay" hidden>
+        <section class="game-chat-card" role="dialog" aria-modal="true" aria-labelledby="gameChatTitle">
+          <header class="game-chat-header">
+            <div>
+              <p class="eyebrow">SERVER CHAT</p>
+              <h2 id="gameChatTitle">Chat</h2>
+              <p class="game-menu-subtitle">Send a message to people in this server.</p>
+            </div>
+            <button class="icon-button" id="closeGameChatButton" type="button" aria-label="Close chat">×</button>
+          </header>
+          <section class="game-chat-panel" id="gameChatPanel">
+            <div class="game-chat-log" id="gameChatLog" aria-live="polite" aria-relevant="additions"></div>
+            <form class="game-chat-form" id="gameChatForm">
+              <input id="gameChatInput" maxlength="180" placeholder="Message this server…" autocomplete="off" enterkeyhint="send">
+              <button class="button button-primary" type="submit">Send</button>
+            </form>
+            <p class="game-chat-safety">Keep personal information private. Links and contact details are filtered.</p>
+          </section>
         </section>
       </div>
       <div class="touch-controls" id="touchControls">
