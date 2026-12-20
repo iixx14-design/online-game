@@ -188,6 +188,18 @@ export async function authenticateMultiplayerToken(token) {
   return { id: row.id, username: row.username };
 }
 
+export async function isRegisteredPortalUsername(value) {
+  const username = typeof value === 'string' ? value.trim() : '';
+  if (!/^[A-Za-z0-9_]{3,20}$/.test(username)) return false;
+  const db = await database();
+  if (!db) return false;
+  const result = await db.query(
+    'SELECT 1 FROM portal_accounts WHERE username_normalized=$1 LIMIT 1',
+    [username.toLowerCase()]
+  );
+  return result.rowCount > 0;
+}
+
 async function authenticatedAccountId(db, req) {
   const token = bearer(req);
   if (!token) return null;
