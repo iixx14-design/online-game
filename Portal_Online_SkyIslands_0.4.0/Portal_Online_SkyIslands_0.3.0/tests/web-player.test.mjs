@@ -410,3 +410,23 @@ test('Portal in-game Chat is a separate toolbar action and opens its own mobile-
   assert.ok(css.includes('env(safe-area-inset-bottom)'));
   assert.match(sw, /portal-online-play-0\.5\.2/);
 });
+
+
+test('Portal Play uses public matchmaking and signed-in Portal usernames for multiplayer identity', async () => {
+  const app = await readFile(new URL('../portal-web/js/app.js', import.meta.url), 'utf8');
+  const multiplayer = await readFile(new URL('../portal-web/js/multiplayer.js', import.meta.url), 'utf8');
+  const hub = await readFile(new URL('../server/room-hub.js', import.meta.url), 'utf8');
+  const server = await readFile(new URL('../server/server.js', import.meta.url), 'utf8');
+  const accounts = await readFile(new URL('../server/accounts.js', import.meta.url), 'utf8');
+
+  assert.match(app, /play\.addEventListener\('click', \(\) => quickJoinGame\(game\)\)/);
+  assert.match(app, /function getPlayerDisplayName\(\)[\s\S]*?portalAccount\?\.username/);
+  assert.match(app, /getAuthToken: \(\) => portalAccountToken/);
+  assert.match(app, /quickJoinPublicRoom\(getPlayerDisplayName\(\), game\.id\)/);
+  assert.match(multiplayer, /type: 'quick_join_public'/);
+  assert.match(multiplayer, /accountToken: this\.#readAuthToken\(\)/);
+  assert.match(hub, /quickJoinPublicRoom\(socket, rawName, rawGameId\)/);
+  assert.match(server, /case 'quick_join_public': hub\.quickJoinPublicRoom\(peer, playerName, message\.gameId\)/);
+  assert.match(server, /authenticateMultiplayerToken\(accountToken\)/);
+  assert.match(accounts, /export async function authenticateMultiplayerToken\(token\)/);
+});
