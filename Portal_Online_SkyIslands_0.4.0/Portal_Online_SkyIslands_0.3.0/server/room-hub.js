@@ -151,6 +151,21 @@ export class RoomHub {
     return this.createRoom(socket, rawName, rawGameId, true);
   }
 
+  quickJoinPublicRoom(socket, rawName, rawGameId) {
+    const gameId = safeGameId(rawGameId);
+    if (!gameId) return this.#error(socket, 'Choose a game from the Portal catalogue first.');
+    if (this.membership.has(socket)) this.disconnect(socket);
+
+    const availableRoom = [...this.rooms.values()]
+      .filter((room) => room.isPublic && room.gameId === gameId)
+      .filter((room) => !room.sky || room.sky.phase === 'waiting' || room.sky.phase === 'countdown')
+      .filter((room) => room.players.size < (room.sky ? Math.min(this.maxPlayers, 4) : this.maxPlayers))
+      .sort((a, b) => b.players.size - a.players.size || a.createdAt - b.createdAt)[0];
+
+    if (availableRoom) return this.joinRoom(socket, availableRoom.roomCode, rawName, gameId);
+    return this.createPublicRoom(socket, rawName, gameId);
+  }
+
   listPublicRooms(gameId = '') {
     const wantedGame = safeGameId(gameId);
     return [...this.rooms.values()]
