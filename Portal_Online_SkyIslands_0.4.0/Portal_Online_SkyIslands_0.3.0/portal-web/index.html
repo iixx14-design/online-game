@@ -26,6 +26,7 @@
       <button class="nav-link" data-view="library">Library</button>
       <button class="nav-link" data-view="avatar">Avatar</button>
       <button class="nav-link" data-view="friends">Friends</button>
+      <button class="nav-link" data-view="creator">Creator</button>
     </nav>
     <div class="topbar-actions">
       <button class="button button-quiet" id="installButton" hidden>Install</button>
@@ -87,6 +88,71 @@
       <input id="sceneUploadBottom" class="visually-hidden" type="file" accept=".cpworld,.world,text/plain">
     </section>
 
+  </main>
+
+  <main id="creatorView" class="browse-view portal-subpage creator-page" hidden>
+    <div class="page-heading">
+      <div>
+        <p class="eyebrow">PORTAL CREATOR HUB</p>
+        <h1>Creator dashboard</h1>
+        <p class="page-description">Manage your test Bytes wallet and request a review before your game is published.</p>
+      </div>
+      <button class="button button-quiet" id="refreshCreatorButton" type="button">Refresh</button>
+    </div>
+
+    <section class="creator-grid">
+      <article class="creator-panel bytes-panel">
+        <div class="creator-panel-heading">
+          <div><p class="eyebrow">FREE BETA WALLET</p><h2>Your Bytes</h2></div>
+          <span class="bytes-symbol">B</span>
+        </div>
+        <div class="bytes-balance" id="bytesBalance">— B</div>
+        <p class="creator-muted" id="bytesStatus">Sign in to load your free beta credits.</p>
+        <div class="creator-warning">Test credits only. Real-money purchases and cashouts are disabled.</div>
+        <form id="bytesSpendForm" class="creator-form">
+          <h3>Test a Byte purchase</h3>
+          <label for="bytesDeveloper">Developer username</label>
+          <input id="bytesDeveloper" name="developerUsername" maxlength="20" placeholder="Developer username" required>
+          <div class="creator-form-row">
+            <div><label for="bytesAmount">Amount (Bytes)</label><input id="bytesAmount" name="amount" type="number" min="1" max="1000000" step="1" value="10" required></div>
+            <div><label for="bytesDescription">What is it for?</label><input id="bytesDescription" name="description" maxlength="100" placeholder="Test item"></div>
+          </div>
+          <button class="button button-primary" type="submit">Spend test Bytes</button>
+          <p class="creator-muted" id="bytesSpendStatus" role="status" aria-live="polite"></p>
+        </form>
+        <div class="creator-ledger">
+          <h3>Recent activity</h3>
+          <div id="bytesLedger"><p class="creator-muted">No wallet activity loaded.</p></div>
+        </div>
+      </article>
+
+      <article class="creator-panel publish-panel">
+        <p class="eyebrow">PUBLISHING REVIEW</p>
+        <h2>Request to publish a game</h2>
+        <p class="creator-muted">Your game stays private while it is reviewed. Only an approved request can move toward release.</p>
+        <form id="publishRequestForm" class="creator-form">
+          <label for="publishTitle">Game title</label>
+          <input id="publishTitle" name="title" maxlength="60" minlength="3" placeholder="My Portal game" required>
+          <label for="publishDescription">Description</label>
+          <textarea id="publishDescription" name="description" rows="3" maxlength="2000" placeholder="Describe what players do in your game."></textarea>
+          <label for="publishProjectFile">Project file (.cpworld, .world or JSON export)</label>
+          <input id="publishProjectFile" name="project" type="file" accept=".cpworld,.world,.json,.portalproject,application/json,text/plain" required>
+          <button class="button button-primary" type="submit">Send publishing request</button>
+          <p class="creator-muted" id="publishRequestStatus" role="status" aria-live="polite"></p>
+        </form>
+        <div class="creator-ledger">
+          <h3>Your requests</h3>
+          <div id="myPublishRequests"><p class="creator-muted">Sign in to view your requests.</p></div>
+        </div>
+      </article>
+    </section>
+
+    <section class="creator-panel moderation-panel" id="creatorModerationPanel" hidden>
+      <p class="eyebrow">OWNER REVIEW QUEUE</p>
+      <h2>Games waiting for approval</h2>
+      <p class="creator-muted">Only configured Portal moderators can see this queue and approve or reject submissions.</p>
+      <div id="moderationQueue"><p class="creator-muted">No pending requests.</p></div>
+    </section>
   </main>
 
   <main id="serversView" class="browse-view portal-subpage" hidden>
