@@ -50,6 +50,7 @@ let portalAccount = null;
 let portalAccountToken = '';
 let accountMode = 'login';
 let accountBusy = false;
+let accountRestorePromise = Promise.resolve();
 const ACCOUNT_TOKEN_KEY = 'portal.account.session';
 const DEFAULT_AVATAR = Object.freeze({ face: 'face-classic', hair: 'hair-short', torso: 'torso-portal-tee', pants: 'pants-classic', accessory: 'accessory-none' });
 let avatarSelections = { ...DEFAULT_AVATAR };
@@ -73,6 +74,26 @@ function setAccountStatus(message = '', kind = '') {
   status.textContent = message;
   status.classList.toggle('error', kind === 'error');
   status.classList.toggle('success', kind === 'success');
+}
+
+function getPlayerDisplayName() {
+  const username = portalAccount?.username?.trim();
+  if (username) return username.slice(0, 20);
+  return ($('#playerNickname')?.value?.trim() || 'Player').slice(0, 18);
+}
+
+function syncPlayerNameField() {
+  const field = $('#playerNickname');
+  if (!field) return;
+  const label = $('#playerNicknameLabel');
+  if (portalAccount?.username) {
+    field.value = portalAccount.username;
+    field.disabled = true;
+    if (label) label.textContent = 'Your Portal username';
+  } else {
+    field.disabled = false;
+    if (label) label.textContent = 'Your nickname';
+  }
 }
 
 function updateAccountButton() {
@@ -130,6 +151,7 @@ function renderAccountDialog() {
     setAccountMode(accountMode);
   }
   updateAccountButton();
+  syncPlayerNameField();
   updateAccountCharacterButton();
 }
 
@@ -193,6 +215,7 @@ async function restorePortalAccount() {
     }
     portalAccount = data.account;
     updateAccountButton();
+    syncPlayerNameField();
     await syncPortalCharacter(true);
     updateAccountCharacterButton();
   } catch (error) {
@@ -323,7 +346,7 @@ function wireAccount() {
   });
   setAccountMode('login');
   updateAccountButton();
-  void restorePortalAccount();
+  accountRestorePromise = restorePortalAccount();
 }
 
 async function loadCatalog() {
@@ -393,13 +416,35 @@ function renderCatalog() {
     const tag = document.createElement('span'); tag.className = 'game-tag'; tag.textContent = game.category || 'World';
     const actions = document.createElement('div'); actions.className = 'game-card-actions';
     const play = document.createElement('button'); play.className = 'play-card-button'; play.textContent = 'PLAY';
-    play.addEventListener('click', () => openCatalogGame(game));
+    play.addEventListener('click', () => quickJoinGame(game));
     const servers = document.createElement('button'); servers.className = 'server-card-button'; servers.textContent = 'SERVERS';
     servers.addEventListener('click', () => openServersForGame(game));
     actions.append(play, servers);
     footer.append(tag, actions); body.append(title, description, footer); card.append(cover, body); gameGrid.append(card);
   }
   emptyState.hidden = filtered.length !== 0;
+}
+
+async function quickJoinGame(game) {
+  if (!game?.id) return;
+  try {
+    await accountRestorePromise;
+    showToast('Finding an available server…');
+    const response = await fetch(game.scene);
+    if (!response.ok) throw new Error(`Could not load scene (${response.status}).`);
+    const scene = parseScene(await response.text());
+    disconnectMultiplayer(false);
+    startGame(scene, game.title, game.creator || 'Portal creator', game.id, game.mode || '');
+    if (!currentScene || playerView.hidden) return;
+    multiplayerClient = new PortalMultiplayer({
+      onMessage: handleMultiplayerMessage,
+      onStatus: handleNetworkStatus,
+      getAuthToken: () => portalAccountToken
+    });
+    await multiplayerClient.quickJoinPublicRoom(getPlayerDisplayName(), game.id);
+  } catch (error) {
+    showToast(error.message || 'Could not join or create a server.');
+  }
 }
 
 async function openCatalogGame(game) {
@@ -607,11 +652,12 @@ async function loadSelectedServerScene() {
 async function createPublicServer() {
   if (!selectedServerGame) return;
   try {
+    await accountRestorePromise;
     const scene = await loadSelectedServerScene();
     startGame(scene, selectedServerGame.title, selectedServerGame.creator || 'Portal creator', selectedServerGame.id, selectedServerGame.mode || '');
     disconnectMultiplayer(false);
-    multiplayerClient = new PortalMultiplayer({ onMessage: handleMultiplayerMessage, onStatus: handleNetworkStatus });
-    await multiplayerClient.createPublicRoom($('#playerNickname').value, currentGame.id);
+    multiplayerClient = new PortalMultiplayer({ onMessage: handleMultiplayerMessage, onStatus: handleNetworkStatus, getAuthToken: () => portalAccountToken });
+    await multiplayerClient.createPublicRoom(getPlayerDisplayName(), currentGame.id);
   } catch (error) {
     showToast(error.message || 'Could not create a public server.');
   }
@@ -623,8 +669,8 @@ async function joinPublicServer(roomCode) {
     const scene = await loadSelectedServerScene();
     startGame(scene, selectedServerGame.title, selectedServerGame.creator || 'Portal creator', selectedServerGame.id, selectedServerGame.mode || '');
     disconnectMultiplayer(false);
-    multiplayerClient = new PortalMultiplayer({ onMessage: handleMultiplayerMessage, onStatus: handleNetworkStatus });
-    await multiplayerClient.joinRoom(roomCode, $('#playerNickname').value, currentGame.id);
+    multiplayerClient = new PortalMultiplayer({ onMessage: handleMultiplayerMessage, onStatus: handleNetworkStatus, getAuthToken: () => portalAccountToken });
+    await multiplayerClient.joinRoom(roomCode, getPlayerDisplayName(), currentGame.id);
   } catch (error) {
     showToast(error.message || 'Could not join that server.');
   }
@@ -767,12 +813,8 @@ function wireSocial() {
   $('#refreshFriendsButton').addEventListener('click', loadSocialData);
   $('#refreshServersButton').addEventListener('click', refreshPublicServers);
   $('#createPublicServerButton').addEventListener('click', createPublicServer);
-  $('#quickJoinServerButton').addEventListener('click', async () => {
-    await refreshPublicServers();
-    const first = $('#serverList .server-row');
-    const join = first && first.querySelector('button');
-    if (join) join.click();
-    else await createPublicServer();
+  $('#quickJoinServerButton').addEventListener('click', () => {
+    if (selectedServerGame) void quickJoinGame(selectedServerGame);
   });
 }
 
@@ -904,7 +946,7 @@ function renderGamePlayerList() {
   const self = document.createElement('div');
   self.className = 'game-player-row';
   const selfName = document.createElement('strong');
-  selfName.textContent = (portalAccount?.username || $('#playerNickname')?.value || 'You') + ' (you)';
+  selfName.textContent = getPlayerDisplayName() + ' (you)';
   const selfStatus = document.createElement('span');
   selfStatus.textContent = multiplayerRoomCode ? 'In this server' : 'Playing locally';
   self.append(selfName, selfStatus);
@@ -1037,7 +1079,7 @@ function wireGameMenu() {
 function renderRoomPlayers() {
   const container = $('#roomPlayers');
   container.replaceChildren();
-  const selfName = ($('#playerNickname').value.trim() || 'Player').slice(0, 18);
+  const selfName = getPlayerDisplayName();
   const entries = [{ name: `${selfName} (you)${skyLocalAlive ? '' : ' · out'}`, colorIndex: 0, alive: skyLocalAlive }, ...remotePlayers.values()];
   for (const player of entries) {
     const chip = document.createElement('span');
@@ -1201,8 +1243,10 @@ function disconnectMultiplayer(showStatus = true) {
 
 function openFriendsDialog() {
   if (!currentScene) return;
+  syncPlayerNameField();
   $('#friendsModal').hidden = false;
-  $('#playerNickname').focus({ preventScroll: true });
+  if (portalAccount) $('#createRoomButton').focus({ preventScroll: true });
+  else $('#playerNickname').focus({ preventScroll: true });
   if (!currentGame?.id) setFriendsStatus('Open a game from the Portal catalogue first. Imported files are local to your device.');
   else setFriendsStatus(location.protocol === 'https:' ? 'Create a room and share the invite link. Your friend can join from another network.' : 'Create a private room or enter your friend’s six-character room code.');
   updateRoomDisplay();
@@ -1216,10 +1260,11 @@ async function createFriendRoom() {
     return;
   }
   disconnectMultiplayer(false);
-  multiplayerClient = new PortalMultiplayer({ onMessage: handleMultiplayerMessage, onStatus: handleNetworkStatus });
+  multiplayerClient = new PortalMultiplayer({ onMessage: handleMultiplayerMessage, onStatus: handleNetworkStatus, getAuthToken: () => portalAccountToken });
   try {
+    await accountRestorePromise;
     setFriendsStatus('Connecting to the Portal server…');
-    await multiplayerClient.createRoom($('#playerNickname').value, currentGame.id);
+    await multiplayerClient.createRoom(getPlayerDisplayName(), currentGame.id);
   } catch (error) {
     setFriendsStatus(error.message);
   }
@@ -1236,10 +1281,11 @@ async function joinFriendRoom(rawCode) {
     return;
   }
   disconnectMultiplayer(false);
-  multiplayerClient = new PortalMultiplayer({ onMessage: handleMultiplayerMessage, onStatus: handleNetworkStatus });
+  multiplayerClient = new PortalMultiplayer({ onMessage: handleMultiplayerMessage, onStatus: handleNetworkStatus, getAuthToken: () => portalAccountToken });
   try {
+    await accountRestorePromise;
     setFriendsStatus('Connecting to your friend’s room…');
-    await multiplayerClient.joinRoom(code, $('#playerNickname').value, currentGame.id);
+    await multiplayerClient.joinRoom(code, getPlayerDisplayName(), currentGame.id);
   } catch (error) {
     setFriendsStatus(error.message);
   }
@@ -1250,7 +1296,9 @@ function wireFriends() {
     const savedNickname = localStorage.getItem('portal-player-nickname');
     if (savedNickname) $('#playerNickname').value = savedNickname.slice(0, 18);
   } catch { /* local storage may be unavailable in private browsing */ }
+  syncPlayerNameField();
   $('#playerNickname').addEventListener('change', () => {
+    if (portalAccount) { syncPlayerNameField(); return; }
     try { localStorage.setItem('portal-player-nickname', $('#playerNickname').value.trim().slice(0, 18)); } catch { /* optional preference */ }
   });
 
