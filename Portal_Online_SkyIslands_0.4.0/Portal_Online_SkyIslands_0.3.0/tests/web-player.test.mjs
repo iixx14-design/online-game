@@ -165,7 +165,7 @@ test('Render Portal Player keeps its touch controls and mobile account layout', 
 
 test('Portal PWA cache is versioned for the account and mobile player update', async () => {
   const sw = await readFile(new URL('../portal-web/service-worker.js', import.meta.url), 'utf8');
-  assert.match(sw, /portal-online-play-0\.5\.1/);
+  assert.match(sw, /portal-online-play-0\.5\.2/);
 });
 
 
@@ -223,7 +223,7 @@ test('Portal camera supports smoothed R15 orbit, wheel zoom, touch pinch and zoo
   assert.match(renderer, /smoothDampVector\(this\.cameraEye/);
   assert.match(renderer, /this\.cameraDistanceCurrent/);
   assert.match(renderer, /The avatar's 15 rig parts/);
-  assert.match(sw, /portal-online-play-0\.5\.1/);
+  assert.match(sw, /portal-online-play-0\.5\.2/);
 });
 
 test('creator preview itself uses separated R15-style limbs and torso segments', async () => {
@@ -272,7 +272,7 @@ test('Portal mobile install is configured as a home-screen app on iOS and Androi
   assert.ok(manifest.display_override.includes('standalone'));
   assert.match(css, /\.player-toolbar \{ height:54px;/);
   assert.match(css, /\.jump-button \{ width:68px;/);
-  assert.match(sw, /portal-online-play-0\.5\.1/);
+  assert.match(sw, /portal-online-play-0\.5\.2/);
 });
 
 test('Portal logo uses a deep navy pixel frame and a purple pixel swirl', async () => {
@@ -290,7 +290,7 @@ test('Portal logo uses a deep navy pixel frame and a purple pixel swirl', async 
   assert.ok(icon.includes('stroke="#c04bff"'));
   assert.ok(icon.includes('shape-rendering="crispEdges"'));
   assert.equal(manifest.icons[0].src, './icons/portal.svg');
-  assert.ok(sw.includes('portal-online-play-0.5.1'));
+  assert.ok(sw.includes('portal-online-play-0.5.2'));
 });
 
 
@@ -306,7 +306,7 @@ test('Portal home hero uses the shared pixel Nether portal logo', async () => {
   assert.ok(css.includes('background:rgba(95,25,180,.2)'));
   assert.ok(!css.includes('border-color: rgba(75,211,234,.5)'));
   assert.ok(css.includes('background:#55119c'));
-  assert.ok(sw.includes('portal-online-play-0.5.1'));
+  assert.ok(sw.includes('portal-online-play-0.5.2'));
 });
 
 
@@ -351,7 +351,7 @@ test('Portal public server browser and Roblox-style in-game menu expose their ac
   assert.ok(server.includes("pathname === '/api/servers'"));
   assert.ok(css.includes('.game-menu-overlay'));
   assert.ok(css.includes('.social-columns'));
-  assert.ok(sw.includes('portal-online-play-0.5.1'));
+  assert.ok(sw.includes('portal-online-play-0.5.2'));
 });
 
 test('Portal account service creates persistent friend request and friendship tables', async () => {
@@ -382,4 +382,31 @@ test('In-game toolbar uses one menu button instead of the old back, Friends and 
   assert.ok(!app.includes("$('#resetButton')"));
   assert.ok(css.includes('.game-menu-button'));
   assert.ok(css.includes('.game-menu-invite'));
+});
+
+
+test('Portal in-game Chat is a separate toolbar action and opens its own mobile-friendly panel', async () => {
+  const html = await readFile(new URL('../portal-web/index.html', import.meta.url), 'utf8');
+  const app = await readFile(new URL('../portal-web/js/app.js', import.meta.url), 'utf8');
+  const css = await readFile(new URL('../portal-web/css/portal.css', import.meta.url), 'utf8');
+  const sw = await readFile(new URL('../portal-web/service-worker.js', import.meta.url), 'utf8');
+
+  const toolbar = html.slice(html.indexOf('<div class="player-toolbar">'), html.indexOf('<section class="game-stage"'));
+  assert.ok(toolbar.indexOf('id="gameMenuButton"') < toolbar.indexOf('id="gameChatButton"'));
+  assert.ok(toolbar.indexOf('id="gameChatButton"') < toolbar.indexOf('id="playingGameTitle"'));
+  assert.match(html, /id="gameChatOverlay"/);
+  assert.match(html, /id="gameChatPanel"/);
+  assert.doesNotMatch(html, /data-game-menu-tab|id="gameChatPanel"[^>]*hidden/);
+  assert.ok(html.indexOf('id="gameChatOverlay"') > html.indexOf('id="gameMenuOverlay"'));
+  assert.ok(app.includes("$('#gameChatButton').addEventListener('click', openGameChat)"));
+  assert.ok(app.includes("$('#closeGameChatButton').addEventListener('click', closeGameChat)"));
+  assert.ok(app.includes("$('#gameChatOverlay').addEventListener('click'"));
+  assert.ok(app.includes("function openGameChat()"));
+  assert.ok(app.includes("function closeGameChat()"));
+  assert.ok(app.includes("if (!$('#gameChatOverlay').hidden) closeGameChat()"));
+  assert.ok(css.includes('.player-toolbar-nav'));
+  assert.ok(css.includes('.game-chat-card'));
+  assert.ok(css.includes('height:48px;min-width:0;font-size:16px'));
+  assert.ok(css.includes('env(safe-area-inset-bottom)'));
+  assert.match(sw, /portal-online-play-0\.5\.2/);
 });
