@@ -75,7 +75,7 @@ async function serveStatic(req, res) {
 
 const server = http.createServer(async (req, res) => {
   const pathname = new URL(req.url || '/', 'http://portal.local').pathname;
-  if (pathname.startsWith('/api/accounts/') || pathname.startsWith('/api/avatars/') || pathname.startsWith('/api/social/')) {
+  if (pathname.startsWith('/api/accounts/') || pathname.startsWith('/api/avatars/') || pathname.startsWith('/api/social/') || pathname.startsWith('/api/bytes/') || pathname.startsWith('/api/creator/')) {
     await accountsInitialization;
     await handleAccountRequest(req, res, pathname);
     return;
