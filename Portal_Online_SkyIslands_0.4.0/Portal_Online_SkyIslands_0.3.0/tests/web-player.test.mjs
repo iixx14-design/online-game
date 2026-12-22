@@ -222,7 +222,7 @@ test('Portal camera supports smoothed R15 orbit, wheel zoom, touch pinch and zoo
   assert.match(app, /lastPinchDistance - distance/);
   assert.match(renderer, /smoothDampVector\(this\.cameraEye/);
   assert.match(renderer, /this\.cameraDistanceCurrent/);
-  assert.match(renderer, /The avatar's 15 rig parts/);
+  assert.match(renderer, /R15 silhouette: head, neck/);
   assert.match(sw, /portal-online-play-0\.6\.1/);
 });
 
@@ -246,11 +246,11 @@ test('camera reset restores zoom and smoothed orbit state', async () => {
 
 test('Portal player avatar uses fifteen distinct blocky R15-style body parts', async () => {
   const renderer = await readFile(new URL('../portal-web/js/renderer.js', import.meta.url), 'utf8');
-  assert.match(renderer, /The avatar's 15 rig parts are fifteen visible, block-shaped R15-style body pieces/);
-  assert.match(renderer, /part\(\[0,\.70,0\],\[\.46,\.40,\.38\],skin\)/);
-  assert.match(renderer, /part\(\[0,\.30,0\],\[\.54,\.40,\.30\],shirt\)/);
-  assert.match(renderer, /const shoulder=\[side\*\.305,\.34,0\]/);
-  assert.match(renderer, /const hip=\[side\*\.135,-\.105,0\]/);
+  assert.match(renderer, /R15 silhouette: head, neck, two torso sections/);
+  assert.match(renderer, /part\(\[0,\.77,\.005\],\[\.49,\.46,\.42\],skin\)/);
+  assert.match(renderer, /part\(\[0,\.325,0\],\[\.56,\.40,\.31\],shirt\)/);
+  assert.match(renderer, /const shoulder=\[side\*\.315,\.345,0\]/);
+  assert.match(renderer, /const hip=\[side\*\.137,-\.13,0\]/);
   assert.match(renderer, /const segment=\(anchor,length,angle,width,depth,paint\)/);
   assert.doesNotMatch(renderer, /function capsuleData\(\)/);
   assert.doesNotMatch(renderer, /this\.capsule/);
