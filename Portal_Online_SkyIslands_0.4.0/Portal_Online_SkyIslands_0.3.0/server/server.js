@@ -7,6 +7,7 @@ import { createHash } from 'node:crypto';
 import { RoomHub } from './room-hub.js';
 import { WebSocketPeer } from './websocket-peer.js';
 import { authenticateMultiplayerToken, handleAccountRequest, initializeAccounts, isRegisteredPortalUsername } from './accounts.js';
+import { applySecurityHeaders, isAllowedWebSocketOrigin } from './security.js';
 const accountsInitialization = initializeAccounts().catch((error) => {
   console.error('Portal account database initialization failed:', error);
   return false;
@@ -19,6 +20,10 @@ const HOST = process.env.PORTAL_HOST || '0.0.0.0';
 const hub = new RoomHub();
 const activePeers = new Set();
 const serverStartedAt = Date.now();
+const MAX_ACTIVE_PEERS = (() => {
+  const configured = Number.parseInt(process.env.PORTAL_MAX_WEBSOCKET_CONNECTIONS || '250', 10);
+  return Number.isFinite(configured) ? Math.max(10, Math.min(1000, configured)) : 250;
+})();
 const gameTick = setInterval(() => hub.tick(), 1000);
 gameTick.unref?.();
 const MIME = new Map([
@@ -42,7 +47,7 @@ async function serveStatic(req, res) {
   let pathname;
   try { pathname = decodeURIComponent(new URL(req.url, 'http://portal.local').pathname); }
   catch { return sendJson(res, 400, { error: 'Bad URL.' }); }
-  if (pathname === '/healthz') return sendJson(res, 200, { ok: true, service: 'portal-online-play', uptimeSeconds: Math.floor((Date.now() - serverStartedAt) / 1000), ...hub.getStats() });
+  if (pathname === '/healthz') return sendJson(res, 200, { ok: true, service: 'portal-online-play' });
   let requested = pathname === '/' ? '/index.html' : pathname;
   const filePath = path.resolve(WEB_ROOT, `.${requested}`);
   const relative = path.relative(WEB_ROOT, filePath);
@@ -74,6 +79,7 @@ async function serveStatic(req, res) {
 }
 
 const server = http.createServer(async (req, res) => {
+  applySecurityHeaders(res);
   const pathname = new URL(req.url || '/', 'http://portal.local').pathname;
   if (pathname.startsWith('/api/accounts/') || pathname.startsWith('/api/avatars/') || pathname.startsWith('/api/social/') || pathname.startsWith('/api/bytes/') || pathname.startsWith('/api/creator/') || pathname.startsWith('/api/admin/')) {
     await accountsInitialization;
@@ -101,19 +107,22 @@ server.on('upgrade', (req, socket, head) => {
     socket.destroy();
     return;
   }
-  const origin = req.headers.origin;
-  if (origin) {
-    try {
-      const originHost = new URL(origin).host;
-      if (originHost !== req.headers.host) throw new Error('Origin mismatch');
-    } catch {
-      socket.write('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
-      socket.destroy();
-      return;
-    }
+  if (activePeers.size >= MAX_ACTIVE_PEERS) {
+    socket.write('HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\nRetry-After: 10\r\n\r\n');
+    socket.destroy();
+    return;
   }
+  if (!isAllowedWebSocketOrigin(req)) {
+    socket.write('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
+    socket.destroy();
+    return;
+  }
+  const connectionTokens = String(req.headers.connection || '').toLowerCase().split(',').map((value) => value.trim());
   const key = req.headers['sec-websocket-key'];
-  if (typeof key !== 'string' || req.headers['sec-websocket-version'] !== '13') {
+  const decodedKey = typeof key === 'string' ? Buffer.from(key, 'base64') : Buffer.alloc(0);
+  if (!connectionTokens.includes('upgrade') || typeof key !== 'string'
+    || decodedKey.length !== 16 || decodedKey.toString('base64') !== key
+    || req.headers['sec-websocket-version'] !== '13') {
     socket.write('HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n');
     socket.destroy();
     return;
@@ -126,14 +135,26 @@ server.on('upgrade', (req, socket, head) => {
   const peer = new WebSocketPeer(socket, head);
   peer.rateWindowAt = Date.now();
   peer.rateCount = 0;
+  peer.messageWindowAt = Date.now();
+  peer.messageCount = 0;
+  peer.lastHeartbeatAt = 0;
   activePeers.add(peer);
   peer.on('message', async (raw) => {
+    const now = Date.now();
+    if (now - peer.messageWindowAt >= 10_000) {
+      peer.messageWindowAt = now;
+      peer.messageCount = 0;
+    }
+    peer.messageCount += 1;
+    if (peer.messageCount > 400) return peer.close(1008, 'message rate exceeded');
     if (Buffer.byteLength(raw, 'utf8') > 8192) return peer.close(1009, 'message too large');
     let message;
     try { message = JSON.parse(raw); }
     catch { peer.send(JSON.stringify({ type: 'error', message: 'Invalid message format.' })); return; }
     if (!message || typeof message !== 'object' || Array.isArray(message)) return;
     if (message.type === 'heartbeat') {
+      if (now - peer.lastHeartbeatAt < 1000) return peer.close(1008, 'heartbeat rate exceeded');
+      peer.lastHeartbeatAt = now;
       if (peer.portalSessionToken) {
         try {
           await accountsInitialization;
@@ -154,7 +175,6 @@ server.on('upgrade', (req, socket, head) => {
     }
     // Limit room actions per connection. Movement has its own server-side interval.
     if (['create', 'create_public', 'join', 'quick_join_public', 'open_cache', 'build_bridge', 'chat'].includes(message.type)) {
-      const now = Date.now();
       if (now - peer.rateWindowAt > 10_000) { peer.rateWindowAt = now; peer.rateCount = 0; }
       peer.rateCount += 1;
       if (peer.rateCount > 18) { peer.send(JSON.stringify({ type: 'error', message: 'Too many actions. Please slow down.' })); return; }
@@ -243,6 +263,12 @@ server.listen(PORT, HOST, async () => {
   console.log('\nThis server stores active rooms in memory; restarts clear rooms.');
   console.log('Press Ctrl+C to stop the server.\n');
 });
+
+server.headersTimeout = 10_000;
+server.requestTimeout = 30_000;
+server.keepAliveTimeout = 5_000;
+server.maxHeadersCount = 50;
+server.maxConnections = 500;
 
 server.on('error', (error) => {
   if (error.code === 'EADDRINUSE') console.error(`Port ${PORT} is already in use. Close the other Portal server or set PORTAL_PORT to another port.`);

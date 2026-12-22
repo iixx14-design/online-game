@@ -1,6 +1,10 @@
 import { EventEmitter } from 'node:events';
 
 const MAX_FRAME_BYTES = 64 * 1024;
+const MAX_PENDING_BYTES = 1024 * 1024;
+const MAX_FRAMES_PER_WINDOW = 600;
+const FRAME_RATE_WINDOW_MS = 10_000;
+const MAX_FRAGMENT_COUNT = 128;
 
 function frame(opcode, payload = Buffer.alloc(0)) {
   const body = Buffer.isBuffer(payload) ? payload : Buffer.from(payload);
@@ -28,6 +32,10 @@ export class WebSocketPeer extends EventEmitter {
     this.buffer = Buffer.alloc(0);
     this.fragments = [];
     this.fragmentOpcode = 0;
+    this.fragmentBytes = 0;
+    this.fragmentCount = 0;
+    this.frameWindowAt = Date.now();
+    this.frameCount = 0;
     this.closed = false;
     socket.setNoDelay(true);
     socket.on('data', (chunk) => this.#consume(chunk));
@@ -38,7 +46,12 @@ export class WebSocketPeer extends EventEmitter {
 
   send(payload) {
     if (this.closed || this.socket.destroyed) return;
+    if (this.socket.writableLength > MAX_PENDING_BYTES) {
+      this.close(1013, 'slow client');
+      return;
+    }
     this.socket.write(frame(0x1, Buffer.from(String(payload), 'utf8')));
+    if (this.socket.writableLength > MAX_PENDING_BYTES) this.close(1013, 'slow client');
   }
 
   close(code = 1000, reason = 'closed') {
@@ -77,7 +90,9 @@ export class WebSocketPeer extends EventEmitter {
       }
       if (length > MAX_FRAME_BYTES) return this.close(1009, 'message too large');
       const control = opcode >= 0x8;
-      if (control && (!fin || length > 125)) return this.close(1002, 'invalid control frame');
+      if (control && (![0x8, 0x9, 0xA].includes(opcode) || !fin || length > 125)) {
+        return this.close(1002, 'invalid control frame');
+      }
       const total = offset + 4 + length;
       if (this.buffer.length < total) return;
       const mask = this.buffer.subarray(offset, offset + 4);
@@ -90,24 +105,42 @@ export class WebSocketPeer extends EventEmitter {
   }
 
   #handleFrame(opcode, fin, payload) {
+    const now = Date.now();
+    if (now - this.frameWindowAt >= FRAME_RATE_WINDOW_MS) {
+      this.frameWindowAt = now;
+      this.frameCount = 0;
+    }
+    this.frameCount += 1;
+    if (this.frameCount > MAX_FRAMES_PER_WINDOW) return this.close(1008, 'frame rate exceeded');
     if (opcode === 0x8) { this.close(1000, 'peer closed'); return; }
-    if (opcode === 0x9) { this.socket.write(frame(0xA, payload)); return; }
+    if (opcode === 0x9) {
+      if (this.socket.writableLength > MAX_PENDING_BYTES) return this.close(1013, 'slow client');
+      this.socket.write(frame(0xA, payload));
+      return;
+    }
     if (opcode === 0xA) return;
     if (opcode === 0x1) {
       if (this.fragmentOpcode) return this.close(1002, 'nested fragments');
       if (fin) return this.#emitText(payload);
       this.fragmentOpcode = opcode;
       this.fragments = [payload];
+      this.fragmentBytes = payload.length;
+      this.fragmentCount = 1;
       return;
     }
     if (opcode === 0x0 && this.fragmentOpcode) {
+      this.fragmentCount += 1;
+      this.fragmentBytes += payload.length;
+      if (this.fragmentBytes > MAX_FRAME_BYTES || this.fragmentCount > MAX_FRAGMENT_COUNT) {
+        return this.close(1009, 'message too large');
+      }
       this.fragments.push(payload);
-      const size = this.fragments.reduce((sum, part) => sum + part.length, 0);
-      if (size > MAX_FRAME_BYTES) return this.close(1009, 'message too large');
       if (fin) {
         const data = Buffer.concat(this.fragments);
         this.fragments = [];
         this.fragmentOpcode = 0;
+        this.fragmentBytes = 0;
+        this.fragmentCount = 0;
         this.#emitText(data);
       }
       return;
@@ -123,6 +156,11 @@ export class WebSocketPeer extends EventEmitter {
   #finish() {
     if (this.closed) return;
     this.closed = true;
+    this.buffer = Buffer.alloc(0);
+    this.fragments = [];
+    this.fragmentOpcode = 0;
+    this.fragmentBytes = 0;
+    this.fragmentCount = 0;
     this.emit('close');
   }
 }

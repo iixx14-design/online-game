@@ -5,6 +5,7 @@ import net from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { RoomHub } from '../server/room-hub.js';
+import { applySecurityHeaders, isAllowedWebSocketOrigin } from '../server/security.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -40,7 +41,7 @@ test('HTTP server serves the player and WebSocket rooms work end-to-end', async 
     cwd: ROOT,
     // This is an isolated HTTP/WebSocket smoke test. Keep it independent of the
     // hosted database: Render build workers may not be able to reach private DBs.
-    env: { ...process.env, DATABASE_URL: '', PORTAL_HOST: '127.0.0.1', PORTAL_PORT: String(port) },
+    env: { ...process.env, NODE_ENV: 'test', DATABASE_URL: '', PORTAL_HOST: '127.0.0.1', PORTAL_PORT: String(port) },
     stdio: ['ignore', 'pipe', 'pipe']
   });
   let childOutput = '';
@@ -64,6 +65,10 @@ test('HTTP server serves the player and WebSocket rooms work end-to-end', async 
   );
   const page = await fetch(`http://127.0.0.1:${port}/`);
   assert.equal(page.status, 200);
+  assert.match(page.headers.get('content-security-policy') || '', /default-src 'self'/);
+  assert.equal(page.headers.get('x-frame-options'), 'DENY');
+  assert.equal(page.headers.get('x-content-type-options'), 'nosniff');
+  assert.equal(page.headers.get('cross-origin-opener-policy'), 'same-origin');
   assert.match(await page.text(), /PORTAL/);
   const catalog = await (await fetch(`http://127.0.0.1:${port}/games/catalog.json`)).json();
   assert.ok(catalog.games.some((game) => game.id === 'sky-islands-survival'));
@@ -153,4 +158,39 @@ test('public matchmaking joins an available server and creates another when full
   hub.quickJoinPublicRoom(otherGame, 'OtherGamePlayer', 'another-game');
   assert.equal(otherGame.messages.at(-1).type, 'room_created');
   assert.equal(hub.listPublicRooms('another-game').length, 1);
+});
+
+
+test('security headers and WebSocket origin checks enforce same-origin defaults', () => {
+  const captured = new Map();
+  applySecurityHeaders({ setHeader(name, value) { captured.set(name.toLowerCase(), value); } }, { NODE_ENV: 'production' });
+  assert.match(captured.get('content-security-policy'), /frame-ancestors 'none'/);
+  assert.match(captured.get('content-security-policy'), /upgrade-insecure-requests/);
+  assert.match(captured.get('strict-transport-security'), /max-age=31536000/);
+  assert.equal(captured.get('x-frame-options'), 'DENY');
+
+  assert.equal(isAllowedWebSocketOrigin(
+    { headers: { origin: 'https://portal.example', host: 'portal.example' } },
+    { NODE_ENV: 'production' }
+  ), true);
+  assert.equal(isAllowedWebSocketOrigin(
+    { headers: { origin: 'https://attacker.example', host: 'portal.example' } },
+    { NODE_ENV: 'production' }
+  ), false);
+  assert.equal(isAllowedWebSocketOrigin(
+    { headers: { origin: 'http://portal.example', host: 'portal.example' } },
+    { NODE_ENV: 'production' }
+  ), false);
+  assert.equal(isAllowedWebSocketOrigin(
+    { headers: { host: 'portal.example' } },
+    { NODE_ENV: 'production' }
+  ), false);
+  assert.equal(isAllowedWebSocketOrigin(
+    { headers: { host: 'portal.example' } },
+    { NODE_ENV: 'test' }
+  ), true);
+  assert.equal(isAllowedWebSocketOrigin(
+    { headers: { origin: 'https://play.example', host: 'portal.example' } },
+    { NODE_ENV: 'production', PORTAL_ALLOWED_ORIGINS: 'https://play.example' }
+  ), true);
 });
