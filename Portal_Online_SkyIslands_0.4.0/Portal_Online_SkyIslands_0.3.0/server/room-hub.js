@@ -66,6 +66,7 @@ function safeState(value) {
     walkPhase: Number.isFinite(walkPhase) ? Math.max(-1e6, Math.min(1e6, walkPhase)) : 0,
     facingYaw: Number.isFinite(Number(value.facingYaw)) ? Math.max(-1000, Math.min(1000, Number(value.facingYaw))) : (Number.isFinite(yaw) ? yaw : 0),
     grounded: Boolean(value.grounded),
+    flying: Boolean(value.flying),
     avatar: safeAvatar(value.avatar)
   };
 }
@@ -90,7 +91,11 @@ function playerView(player) {
     spawnIndex: player.spawnIndex,
     state: player.state,
     alive: player.alive,
-    blocks: player.blocks
+    blocks: player.blocks,
+    isAdmin: player.isAdmin,
+    isOwner: player.isOwner,
+    canFly: player.canFly,
+    immortal: player.immortal
   };
 }
 
@@ -122,7 +127,7 @@ export class RoomHub {
     this.nextColor = 0;
   }
 
-  createRoom(socket, rawName, rawGameId, isPublic = false) {
+  createRoom(socket, rawName, rawGameId, isPublic = false, portalAccount = null) {
     if (this.rooms.size >= this.maxRooms) return this.#error(socket, 'The Portal room service is full. Try again later.');
     const gameId = safeGameId(rawGameId);
     if (!gameId) return this.#error(socket, 'Choose a game from the Portal catalogue first.');
@@ -136,7 +141,7 @@ export class RoomHub {
       sky: gameId === SKY_GAME_ID ? newSkyState(now) : null
     };
     this.rooms.set(roomCode, room);
-    const player = this.#newPlayer(socket, rawName);
+    const player = this.#newPlayer(socket, rawName, portalAccount);
     player.spawnIndex = this.#nextSpawnIndex(room);
     room.players.set(player.playerId, player);
     this.membership.set(socket, { roomCode, playerId: player.playerId });
@@ -147,11 +152,11 @@ export class RoomHub {
     return roomCode;
   }
 
-  createPublicRoom(socket, rawName, rawGameId) {
-    return this.createRoom(socket, rawName, rawGameId, true);
+  createPublicRoom(socket, rawName, rawGameId, portalAccount = null) {
+    return this.createRoom(socket, rawName, rawGameId, true, portalAccount);
   }
 
-  quickJoinPublicRoom(socket, rawName, rawGameId) {
+  quickJoinPublicRoom(socket, rawName, rawGameId, portalAccount = null) {
     const gameId = safeGameId(rawGameId);
     if (!gameId) return this.#error(socket, 'Choose a game from the Portal catalogue first.');
     if (this.membership.has(socket)) this.disconnect(socket);
@@ -162,8 +167,8 @@ export class RoomHub {
       .filter((room) => room.players.size < (room.sky ? Math.min(this.maxPlayers, 4) : this.maxPlayers))
       .sort((a, b) => b.players.size - a.players.size || a.createdAt - b.createdAt)[0];
 
-    if (availableRoom) return this.joinRoom(socket, availableRoom.roomCode, rawName, gameId);
-    return this.createPublicRoom(socket, rawName, gameId);
+    if (availableRoom) return this.joinRoom(socket, availableRoom.roomCode, rawName, gameId, portalAccount);
+    return this.createPublicRoom(socket, rawName, gameId, portalAccount);
   }
 
   listPublicRooms(gameId = '') {
@@ -218,7 +223,7 @@ export class RoomHub {
     return true;
   }
 
-  joinRoom(socket, rawRoomCode, rawName, rawGameId) {
+  joinRoom(socket, rawRoomCode, rawName, rawGameId, portalAccount = null) {
     if (this.membership.has(socket)) this.disconnect(socket);
     const roomCode = String(rawRoomCode ?? '').trim().toUpperCase();
     const room = this.rooms.get(roomCode);
@@ -231,7 +236,7 @@ export class RoomHub {
       return this.#error(socket, 'That Sky Islands round has already started. Create a new room for another round.');
     }
 
-    const player = this.#newPlayer(socket, rawName);
+    const player = this.#newPlayer(socket, rawName, portalAccount);
     player.spawnIndex = this.#nextSpawnIndex(room);
     room.players.set(player.playerId, player);
     this.membership.set(socket, { roomCode, playerId: player.playerId });
@@ -255,10 +260,11 @@ export class RoomHub {
     if (now - player.lastStateAt < STATE_INTERVAL_MS) return false;
     const state = safeState(rawState);
     if (!state) return false;
+    state.flying = Boolean(player.canFly && state.flying);
     player.state = state;
     player.lastStateAt = now;
     this.#broadcast(room, { type: 'player_state', player: playerView(player) }, player.playerId);
-    if (room.sky?.phase === 'active' && state.position[1] < -12) this.#eliminate(room, player, 'fell');
+    if (room.sky?.phase === 'active' && state.position[1] < -12 && !player.immortal) this.#eliminate(room, player, 'fell');
     return true;
   }
 
@@ -359,7 +365,7 @@ export class RoomHub {
         sky.stormRadius = Math.max(7, 30 - stormElapsed / 6500);
         for (const player of alive) {
           const distance = Math.hypot(player.state.position[0], player.state.position[2]);
-          if (distance > sky.stormRadius) {
+          if (distance > sky.stormRadius && !player.immortal) {
             if (player.outsideSince == null) player.outsideSince = now;
             else if (now - player.outsideSince >= 12_000) this.#eliminate(room, player, 'storm');
           } else player.outsideSince = null;
@@ -413,7 +419,7 @@ export class RoomHub {
   }
 
   #eliminate(room, player, reason) {
-    if (!room.sky || room.sky.phase !== 'active' || !player.alive) return;
+    if (!room.sky || room.sky.phase !== 'active' || !player.alive || player.immortal) return;
     player.alive = false;
     player.blocks = 0;
     this.#broadcast(room, { type: 'player_eliminated', playerId: player.playerId, reason, playerName: player.name });
@@ -469,12 +475,15 @@ export class RoomHub {
     return index;
   }
 
-  #newPlayer(socket, name) {
+  #newPlayer(socket, name, portalAccount = null) {
     const playerId = makePlayerId();
+    const role = portalAccount?.role === 'owner' || portalAccount?.role === 'admin' ? portalAccount.role : 'player';
+    const elevated = role === 'owner' || role === 'admin';
     return {
       socket, playerId, name: cleanName(name), colorIndex: this.nextColor++ % 6,
-      spawnIndex: 0,
-      state: { position: [0, 0.9, 5], yaw: 0, pitch: 0.22, walkPhase: 0, grounded: true },
+      spawnIndex: 0, adminRole: role, isAdmin: elevated, isOwner: role === 'owner',
+      canFly: elevated, immortal: elevated,
+      state: { position: [0, 0.9, 5], yaw: 0, pitch: 0.22, walkPhase: 0, grounded: true, flying: false },
       lastStateAt: 0, alive: true, blocks: 0, outsideSince: null, lastChatAt: 0, chatTimes: []
     };
   }
