@@ -7,7 +7,7 @@
   "scripts": {
     "start": "node server/server.js",
     "pretest": "npm install --no-audit --no-fund",
-    "test": "node --test tests/avatar-item-catalog.test.mjs tests/bytes-purchases.test.mjs tests/multiplayer-hub.test.mjs tests/multiplayer-server.test.mjs tests/web-player.test.mjs"
+    "test": "node --test tests/admin-controls.test.mjs tests/avatar-item-catalog.test.mjs tests/bytes-purchases.test.mjs tests/multiplayer-hub.test.mjs tests/multiplayer-server.test.mjs tests/web-player.test.mjs"
   },
   "engines": {
     "node": ">=22.13"
