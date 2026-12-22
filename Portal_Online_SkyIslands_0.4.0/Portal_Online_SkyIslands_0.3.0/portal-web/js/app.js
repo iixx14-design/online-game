@@ -1171,7 +1171,11 @@ function wireAdminPage() {
   $('#adminSearchInput').addEventListener('keydown', (event) => {
     if (event.key === 'Enter') { event.preventDefault(); void loadAdminPanel(); }
   });
-  $('#adminFlyToggle')?.addEventListener('click', () => {
+  adminPageWired = true;
+}
+
+function wireAdminGameControls() {
+  $('#adminFlyToggle').addEventListener('click', () => {
     if (!isPortalAdmin()) return;
     adminFlyEnabled = !adminFlyEnabled;
     updateAdminNavigation();
@@ -1197,7 +1201,6 @@ function wireAdminPage() {
   };
   bindFlightButton('#adminFlyUpButton', (pressed) => { adminFlyUpPressed = pressed; });
   bindFlightButton('#adminFlyDownButton', (pressed) => { adminFlyDownPressed = pressed; });
-  adminPageWired = true;
 }
 
 async function loadAdminPanel() {
@@ -1291,6 +1294,7 @@ function setView(view) {
 
 function wireNavigation() {
   document.querySelectorAll('[data-view]').forEach((button) => button.addEventListener('click', () => setView(button.dataset.view)));
+  wireAdminGameControls();
   $('#refreshCreatorButton').addEventListener('click', () => void loadCreatorDashboard());
   window.addEventListener('keydown', (event) => {
     if (event.code === 'KeyF' && !playerView.hidden
