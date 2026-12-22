@@ -56,6 +56,8 @@ const DEFAULT_AVATAR = Object.freeze({ face: 'face-classic', hair: 'hair-short',
 let avatarSelections = { ...DEFAULT_AVATAR };
 let avatarCreator = null;
 let adminFlyEnabled = false;
+let adminFlyUpPressed = false;
+let adminFlyDownPressed = false;
 let adminRoleInfo = null;
 
 function showToast(message) {
@@ -119,6 +121,12 @@ function updateAdminNavigation() {
   if (fly) fly.textContent = adminFlyEnabled ? 'Disable flight' : 'Enable flight';
   const immortal = $('#adminImmortalStatus');
   if (immortal) immortal.textContent = enabled ? 'Immortality: ON' : 'Immortality: OFF';
+  const touchFlight = $('#adminFlyTouchControls');
+  if (touchFlight) touchFlight.hidden = !(enabled && adminFlyEnabled);
+  if (!enabled || !adminFlyEnabled) {
+    adminFlyUpPressed = false;
+    adminFlyDownPressed = false;
+  }
 }
 
 function updateAccountCharacterButton() {
@@ -496,6 +504,8 @@ function startGame(scene, title = 'Imported Portal world', creator = 'Local file
   currentPlayer.avatar = { ...avatarSelections };
   currentGame = { title, creator, id: gameId, mode };
   adminFlyEnabled = false;
+  adminFlyUpPressed = false;
+  adminFlyDownPressed = false;
   updateAdminNavigation();
   skyGameState = null; skyLocalAlive = true; skyBlocks = 0;
   $('#skyModeHud').hidden = mode !== 'sky-islands';
@@ -534,6 +544,8 @@ function leaveGame() {
   disconnectMultiplayer(false);
   currentScene = currentPlayer = currentGame = null;
   adminFlyEnabled = false;
+  adminFlyUpPressed = false;
+  adminFlyDownPressed = false;
   updateAdminNavigation();
   skyGameState = null; skyLocalAlive = true; skyBlocks = 0;
   $('#skyModeHud').hidden = true;
@@ -568,8 +580,8 @@ function frame(timestamp) {
   input.moveZ = Math.max(-1, Math.min(1, input.moveZ));
   const isPortalAdmin = Boolean(portalAccount?.isAdmin || portalAccount?.role === 'admin' || portalAccount?.role === 'owner');
   const flying = isPortalAdmin && adminFlyEnabled;
-  const flyVertical = (keys.has('Space') || touchJumpPressed ? 1 : 0)
-    - (keys.has('ShiftLeft') || keys.has('ShiftRight') ? 1 : 0);
+  const flyVertical = (keys.has('Space') || touchJumpPressed || adminFlyUpPressed ? 1 : 0)
+    - (keys.has('ShiftLeft') || keys.has('ShiftRight') || adminFlyDownPressed ? 1 : 0);
   input.jump = !flying && (keys.has('Space') || touchJumpPressed);
   if (currentGame?.mode === 'sky-islands' && multiplayerRoomCode && !skyLocalAlive) input.jump = false;
   currentPlayer = stepPlayer(currentScene, currentPlayer, { ...input, fly: flying, flyVertical }, dt);
@@ -1189,8 +1201,27 @@ function wireNavigation() {
     if (!(portalAccount?.isAdmin || portalAccount?.role === 'owner' || portalAccount?.role === 'admin')) return;
     adminFlyEnabled = !adminFlyEnabled;
     updateAdminNavigation();
-    showToast(adminFlyEnabled ? 'Flight enabled. Space up, Shift down.' : 'Flight disabled.');
+    showToast(adminFlyEnabled ? 'Flight enabled. Use Space/Shift or the on-screen UP/DOWN buttons.' : 'Flight disabled.');
   });
+  const bindFlightButton = (selector, setPressed) => {
+    const button = $(selector);
+    const release = (event) => {
+      if (event) event.preventDefault();
+      setPressed(false);
+    };
+    button.addEventListener('pointerdown', (event) => {
+      if (!adminFlyEnabled) return;
+      event.preventDefault();
+      setPressed(true);
+      try { button.setPointerCapture(event.pointerId); } catch {}
+    });
+    for (const eventName of ['pointerup','pointercancel','lostpointercapture','blur']) {
+      button.addEventListener(eventName, release);
+    }
+    button.addEventListener('contextmenu', (event) => event.preventDefault());
+  };
+  bindFlightButton('#adminFlyUpButton', (pressed) => { adminFlyUpPressed = pressed; });
+  bindFlightButton('#adminFlyDownButton', (pressed) => { adminFlyDownPressed = pressed; });
   window.addEventListener('keydown', (event) => {
     if (event.code === 'KeyF' && !playerView.hidden
       && (portalAccount?.isAdmin || portalAccount?.role === 'owner' || portalAccount?.role === 'admin')
