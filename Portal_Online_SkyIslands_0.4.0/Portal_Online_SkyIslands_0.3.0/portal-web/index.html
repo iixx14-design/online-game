@@ -307,7 +307,7 @@
                 <button class="button button-primary" id="adminFlyToggle" type="button">Enable flight</button>
                 <span class="admin-power-status" id="adminImmortalStatus">Immortality: ON</span>
               </div>
-              <p class="creator-muted">When flying: Space moves up, Shift moves down. These powers work in Portal Player games.</p>
+              <p class="creator-muted">Desktop: Space up, Shift down. Mobile: use the on-screen UP and DOWN buttons while flight is enabled.</p>
             </section>
             <p class="game-menu-intro">See who's playing with you. Invite someone or check the player list below.</p>
             <button class="button button-primary game-menu-invite" id="invitePlayersButton" type="button">Invite players</button>
@@ -344,6 +344,10 @@
           <div class="joystick-base"><div class="joystick-knob" id="joystickKnob"></div></div>
         </div>
         <button class="jump-button" id="jumpButton">JUMP</button>
+        <div class="admin-fly-touch-controls" id="adminFlyTouchControls" hidden aria-label="Admin flight controls">
+          <button type="button" class="admin-fly-touch-button" id="adminFlyUpButton" aria-label="Fly up">UP</button>
+          <button type="button" class="admin-fly-touch-button" id="adminFlyDownButton" aria-label="Fly down">DOWN</button>
+        </div>
       </div>
       <div class="camera-zoom-controls" id="cameraZoomControls" aria-label="Camera zoom">
         <button type="button" id="cameraZoomIn" aria-label="Zoom in" title="Zoom in">+</button>
