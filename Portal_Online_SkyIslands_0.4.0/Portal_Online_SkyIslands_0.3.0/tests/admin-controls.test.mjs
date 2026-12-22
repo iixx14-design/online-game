@@ -1,0 +1,110 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { RoomHub } from '../server/room-hub.js';
+import { createPlayer, stepPlayer } from '../portal-web/js/player-runtime.js';
+
+const root = new URL('../', import.meta.url);
+
+class FakePeer {
+  messages = [];
+  send(payload) { this.messages.push(JSON.parse(payload)); }
+  last(type) { return [...this.messages].reverse().find((message) => message.type === type); }
+}
+
+test('Portal owner and delegated admins receive trusted in-game powers; regular players do not', () => {
+  const hub = new RoomHub();
+  const owner = new FakePeer();
+  const admin = new FakePeer();
+  const player = new FakePeer();
+
+  hub.createPublicRoom(owner, 'TheGlitchLord', 'admin-test-game', { id: 'owner-id', username: 'TheGlitchLord', role: 'owner' });
+  hub.createPublicRoom(admin, 'Moderator', 'admin-test-game', { id: 'admin-id', username: 'Moderator', role: 'admin' });
+  hub.createPublicRoom(player, 'Player', 'admin-test-game', { id: 'player-id', username: 'Player', role: 'player' });
+
+  const ownerState = owner.last('room_created').players[0];
+  const adminState = admin.last('room_created').players[0];
+  const playerState = player.last('room_created').players[0];
+
+  assert.equal(ownerState.isOwner, true);
+  assert.equal(ownerState.isAdmin, true);
+  assert.equal(ownerState.canFly, true);
+  assert.equal(ownerState.immortal, true);
+  assert.equal(adminState.isOwner, false);
+  assert.equal(adminState.isAdmin, true);
+  assert.equal(adminState.canFly, true);
+  assert.equal(adminState.immortal, true);
+  assert.equal(playerState.isAdmin, false);
+  assert.equal(playerState.canFly, false);
+  assert.equal(playerState.immortal, false);
+});
+
+test('Portal admin flight moves vertically without gravity in the Player runtime', () => {
+  const scene = { entities: [], terrain: { enabled: false } };
+  const initial = createPlayer(scene);
+  const flying = stepPlayer(scene, initial, { fly: true, flyVertical: 1 }, 0.05);
+  assert.equal(flying.flying, true);
+  assert.ok(flying.position[1] > initial.position[1], 'flight should move the player upward');
+  assert.equal(flying.velocity[1], 0);
+});
+
+test('Portal admin immortality prevents Sky Islands fall and storm eliminations', () => {
+  let now = 1000;
+  const hub = new RoomHub({ now: () => now });
+  const owner = new FakePeer();
+  const regular = new FakePeer();
+  hub.createPublicRoom(owner, 'TheGlitchLord', 'sky-islands-survival', { id: 'owner-id', role: 'owner' });
+  const roomCode = owner.last('room_created').roomCode;
+  hub.joinRoom(regular, roomCode, 'Player', 'sky-islands-survival', { id: 'player-id', role: 'player' });
+
+  now += 8000;
+  hub.tick();
+  now += 50;
+  assert.equal(hub.updateState(owner, {
+    position: [0, -20, 0], yaw: 0, pitch: 0, walkPhase: 0, grounded: false
+  }), true);
+  assert.equal(owner.last('player_eliminated'), undefined, 'owner must not be eliminated for falling');
+  assert.equal(owner.last('game_state').players.find((p) => p.name === 'TheGlitchLord').alive, true);
+});
+
+test('admin account APIs omit private email/password data and protect the configured owner', async () => {
+  const accounts = await readFile(new URL('server/accounts.js', root), 'utf8');
+  const adminListStart = accounts.indexOf("if (pathname === '/api/admin/accounts' && req.method === 'GET')");
+  const actionStart = accounts.indexOf('const adminAccountAction');
+  assert.ok(adminListStart >= 0 && actionStart > adminListStart);
+  const adminList = accounts.slice(adminListStart, actionStart);
+
+  assert.match(accounts, /CREATE TABLE IF NOT EXISTS portal_admin_roles/);
+  assert.match(accounts, /CREATE TABLE IF NOT EXISTS portal_account_bans/);
+  assert.match(accounts, /CREATE TABLE IF NOT EXISTS portal_admin_audit/);
+  assert.match(accounts, /function configuredOwnerUsername\(\)/);
+  assert.match(adminList, /a\.username_normalized <> \$1/);
+  assert.doesNotMatch(adminList, /a\.email|email_normalized|password_hash/i);
+  assert.match(accounts, /if \(!target \|\| target\.username_normalized===configuredOwnerUsername\(\)\)/);
+  assert.match(accounts, /DELETE FROM portal_sessions WHERE account_id=\$1/);
+  assert.match(accounts, /portal_account_bans/);
+  assert.match(accounts, /password_reset/);
+  assert.match(accounts, /canManageAdmins: true/);
+  assert.doesNotMatch(accounts, /Only the Portal owner can delegate admin access/);
+});
+
+test('admin UI provides account moderation, Byte adjustment, password reset and game flight controls', async () => {
+  const html = await readFile(new URL('portal-web/index.html', root), 'utf8');
+  const app = await readFile(new URL('portal-web/js/app.js', root), 'utf8');
+  const runtime = await readFile(new URL('portal-web/js/player-runtime.js', root), 'utf8');
+  const hub = await readFile(new URL('server/room-hub.js', root), 'utf8');
+  const server = await readFile(new URL('server/server.js', root), 'utf8');
+
+  for (const id of ['adminView', 'adminAccountList', 'adminSearchInput', 'adminFlyToggle', 'adminImmortalStatus']) {
+    assert.ok(html.includes('id="' + id + '"'), 'missing ' + id);
+  }
+  assert.match(app, /\/api\/admin\/accounts/);
+  assert.match(app, /'ban'/);
+  assert.match(app, /'bytes'/);
+  assert.match(app, /'password'/);
+  assert.match(app, /'grant-admin'/);
+  assert.match(app, /flyVertical/);
+  assert.match(runtime, /if \(input\.fly\)/);
+  assert.match(hub, /Boolean\(player\.canFly && state\.flying\)/);
+  assert.match(server, /peer\.portalAccount/);
+});
