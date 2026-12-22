@@ -75,7 +75,7 @@ async function serveStatic(req, res) {
 
 const server = http.createServer(async (req, res) => {
   const pathname = new URL(req.url || '/', 'http://portal.local').pathname;
-  if (pathname.startsWith('/api/accounts/') || pathname.startsWith('/api/avatars/') || pathname.startsWith('/api/social/') || pathname.startsWith('/api/bytes/') || pathname.startsWith('/api/creator/')) {
+  if (pathname.startsWith('/api/accounts/') || pathname.startsWith('/api/avatars/') || pathname.startsWith('/api/social/') || pathname.startsWith('/api/bytes/') || pathname.startsWith('/api/creator/') || pathname.startsWith('/api/admin/')) {
     await accountsInitialization;
     await handleAccountRequest(req, res, pathname);
     return;
@@ -134,6 +134,21 @@ server.on('upgrade', (req, socket, head) => {
     catch { peer.send(JSON.stringify({ type: 'error', message: 'Invalid message format.' })); return; }
     if (!message || typeof message !== 'object' || Array.isArray(message)) return;
     if (message.type === 'heartbeat') {
+      if (peer.portalSessionToken) {
+        try {
+          await accountsInitialization;
+          const refreshed = await authenticateMultiplayerToken(peer.portalSessionToken);
+          if (!refreshed) {
+            peer.send(JSON.stringify({ type: 'error', message: 'Your Portal session is no longer active.' }));
+            peer.close(4003, 'Portal session revoked');
+            return;
+          }
+          peer.portalAccount = refreshed;
+        } catch {
+          peer.close(1011, 'Account verification failed');
+          return;
+        }
+      }
       peer.send(JSON.stringify({ type: 'heartbeat_ack', serverTime: Date.now() }));
       return;
     }
@@ -151,6 +166,7 @@ server.on('upgrade', (req, socket, head) => {
         return;
       }
       const accountToken = message.accountToken || '';
+      peer.portalSessionToken = accountToken;
       peer.portalAccount = null;
       if (accountToken) {
         try {
@@ -182,10 +198,10 @@ server.on('upgrade', (req, socket, head) => {
       }
     }
     switch (message.type) {
-      case 'create': hub.createRoom(peer, playerName, message.gameId); break;
-      case 'create_public': hub.createPublicRoom(peer, playerName, message.gameId); break;
-      case 'join': hub.joinRoom(peer, message.roomCode, playerName, message.gameId); break;
-      case 'quick_join_public': hub.quickJoinPublicRoom(peer, playerName, message.gameId); break;
+      case 'create': hub.createRoom(peer, playerName, message.gameId, false, peer.portalAccount); break;
+      case 'create_public': hub.createPublicRoom(peer, playerName, message.gameId, peer.portalAccount); break;
+      case 'join': hub.joinRoom(peer, message.roomCode, playerName, message.gameId, peer.portalAccount); break;
+      case 'quick_join_public': hub.quickJoinPublicRoom(peer, playerName, message.gameId, peer.portalAccount); break;
       case 'state': hub.updateState(peer, message.state); break;
       case 'open_cache': hub.openNearestCache(peer); break;
       case 'build_bridge': hub.buildBridgeBlock(peer); break;
