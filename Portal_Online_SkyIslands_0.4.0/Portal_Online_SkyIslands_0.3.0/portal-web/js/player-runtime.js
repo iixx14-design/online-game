@@ -135,31 +135,40 @@ export function stepPlayer(scene, old, input, deltaSeconds) {
       }
       s.position[axis] = candidate;
     }
-    s.velocity[1] -= GRAVITY * sub;
-    const previousY = s.position[1];
-    const candidateY = previousY + s.velocity[1] * sub;
-    let resolvedY = candidateY, landed = false;
-    for (const e of scene.entities) {
-      if (!solid(e)) continue;
-      const h = e.scale.map(half);
-      if (Math.abs(s.position[0] - e.position[0]) >= RADIUS + h[0] - 1e-8
-        || Math.abs(s.position[2] - e.position[2]) >= RADIUS + h[2] - 1e-8) continue;
-      const top = e.position[1] + h[1], bottom = e.position[1] - h[1];
-      const previousFeet = previousY - HALF_HEIGHT, candidateFeet = candidateY - HALF_HEIGHT;
-      const previousHead = previousY + HALF_HEIGHT, candidateHead = candidateY + HALF_HEIGHT;
-      if (s.velocity[1] <= 0 && previousFeet >= top - SKIN && candidateFeet <= top) {
-        resolvedY = Math.max(resolvedY, top + HALF_HEIGHT + SKIN); landed = true;
-      } else if (s.velocity[1] > 0 && previousHead <= bottom + SKIN && candidateHead >= bottom) {
-        resolvedY = Math.min(resolvedY, bottom - HALF_HEIGHT - SKIN); s.velocity[1] = 0;
+    if (input.fly) {
+      const vertical = clamp(Number(input.flyVertical) || 0, -1, 1);
+      s.position[1] = clamp(s.position[1] + vertical * MOVE_SPEED * 1.6 * sub, -WORLD_LIMIT / 2, WORLD_LIMIT / 2);
+      s.velocity[1] = 0;
+      s.grounded = false;
+      s.flying = true;
+    } else {
+      s.flying = false;
+      s.velocity[1] -= GRAVITY * sub;
+      const previousY = s.position[1];
+      const candidateY = previousY + s.velocity[1] * sub;
+      let resolvedY = candidateY, landed = false;
+      for (const e of scene.entities) {
+        if (!solid(e)) continue;
+        const h = e.scale.map(half);
+        if (Math.abs(s.position[0] - e.position[0]) >= RADIUS + h[0] - 1e-8
+          || Math.abs(s.position[2] - e.position[2]) >= RADIUS + h[2] - 1e-8) continue;
+        const top = e.position[1] + h[1], bottom = e.position[1] - h[1];
+        const previousFeet = previousY - HALF_HEIGHT, candidateFeet = candidateY - HALF_HEIGHT;
+        const previousHead = previousY + HALF_HEIGHT, candidateHead = candidateY + HALF_HEIGHT;
+        if (s.velocity[1] <= 0 && previousFeet >= top - SKIN && candidateFeet <= top) {
+          resolvedY = Math.max(resolvedY, top + HALF_HEIGHT + SKIN); landed = true;
+        } else if (s.velocity[1] > 0 && previousHead <= bottom + SKIN && candidateHead >= bottom) {
+          resolvedY = Math.min(resolvedY, bottom - HALF_HEIGHT - SKIN); s.velocity[1] = 0;
+        }
       }
+      const ground = groundAt(scene, s.position[0], s.position[2]);
+      if (candidateY - HALF_HEIGHT <= ground && s.velocity[1] <= 0) {
+        resolvedY = Math.max(resolvedY, ground + HALF_HEIGHT); landed = true;
+      }
+      s.position[1] = resolvedY;
+      if (landed) { s.velocity[1] = 0; s.grounded = true; }
+      else s.grounded = false;
     }
-    const ground = groundAt(scene, s.position[0], s.position[2]);
-    if (candidateY - HALF_HEIGHT <= ground && s.velocity[1] <= 0) {
-      resolvedY = Math.max(resolvedY, ground + HALF_HEIGHT); landed = true;
-    }
-    s.position[1] = resolvedY;
-    if (landed) { s.velocity[1] = 0; s.grounded = true; }
-    else s.grounded = false;
   }
   // Keep falling players below the arena long enough for the multiplayer server
   // to register an elimination. Only recover from invalid numeric state here.
