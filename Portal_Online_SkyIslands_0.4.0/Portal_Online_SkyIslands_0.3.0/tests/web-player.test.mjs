@@ -247,11 +247,11 @@ test('camera reset restores zoom and smoothed orbit state', async () => {
 test('Portal player avatar uses fifteen distinct blocky R15-style body parts', async () => {
   const renderer = await readFile(new URL('../portal-web/js/renderer.js', import.meta.url), 'utf8');
   assert.match(renderer, /R15 silhouette: head, neck, two torso sections/);
-  assert.match(renderer, /part\(\[0,\.77,\.005\],\[\.54,\.50,\.47\],skin/);
-  assert.match(renderer, /part\(\[0,\.325,0\],\[\.57,\.40,\.33\],shirt/);
-  assert.match(renderer, /const shoulder=\[side\*\.315,\.345,0\]/);
-  assert.match(renderer, /const hip=\[side\*\.137,-\.13,0\]/);
-  assert.match(renderer, /const segment=\(anchor,length,angle,width,depth,paint\)/);
+  assert.match(renderer, /part\(\[0,\.785,\.005\],\[\.47,\.46,\.445\],skin/);
+  assert.match(renderer, /part\(\[0,\.305,0\],\[\.57,\.39,\.335\],shirt/);
+  assert.match(renderer, /const shoulder = \[side\*\.31,\.315,0\]/);
+  assert.match(renderer, /const hip = \[side\*\.135,-\.145,0\]/);
+  assert.match(renderer, /const segment = \(anchor,length,angle,width,depth,paint\)/);
   assert.doesNotMatch(renderer, /function capsuleData\(\)/);
   assert.doesNotMatch(renderer, /this\.capsule/);
 });
@@ -505,17 +505,17 @@ test('Portal avatar uses smooth rounded R15 parts, a shaped hair cap, tapered ha
   const css = await readFile(new URL('../portal-web/css/portal.css', import.meta.url), 'utf8');
   const sw = await readFile(new URL('../portal-web/service-worker.js', import.meta.url), 'utf8');
 
-  assert.match(renderer, /function roundedCubeData\\(radius = 0\\.075, subdivisions = 5\\)/);
-  assert.match(renderer, /function sphereData\\(/);
-  assert.match(renderer, /function hairCapData\\(/);
-  assert.match(renderer, /function hairSpikeData\\(/);
-  assert.match(renderer, /avatarPart=createMesh\\(gl,roundedCubeData\\(\\.105,10\\)\\)/);
-  assert.match(renderer, /avatarHairCap=createMesh\\(gl,hairCapData\\(\\)\\)/);
-  assert.match(renderer, /avatarHairSpike=createMesh\\(gl,hairSpikeData\\(\\)\\)/);
-  assert.match(renderer, /\\[\\.47,\\.46,\\.445\\]/);
+  assert.match(renderer, /function roundedCubeData\(radius = 0\.075, subdivisions = 5\)/);
+  assert.match(renderer, /function sphereData\(/);
+  assert.match(renderer, /function hairCapData\(/);
+  assert.match(renderer, /function hairSpikeData\(/);
+  assert.match(renderer, /avatarPart=createMesh\(gl,roundedCubeData\(\.105,10\)\)/);
+  assert.match(renderer, /avatarHairCap=createMesh\(gl,hairCapData\(\)\)/);
+  assert.match(renderer, /avatarHairSpike=createMesh\(gl,hairSpikeData\(\)\)/);
+  assert.match(renderer, /\[\.47,\.46,\.445\]/);
   assert.match(renderer, /Classic face decal treatment/);
   assert.match(renderer, /Avoids the oversized white eyeballs/);
-  assert.match(renderer, /Tapered spikes instead of stacked box tufts/);
+  assert.match(renderer, /tapered spikes instead of stacked box tufts/);
   assert.match(css, /Roblox-style avatar presentation/);
-  assert.match(sw, /portal-online-play-0\\.6\\.3/);
+  assert.match(sw, /portal-online-play-0\.6\.3/);
 });

@@ -506,6 +506,7 @@ export class PortalRenderer {
       return end;
     };
 
+    // R15 silhouette: head, neck, two torso sections, upper/lower arms, hands and legs.
     // Proportions follow the familiar Roblox R15 block rig: smaller square head,
     // broad upper/lower torso, separated upper/lower arms and legs, and feet.
     part([0,.53,0],[.16,.14,.16],skin);                         // Neck
@@ -532,6 +533,7 @@ export class PortalRenderer {
       if (longSleeves) {
         part([wrist[0],wrist[1]+.035,wrist[2]],[.16,.035,.18],accent,-upperAngle+elbowBend);
       }
+      // Block palm and thumb are a distinct R15 hand segment.
       part([wrist[0],wrist[1]-.045,wrist[2]+.012],[.145,.125,.16],skin,-upperAngle+elbowBend);
       part([wrist[0]+side*.064,wrist[1]-.035,wrist[2]+.060],[.04,.065,.065],skinShadow,-upperAngle+elbowBend);
     }
