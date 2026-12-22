@@ -331,6 +331,9 @@ function wireAccount() {
       avatarSelections = { ...DEFAULT_AVATAR, ...avatar };
       if (currentPlayer) currentPlayer.avatar = { ...avatarSelections };
       updateAccountCharacterButton();
+    },
+    onBytesChanged: () => {
+      if (!$('#creatorView').hidden) void loadCreatorDashboard();
     }
   });
   $('#editCharacterButton').addEventListener('click', () => {
@@ -1022,28 +1025,6 @@ async function submitPublishRequest(event) {
   }
 }
 
-async function submitTestByteSpend(event) {
-  event.preventDefault();
-  const status = $('#bytesSpendStatus');
-  const amount = Number($('#bytesAmount').value);
-  const developerUsername = $('#bytesDeveloper').value.trim();
-  const description = $('#bytesDescription').value.trim() || 'Portal test purchase';
-  const requestId = crypto.randomUUID();
-  status.textContent = 'Processing free-beta test transaction…';
-  try {
-    const result = await creatorApi('/api/bytes/spend', {
-      method: 'POST',
-      body: JSON.stringify({ requestId, developerUsername, amount, description })
-    });
-    status.textContent = result.alreadyProcessed
-      ? 'This transaction was already recorded.'
-      : `Spent ${result.spent} B · creator received ${result.developerEarned} B · platform share ${result.platformShare} B.`;
-    await loadCreatorDashboard();
-  } catch (error) {
-    status.textContent = error.message || 'Could not spend test Bytes.';
-  }
-}
-
 function setView(view) {
   const browse = view === 'discover' || view === 'library';
   browseView.hidden = !browse;
@@ -1068,7 +1049,6 @@ function wireNavigation() {
   document.querySelectorAll('[data-view]').forEach((button) => button.addEventListener('click', () => setView(button.dataset.view)));
   $('#refreshCreatorButton').addEventListener('click', () => void loadCreatorDashboard());
   $('#publishRequestForm').addEventListener('submit', submitPublishRequest);
-  $('#bytesSpendForm').addEventListener('submit', submitTestByteSpend);
   $('#searchInput').addEventListener('input', renderCatalog);
   $('#categoryRow').addEventListener('click', (event) => {
     const button = event.target.closest('[data-category]');
