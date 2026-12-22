@@ -27,7 +27,7 @@ test('the Portal avatar shop has priced, non-starter items', async () => {
 test('avatar checkout uses a server-priced catalogue item and records inventory atomically', async () => {
   const source = await readFile(new URL('server/accounts.js', root), 'utf8');
   assert.ok(source.includes('avatarPurchaseMatch = pathname.match'));
-  assert.match(source, /entry\.priceBytes/);
+  assert.match(source, /Number\.isSafeInteger\(item\.priceBytes\)/);
   assert.match(source, /portal_avatar_inventory/);
   assert.match(source, /FOR UPDATE/);
   assert.match(source, /calculateByteSplit\(item\.priceBytes\)/);
