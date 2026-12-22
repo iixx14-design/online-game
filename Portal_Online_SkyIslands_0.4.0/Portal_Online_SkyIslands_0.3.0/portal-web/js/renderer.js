@@ -97,10 +97,8 @@ function cubeData() {
   return new Float32Array(data);
 }
 
-function roundedCubeData() {
+function roundedCubeData(radius = 0.075, subdivisions = 5) {
   const data = [];
-  const subdivisions = 5;
-  const radius = 0.075;
   const faces = [
     { axis: 0, sign: 1, u: 1, v: 2 }, { axis: 0, sign: -1, u: 1, v: 2 },
     { axis: 1, sign: 1, u: 0, v: 2 }, { axis: 1, sign: -1, u: 0, v: 2 },
@@ -136,6 +134,89 @@ function roundedCubeData() {
       }
     }
   }
+  return new Float32Array(data);
+}
+
+
+
+function sphereData(latitudeBands = 14, longitudeBands = 20) {
+  const data = [];
+  const point = (latitude, longitude) => {
+    const theta = latitude * Math.PI;
+    const phi = longitude * Math.PI * 2;
+    const y = Math.cos(theta) * .5;
+    const ring = Math.sin(theta) * .5;
+    return [ring * Math.cos(phi), y, ring * Math.sin(phi)];
+  };
+  const triangle = (a, b, c) => {
+    for (const p of [a, b, c]) {
+      const length = Math.hypot(...p) || 1;
+      data.push(...p, p[0] / length, p[1] / length, p[2] / length);
+    }
+  };
+  for (let y = 0; y < latitudeBands; y++) {
+    for (let x = 0; x < longitudeBands; x++) {
+      const a = point(y / latitudeBands, x / longitudeBands);
+      const b = point((y + 1) / latitudeBands, x / longitudeBands);
+      const c = point((y + 1) / latitudeBands, (x + 1) / longitudeBands);
+      const d = point(y / latitudeBands, (x + 1) / longitudeBands);
+      triangle(a, b, c);
+      triangle(a, c, d);
+    }
+  }
+  return new Float32Array(data);
+}
+
+function hairCapData(latitudeBands = 8, longitudeBands = 24) {
+  const data = [];
+  const point = (latitude, longitude) => {
+    const theta = latitude * Math.PI * .5;
+    const phi = longitude * Math.PI * 2;
+    const y = Math.cos(theta) * .5;
+    const ring = Math.sin(theta) * .5;
+    return [ring * Math.cos(phi), y, ring * Math.sin(phi)];
+  };
+  const triangle = (a, b, c) => {
+    for (const p of [a, b, c]) {
+      const length = Math.hypot(...p) || 1;
+      data.push(...p, p[0] / length, p[1] / length, p[2] / length);
+    }
+  };
+  for (let y = 0; y < latitudeBands; y++) {
+    for (let x = 0; x < longitudeBands; x++) {
+      const a = point(y / latitudeBands, x / longitudeBands);
+      const b = point((y + 1) / latitudeBands, x / longitudeBands);
+      const c = point((y + 1) / latitudeBands, (x + 1) / longitudeBands);
+      const d = point(y / latitudeBands, (x + 1) / longitudeBands);
+      triangle(a, b, c);
+      triangle(a, c, d);
+    }
+  }
+  return new Float32Array(data);
+}
+
+function hairSpikeData() {
+  const data = [];
+  const base = [
+    [-.5, -.5, -.5], [.5, -.5, -.5],
+    [.5, -.5, .5], [-.5, -.5, .5]
+  ];
+  const tip = [0, .5, 0];
+  const triangle = (a, b, c) => {
+    const ab = [b[0]-a[0], b[1]-a[1], b[2]-a[2]];
+    const ac = [c[0]-a[0], c[1]-a[1], c[2]-a[2]];
+    let n = [
+      ab[1]*ac[2]-ab[2]*ac[1],
+      ab[2]*ac[0]-ab[0]*ac[2],
+      ab[0]*ac[1]-ab[1]*ac[0]
+    ];
+    const length = Math.hypot(...n) || 1;
+    n = n.map(value => value / length);
+    for (const p of [a,b,c]) data.push(...p,...n);
+  };
+  triangle(base[0], base[2], base[1]);
+  triangle(base[0], base[3], base[2]);
+  for (let i=0;i<4;i++) triangle(base[i],base[(i+1)%4],tip);
   return new Float32Array(data);
 }
 
@@ -197,7 +278,7 @@ export class PortalRenderer {
     const gl = canvas.getContext('webgl', { alpha:false, antialias:true, powerPreference:'high-performance' })
       || canvas.getContext('experimental-webgl');
     if (!gl) throw new Error('This browser does not support WebGL. Try an updated version of Chrome, Edge or Safari.');
-    this.gl=gl; this.program=program(gl); this.cube=createMesh(gl,roundedCubeData()); this.grid=createMesh(gl,lineData(),gl.LINES);
+    this.gl=gl; this.program=program(gl); this.cube=createMesh(gl,roundedCubeData()); this.avatarPart=createMesh(gl,roundedCubeData(.105,10)); this.avatarSphere=createMesh(gl,sphereData()); this.avatarHairCap=createMesh(gl,hairCapData()); this.avatarHairSpike=createMesh(gl,hairSpikeData()); this.grid=createMesh(gl,lineData(),gl.LINES);
     this.terrainCache=new WeakMap();
     this.cameraEye=null; this.cameraTarget=null;
     this.cameraVelocity=[0,0,0]; this.cameraTargetVelocity=[0,0,0];
@@ -339,239 +420,234 @@ export class PortalRenderer {
     return motion;
   }
   drawAvatar(vp,player,paletteIndex = 0, motionKey = 'local', dt = 1 / 60) {
-    const p=player.position;
-    const yaw=player.facingYaw ?? player.yaw ?? 0;
-    const motion=this.avatarMotionFor(motionKey,player,dt);
-    const walk=motion.walk*(1-motion.air*.94);
-    const air=motion.air;
-    const flying=player.flying===true;
-    const phase=motion.phase;
-    const stride=Math.sin(phase)*walk;
-    const idleSway=Math.sin(motion.time*1.35);
-    const bodyBob=walk*(.009+Math.abs(Math.sin(phase*2))*.022)
-      +idleSway*.004*(1-walk)*(1-air)-motion.landing*.025;
-    const bodyPitch=-stride*.025+air*.035;
-    const headTilt=idleSway*.018*(1-walk)*(1-air)-stride*.018;
+    const p = player.position;
+    const yaw = player.facingYaw ?? player.yaw ?? 0;
+    const motion = this.avatarMotionFor(motionKey, player, dt);
+    const walk = motion.walk * (1 - motion.air * .94);
+    const air = motion.air;
+    const flying = player.flying === true;
+    const phase = motion.phase;
+    const stride = Math.sin(phase) * walk;
+    const idleSway = Math.sin(motion.time * 1.25);
+    const bodyBob = walk * (.008 + Math.abs(Math.sin(phase * 2)) * .016)
+      + idleSway * .0035 * (1 - walk) * (1 - air) - motion.landing * .018;
+    const bodyPitch = -stride * .018 + air * .018;
+    const headTilt = idleSway * .012 * (1 - walk) * (1 - air) - stride * .012;
 
-    const avatar=player.avatar||{};
-    const color=(hex,fallback=[.5,.5,.5,1])=>{
-      if(!/^#[0-9a-f]{6}$/i.test(String(hex||''))) return fallback;
-      return [1,3,5].map((offset)=>parseInt(hex.slice(offset,offset+2),16)/255).concat(1);
+    const avatar = player.avatar || {};
+    const hairId = avatar.hair || 'hair-short';
+    const faceId = avatar.face || 'face-classic';
+    const torsoId = avatar.torso || 'torso-portal-tee';
+    const pantsId = avatar.pants || 'pants-classic';
+    const accessory = avatar.accessory || 'accessory-none';
+    const color = (hex, fallback = [.5,.5,.5,1]) => {
+      if (!/^#[0-9a-f]{6}$/i.test(String(hex || ''))) return fallback;
+      return [1,3,5].map(offset => parseInt(hex.slice(offset,offset+2),16) / 255).concat(1);
     };
-    const hairColors={
+    const hairColors = {
       'hair-short':'#30263B','hair-swept':'#49352E','hair-spiky':'#25213A',
       'hair-curly':'#6A4030','hair-swept-starter':'#49352E'
     };
-    const shirtColors={
+    const shirtColors = {
       'torso-portal-tee':'#735BEE','torso-hoodie':'#239AB3',
       'torso-bomber':'#292540','torso-sky-tee':'#239AB3'
     };
-    const pantColors={
+    const pantColors = {
       'pants-classic':'#29344D','pants-cargo':'#53634E',
       'pants-track':'#252A3D','pants-olive-starter':'#53634E'
     };
-    const accentColors={
+    const accentColors = {
       'torso-portal-tee':'#5ADCEB','torso-hoodie':'#B1F4F4',
       'torso-bomber':'#72F4FF','torso-sky-tee':'#B1F4F4',
       'pants-cargo':'#8D9A73','pants-track':'#B9AAFF'
     };
-    const skin=color('#D9A780');
-    const hair=color(hairColors[avatar.hair]||'#30263B');
-    const shirt=color(shirtColors[avatar.torso]||'#735BEE');
-    const pants=color(pantColors[avatar.pants]||'#29344D');
-    const accent=color(accentColors[avatar.torso]||accentColors[avatar.pants]||'#5ADCEB');
-    const skinShade=[.72,.47,.34,1];
-    const dark=[.075,.085,.13,1];
-    const white=[.96,.97,1,1];
-    const shoe=[.075,.09,.145,1];
-    const sole=[.18,.21,.29,1];
-    const longSleeves=avatar.torso==='torso-hoodie'||avatar.torso==='torso-bomber';
-    const hairId=avatar.hair||'hair-short';
-    const faceId=avatar.face||'face-classic';
-    const torsoId=avatar.torso||'torso-portal-tee';
-    const pantsId=avatar.pants||'pants-classic';
+    const skin = color(faceId === 'face-sleepy' ? '#E5B58E' : '#D9A780');
+    const hair = color(hairColors[hairId] || '#30263B');
+    const shirt = color(shirtColors[torsoId] || '#735BEE');
+    const pants = color(pantColors[pantsId] || '#29344D');
+    const accent = color(accentColors[torsoId] || accentColors[pantsId] || '#5ADCEB');
+    const skinShadow = [.65,.40,.29,1];
+    const dark = [.055,.065,.09,1];
+    const white = [.98,.98,1,1];
+    const longSleeves = torsoId === 'torso-hoodie' || torsoId === 'torso-bomber';
 
-    const rotate=(x,z)=>[x*Math.cos(yaw)+z*Math.sin(yaw),-x*Math.sin(yaw)+z*Math.cos(yaw)];
-    const worldPosition=(offset)=>{
-      const [offsetX,offsetZ]=rotate(offset[0],offset[2]);
-      return [p[0]+offsetX,p[1]+offset[1]+bodyBob,p[2]+offsetZ];
+    const rotate = (x,z) => [
+      x * Math.cos(yaw) + z * Math.sin(yaw),
+      -x * Math.sin(yaw) + z * Math.cos(yaw)
+    ];
+    const worldPosition = offset => {
+      const [x,z] = rotate(offset[0],offset[2]);
+      return [p[0] + x,p[1] + offset[1] + bodyBob,p[2] + z];
     };
-    const part=(offset,size,paint,rotationX=0,rotationZ=0)=>{
-      const pos=worldPosition(offset);
-      this.draw(this.cube,vp,this.modelFor(pos,[rotationX,yaw,rotationZ],size),paint);
+    const drawPart = (mesh,offset,size,paint,rotationX=0,rotationZ=0) => {
+      const pos = worldPosition(offset);
+      this.draw(mesh,vp,this.modelFor(pos,[rotationX,yaw,rotationZ],size),paint);
     };
-    const segment=(anchor,length,angle,width,depth,paint)=>{
-      const end=[anchor[0],anchor[1]-Math.cos(angle)*length,anchor[2]+Math.sin(angle)*length];
-      const center=[(anchor[0]+end[0])*.5,(anchor[1]+end[1])*.5,(anchor[2]+end[2])*.5];
+    const part = (offset,size,paint,rotationX=0,rotationZ=0) =>
+      drawPart(this.avatarPart || this.cube,offset,size,paint,rotationX,rotationZ);
+    const spherePart = (offset,size,paint,rotationX=0,rotationZ=0) =>
+      drawPart(this.avatarSphere || this.avatarPart || this.cube,offset,size,paint,rotationX,rotationZ);
+    const hairCap = (offset,size,paint) =>
+      drawPart(this.avatarHairCap || this.avatarPart || this.cube,offset,size,paint);
+    const spike = (offset,size,paint,rotationX=0,rotationZ=0) =>
+      drawPart(this.avatarHairSpike || this.avatarPart || this.cube,offset,size,paint,rotationX,rotationZ);
+    const segment = (anchor,length,angle,width,depth,paint) => {
+      const end = [
+        anchor[0],
+        anchor[1] - Math.cos(angle) * length,
+        anchor[2] + Math.sin(angle) * length
+      ];
+      const center = [
+        (anchor[0] + end[0]) * .5,
+        (anchor[1] + end[1]) * .5,
+        (anchor[2] + end[2]) * .5
+      ];
       part(center,[width,length,depth],paint,-angle);
       return end;
     };
 
-    // R15 silhouette: head, neck, two torso sections, upper/lower limbs, hands and feet.
-    // Neck
-    part([0,.52,0],[.19,.14,.19],skin);
-    // Head
-    part([0,.77,.005],[.54,.50,.47],skin,headTilt);
-    // Upper torso
-    part([0,.325,0],[.57,.40,.33],shirt,bodyPitch);
-    // Lower torso
-    part([0,.045,0],[.53,.25,.31],shirt,bodyPitch*.72);
-    part([0,-.105,0],[.53,.075,.30],pants);
+    // Proportions follow the familiar Roblox R15 block rig: smaller square head,
+    // broad upper/lower torso, separated upper/lower arms and legs, and feet.
+    part([0,.53,0],[.16,.14,.16],skin);                         // Neck
+    part([0,.785,.005],[.47,.46,.445],skin,headTilt);           // Head
+    part([0,.305,0],[.57,.39,.335],shirt,bodyPitch);            // Upper torso
+    part([0,.015,0],[.535,.23,.315],shirt,bodyPitch*.65);       // Lower torso
+    part([0,-.12,0],[.525,.075,.305],pants);                    // Waist
 
-    // Arms swing opposite the legs, ease back to a relaxed idle pose, and lift on jumps.
-    for(const side of [-1,1]){
-      const shoulder=[side*.315,.345,0];
-      const sidePhase=side===-1?0:Math.PI;
-      const sideStride=Math.sin(phase+sidePhase);
-      const relaxed=Math.sin(motion.time*1.35+(side===-1?0:Math.PI))*.025*(1-walk)*(1-air);
-      const walkAngle=-sideStride*.66*walk+relaxed;
-      const raisedAngle=flying?1.18:2.04+Math.max(0,motion.verticalSpeed)*.012;
-      const upperAngle=walkAngle+raisedAngle*air;
-      const elbowFlex=.06+Math.max(0,sideStride)*.12*walk+(flying?.10:.30)*air;
-
-      part([side*.295,.365,0],[.19,.17,.22],shirt,bodyPitch);
-      const elbow=segment(shoulder,.305,upperAngle,.19,.205,shirt);
-      part(elbow,[.178,.12,.195],longSleeves?shirt:skin,-upperAngle);
-      const lowerPaint=longSleeves?shirt:skin;
-      const wrist=segment(elbow,.275,upperAngle-elbowFlex,.17,.185,lowerPaint);
-      if(longSleeves){
-        part([wrist[0],wrist[1]+.045,wrist[2]],[.178,.045,.193],accent,-upperAngle+elbowFlex);
+    // The shoulder transition is one subtle join, not oversized shoulder pads.
+    for (const side of [-1,1]) {
+      const shoulder = [side*.31,.315,0];
+      const sidePhase = side === -1 ? 0 : Math.PI;
+      const swing = Math.sin(phase + sidePhase);
+      const idle = Math.sin(motion.time*1.1 + (side===-1?0:Math.PI)) * .018 * (1-walk) * (1-air);
+      const walkAngle = -swing * .56 * walk + idle;
+      const raisedAngle = flying ? 1.05 : 1.68 + Math.max(0,motion.verticalSpeed) * .009;
+      const upperAngle = walkAngle + raisedAngle * air;
+      const elbowBend = .035 + Math.max(0,swing) * .10 * walk + (flying?.12:.25) * air;
+      part([side*.295,.325,0],[.17,.145,.19],shirt,bodyPitch);
+      const elbow = segment(shoulder,.285,upperAngle,.175,.19,shirt);
+      part(elbow,[.16,.075,.18],longSleeves?shirt:skin,-upperAngle);
+      const forearmPaint = longSleeves ? shirt : skin;
+      const wrist = segment(elbow,.255,upperAngle-elbowBend,.155,.17,forearmPaint);
+      if (longSleeves) {
+        part([wrist[0],wrist[1]+.035,wrist[2]],[.16,.035,.18],accent,-upperAngle+elbowBend);
       }
-      // Block palm and thumb stay connected to the lower arm.
-      part([wrist[0],wrist[1]-.055,wrist[2]+.012],[.165,.14,.18],skin,-upperAngle+elbowFlex);
-      part([wrist[0]+side*.07,wrist[1]-.045,wrist[2]+.068],[.048,.078,.075],skinShade,-upperAngle+elbowFlex);
+      part([wrist[0],wrist[1]-.045,wrist[2]+.012],[.145,.125,.16],skin,-upperAngle+elbowBend);
+      part([wrist[0]+side*.064,wrist[1]-.035,wrist[2]+.060],[.04,.065,.065],skinShadow,-upperAngle+elbowBend);
     }
 
-    // R15 legs have upper and lower segments, articulated knees and separate feet.
-    // Knees bend during the stride and tuck smoothly during jumps and falls.
-    for(const side of [-1,1]){
-      const hip=[side*.137,-.13,0];
-      const sidePhase=side===-1?0:Math.PI;
-      const sideStride=Math.sin(phase+sidePhase);
-      const walkAngle=sideStride*.56*walk;
-      const jumpAngle=side===-1?.24:-.30;
-      const upperAngle=walkAngle*(1-air)+jumpAngle*air;
-      const kneeFlex=Math.max(0,Math.sin(phase+sidePhase+.75))*.43*walk
-        +(flying?.26:.56)*air;
-      const knee=segment(hip,.36,upperAngle,.235,.25,pants);
-      part(knee,[.205,.13,.22],pants,-upperAngle+kneeFlex);
-      const lowerAngle=upperAngle-kneeFlex;
-      const ankle=segment(knee,.315,lowerAngle,.21,.225,pants);
-      part([ankle[0],ankle[1]-.055,ankle[2]+.075],[.265,.135,.37],shoe,-lowerAngle*.55);
-      part([ankle[0],ankle[1]-.124,ankle[2]+.075],[.268,.028,.37],sole,-lowerAngle*.55);
-      part([ankle[0],ankle[1]+.005,ankle[2]+.19],[.075,.018,.018],accent,-lowerAngle*.55);
+    // R15 legs have clear knee joints and short, square feet.
+    for (const side of [-1,1]) {
+      const hip = [side*.135,-.145,0];
+      const sidePhase = side === -1 ? 0 : Math.PI;
+      const swing = Math.sin(phase + sidePhase);
+      const walkAngle = swing * .46 * walk;
+      const jumpAngle = side === -1 ? .17 : -.20;
+      const upperAngle = walkAngle * (1-air) + jumpAngle * air;
+      const kneeBend = Math.max(0,Math.sin(phase+sidePhase+.7))*.32*walk + (flying?.20:.40)*air;
+      const knee = segment(hip,.335,upperAngle,.225,.235,pants);
+      part(knee,[.20,.10,.215],pants,-upperAngle+kneeBend);
+      const lowerAngle = upperAngle-kneeBend;
+      const ankle = segment(knee,.315,lowerAngle,.205,.215,pants);
+      part([ankle[0],ankle[1]-.045,ankle[2]+.055],[.245,.125,.32],dark,-lowerAngle*.35);
+      part([ankle[0],ankle[1]-.105,ankle[2]+.055],[.245,.024,.32],[.16,.18,.24,1],-lowerAngle*.35);
     }
 
-    // Clothing has separate seams and accents so each equipped item reads clearly.
-    if(torsoId==='torso-hoodie'){
-      part([0,.135,.164],[.27,.09,.025],accent);
-      part([-.045,.325,.174],[.018,.16,.022],accent);
-      part([.045,.325,.174],[.018,.16,.022],accent);
-      part([-.07,.42,.174],[.024,.09,.02],white,-.12);
-      part([.07,.42,.174],[.024,.09,.02],white,.12);
-    }else if(torsoId==='torso-bomber'){
-      part([0,.325,.174],[.022,.34,.025],accent);
-      part([-.215,.39,.166],[.045,.075,.025],accent);
-      part([.215,.39,.166],[.045,.075,.025],accent);
-      part([0,.13,.166],[.31,.035,.025],accent);
-    }else{
-      part([-.025,.335,.177],[.075,.105,.022],accent);
-      part([.025,.335,.19],[.027,.073,.012],dark);
+    // The clothing is deliberately clean: broad fabric panels first, small accents second.
+    if (torsoId === 'torso-hoodie') {
+      part([0,.12,.171],[.28,.085,.025],accent);
+      part([-.045,.315,.174],[.018,.14,.018],accent);
+      part([.045,.315,.174],[.018,.14,.018],accent);
+      part([0,.43,.17],[.24,.055,.025],shirt);
+    } else if (torsoId === 'torso-bomber') {
+      part([0,.305,.178],[.018,.32,.022],accent);
+      part([-.20,.39,.16],[.055,.065,.025],accent);
+      part([.20,.39,.16],[.055,.065,.025],accent);
+      part([0,.12,.17],[.29,.025,.02],accent);
+    } else {
+      // Tiny chest badge; no scattered decorative blocks.
+      part([-.19,.34,.173],[.055,.065,.018],accent);
+      part([-.19,.34,.185],[.02,.04,.01],dark);
     }
-    if(torsoId==='torso-portal-tee'||torsoId==='torso-sky-tee'){
-      part([-.235,.31,.012],[.035,.10,.20],accent);
-      part([.235,.31,.012],[.035,.10,.20],accent);
-    }
-    if(pantsId==='pants-cargo'){
-      part([-.17,-.34,.145],[.09,.12,.025],accent);
-      part([.17,-.34,.145],[.09,.12,.025],accent);
-      part([-.17,-.34,.16],[.065,.025,.012],dark);
-      part([.17,-.34,.16],[.065,.025,.012],dark);
-    }else if(pantsId==='pants-track'){
-      part([-.17,-.34,.14],[.026,.39,.025],accent);
-      part([.17,-.34,.14],[.026,.39,.025],accent);
-    }
-    part([0,-.145,.16],[.24,.018,.018],dark);
-
-    // Hair has a different silhouette for each slot, with side locks and layered fringe.
-    part([0,.99,-.015],[.55,.14,.47],hair);
-    if(hairId==='hair-swept'||hairId==='hair-swept-starter'){
-      part([.025,.895,.19],[.37,.13,.15],hair,-.08,.13);
-      part([-.17,.86,.075],[.17,.16,.23],hair,-.12,-.14);
-      part([.18,.875,.075],[.12,.15,.20],hair,.08,.08);
-    }else if(hairId==='hair-spiky'){
-      part([-.145,1.055,-.015],[.12,.19,.13],hair,-.22);
-      part([-.025,1.085,-.005],[.12,.23,.14],hair,-.06);
-      part([.105,1.05,-.015],[.12,.18,.13],hair,.18);
-      part([.19,1.015,-.035],[.095,.14,.12],hair,.28);
-      part([0,.90,.19],[.26,.08,.11],hair);
-    }else if(hairId==='hair-curly'){
-      for(const curl of [
-        [-.19,.96,.04],[-.10,1.045,-.015],[0,1.055,-.025],
-        [.10,1.045,-.015],[.19,.96,.04]
-      ]) part(curl,[.15,.15,.16],hair);
-      part([0,.91,.18],[.30,.10,.13],hair);
-    }else{
-      part([0,.90,.18],[.35,.10,.15],hair);
-      part([-.205,.90,.055],[.10,.14,.20],hair,-.08,-.06);
-      part([.205,.90,.055],[.10,.14,.20],hair,.08,.06);
+    if (pantsId === 'pants-cargo') {
+      part([-.155,-.34,.126],[.09,.12,.022],accent);
+      part([.155,-.34,.126],[.09,.12,.022],accent);
+      part([-.155,-.34,.14],[.065,.02,.012],dark);
+      part([.155,-.34,.14],[.065,.02,.012],dark);
+    } else if (pantsId === 'pants-track') {
+      part([-.18,-.34,.13],[.022,.35,.018],accent);
+      part([.18,-.34,.13],[.022,.35,.018],accent);
     }
 
-    // Ears, brows and a tiny nose give the face more definition at normal zoom.
-    part([-.275,.76,0],[.065,.15,.14],skin);
-    part([.275,.76,0],[.065,.15,.14],skin);
-    const eyeY=.795,eyeZ=.253;
-    if(faceId==='face-cool'){
-      part([-.105,eyeY,eyeZ+.012],[.155,.078,.035],dark);
-      part([.105,eyeY,eyeZ+.012],[.155,.078,.035],dark);
-      part([0,eyeY+.005,eyeZ+.027],[.055,.025,.022],accent);
-      part([-.105,eyeY+.045,eyeZ],[.15,.018,.018],hair);
-      part([.105,eyeY+.045,eyeZ],[.15,.018,.018],hair);
-    }else if(faceId==='face-sleepy'){
-      part([-.105,eyeY,eyeZ],[.082,.022,.025],dark);
-      part([.105,eyeY,eyeZ],[.082,.022,.025],dark);
-    }else if(faceId==='face-wink'){
-      part([-.105,eyeY,eyeZ],[.078,.018,.025],dark);
-      part([.105,eyeY,eyeZ],[.065,.073,.025],white);
-      part([.105,eyeY,eyeZ+.016],[.028,.046,.015],dark);
-    }else{
-      part([-.105,eyeY,eyeZ],[.082,.084,.025],white);
-      part([.105,eyeY,eyeZ],[.082,.084,.025],white);
-      part([-.105,eyeY,eyeZ+.017],[.034,.058,.014],dark);
-      part([.105,eyeY,eyeZ+.017],[.034,.058,.014],dark);
-      part([-.116,eyeY+.02,eyeZ+.027],[.013,.018,.008],white);
-      part([.094,eyeY+.02,eyeZ+.027],[.013,.018,.008],white);
-      part([-.105,.86,.253],[.09,.018,.02],hair);
-      part([.105,.86,.253],[.09,.018,.02],hair);
-    }
-    part([0,.718,.27],[.035,.05,.028],skinShade);
-    if(faceId!=='face-cool'){
-      part([0,.66,.255],[.105,.018,.025],dark);
-      part([-.043,.667,.255],[.022,.018,.024],dark);
-      part([.043,.667,.255],[.022,.018,.024],dark);
+    // A fitted hair cap creates a single clean silhouette; individual styles add
+    // mesh locks, soft curls or tapered spikes instead of stacked box tufts.
+    hairCap([0,.885,-.006],[.56,.43,.51],hair);
+    if (hairId === 'hair-swept' || hairId === 'hair-swept-starter') {
+      spherePart([-.045,.905,.18],[.39,.13,.18],hair,-.04,-.16);
+      spherePart([-.19,.855,.075],[.105,.18,.20],hair,-.07,-.10);
+    } else if (hairId === 'hair-spiky') {
+      spherePart([0,.93,.12],[.34,.09,.16],hair);
+      spike([-.145,1.005,-.025],[.13,.25,.13],hair,-.08,-.28);
+      spike([-.035,1.035,-.015],[.13,.29,.13],hair,-.05,-.08);
+      spike([.075,1.025,-.02],[.13,.27,.13],hair,.03,.10);
+      spike([.17,.99,-.025],[.12,.22,.12],hair,.08,.26);
+    } else if (hairId === 'hair-curly') {
+      for (const curl of [
+        [-.20,.925,-.02],[-.12,1.015,-.015],[-.015,1.045,-.02],
+        [.10,1.015,-.02],[.20,.93,-.02],[-.17,.90,.12],[.16,.90,.12]
+      ]) spherePart(curl,[.145,.145,.145],hair);
+      spherePart([0,.90,.17],[.24,.105,.15],hair);
+    } else {
+      spherePart([0,.91,.17],[.32,.105,.15],hair);
+      spherePart([-.205,.87,.035],[.095,.14,.18],hair,-.05,-.08);
+      spherePart([.205,.87,.035],[.095,.14,.18],hair,.05,.08);
     }
 
-    // Accessories remain attached to the head and keep their own visual silhouettes.
-    const accessory=avatar.accessory||'accessory-none';
-    if(accessory==='accessory-headband'){
-      part([0,.88,0],[.55,.055,.47],accent);
-      part([0,.88,.25],[.55,.055,.022],accent);
-    }else if(accessory==='accessory-cap'){
-      part([0,1.055,-.015],[.56,.15,.47],accent);
-      part([0,.975,.255],[.54,.045,.23],dark);
-      part([0,.957,.26],[.29,.018,.08],accent);
-    }else if(accessory==='accessory-headphones'){
-      part([-.282,.76,0],[.075,.26,.30],dark);
-      part([.282,.76,0],[.075,.26,.30],dark);
-      part([-.29,.76,.018],[.082,.17,.24],accent);
-      part([.29,.76,.018],[.082,.17,.24],accent);
-      part([0,1.035,-.015],[.46,.045,.23],dark);
-    }else if(accessory==='accessory-halo'){
-      part([0,1.13,0],[.49,.035,.055],accent);
-      part([0,1.13,0],[.055,.035,.45],accent);
-      part([-.22,1.13,0],[.045,.035,.12],accent);
-      part([.22,1.13,0],[.045,.035,.12],accent);
+    // Classic face decal treatment: dark, flat eyes and a simple curved smile.
+    // Avoids the oversized white eyeballs that made the earlier face look toy-like.
+    if (faceId === 'face-cool') {
+      part([-.105,.80,.233],[.145,.073,.018],dark);
+      part([.105,.80,.233],[.145,.073,.018],dark);
+      part([0,.80,.246],[.04,.022,.012],accent);
+      part([-.105,.823,.23],[.15,.016,.014],hair);
+      part([.105,.823,.23],[.15,.016,.014],hair);
+    } else if (faceId === 'face-sleepy') {
+      part([-.105,.795,.232],[.075,.018,.014],dark);
+      part([.105,.795,.232],[.075,.018,.014],dark);
+    } else if (faceId === 'face-wink') {
+      spherePart([-.105,.795,.234],[.055,.068,.018],dark);
+      part([.105,.795,.234],[.07,.014,.014],dark);
+    } else {
+      spherePart([-.105,.80,.234],[.064,.078,.018],dark);
+      spherePart([.105,.80,.234],[.064,.078,.018],dark);
+      spherePart([-.119,.818,.246],[.014,.018,.008],white);
+      spherePart([.091,.818,.246],[.014,.018,.008],white);
+      part([-.105,.858,.231],[.082,.014,.012],hair);
+      part([.105,.858,.231],[.082,.014,.012],hair);
+      part([-.032,.666,.235],[.045,.012,.014],dark,-.12);
+      part([0,.657,.237],[.055,.012,.014],dark);
+      part([.032,.666,.235],[.045,.012,.014],dark,.12);
     }
 
+    // Accessories are attached directly to the head and stay visually simple.
+    if (accessory === 'accessory-headband') {
+      part([0,.91,.006],[.52,.045,.47],accent);
+      part([0,.91,.235],[.52,.045,.018],accent);
+    } else if (accessory === 'accessory-cap') {
+      hairCap([0,.91,-.006],[.59,.48,.54],accent);
+      part([0,.865,.235],[.48,.045,.23],dark);
+      part([0,.852,.25],[.30,.018,.07],accent);
+    } else if (accessory === 'accessory-headphones') {
+      part([-.246,.775,0],[.072,.22,.25],dark);
+      part([.246,.775,0],[.072,.22,.25],dark);
+      spherePart([-.26,.775,.015],[.085,.15,.19],accent);
+      spherePart([.26,.775,.015],[.085,.15,.19],accent);
+      part([0,1.015,-.012],[.38,.04,.16],dark);
+    } else if (accessory === 'accessory-halo') {
+      part([0,1.105,0],[.46,.025,.045],accent);
+      part([0,1.105,0],[.045,.025,.40],accent);
+      part([-.20,1.105,0],[.035,.025,.10],accent);
+      part([.20,1.105,0],[.035,.025,.10],accent);
+    }
   }
 }
