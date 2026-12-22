@@ -95,7 +95,7 @@
       <div>
         <p class="eyebrow">PORTAL CREATOR HUB</p>
         <h1>Creator dashboard</h1>
-        <p class="page-description">Manage your test Bytes wallet and request a review before your game is published.</p>
+        <p class="page-description">Manage your Bytes wallet, buy avatar items and request a review before your game is published.</p>
       </div>
       <button class="button button-quiet" id="refreshCreatorButton" type="button">Refresh</button>
     </div>
@@ -109,17 +109,11 @@
         <div class="bytes-balance" id="bytesBalance">— B</div>
         <p class="creator-muted" id="bytesStatus">Sign in to load your free beta credits.</p>
         <div class="creator-warning">Test credits only. Real-money purchases and cashouts are disabled.</div>
-        <form id="bytesSpendForm" class="creator-form">
-          <h3>Test a Byte purchase</h3>
-          <label for="bytesDeveloper">Developer username</label>
-          <input id="bytesDeveloper" name="developerUsername" maxlength="20" placeholder="Developer username" required>
-          <div class="creator-form-row">
-            <div><label for="bytesAmount">Amount (Bytes)</label><input id="bytesAmount" name="amount" type="number" min="1" max="1000000" step="1" value="10" required></div>
-            <div><label for="bytesDescription">What is it for?</label><input id="bytesDescription" name="description" maxlength="100" placeholder="Test item"></div>
-          </div>
-          <button class="button button-primary" type="submit">Spend test Bytes</button>
-          <p class="creator-muted" id="bytesSpendStatus" role="status" aria-live="polite"></p>
-        </form>
+        <div class="creator-form">
+          <h3>Spend your Bytes</h3>
+          <p class="creator-muted">Use Bytes to unlock avatar faces, hairstyles, outfits, pants and accessories. Purchased items stay in your account inventory.</p>
+          <button class="button button-primary" type="button" data-view="avatar">Open avatar shop</button>
+        </div>
         <div class="creator-ledger">
           <h3>Recent activity</h3>
           <div id="bytesLedger"><p class="creator-muted">No wallet activity loaded.</p></div>
@@ -204,7 +198,7 @@
           <div class="avatar-option-grid" id="avatarOptionGrid" aria-live="polite"></div>
         </div>
       </div>
-      <p class="avatar-marketplace-note">Free starter items are available now. Locked items can be previewed, but Bytes purchases and custom uploads are not active yet.</p>
+      <p class="avatar-marketplace-note">Preview any item for free. Buy locked items with Bytes, then equip and save them to your Portal account. Custom avatar uploads are not active yet.</p>
       <p class="avatar-status" id="avatarStatus" role="status" aria-live="polite"></p>
       <button class="button button-primary avatar-save-button" id="saveCharacterButton" type="button">Save character</button>
     </section>
