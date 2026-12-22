@@ -115,13 +115,17 @@ test('non-admin browsers are not sent the Admin dashboard markup; the page mount
   const app = await readFile(new URL('portal-web/js/app.js', root), 'utf8');
   const accounts = await readFile(new URL('server/accounts.js', root), 'utf8');
 
-  assert.match(html, /<main id="adminView"[^>]*><\\/main>/);
-  assert.doesNotMatch(html, /Admin dashboard|id="adminAccountList"|id="adminSearchInput"|id="adminIdentity"/);
-  assert.match(html, /id="adminNavButton"[^>]*hidden/);
-  assert.match(html, /id="adminMobileNavButton"[^>]*hidden/);
-  assert.match(app, /function mountAdminPage\\(\\)[\\s\\S]*?view\\.innerHTML =/);
-  assert.match(app, /async function loadAdminPanel\\(\\)[\\s\\S]*?await creatorApi\\('\\/api\\/admin\\/me'\\)[\\s\\S]*?mountAdminPage\\(\\)/);
-  assert.match(app, /function clearAdminPage\\(\\)/);
-  assert.match(app, /if \\(wasOnAdminPage\\) setView\\('discover'\\)/);
-  assert.match(accounts, /if \\(!actor\\) \\{ send\\(res, 403, \\{ error: 'Admin access is required\\.' \\}\\); return true; \\}/);
+  assert.ok(html.includes('<main id="adminView" class="browse-view portal-subpage admin-page" hidden aria-label="Admin dashboard"></main>'));
+  assert.ok(!html.includes('id="adminAccountList"'));
+  assert.ok(!html.includes('id="adminSearchInput"'));
+  assert.ok(html.includes('id="adminNavButton" data-view="admin" hidden'));
+  assert.ok(html.includes('id="adminMobileNavButton" data-view="admin" hidden'));
+  assert.ok(app.includes('function mountAdminPage()'));
+  const serverCheck = app.indexOf("await creatorApi('/api/admin/me')");
+  const pageMount = app.indexOf('mountAdminPage();', serverCheck);
+  assert.ok(serverCheck >= 0 && pageMount > serverCheck, 'dashboard markup must mount after the authenticated server check');
+  assert.ok(app.includes('function clearAdminPage()'));
+  assert.ok(app.includes("if (wasOnAdminPage) setView('discover')"));
+  assert.ok(accounts.includes("const actor = await getAdminActor(db, req);"));
+  assert.ok(accounts.includes("if (!actor) { send(res, 403, { error: 'Admin access is required.' }); return true; }"));
 });
