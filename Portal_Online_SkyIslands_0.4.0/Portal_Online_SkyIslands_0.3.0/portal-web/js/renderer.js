@@ -354,7 +354,7 @@ export class PortalRenderer {
     const gl = canvas.getContext('webgl', { alpha:false, antialias:true, powerPreference:'high-performance' })
       || canvas.getContext('experimental-webgl');
     if (!gl) throw new Error('This browser does not support WebGL. Try an updated version of Chrome, Edge or Safari.');
-    this.gl=gl; this.program=program(gl); this.cube=createMesh(gl,roundedCubeData()); this.avatarPart=createMesh(gl,roundedCubeData(.075,9)); this.avatarHead=createMesh(gl,roundedCubeData(.085,12)); this.avatarSphere=createMesh(gl,sphereData()); this.avatarHairCap=createMesh(gl,hairCapData()); this.avatarHairSpike=createMesh(gl,hairSpikeData()); this.avatarHairLock=createMesh(gl,hairLockData()); this.avatarHaloRing=createMesh(gl,haloRingData()); this.grid=createMesh(gl,lineData(),gl.LINES);
+    this.gl=gl; this.program=program(gl); this.cube=createMesh(gl,roundedCubeData()); this.avatarPart=createMesh(gl,roundedCubeData(.075,9)); this.avatarHead=createMesh(gl,sphereData(28,36)); this.avatarSphere=createMesh(gl,sphereData()); this.avatarHairCap=createMesh(gl,hairCapData()); this.avatarHairSpike=createMesh(gl,hairSpikeData()); this.avatarHairLock=createMesh(gl,hairLockData()); this.avatarHaloRing=createMesh(gl,haloRingData()); this.grid=createMesh(gl,lineData(),gl.LINES);
     this.terrainCache=new WeakMap();
     this.cameraEye=null; this.cameraTarget=null;
     this.cameraVelocity=[0,0,0]; this.cameraTargetVelocity=[0,0,0];
@@ -615,7 +615,7 @@ export class PortalRenderer {
     // Proportions follow the familiar Roblox R15 block rig: smaller square head,
     // broad upper/lower torso, separated upper/lower arms and legs, and feet.
     part([0,.53,0],[.16,.14,.16],skin);                         // Neck
-    headPart([0,.785,.005],[.50,.46,.43],skin,headTilt);       // Head
+    headPart([0,.785,.005],[.48,.48,.48],skin,headTilt);       // Smooth spherical head
     part([0,.305,0],[.57,.39,.335],shirt,bodyPitch);            // Upper torso
     part([0,.015,0],[.535,.23,.315],shirt,bodyPitch*.65);       // Lower torso
     part([0,-.12,0],[.525,.075,.305],pants);                    // Waist
@@ -719,29 +719,34 @@ export class PortalRenderer {
       hairLock([.015,.965,.274],[.20,.16,.10],.02);
     }
 
-    // Face sits directly on the front plane of the head: two simple dark eyes,
-    // small brows and a smooth curved smile. No protruding nose or white eyeballs.
+    // Face details follow the spherical surface so they do not float or sink into it.
+    const headRadius = .24;
+    const faceZ = (x, y, lift = .004) => {
+      const dx = x * x;
+      const dy = (y - .785) * (y - .785);
+      const surface = Math.sqrt(Math.max(.004, headRadius * headRadius - dx - dy));
+      return .005 + surface + lift;
+    };
     const eyeY = .805;
-    const eyeZ = .223;
     if (faceId === 'face-cool') {
-      part([-.105,.805,eyeZ],[.15,.064,.016],dark);
-      part([.105,.805,eyeZ],[.15,.064,.016],dark);
-      part([0,.805,eyeZ+.012],[.035,.015,.008],accent);
+      part([-.105,.805,faceZ(-.105,.805,.012)],[.15,.064,.024],dark);
+      part([.105,.805,faceZ(.105,.805,.012)],[.15,.064,.024],dark);
+      part([0,.805,faceZ(0,.805,.02)],[.035,.015,.012],accent);
     } else if (faceId === 'face-sleepy') {
-      part([-.105,.805,eyeZ],[.074,.014,.014],dark);
-      part([.105,.805,eyeZ],[.074,.014,.014],dark);
+      part([-.105,.805,faceZ(-.105,.805,.008)],[.074,.014,.02],dark);
+      part([.105,.805,faceZ(.105,.805,.008)],[.074,.014,.02],dark);
     } else if (faceId === 'face-wink') {
-      spherePart([-.105,eyeY,eyeZ],[.042,.055,.014],dark);
+      spherePart([-.105,eyeY,faceZ(-.105,eyeY,.004)],[.042,.055,.018],dark);
       part([.105,eyeY,eyeZ],[.075,.012,.014],dark);
     } else {
       spherePart([-.105,eyeY,eyeZ],[.042,.055,.014],dark);
-      spherePart([.105,eyeY,eyeZ],[.042,.055,.014],dark);
-      part([-.105,.858,.222],[.074,.012,.012],hair);
-      part([.105,.858,.222],[.074,.012,.012],hair);
+      spherePart([.105,eyeY,faceZ(.105,eyeY,.004)],[.042,.055,.018],dark);
+      part([-.105,.858,faceZ(-.105,.858,.008)],[.074,.012,.018],hair);
+      part([.105,.858,faceZ(.105,.858,.008)],[.074,.012,.018],hair);
       // Five tiny rounded marks form a restrained U-shaped smile.
       for (const point of [
         [-.040,.680],[-.022,.668],[0,.663],[.022,.668],[.040,.680]
-      ]) spherePart([point[0],point[1],.223],[.014,.012,.009],dark);
+      ]) spherePart([point[0],point[1],faceZ(point[0],point[1],.004)],[.014,.012,.014],dark);
     }
 
     // Accessories are mounted above the fitted hair rather than through the skull.
