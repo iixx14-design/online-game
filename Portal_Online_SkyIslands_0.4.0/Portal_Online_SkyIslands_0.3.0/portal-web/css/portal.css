@@ -733,3 +733,51 @@ code { color:#c8baff; }
   .admin-account-actions { justify-content:flex-start; }
   .admin-account-actions .button { flex:1 1 40%; }
 }
+
+
+/* Mobile-first polish for Portal's account admin tools and flight powers */
+.admin-page { min-width:0; }
+.admin-page .page-heading { align-items:flex-start; }
+.admin-page .page-heading > div { min-width:0; }
+.admin-search-row { min-width:0; }
+.admin-search-row input { min-width:0; width:100%; min-height:46px; }
+.admin-account-row { min-width:0; }
+.admin-account-actions .button { min-width:0; white-space:normal; line-height:1.2; }
+.admin-fly-touch-controls { position:absolute; right:max(28px,env(safe-area-inset-right)); bottom:max(130px,calc(118px + env(safe-area-inset-bottom))); z-index:12; display:flex; flex-direction:column; gap:8px; pointer-events:none; }
+.admin-fly-touch-controls[hidden], #adminMobileNavButton[hidden], #adminNavButton[hidden] { display:none !important; }
+.admin-fly-touch-button { width:68px; min-height:48px; border:1px solid rgba(255,255,255,.72); border-radius:14px; background:rgba(35,43,66,.88); color:#fff; font-size:11px; font-weight:900; letter-spacing:.08em; pointer-events:auto; touch-action:none; box-shadow:0 6px 22px rgba(0,0,0,.25); backdrop-filter:blur(8px); }
+.admin-fly-touch-button:active { transform:scale(.95); background:rgba(115,82,225,.96); }
+.admin-fly-touch-button:focus-visible { outline:2px solid #c5b5ff; outline-offset:3px; }
+
+@media (max-width:640px) {
+  .mobile-nav { gap:0; overflow-x:auto; overflow-y:hidden; scrollbar-width:none; }
+  .mobile-nav::-webkit-scrollbar { display:none; }
+  .mobile-nav-item { flex:1 1 0; min-width:0; padding:5px 2px; gap:3px; white-space:nowrap; font-size:clamp(7px,2.35vw,9px); }
+  .mobile-nav-item span { font-size:17px; }
+  .admin-page .page-heading { gap:9px; }
+  .admin-page .page-heading h1 { font-size:clamp(25px,7vw,34px); }
+  .admin-panel { padding:15px; }
+  .admin-search-row { gap:8px; }
+  .admin-search-row .button { width:100%; min-height:44px; }
+  .admin-account-row { display:grid; grid-template-columns:minmax(0,1fr); gap:12px; padding:14px; }
+  .admin-account-details { overflow-wrap:anywhere; }
+  .admin-account-actions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+  .admin-account-actions .button { width:100%; min-height:44px; padding:7px 8px; font-size:11px; overflow-wrap:anywhere; }
+  .admin-privacy-note { font-size:12px; }
+  .admin-game-controls { padding:12px; }
+  .admin-game-actions { align-items:stretch; }
+  .admin-game-actions .button { min-height:46px; }
+  .admin-fly-touch-controls { right:max(22px,env(safe-area-inset-right)); bottom:max(132px,calc(118px + env(safe-area-inset-bottom))); }
+}
+
+@media (max-width:380px) {
+  .mobile-nav-item { font-size:7px; }
+  .mobile-nav-item span { font-size:16px; }
+  .admin-account-actions { grid-template-columns:1fr 1fr; }
+  .admin-account-actions .button { font-size:10px; }
+  .admin-fly-touch-button { width:60px; min-height:46px; }
+}
+
+@media (pointer:coarse) {
+  .admin-fly-touch-controls { display:flex; }
+}
