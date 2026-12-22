@@ -181,18 +181,9 @@
     <section class="avatar-card avatar-page-card" aria-labelledby="avatarTitle">
       <div class="avatar-builder-layout">
         <div class="avatar-preview-column">
-          <div class="avatar-preview" id="avatarPreview" aria-label="Live character preview">
-            <div class="avatar-figure avatar-r15-figure">
-              <div class="avatar-hair"></div>
-              <div class="avatar-head"><span class="avatar-eye avatar-eye-left"></span><span class="avatar-eye avatar-eye-right"></span><span class="avatar-mouth"></span></div>
-              <div class="avatar-upper-torso"></div>
-              <div class="avatar-lower-torso"></div>
-              <div class="avatar-limb avatar-arm avatar-arm-left"><i class="avatar-upper-arm"></i><i class="avatar-lower-arm"></i><i class="avatar-hand"></i></div>
-              <div class="avatar-limb avatar-arm avatar-arm-right"><i class="avatar-upper-arm"></i><i class="avatar-lower-arm"></i><i class="avatar-hand"></i></div>
-              <div class="avatar-limb avatar-leg avatar-leg-left"><i class="avatar-upper-leg"></i><i class="avatar-lower-leg"></i><i class="avatar-foot"></i></div>
-              <div class="avatar-limb avatar-leg avatar-leg-right"><i class="avatar-upper-leg"></i><i class="avatar-lower-leg"></i><i class="avatar-foot"></i></div>
-              <div class="avatar-accessory"></div>
-            </div>
+          <div class="avatar-preview" id="avatarPreview">
+            <canvas class="avatar-preview-canvas" id="avatarPreviewCanvas" aria-label="Interactive 3D preview of your Portal character" role="img"></canvas>
+            <span class="avatar-preview-hint">DRAG TO ROTATE</span>
           </div>
           <p class="avatar-preview-caption" id="avatarPreviewCaption">Classic Smile · Short Hair · Portal Tee · Classic Pants · None</p>
         </div>

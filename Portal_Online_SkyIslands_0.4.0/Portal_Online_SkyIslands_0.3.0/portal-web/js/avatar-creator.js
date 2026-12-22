@@ -1,3 +1,5 @@
+import { PortalRenderer } from './renderer.js';
+
 const $ = (selector) => document.querySelector(selector);
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const DEFAULTS = Object.freeze({
@@ -117,12 +119,54 @@ export function initAvatarCreator({ getToken, onAvatarChanged = () => {}, onByte
   const tabs = $('#avatarSlotTabs');
   const options = $('#avatarOptionGrid');
   const preview = $('#avatarPreview');
+  const previewCanvas = $('#avatarPreviewCanvas');
   const saveButton = $('#saveCharacterButton');
   let catalog = null;
   let selections = { ...DEFAULTS };
   let savedSelections = null;
   let activeCategory = 'face';
   let busy = false;
+  let previewRenderer = null;
+  let previewFrame = 0;
+  let previewLastTime = 0;
+  let previewYaw = -.16;
+  let previewDragging = false;
+  let previewLastPointerX = 0;
+
+  function ensurePreviewRenderer() {
+    if (previewRenderer || !previewCanvas) return previewRenderer;
+    try {
+      previewRenderer = new PortalRenderer(previewCanvas);
+    } catch (error) {
+      setStatus(error.message || 'The 3D character preview could not start.', 'error');
+    }
+    return previewRenderer;
+  }
+
+  function drawPreviewFrame(now) {
+    previewFrame = 0;
+    if (modal.hidden || document.hidden) return;
+    const renderer = ensurePreviewRenderer();
+    if (renderer) {
+      const dt = previewLastTime ? Math.min((now - previewLastTime) / 1000, .05) : 1 / 60;
+      renderer.renderAvatarPreview(selections, previewYaw, dt);
+      previewLastTime = now;
+    }
+    previewFrame = requestAnimationFrame(drawPreviewFrame);
+  }
+
+  function startPreview() {
+    if (!previewFrame) {
+      previewLastTime = 0;
+      previewFrame = requestAnimationFrame(drawPreviewFrame);
+    }
+  }
+
+  function stopPreview() {
+    if (previewFrame) cancelAnimationFrame(previewFrame);
+    previewFrame = 0;
+    previewLastTime = 0;
+  }
   let ownedItemIds = new Set();
 
   function isItemUnlocked(item) {
@@ -318,18 +362,6 @@ export function initAvatarCreator({ getToken, onAvatarChanged = () => {}, onByte
     for (const category of Object.keys(DEFAULTS)) {
       selected[category] = catalog.items.find((item) => item.id === selections[category]) || null;
     }
-    preview.style.setProperty('--skin-color', selected.face?.color || '#D9A780');
-    preview.style.setProperty('--hair-color', selected.hair?.color || '#30263B');
-    preview.style.setProperty('--shirt-color', selected.torso?.color || '#735BEE');
-    preview.style.setProperty('--pants-color', selected.pants?.color || '#29344D');
-    preview.style.setProperty('--accessory-color', selected.accessory?.color || '#000000');
-    preview.style.setProperty('--torso-secondary', selected.torso?.secondaryColor || '#5ADCEB');
-    preview.style.setProperty('--pants-secondary', selected.pants?.secondaryColor || '#8D9A73');
-    preview.dataset.faceStyle = selected.face?.style || 'smile';
-    preview.dataset.hairStyle = selected.hair?.style || 'short';
-    preview.dataset.torsoStyle = selected.torso?.style || 'tee';
-    preview.dataset.pantsStyle = selected.pants?.style || 'classic';
-    preview.dataset.accessoryStyle = selected.accessory?.style || 'none';
     const name = Object.values(selected).filter(Boolean).map((item) => item.name).join(' · ');
     $('#avatarPreviewCaption').textContent = name;
     renderSaveState();
@@ -337,6 +369,7 @@ export function initAvatarCreator({ getToken, onAvatarChanged = () => {}, onByte
 
   async function open({ refreshProfile = true } = {}) {
     modal.hidden = false;
+    startPreview();
     setStatus('Loading your character creator…');
     try {
       await ensureCatalog();
@@ -356,6 +389,7 @@ export function initAvatarCreator({ getToken, onAvatarChanged = () => {}, onByte
 
   function close() {
     modal.hidden = true;
+    stopPreview();
     if (savedSelections) selections = { ...savedSelections };
     else selections = { ...DEFAULTS };
     renderOptions();
@@ -407,6 +441,30 @@ export function initAvatarCreator({ getToken, onAvatarChanged = () => {}, onByte
   $('#closeAvatarButton').addEventListener('click', close);
   document.querySelectorAll('[data-close-avatar]').forEach((el) => el.addEventListener('click', close));
   saveButton.addEventListener('click', save);
+  previewCanvas?.addEventListener('pointerdown', (event) => {
+    previewDragging = true;
+    previewLastPointerX = event.clientX;
+    previewCanvas.setPointerCapture?.(event.pointerId);
+    previewCanvas.classList.add('is-dragging');
+  });
+  previewCanvas?.addEventListener('pointermove', (event) => {
+    if (!previewDragging) return;
+    const movement = event.clientX - previewLastPointerX;
+    previewLastPointerX = event.clientX;
+    previewYaw += movement * .012;
+  });
+  const endPreviewDrag = () => {
+    previewDragging = false;
+    previewCanvas?.classList.remove('is-dragging');
+  };
+  previewCanvas?.addEventListener('pointerup', endPreviewDrag);
+  previewCanvas?.addEventListener('pointercancel', endPreviewDrag);
+  previewCanvas?.addEventListener('lostpointercapture', endPreviewDrag);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) stopPreview();
+    else if (!modal.hidden) startPreview();
+  });
+
   modal.addEventListener('keydown', (event) => {
     if (event.key === 'Escape') close();
   });

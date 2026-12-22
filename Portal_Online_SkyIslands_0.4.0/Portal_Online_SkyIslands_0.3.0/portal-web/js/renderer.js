@@ -278,7 +278,7 @@ export class PortalRenderer {
     const gl = canvas.getContext('webgl', { alpha:false, antialias:true, powerPreference:'high-performance' })
       || canvas.getContext('experimental-webgl');
     if (!gl) throw new Error('This browser does not support WebGL. Try an updated version of Chrome, Edge or Safari.');
-    this.gl=gl; this.program=program(gl); this.cube=createMesh(gl,roundedCubeData()); this.avatarPart=createMesh(gl,roundedCubeData(.105,10)); this.avatarSphere=createMesh(gl,sphereData()); this.avatarHairCap=createMesh(gl,hairCapData()); this.avatarHairSpike=createMesh(gl,hairSpikeData()); this.grid=createMesh(gl,lineData(),gl.LINES);
+    this.gl=gl; this.program=program(gl); this.cube=createMesh(gl,roundedCubeData()); this.avatarPart=createMesh(gl,roundedCubeData(.075,9)); this.avatarHead=createMesh(gl,roundedCubeData(.045,9)); this.avatarSphere=createMesh(gl,sphereData()); this.avatarHairCap=createMesh(gl,hairCapData()); this.avatarHairSpike=createMesh(gl,hairSpikeData()); this.grid=createMesh(gl,lineData(),gl.LINES);
     this.terrainCache=new WeakMap();
     this.cameraEye=null; this.cameraTarget=null;
     this.cameraVelocity=[0,0,0]; this.cameraTargetVelocity=[0,0,0];
@@ -383,6 +383,31 @@ export class PortalRenderer {
       }
     }
   }
+  renderAvatarPreview(avatar, yaw = 0, dt = 1 / 60) {
+    this.resize();
+    const gl = this.gl;
+    const width = this.canvas.width;
+    const height = this.canvas.height;
+    const delta = Math.max(1/240,Math.min(Number(dt)||1/60,.05));
+    gl.clearColor(.105,.125,.19,1);
+    gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+    gl.useProgram(this.program.handle);
+
+    const target = [0,.12,0];
+    const eye = [1.05,.92,3.05];
+    const view = lookAt(mat4(),eye,target,[0,1,0]);
+    const projection = perspective(mat4(),34*Math.PI/180,width/Math.max(1,height),.08,60);
+    const vp = multiply(mat4(),projection,view);
+    gl.uniform3fv(this.program.camera,eye);
+
+    // Low, dark display plinth anchors the model without adding fake body shapes.
+    this.draw(this.avatarSphere || this.cube,vp,
+      this.modelFor([0,-.875,0],[0,0,0],[.66,.035,.43]),[.075,.09,.14,1]);
+    this.drawAvatar(vp,{
+      position:[0,0,0],facingYaw:Number(yaw)||0,yaw:Number(yaw)||0,
+      grounded:true,avatar:avatar||{}
+    },0,'avatar-editor-preview',delta);
+  }
   avatarMotionFor(key, player, dt) {
     const delta = Math.max(1 / 240, Math.min(Number(dt) || 1 / 60, .05));
     const position = [Number(player.position[0]) || 0, Number(player.position[1]) || 0, Number(player.position[2]) || 0];
@@ -485,6 +510,8 @@ export class PortalRenderer {
     };
     const part = (offset,size,paint,rotationX=0,rotationZ=0) =>
       drawPart(this.avatarPart || this.cube,offset,size,paint,rotationX,rotationZ);
+    const headPart = (offset,size,paint,rotationX=0,rotationZ=0) =>
+      drawPart(this.avatarHead || this.avatarPart || this.cube,offset,size,paint,rotationX,rotationZ);
     const spherePart = (offset,size,paint,rotationX=0,rotationZ=0) =>
       drawPart(this.avatarSphere || this.avatarPart || this.cube,offset,size,paint,rotationX,rotationZ);
     const hairCap = (offset,size,paint) =>
@@ -510,7 +537,7 @@ export class PortalRenderer {
     // Proportions follow the familiar Roblox R15 block rig: smaller square head,
     // broad upper/lower torso, separated upper/lower arms and legs, and feet.
     part([0,.53,0],[.16,.14,.16],skin);                         // Neck
-    part([0,.785,.005],[.47,.46,.445],skin,headTilt);           // Head
+    headPart([0,.785,.005],[.49,.48,.46],skin,headTilt);       // Head
     part([0,.305,0],[.57,.39,.335],shirt,bodyPitch);            // Upper torso
     part([0,.015,0],[.535,.23,.315],shirt,bodyPitch*.65);       // Lower torso
     part([0,-.12,0],[.525,.075,.305],pants);                    // Waist
@@ -581,75 +608,83 @@ export class PortalRenderer {
       part([.18,-.34,.13],[.022,.35,.018],accent);
     }
 
-    // A fitted hair cap creates a single clean silhouette; individual styles add
-    // mesh locks, soft curls or tapered spikes instead of stacked box tufts.
-    hairCap([0,.885,-.006],[.56,.43,.51],hair);
+    // Hair cap hugs the crown and sits low enough to meet the forehead.
+    // The styles use broad shaped locks instead of a separate round helmet.
+    hairCap([0,.925,-.012],[.525,.405,.49],hair);
+    const sideLock = (side, y=.835, depth=.02) =>
+      spherePart([side*.222,y,depth],[.105,.19,.255],hair);
     if (hairId === 'hair-swept' || hairId === 'hair-swept-starter') {
-      spherePart([-.045,.905,.18],[.39,.13,.18],hair,-.04,-.16);
-      spherePart([-.19,.855,.075],[.105,.18,.20],hair,-.07,-.10);
+      // Swept fringe runs diagonally across the forehead, with a longer temple lock.
+      spherePart([-.055,.925,.198],[.405,.145,.16],hair,-.055,-.19);
+      spherePart([-.205,.855,.10],[.12,.19,.22],hair,-.04,-.12);
+      sideLock(1,.83,-.015);
     } else if (hairId === 'hair-spiky') {
-      spherePart([0,.93,.12],[.34,.09,.16],hair);
-      spike([-.145,1.005,-.025],[.13,.25,.13],hair,-.08,-.28);
-      spike([-.035,1.035,-.015],[.13,.29,.13],hair,-.05,-.08);
-      spike([.075,1.025,-.02],[.13,.27,.13],hair,.03,.10);
-      spike([.17,.99,-.025],[.12,.22,.12],hair,.08,.26);
+      spherePart([0,.915,.17],[.34,.105,.15],hair);
+      spike([-.145,1.012,-.025],[.13,.235,.13],hair,-.08,-.28);
+      spike([-.035,1.045,-.02],[.13,.27,.13],hair,-.05,-.08);
+      spike([.075,1.035,-.02],[.13,.25,.13],hair,.03,.10);
+      spike([.17,1.00,-.025],[.12,.205,.12],hair,.08,.26);
+      sideLock(-1,.83,.005);
+      sideLock(1,.83,.005);
     } else if (hairId === 'hair-curly') {
       for (const curl of [
-        [-.20,.925,-.02],[-.12,1.015,-.015],[-.015,1.045,-.02],
-        [.10,1.015,-.02],[.20,.93,-.02],[-.17,.90,.12],[.16,.90,.12]
-      ]) spherePart(curl,[.145,.145,.145],hair);
-      spherePart([0,.90,.17],[.24,.105,.15],hair);
+        [-.205,.93,-.02],[-.145,1.005,-.015],[-.055,1.04,-.02],
+        [.055,1.04,-.02],[.145,1.005,-.015],[.205,.93,-.02],
+        [-.19,.875,.145],[.19,.875,.145]
+      ]) spherePart(curl,[.135,.145,.14],hair);
+      spherePart([0,.90,.175],[.245,.105,.14],hair);
     } else {
-      spherePart([0,.91,.17],[.32,.105,.15],hair);
-      spherePart([-.205,.87,.035],[.095,.14,.18],hair,-.05,-.08);
-      spherePart([.205,.87,.035],[.095,.14,.18],hair,.05,.08);
+      // Short hair: compact fringe, clean temple coverage and no oversized cap lobes.
+      spherePart([0,.905,.19],[.32,.105,.13],hair);
+      spherePart([-.205,.855,.09],[.095,.15,.20],hair);
+      spherePart([.205,.855,.09],[.095,.15,.20],hair);
     }
 
-    // Classic face decal treatment: dark, flat eyes and a simple curved smile.
-    // Avoids the oversized white eyeballs that made the earlier face look toy-like.
+    // Face sits directly on the front plane of the head: two simple dark eyes,
+    // small brows and a smooth curved smile. No protruding nose or white eyeballs.
+    const eyeY = .805;
+    const eyeZ = .238;
     if (faceId === 'face-cool') {
-      part([-.105,.80,.233],[.145,.073,.018],dark);
-      part([.105,.80,.233],[.145,.073,.018],dark);
-      part([0,.80,.246],[.04,.022,.012],accent);
-      part([-.105,.823,.23],[.15,.016,.014],hair);
-      part([.105,.823,.23],[.15,.016,.014],hair);
+      part([-.105,.805,eyeZ],[.15,.064,.016],dark);
+      part([.105,.805,eyeZ],[.15,.064,.016],dark);
+      part([0,.805,eyeZ+.012],[.035,.015,.008],accent);
     } else if (faceId === 'face-sleepy') {
-      part([-.105,.795,.232],[.075,.018,.014],dark);
-      part([.105,.795,.232],[.075,.018,.014],dark);
+      part([-.105,.805,eyeZ],[.074,.014,.014],dark);
+      part([.105,.805,eyeZ],[.074,.014,.014],dark);
     } else if (faceId === 'face-wink') {
-      spherePart([-.105,.795,.234],[.055,.068,.018],dark);
-      part([.105,.795,.234],[.07,.014,.014],dark);
+      spherePart([-.105,eyeY,eyeZ],[.042,.055,.014],dark);
+      part([.105,eyeY,eyeZ],[.075,.012,.014],dark);
     } else {
-      spherePart([-.105,.80,.234],[.064,.078,.018],dark);
-      spherePart([.105,.80,.234],[.064,.078,.018],dark);
-      spherePart([-.119,.818,.246],[.014,.018,.008],white);
-      spherePart([.091,.818,.246],[.014,.018,.008],white);
-      part([-.105,.858,.231],[.082,.014,.012],hair);
-      part([.105,.858,.231],[.082,.014,.012],hair);
-      part([-.032,.666,.235],[.045,.012,.014],dark,-.12);
-      part([0,.657,.237],[.055,.012,.014],dark);
-      part([.032,.666,.235],[.045,.012,.014],dark,.12);
+      spherePart([-.105,eyeY,eyeZ],[.042,.055,.014],dark);
+      spherePart([.105,eyeY,eyeZ],[.042,.055,.014],dark);
+      part([-.105,.858,.235],[.074,.012,.012],hair);
+      part([.105,.858,.235],[.074,.012,.012],hair);
+      // Five tiny rounded marks form a restrained U-shaped smile.
+      for (const point of [
+        [-.040,.680],[-.022,.668],[0,.663],[.022,.668],[.040,.680]
+      ]) spherePart([point[0],point[1],.238],[.014,.012,.009],dark);
     }
 
-    // Accessories are attached directly to the head and stay visually simple.
+    // Accessories are mounted above the fitted hair rather than replacing it.
     if (accessory === 'accessory-headband') {
-      part([0,.91,.006],[.52,.045,.47],accent);
-      part([0,.91,.235],[.52,.045,.018],accent);
+      part([0,.925,-.01],[.515,.035,.46],accent);
+      part([0,.925,.222],[.515,.035,.018],accent);
     } else if (accessory === 'accessory-cap') {
-      hairCap([0,.91,-.006],[.59,.48,.54],accent);
-      part([0,.865,.235],[.48,.045,.23],dark);
-      part([0,.852,.25],[.30,.018,.07],accent);
+      hairCap([0,.945,-.012],[.565,.445,.525],accent);
+      part([0,.885,.225],[.47,.035,.20],dark);
+      part([0,.870,.235],[.28,.014,.06],accent);
     } else if (accessory === 'accessory-headphones') {
-      part([-.246,.775,0],[.072,.22,.25],dark);
-      part([.246,.775,0],[.072,.22,.25],dark);
-      spherePart([-.26,.775,.015],[.085,.15,.19],accent);
-      spherePart([.26,.775,.015],[.085,.15,.19],accent);
-      part([0,1.015,-.012],[.38,.04,.16],dark);
+      part([-.255,.78,0],[.062,.22,.23],dark);
+      part([.255,.78,0],[.062,.22,.23],dark);
+      spherePart([-.265,.78,.014],[.072,.14,.17],accent);
+      spherePart([.265,.78,.014],[.072,.14,.17],accent);
+      part([0,1.025,-.012],[.39,.035,.15],dark);
     } else if (accessory === 'accessory-halo') {
-      part([0,1.105,0],[.46,.025,.045],accent);
-      part([0,1.105,0],[.045,.025,.40],accent);
-      part([-.20,1.105,0],[.035,.025,.10],accent);
-      part([.20,1.105,0],[.035,.025,.10],accent);
+      part([0,1.11,0],[.45,.022,.04],accent);
+      part([0,1.11,0],[.04,.022,.39],accent);
+      part([-.195,1.11,0],[.03,.022,.095],accent);
+      part([.195,1.11,0],[.03,.022,.095],accent);
     }
+
   }
 }

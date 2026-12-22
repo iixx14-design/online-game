@@ -165,7 +165,7 @@ test('Render Portal Player keeps its touch controls and mobile account layout', 
 
 test('Portal PWA cache is versioned for the account and mobile player update', async () => {
   const sw = await readFile(new URL('../portal-web/service-worker.js', import.meta.url), 'utf8');
-  assert.match(sw, /portal-online-play-0\.6\.3/);
+  assert.match(sw, /portal-online-play-0\.6\.4/);
 });
 
 
@@ -223,19 +223,21 @@ test('Portal camera supports smoothed R15 orbit, wheel zoom, touch pinch and zoo
   assert.match(renderer, /smoothDampVector\(this\.cameraEye/);
   assert.match(renderer, /this\.cameraDistanceCurrent/);
   assert.match(renderer, /R15 silhouette: head, neck/);
-  assert.match(sw, /portal-online-play-0\.6\.3/);
+  assert.match(sw, /portal-online-play-0\.6\.4/);
 });
 
-test('creator preview itself uses separated R15-style limbs and torso segments', async () => {
+test('avatar editor preview uses the same interactive WebGL renderer as the live game', async () => {
   const html = await readFile(new URL('../portal-web/index.html', import.meta.url), 'utf8');
-  assert.match(html, /avatar-upper-torso/);
-  assert.match(html, /avatar-lower-torso/);
-  assert.match(html, /avatar-upper-arm/);
-  assert.match(html, /avatar-lower-arm/);
-  assert.match(html, /avatar-hand/);
-  assert.match(html, /avatar-upper-leg/);
-  assert.match(html, /avatar-lower-leg/);
-  assert.match(html, /avatar-foot/);
+  const creator = await readFile(new URL('../portal-web/js/avatar-creator.js', import.meta.url), 'utf8');
+  const renderer = await readFile(new URL('../portal-web/js/renderer.js', import.meta.url), 'utf8');
+  const css = await readFile(new URL('../portal-web/css/portal.css', import.meta.url), 'utf8');
+  assert.match(html, /id="avatarPreviewCanvas"/);
+  assert.match(creator, /new PortalRenderer\(previewCanvas\)/);
+  assert.match(creator, /renderAvatarPreview\(selections, previewYaw, dt\)/);
+  assert.match(creator, /pointermove/);
+  assert.match(renderer, /renderAvatarPreview\(avatar, yaw = 0, dt = 1 \/ 60\)/);
+  assert.match(css, /avatar-preview-canvas/);
+  assert.match(css, /DRAG TO ROTATE/);
 });
 
 test('camera reset restores zoom and smoothed orbit state', async () => {
@@ -272,7 +274,7 @@ test('Portal mobile install is configured as a home-screen app on iOS and Androi
   assert.ok(manifest.display_override.includes('standalone'));
   assert.match(css, /\.player-toolbar \{ height:54px;/);
   assert.match(css, /\.jump-button \{ width:68px;/);
-  assert.match(sw, /portal-online-play-0\.6\.3/);
+  assert.match(sw, /portal-online-play-0\.6\.4/);
 });
 
 test('Portal logo uses a deep navy pixel frame and a purple pixel swirl', async () => {
@@ -408,7 +410,7 @@ test('Portal in-game Chat is a separate toolbar action and opens its own mobile-
   assert.ok(css.includes('.game-chat-card'));
   assert.ok(css.includes('height:48px;min-width:0;font-size:16px'));
   assert.ok(css.includes('env(safe-area-inset-bottom)'));
-  assert.match(sw, /portal-online-play-0\.6\.3/);
+  assert.match(sw, /portal-online-play-0\.6\.4/);
 });
 
 
@@ -459,7 +461,7 @@ test('Portal admin controls work on touchscreens and the mobile navigation fits 
   assert.match(css, /\.admin-fly-touch-controls\[hidden\]/);
   assert.match(css, /grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
   assert.match(css, /\.mobile-nav-item \{ flex:1 1 0; min-width:0/);
-  assert.match(sw, /portal-online-play-0\.6\.3/);
+  assert.match(sw, /portal-online-play-0\.6\.4/);
 });
 
 
@@ -496,7 +498,7 @@ test('Portal avatars smoothly transition between idle, walking, jumping, flying 
   assert.match(css, /portalAvatarPreviewIdle/);
   assert.match(css, /portalAvatarLeftArm/);
   assert.match(css, /prefers-reduced-motion/);
-  assert.match(sw, /portal-online-play-0\.6\.3/);
+  assert.match(sw, /portal-online-play-0\.6\.4/);
 });
 
 
@@ -517,5 +519,17 @@ test('Portal avatar uses smooth rounded R15 parts, a shaped hair cap, tapered ha
   assert.match(renderer, /Avoids the oversized white eyeballs/);
   assert.match(renderer, /tapered spikes instead of stacked box tufts/);
   assert.match(css, /Roblox-style avatar presentation/);
-  assert.match(sw, /portal-online-play-0\.6\.3/);
+  assert.match(sw, /portal-online-play-0\.6\.4/);
+});
+
+
+test('avatar head mesh has restrained bevels and hair styles use fitted strands around a shared scalp', async () => {
+  const renderer = await readFile(new URL('../portal-web/js/renderer.js', import.meta.url), 'utf8');
+  assert.match(renderer, /avatarHead=createMesh\\(gl,roundedCubeData\\(\\.045,9\\)\\)/);
+  assert.match(renderer, /headPart\\(\\[0,\\.785,\\.005\\],\\[\\.49,\\.48,\\.46\\],skin/);
+  assert.match(renderer, /hairCap\\(\\[0,\\.925,-\\.012\\],\\[\\.525,\\.405,\\.49\\],hair\\)/);
+  assert.match(renderer, /Short hair: compact fringe, clean temple coverage/);
+  assert.match(renderer, /Swept fringe runs diagonally across the forehead/);
+  assert.match(renderer, /Five tiny rounded marks form a restrained U-shaped smile/);
+  assert.match(renderer, /renderAvatarPreview\\(avatar, yaw = 0, dt = 1 \\/ 60\\)/);
 });
