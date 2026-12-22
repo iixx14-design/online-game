@@ -262,6 +262,40 @@ function hairLockData(radialSegments = 12) {
   return new Float32Array(data);
 }
 
+function haloRingData(ringSegments = 40, tubeSegments = 12) {
+  const data = [];
+  const majorRadius = .5;
+  const tubeRadius = .065;
+  const point = (ring, tube) => {
+    const around = ring / ringSegments * Math.PI * 2;
+    const aroundTube = tube / tubeSegments * Math.PI * 2;
+    const radial = majorRadius + Math.cos(aroundTube) * tubeRadius;
+    const normal = [
+      Math.cos(aroundTube) * Math.cos(around),
+      Math.sin(aroundTube),
+      Math.cos(aroundTube) * Math.sin(around)
+    ];
+    return [
+      radial * Math.cos(around),
+      tubeRadius * Math.sin(aroundTube),
+      radial * Math.sin(around),
+      ...normal
+    ];
+  };
+  const triangle = (a, b, c) => data.push(...a, ...b, ...c);
+  for (let ring = 0; ring < ringSegments; ring++) {
+    for (let tube = 0; tube < tubeSegments; tube++) {
+      const a = point(ring, tube);
+      const b = point(ring + 1, tube);
+      const c = point(ring + 1, tube + 1);
+      const d = point(ring, tube + 1);
+      triangle(a, b, c);
+      triangle(a, c, d);
+    }
+  }
+  return new Float32Array(data);
+}
+
 function smoothDampVector(current, target, velocity, smoothTime, deltaTime) {
   const omega = 2 / Math.max(.025, smoothTime);
   const x = omega * deltaTime;
@@ -320,7 +354,7 @@ export class PortalRenderer {
     const gl = canvas.getContext('webgl', { alpha:false, antialias:true, powerPreference:'high-performance' })
       || canvas.getContext('experimental-webgl');
     if (!gl) throw new Error('This browser does not support WebGL. Try an updated version of Chrome, Edge or Safari.');
-    this.gl=gl; this.program=program(gl); this.cube=createMesh(gl,roundedCubeData()); this.avatarPart=createMesh(gl,roundedCubeData(.075,9)); this.avatarHead=createMesh(gl,roundedCubeData(.145,12)); this.avatarSphere=createMesh(gl,sphereData()); this.avatarHairCap=createMesh(gl,hairCapData()); this.avatarHairSpike=createMesh(gl,hairSpikeData()); this.avatarHairLock=createMesh(gl,hairLockData()); this.grid=createMesh(gl,lineData(),gl.LINES);
+    this.gl=gl; this.program=program(gl); this.cube=createMesh(gl,roundedCubeData()); this.avatarPart=createMesh(gl,roundedCubeData(.075,9)); this.avatarHead=createMesh(gl,roundedCubeData(.145,12)); this.avatarSphere=createMesh(gl,sphereData()); this.avatarHairCap=createMesh(gl,hairCapData()); this.avatarHairSpike=createMesh(gl,hairSpikeData()); this.avatarHairLock=createMesh(gl,hairLockData()); this.avatarHaloRing=createMesh(gl,haloRingData()); this.grid=createMesh(gl,lineData(),gl.LINES);
     this.terrainCache=new WeakMap();
     this.cameraEye=null; this.cameraTarget=null;
     this.cameraVelocity=[0,0,0]; this.cameraTargetVelocity=[0,0,0];
@@ -725,10 +759,14 @@ export class PortalRenderer {
       spherePart([.265,.78,.014],[.072,.14,.17],accent);
       part([0,1.025,-.012],[.39,.035,.15],dark);
     } else if (accessory === 'accessory-halo') {
-      part([0,1.11,0],[.45,.022,.04],accent);
-      part([0,1.11,0],[.04,.022,.39],accent);
-      part([-.195,1.11,0],[.03,.022,.095],accent);
-      part([.195,1.11,0],[.03,.022,.095],accent);
+      // One continuous horizontal ring floating above every hairstyle.
+      // No crossbars, spokes, or angular extensions.
+      drawPart(
+        this.avatarHaloRing || this.avatarSphere || this.avatarPart || this.cube,
+        [0,1.375,0],
+        [.68,.45,.60],
+        accent
+      );
     }
 
   }
