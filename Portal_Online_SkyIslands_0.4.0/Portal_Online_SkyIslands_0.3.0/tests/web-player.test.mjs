@@ -165,7 +165,7 @@ test('Render Portal Player keeps its touch controls and mobile account layout', 
 
 test('Portal PWA cache is versioned for the account and mobile player update', async () => {
   const sw = await readFile(new URL('../portal-web/service-worker.js', import.meta.url), 'utf8');
-  assert.match(sw, /portal-online-play-0\.5\.7/);
+  assert.match(sw, /portal-online-play-0\.5\.8/);
 });
 
 
@@ -223,7 +223,7 @@ test('Portal camera supports smoothed R15 orbit, wheel zoom, touch pinch and zoo
   assert.match(renderer, /smoothDampVector\(this\.cameraEye/);
   assert.match(renderer, /this\.cameraDistanceCurrent/);
   assert.match(renderer, /The avatar's 15 rig parts/);
-  assert.match(sw, /portal-online-play-0\.5\.7/);
+  assert.match(sw, /portal-online-play-0\.5\.8/);
 });
 
 test('creator preview itself uses separated R15-style limbs and torso segments', async () => {
@@ -272,7 +272,7 @@ test('Portal mobile install is configured as a home-screen app on iOS and Androi
   assert.ok(manifest.display_override.includes('standalone'));
   assert.match(css, /\.player-toolbar \{ height:54px;/);
   assert.match(css, /\.jump-button \{ width:68px;/);
-  assert.match(sw, /portal-online-play-0\.5\.7/);
+  assert.match(sw, /portal-online-play-0\.5\.8/);
 });
 
 test('Portal logo uses a deep navy pixel frame and a purple pixel swirl', async () => {
@@ -290,7 +290,7 @@ test('Portal logo uses a deep navy pixel frame and a purple pixel swirl', async 
   assert.ok(icon.includes('stroke="#c04bff"'));
   assert.ok(icon.includes('shape-rendering="crispEdges"'));
   assert.equal(manifest.icons[0].src, './icons/portal.svg');
-  assert.ok(sw.includes('portal-online-play-0.5.7'));
+  assert.ok(sw.includes('portal-online-play-0.5.8'));
 });
 
 
@@ -306,7 +306,7 @@ test('Portal home hero uses the shared pixel Nether portal logo', async () => {
   assert.ok(css.includes('background:rgba(95,25,180,.2)'));
   assert.ok(!css.includes('border-color: rgba(75,211,234,.5)'));
   assert.ok(css.includes('background:#55119c'));
-  assert.ok(sw.includes('portal-online-play-0.5.7'));
+  assert.ok(sw.includes('portal-online-play-0.5.8'));
 });
 
 
@@ -351,7 +351,7 @@ test('Portal public server browser and Roblox-style in-game menu expose their ac
   assert.ok(server.includes("pathname === '/api/servers'"));
   assert.ok(css.includes('.game-menu-overlay'));
   assert.ok(css.includes('.social-columns'));
-  assert.ok(sw.includes('portal-online-play-0.5.7'));
+  assert.ok(sw.includes('portal-online-play-0.5.8'));
 });
 
 test('Portal account service creates persistent friend request and friendship tables', async () => {
@@ -408,7 +408,7 @@ test('Portal in-game Chat is a separate toolbar action and opens its own mobile-
   assert.ok(css.includes('.game-chat-card'));
   assert.ok(css.includes('height:48px;min-width:0;font-size:16px'));
   assert.ok(css.includes('env(safe-area-inset-bottom)'));
-  assert.match(sw, /portal-online-play-0\.5\.7/);
+  assert.match(sw, /portal-online-play-0\.5\.8/);
 });
 
 
@@ -440,4 +440,24 @@ test('Portal multiplayer prevents guests from claiming a registered account user
   assert.match(accounts, /username_normalized=\$1 LIMIT 1/);
   assert.match(server, /isRegisteredPortalUsername\(playerName\)/);
   assert.match(server, /That name belongs to a Portal account/);
+});
+
+
+test('Portal admin controls work on touchscreens and the mobile navigation fits narrow screens', async () => {
+  const html = await readFile(new URL('../portal-web/index.html', import.meta.url), 'utf8');
+  const app = await readFile(new URL('../portal-web/js/app.js', import.meta.url), 'utf8');
+  const css = await readFile(new URL('../portal-web/css/portal.css', import.meta.url), 'utf8');
+  const sw = await readFile(new URL('../portal-web/service-worker.js', import.meta.url), 'utf8');
+
+  assert.match(html, /id="adminFlyTouchControls"/);
+  assert.match(html, /id="adminFlyUpButton"/);
+  assert.match(html, /id="adminFlyDownButton"/);
+  assert.match(app, /pointerdown/);
+  assert.match(app, /adminFlyUpPressed/);
+  assert.match(app, /adminFlyDownPressed/);
+  assert.match(app, /adminFlyTouchControls/);
+  assert.match(css, /\.admin-fly-touch-controls\[hidden\]/);
+  assert.match(css, /grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
+  assert.match(css, /\.mobile-nav-item \{ flex:1 1 0; min-width:0/);
+  assert.match(sw, /portal-online-play-0\.5\.8/);
 });
