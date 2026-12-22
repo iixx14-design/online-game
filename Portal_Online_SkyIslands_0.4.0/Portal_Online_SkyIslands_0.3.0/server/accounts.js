@@ -389,79 +389,149 @@ export async function handleAccountRequest(req, res, pathname) {
       return true;
     }
 
-    if (pathname === '/api/bytes/spend' && req.method === 'POST') {
+    const avatarPurchaseMatch = pathname.match(/^\/api\/bytes\/avatar-items\/([A-Za-z0-9_-]{1,80})\/purchase$/);
+    if (avatarPurchaseMatch && req.method === 'POST') {
       const buyerId = await authenticatedAccountId(db, req);
-      if (!buyerId) { send(res, 401, { error: 'Sign in to spend Bytes.' }); return true; }
+      if (!buyerId) { send(res, 401, { error: 'Sign in to buy avatar items with Bytes.' }); return true; }
       const body = await readJson(req);
       const requestId = typeof body.requestId === 'string' ? body.requestId.trim() : '';
-      const username = typeof body.developerUsername === 'string' ? body.developerUsername.trim() : '';
-      const amount = Number(body.amount);
-      const description = typeof body.description === 'string' ? body.description.trim().slice(0, 160) : 'Portal purchase';
-      if (!/^[A-Za-z0-9_-]{12,80}$/.test(requestId)) { send(res, 400, { error: 'A unique requestId is required for safe retries.' }); return true; }
-      if (!validUsername(username)) { send(res, 400, { error: 'Enter the developer Portal username.' }); return true; }
-      if (!Number.isSafeInteger(amount) || amount < 1 || amount > 1000000) { send(res, 400, { error: 'Byte amount must be a whole number between 1 and 1,000,000.' }); return true; }
-      const developerResult = await db.query('SELECT id FROM portal_accounts WHERE username_normalized=$1 LIMIT 1', [username.toLowerCase()]);
-      const developerId = developerResult.rows[0]?.id;
-      if (!developerId) { send(res, 404, { error: 'Developer account not found.' }); return true; }
-      if (developerId === buyerId) { send(res, 400, { error: 'You cannot spend Bytes on your own account.' }); return true; }
+      if (!/^[A-Za-z0-9_-]{12,80}$/.test(requestId)) {
+        send(res, 400, { error: 'A unique purchase request ID is required.' });
+        return true;
+      }
+
+      const catalog = await readAvatarCatalog();
+      const itemId = avatarPurchaseMatch[1];
+      const item = catalog.items.find((entry) => entry.id === itemId);
+      if (!item || item.unlockedByDefault || !Number.isSafeInteger(item.priceBytes) || item.priceBytes < 1) {
+        send(res, 404, { error: 'That paid avatar item is not available in the Portal Store.' });
+        return true;
+      }
+
+      const store = await db.query(
+        "SELECT account_id FROM portal_system_accounts WHERE system_key='portal-avatar-store'"
+      );
+      const developerId = store.rows[0]?.account_id;
+      if (!developerId) {
+        send(res, 503, { error: 'The Portal Store wallet is not ready yet. Please try again.' });
+        return true;
+      }
+      if (developerId === buyerId) {
+        send(res, 400, { error: 'The Portal Store account cannot purchase its own items.' });
+        return true;
+      }
+
       const client = await db.connect();
       try {
         await client.query('BEGIN');
         await ensureBytesWallet(client, buyerId);
-        await ensureBytesWallet(client, developerId);
+        await client.query(
+          'INSERT INTO portal_bytes_wallets (account_id, balance) VALUES ($1,0) ON CONFLICT (account_id) DO NOTHING',
+          [developerId]
+        );
+        const wallet = await client.query(
+          'SELECT balance FROM portal_bytes_wallets WHERE account_id=$1 FOR UPDATE',
+          [buyerId]
+        );
+        const currentBalance = Number(wallet.rows[0]?.balance || 0);
+
+        const priorOwnership = await client.query(
+          'SELECT 1 FROM portal_avatar_inventory WHERE account_id=$1 AND item_id=$2',
+          [buyerId, item.id]
+        );
+        if (priorOwnership.rowCount) {
+          await client.query('COMMIT');
+          send(res, 200, { alreadyOwned: true, itemId: item.id, itemName: item.name, balance: currentBalance });
+          return true;
+        }
+
+        const description = `Avatar item: ${item.id}`;
+        const priorRequest = await client.query(
+          'SELECT id, buyer_id, developer_id, gross_amount, description FROM portal_bytes_transactions WHERE request_key=$1',
+          [requestId]
+        );
+        if (priorRequest.rowCount) {
+          const prior = priorRequest.rows[0];
+          await client.query('ROLLBACK');
+          if (prior.buyer_id !== buyerId || prior.developer_id !== developerId
+            || Number(prior.gross_amount) !== item.priceBytes || prior.description !== description) {
+            send(res, 409, { error: 'That purchase request ID has already been used.' });
+            return true;
+          }
+          send(res, 409, { error: 'The purchase was recorded, but its item ownership could not be confirmed. Contact Portal support before retrying.' });
+          return true;
+        }
+
         const inserted = await client.query(
           `INSERT INTO portal_bytes_transactions
              (request_key, buyer_id, developer_id, gross_amount, developer_amount, platform_amount, description)
            VALUES ($1,$2,$3,$4,0,0,$5)
            ON CONFLICT (request_key) DO NOTHING
            RETURNING id`,
-          [requestId, buyerId, developerId, amount, description || 'Portal purchase']
+          [requestId, buyerId, developerId, item.priceBytes, description]
         );
         if (!inserted.rowCount) {
-          const prior = await client.query('SELECT buyer_id, gross_amount FROM portal_bytes_transactions WHERE request_key=$1', [requestId]);
           await client.query('ROLLBACK');
-          if (prior.rows[0]?.buyer_id !== buyerId) { send(res, 409, { error: 'That requestId has already been used.' }); return true; }
-          send(res, 200, { alreadyProcessed: true, mode: 'free-beta' });
+          send(res, 409, { error: 'That purchase is already being processed. Refresh your wallet and check your inventory.' });
           return true;
         }
-        const transactionId = inserted.rows[0].id;
+
         const debit = await client.query(
           'UPDATE portal_bytes_wallets SET balance=balance-$2, updated_at=NOW() WHERE account_id=$1 AND balance >= $2 RETURNING balance',
-          [buyerId, amount]
+          [buyerId, item.priceBytes]
         );
         if (!debit.rowCount) {
           await client.query('ROLLBACK');
-          send(res, 402, { error: 'Not enough Bytes in your free beta wallet.' });
+          send(res, 402, { error: `Not enough Bytes. ${item.name} costs ${item.priceBytes} B.` });
           return true;
         }
-        const developerAmount = Math.floor(amount * 0.8);
-        const platformAmount = amount - developerAmount;
+
+        const { developerAmount, platformAmount } = calculateByteSplit(item.priceBytes);
         const credit = await client.query(
           'UPDATE portal_bytes_wallets SET balance=balance+$2, updated_at=NOW() WHERE account_id=$1 RETURNING balance',
           [developerId, developerAmount]
         );
+        if (!credit.rowCount) throw new Error('Portal Store wallet could not be credited.');
+
+        const transactionId = inserted.rows[0].id;
         await client.query(
-          `UPDATE portal_bytes_transactions
-           SET developer_amount=$2, platform_amount=$3 WHERE id=$1`,
+          'INSERT INTO portal_avatar_inventory (account_id,item_id,transaction_id) VALUES ($1,$2,$3)',
+          [buyerId, item.id, transactionId]
+        );
+        await client.query(
+          'UPDATE portal_bytes_transactions SET developer_amount=$2, platform_amount=$3 WHERE id=$1',
           [transactionId, developerAmount, platformAmount]
         );
         await client.query(
           `INSERT INTO portal_bytes_ledger
-           (account_id, amount, balance_after, entry_type, description, transaction_id)
-           VALUES ($1,$2,$3,'spend',$4,$5),($6,$7,$8,'developer_earnings',$9,$5)`,
-          [buyerId, -amount, Number(debit.rows[0].balance), description || 'Portal purchase', transactionId,
-           developerId, developerAmount, Number(credit.rows[0].balance), description || 'Creator share (80%)']
+             (account_id, amount, balance_after, entry_type, description, transaction_id)
+           VALUES
+             ($1,$2,$3,'avatar_purchase',$4,$5),
+             ($6,$7,$8,'developer_earnings',$9,$5)`,
+          [buyerId, -item.priceBytes, Number(debit.rows[0].balance), `Bought ${item.name}`, transactionId,
+           developerId, developerAmount, Number(credit.rows[0].balance), `Portal Store sale: ${item.name} (80% creator share)`]
         );
         await client.query('COMMIT');
-        send(res, 200, { mode: 'free-beta', paymentsEnabled: false, cashoutsEnabled: false,
-          spent: amount, developerEarned: developerAmount, platformShare: platformAmount,
-          buyerBalance: Number(debit.rows[0].balance), developerBalance: Number(credit.rows[0].balance) });
+        send(res, 200, {
+          purchased: true,
+          itemId: item.id,
+          itemName: item.name,
+          spent: item.priceBytes,
+          developerEarned: developerAmount,
+          platformShare: platformAmount,
+          balance: Number(debit.rows[0].balance)
+        });
       } catch (error) {
         await client.query('ROLLBACK').catch(() => {});
         throw error;
       } finally {
         client.release();
       }
+      return true;
+    }
+
+    if (pathname === '/api/bytes/spend' && req.method === 'POST') {
+      send(res, 410, { error: 'Direct balance transfers are disabled. Bytes can be spent through actual Portal Store purchases.' });
       return true;
     }
 
