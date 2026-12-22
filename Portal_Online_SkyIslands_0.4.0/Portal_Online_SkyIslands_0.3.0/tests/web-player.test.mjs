@@ -527,7 +527,13 @@ test('avatar head mesh has restrained bevels and hair styles use fitted strands 
   const renderer = await readFile(new URL('../portal-web/js/renderer.js', import.meta.url), 'utf8');
   assert.ok(renderer.includes('avatarHead=createMesh(gl,roundedCubeData(.045,9))'));
   assert.ok(renderer.includes('headPart([0,.785,.005],[.49,.48,.46],skin'));
-  assert.ok(renderer.includes('hairCap([0,.925,-.012],[.525,.405,.49],hair)'));
+  assert.ok(renderer.includes('hairCap([0,1.018,-.012],[.54,.30,.51],hair)'));
+  assert.ok(renderer.includes('const hairSphere = (offset,size,rotationZ=0)'));
+  assert.ok(renderer.includes('spherePart(offset,size,hair,headTilt,rotationZ)'));
+  assert.ok(renderer.includes('hairSphere([0,.985,.315],[.32,.105,.13])'));
+  assert.ok(renderer.includes('side*.315'));
+  assert.ok(renderer.includes('hairSpike([-.035,1.17,-.02]'));
+  assert.ok(renderer.includes('hairSphere([0,1.105,.285],[.245,.105,.14])'));
   assert.match(renderer, /Short hair: compact fringe, clean temple coverage/);
   assert.match(renderer, /Swept fringe runs diagonally across the forehead/);
   assert.match(renderer, /Five tiny rounded marks form a restrained U-shaped smile/);

@@ -608,36 +608,42 @@ export class PortalRenderer {
       part([.18,-.34,.13],[.022,.35,.018],accent);
     }
 
-    // Hair cap hugs the crown and sits low enough to meet the forehead.
-    // The styles use broad shaped locks instead of a separate round helmet.
-    hairCap([0,.925,-.012],[.525,.405,.49],hair);
-    const sideLock = (side, y=.835, depth=.02) =>
-      spherePart([side*.222,y,depth],[.105,.19,.255],hair);
+    // Keep every hair mesh outside the skull. The old cap and fringe centers were
+    // buried inside the head, so depth testing made the hair flicker/disappear.
+    // The scalp shell now starts at the head's crown; locks sit beyond the head bounds.
+    const hairSphere = (offset,size,rotationZ=0) =>
+      spherePart(offset,size,hair,headTilt,rotationZ);
+    const hairSpike = (offset,size,rotationX=0,rotationZ=0) =>
+      spike(offset,size,hair,headTilt+rotationX,rotationZ);
+    hairCap([0,1.018,-.012],[.54,.30,.51],hair);
+    const sideLock = (side, y=.84, depth=.02) =>
+      hairSphere([side*.315,y,depth],[.105,.19,.255]);
     if (hairId === 'hair-swept' || hairId === 'hair-swept-starter') {
-      // Swept fringe runs diagonally across the forehead, with a longer temple lock.
-      spherePart([-.055,.925,.198],[.405,.145,.16],hair,-.055,-.19);
-      spherePart([-.205,.855,.10],[.12,.19,.22],hair,-.04,-.12);
-      sideLock(1,.83,-.015);
+      // Forehead fringe is in front of the face plane, not embedded in the skull.
+      hairSphere([-.055,.985,.315],[.405,.145,.16],-.19);
+      hairSphere([-.315,.86,.10],[.12,.19,.22],-.12);
+      sideLock(1,.84,-.015);
     } else if (hairId === 'hair-spiky') {
-      spherePart([0,.915,.17],[.34,.105,.15],hair);
-      spike([-.145,1.012,-.025],[.13,.235,.13],hair,-.08,-.28);
-      spike([-.035,1.045,-.02],[.13,.27,.13],hair,-.05,-.08);
-      spike([.075,1.035,-.02],[.13,.25,.13],hair,.03,.10);
-      spike([.17,1.00,-.025],[.12,.205,.12],hair,.08,.26);
-      sideLock(-1,.83,.005);
-      sideLock(1,.83,.005);
+      hairSphere([0,.985,.315],[.34,.105,.15]);
+      hairSpike([-.145,1.145,-.025],[.13,.235,.13],-.08,-.28);
+      hairSpike([-.035,1.17,-.02],[.13,.27,.13],-.05,-.08);
+      hairSpike([.075,1.16,-.02],[.13,.25,.13],.03,.10);
+      hairSpike([.17,1.13,-.025],[.12,.205,.12],.08,.26);
+      sideLock(-1,.84,.005);
+      sideLock(1,.84,.005);
     } else if (hairId === 'hair-curly') {
+      // Curls sit on the outside of the crown and front edge of the scalp shell.
       for (const curl of [
-        [-.205,.93,-.02],[-.145,1.005,-.015],[-.055,1.04,-.02],
-        [.055,1.04,-.02],[.145,1.005,-.015],[.205,.93,-.02],
-        [-.19,.875,.145],[.19,.875,.145]
-      ]) spherePart(curl,[.135,.145,.14],hair);
-      spherePart([0,.90,.175],[.245,.105,.14],hair);
+        [-.205,1.12,-.02],[-.145,1.17,-.015],[-.055,1.185,-.02],
+        [.055,1.185,-.02],[.145,1.17,-.015],[.205,1.12,-.02],
+        [-.19,1.12,.205],[.19,1.12,.205]
+      ]) hairSphere(curl,[.135,.145,.14]);
+      hairSphere([0,1.105,.285],[.245,.105,.14]);
     } else {
-      // Short hair: compact fringe, clean temple coverage and no oversized cap lobes.
-      spherePart([0,.905,.19],[.32,.105,.13],hair);
-      spherePart([-.205,.855,.09],[.095,.15,.20],hair);
-      spherePart([.205,.855,.09],[.095,.15,.20],hair);
+      // Short fringe and temple pieces remain fully in front of / beside the head.
+      hairSphere([0,.985,.315],[.32,.105,.13]);
+      hairSphere([-.315,.86,.09],[.095,.15,.20]);
+      hairSphere([.315,.86,.09],[.095,.15,.20]);
     }
 
     // Face sits directly on the front plane of the head: two simple dark eyes,
@@ -665,14 +671,14 @@ export class PortalRenderer {
       ]) spherePart([point[0],point[1],.238],[.014,.012,.009],dark);
     }
 
-    // Accessories are mounted above the fitted hair rather than replacing it.
+    // Accessories are mounted above the fitted hair rather than through the skull.
     if (accessory === 'accessory-headband') {
-      part([0,.925,-.01],[.515,.035,.46],accent);
-      part([0,.925,.222],[.515,.035,.018],accent);
+      part([0,1.075,-.01],[.535,.035,.49],accent,headTilt);
+      part([0,1.075,.235],[.535,.035,.018],accent,headTilt);
     } else if (accessory === 'accessory-cap') {
-      hairCap([0,.945,-.012],[.565,.445,.525],accent);
-      part([0,.885,.225],[.47,.035,.20],dark);
-      part([0,.870,.235],[.28,.014,.06],accent);
+      hairCap([0,1.055,-.012],[.575,.34,.545],accent);
+      part([0,1.005,.265],[.49,.035,.20],dark,headTilt);
+      part([0,.990,.275],[.28,.014,.06],accent,headTilt);
     } else if (accessory === 'accessory-headphones') {
       part([-.255,.78,0],[.062,.22,.23],dark);
       part([.255,.78,0],[.062,.22,.23],dark);
