@@ -354,7 +354,7 @@ export class PortalRenderer {
     const gl = canvas.getContext('webgl', { alpha:false, antialias:true, powerPreference:'high-performance' })
       || canvas.getContext('experimental-webgl');
     if (!gl) throw new Error('This browser does not support WebGL. Try an updated version of Chrome, Edge or Safari.');
-    this.gl=gl; this.program=program(gl); this.cube=createMesh(gl,roundedCubeData()); this.avatarPart=createMesh(gl,roundedCubeData(.075,9)); this.avatarHead=createMesh(gl,sphereData(28,36)); this.avatarSphere=createMesh(gl,sphereData()); this.avatarHairCap=createMesh(gl,hairCapData()); this.avatarHairSpike=createMesh(gl,hairSpikeData()); this.avatarHairLock=createMesh(gl,hairLockData()); this.avatarHaloRing=createMesh(gl,haloRingData()); this.grid=createMesh(gl,lineData(),gl.LINES);
+    this.gl=gl; this.program=program(gl); this.cube=createMesh(gl,roundedCubeData()); this.avatarPart=createMesh(gl,roundedCubeData(.075,9)); this.avatarSphere=createMesh(gl,sphereData()); this.avatarHairCap=createMesh(gl,hairCapData()); this.avatarHairSpike=createMesh(gl,hairSpikeData()); this.avatarHairLock=createMesh(gl,hairLockData()); this.avatarHaloRing=createMesh(gl,haloRingData()); this.grid=createMesh(gl,lineData(),gl.LINES);
     this.terrainCache=new WeakMap();
     this.cameraEye=null; this.cameraTarget=null;
     this.cameraVelocity=[0,0,0]; this.cameraTargetVelocity=[0,0,0];
@@ -586,8 +586,9 @@ export class PortalRenderer {
     };
     const part = (offset,size,paint,rotationX=0,rotationZ=0) =>
       drawPart(this.avatarPart || this.cube,offset,size,paint,rotationX,rotationZ);
+    // Always use the shared UV sphere. There is deliberately no cuboid fallback for the head.
     const headPart = (offset,size,paint,rotationX=0,rotationZ=0) =>
-      drawPart(this.avatarHead || this.avatarPart || this.cube,offset,size,paint,rotationX,rotationZ);
+      drawPart(this.avatarSphere,offset,size,paint,rotationX,rotationZ);
     const spherePart = (offset,size,paint,rotationX=0,rotationZ=0) =>
       drawPart(this.avatarSphere || this.avatarPart || this.cube,offset,size,paint,rotationX,rotationZ);
     const hairCap = (offset,size,paint) =>
@@ -615,7 +616,7 @@ export class PortalRenderer {
     // Proportions follow the familiar Roblox R15 block rig: smaller square head,
     // broad upper/lower torso, separated upper/lower arms and legs, and feet.
     part([0,.53,0],[.16,.14,.16],skin);                         // Neck
-    headPart([0,.785,.005],[.48,.48,.48],skin,headTilt);       // Smooth spherical head
+    headPart([0,.785,.005],[.50,.50,.50],skin,headTilt);       // Shared UV sphere, full round head
     part([0,.305,0],[.57,.39,.335],shirt,bodyPitch);            // Upper torso
     part([0,.015,0],[.535,.23,.315],shirt,bodyPitch*.65);       // Lower torso
     part([0,-.12,0],[.525,.075,.305],pants);                    // Waist
@@ -720,7 +721,7 @@ export class PortalRenderer {
     }
 
     // Face details follow the spherical surface so they do not float or sink into it.
-    const headRadius = .24;
+    const headRadius = .25;
     const faceZ = (x, y, lift = .004) => {
       const dx = x * x;
       const dy = (y - .785) * (y - .785);
@@ -737,9 +738,9 @@ export class PortalRenderer {
       part([.105,.805,faceZ(.105,.805,.008)],[.074,.014,.02],dark);
     } else if (faceId === 'face-wink') {
       spherePart([-.105,eyeY,faceZ(-.105,eyeY,.004)],[.042,.055,.018],dark);
-      part([.105,eyeY,eyeZ],[.075,.012,.014],dark);
+      part([.105,eyeY,faceZ(.105,eyeY,.008)],[.075,.012,.02],dark);
     } else {
-      spherePart([-.105,eyeY,eyeZ],[.042,.055,.014],dark);
+      spherePart([-.105,eyeY,faceZ(-.105,eyeY,.004)],[.042,.055,.018],dark);
       spherePart([.105,eyeY,faceZ(.105,eyeY,.004)],[.042,.055,.018],dark);
       part([-.105,.858,faceZ(-.105,.858,.008)],[.074,.012,.018],hair);
       part([.105,.858,faceZ(.105,.858,.008)],[.074,.012,.018],hair);
