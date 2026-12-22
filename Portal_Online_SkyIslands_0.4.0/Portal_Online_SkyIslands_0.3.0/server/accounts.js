@@ -453,7 +453,7 @@ export async function handleAccountRequest(req, res, pathname) {
       const actor = await getAdminActor(db, req);
       if (!actor) { send(res, 403, { error: 'Admin access is required.' }); return true; }
       send(res, 200, { username: actor.username, role: actor.role, isOwner: actor.role === 'owner',
-        unlimitedBytes: actor.role === 'owner', canManageAdmins: actor.role === 'owner' });
+        unlimitedBytes: actor.role === 'owner', canManageAdmins: true });
       return true;
     }
 
@@ -477,7 +477,7 @@ export async function handleAccountRequest(req, res, pathname) {
       return true;
     }
 
-    const adminAccountAction = pathname.match(/^\\/api\\/admin\\/accounts\\/([0-9a-f-]{36})\\/(ban|unban|bytes|password|grant-admin|revoke-admin)$/i);
+    const adminAccountAction = pathname.match(/^\/api\/admin\/accounts\/([0-9a-f-]{36})\/(ban|unban|bytes|password|grant-admin|revoke-admin)$/i);
     if (adminAccountAction && req.method === 'POST') {
       const actor = await getAdminActor(db,req);
       if (!actor) { send(res,403,{error:'Admin access is required.'}); return true; }
@@ -492,14 +492,8 @@ export async function handleAccountRequest(req, res, pathname) {
       if (!target || target.username_normalized===configuredOwnerUsername()) {
         send(res,404,{error:'That account is unavailable for admin management.'}); return true;
       }
-      if (target.role!=='player' && actor.role!=='owner') {
-        send(res,403,{error:'Only the Portal owner can change another admin account.'}); return true;
-      }
       if (target.id===actor.id && ['ban','password','grant-admin','revoke-admin'].includes(action)) {
         send(res,400,{error:'You cannot use this action on your own admin account.'}); return true;
-      }
-      if (['grant-admin','revoke-admin'].includes(action) && actor.role!=='owner') {
-        send(res,403,{error:'Only the Portal owner can delegate admin access.'}); return true;
       }
       const body = await readJson(req);
       if (action==='ban') {
