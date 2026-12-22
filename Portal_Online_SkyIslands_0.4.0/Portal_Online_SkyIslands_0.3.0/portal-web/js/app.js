@@ -55,6 +55,8 @@ const ACCOUNT_TOKEN_KEY = 'portal.account.session';
 const DEFAULT_AVATAR = Object.freeze({ face: 'face-classic', hair: 'hair-short', torso: 'torso-portal-tee', pants: 'pants-classic', accessory: 'accessory-none' });
 let avatarSelections = { ...DEFAULT_AVATAR };
 let avatarCreator = null;
+let adminFlyEnabled = false;
+let adminRoleInfo = null;
 
 function showToast(message) {
   toast.textContent = message;
@@ -102,6 +104,21 @@ function updateAccountButton() {
   button.textContent = portalAccount?.username?.slice(0, 1).toUpperCase() || 'P';
   button.title = portalAccount ? `Signed in as ${label}` : 'Sign in to Portal';
   button.setAttribute('aria-label', portalAccount ? `Portal account: ${label}` : 'Open Portal account');
+  updateAdminNavigation();
+}
+
+function updateAdminNavigation() {
+  const enabled = Boolean(portalAccount?.isAdmin || portalAccount?.role === 'admin' || portalAccount?.role === 'owner');
+  for (const selector of ['#adminNavButton','#adminMobileNavButton']) {
+    const button = $(selector);
+    if (button) button.hidden = !enabled;
+  }
+  const controls = $('#adminGameControls');
+  if (controls) controls.hidden = !enabled;
+  const fly = $('#adminFlyToggle');
+  if (fly) fly.textContent = adminFlyEnabled ? 'Disable flight' : 'Enable flight';
+  const immortal = $('#adminImmortalStatus');
+  if (immortal) immortal.textContent = enabled ? 'Immortality: ON' : 'Immortality: OFF';
 }
 
 function updateAccountCharacterButton() {
@@ -277,6 +294,7 @@ async function submitPortalAccount(event) {
     catch { throw new Error('This browser blocked local storage, so Portal could not save your sign-in.'); }
     portalAccountToken = data.session.token;
     portalAccount = data.account;
+    updateAdminNavigation();
     $('#accountPassword').value = '';
     renderAccountDialog();
     await syncPortalCharacter(true);
@@ -477,6 +495,8 @@ function startGame(scene, title = 'Imported Portal world', creator = 'Local file
   currentPlayer = createPlayer(scene, currentSpawnIndex);
   currentPlayer.avatar = { ...avatarSelections };
   currentGame = { title, creator, id: gameId, mode };
+  adminFlyEnabled = false;
+  updateAdminNavigation();
   skyGameState = null; skyLocalAlive = true; skyBlocks = 0;
   $('#skyModeHud').hidden = mode !== 'sky-islands';
   renderSkyHud();
@@ -513,6 +533,8 @@ function leaveGame() {
   stopGameLoop();
   disconnectMultiplayer(false);
   currentScene = currentPlayer = currentGame = null;
+  adminFlyEnabled = false;
+  updateAdminNavigation();
   skyGameState = null; skyLocalAlive = true; skyBlocks = 0;
   $('#skyModeHud').hidden = true;
   $('#gameMenuOverlay').hidden = true;
@@ -544,14 +566,18 @@ function frame(timestamp) {
   if (currentGame?.mode === 'sky-islands' && multiplayerRoomCode && !skyLocalAlive) { input.moveX = 0; input.moveZ = 0; }
   input.moveX = Math.max(-1, Math.min(1, input.moveX));
   input.moveZ = Math.max(-1, Math.min(1, input.moveZ));
-  input.jump = keys.has('Space') || touchJumpPressed;
+  const isPortalAdmin = Boolean(portalAccount?.isAdmin || portalAccount?.role === 'admin' || portalAccount?.role === 'owner');
+  const flying = isPortalAdmin && adminFlyEnabled;
+  const flyVertical = (keys.has('Space') || touchJumpPressed ? 1 : 0)
+    - (keys.has('ShiftLeft') || keys.has('ShiftRight') ? 1 : 0);
+  input.jump = !flying && (keys.has('Space') || touchJumpPressed);
   if (currentGame?.mode === 'sky-islands' && multiplayerRoomCode && !skyLocalAlive) input.jump = false;
-  currentPlayer = stepPlayer(currentScene, currentPlayer, input, dt);
+  currentPlayer = stepPlayer(currentScene, currentPlayer, { ...input, fly: flying, flyVertical }, dt);
   currentPlayer.avatar = { ...avatarSelections };
   networkAccumulator += dt;
   if (multiplayerClient?.connected && multiplayerRoomCode && skyLocalAlive && networkAccumulator >= 0.066) {
     networkAccumulator = 0;
-    multiplayerClient.sendState({ position: currentPlayer.position, yaw: currentPlayer.yaw, pitch: currentPlayer.pitch, facingYaw: currentPlayer.facingYaw ?? currentPlayer.yaw, walkPhase: currentPlayer.walkPhase || 0, grounded: currentPlayer.grounded, avatar: avatarSelections });
+    multiplayerClient.sendState({ position: currentPlayer.position, yaw: currentPlayer.yaw, pitch: currentPlayer.pitch, facingYaw: currentPlayer.facingYaw ?? currentPlayer.yaw, walkPhase: currentPlayer.walkPhase || 0, grounded: currentPlayer.grounded, flying: Boolean(currentPlayer.flying), avatar: avatarSelections });
   }
   const remotes = [];
   for (const remote of remotePlayers.values()) {
@@ -978,8 +1004,10 @@ async function loadCreatorDashboard() {
       creatorApi('/api/bytes/wallet'),
       creatorApi('/api/creator/publish-requests')
     ]);
-    balance.textContent = formatByteBalance(wallet.balance);
-    bytesStatus.textContent = 'Free beta test credits · no real-money purchases or cashouts.';
+    balance.textContent = wallet.unlimited ? '∞ B' : formatByteBalance(wallet.balance);
+    bytesStatus.textContent = wallet.unlimited
+      ? 'Portal owner wallet · unlimited Bytes. Real-money purchases and cashouts are disabled.'
+      : 'Free beta test credits · no real-money purchases or cashouts.';
     renderByteLedger(wallet.ledger || []);
     renderMyPublishRequests(mine.requests || []);
   } catch (error) {
@@ -991,6 +1019,106 @@ async function loadCreatorDashboard() {
     renderModerationQueue(moderation.requests || []);
   } catch {
     $('#creatorModerationPanel').hidden = true;
+  }
+}
+
+async function runAdminAction(account, action, body = {}) {
+  await creatorApi(`/api/admin/accounts/${encodeURIComponent(account.id)}/${action}`, {
+    method: 'POST', body: JSON.stringify(body)
+  });
+  showToast('Updated ' + account.username + '.');
+  await loadAdminPanel();
+}
+
+function renderAdminAccounts(accounts, canManageAdmins) {
+  const host = $('#adminAccountList');
+  host.replaceChildren();
+  if (!accounts.length) {
+    const empty = document.createElement('p');
+    empty.className = 'creator-muted';
+    empty.textContent = 'No matching accounts were found.';
+    host.append(empty);
+    return;
+  }
+  for (const account of accounts) {
+    const card = document.createElement('article');
+    card.className = 'admin-account-row';
+    const details = document.createElement('div');
+    details.className = 'admin-account-details';
+    const title = document.createElement('strong');
+    title.textContent = account.username;
+    const meta = document.createElement('p');
+    meta.className = 'creator-muted';
+    meta.textContent = `${account.role} · Joined ${new Date(account.createdAt).toLocaleDateString()} · ${Number(account.balance || 0).toLocaleString()} B`;
+    const status = document.createElement('span');
+    status.className = account.banned ? 'admin-account-status banned' : 'admin-account-status';
+    status.textContent = account.banned ? 'BANNED' : 'ACTIVE';
+    details.append(title, meta, status);
+    const actions = document.createElement('div');
+    actions.className = 'admin-account-actions';
+    const addAction = (label, callback, danger = false) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = danger ? 'button button-danger' : 'button button-secondary';
+      button.textContent = label;
+      button.addEventListener('click', async () => {
+        button.disabled = true;
+        try { await callback(); }
+        catch (error) { showToast(error.message || 'Admin action failed.'); button.disabled = false; }
+      });
+      actions.append(button);
+    };
+    if (account.banned) {
+      addAction('Unban', () => runAdminAction(account, 'unban'));
+    } else {
+      addAction('Ban', async () => {
+        const reason = window.prompt('Reason for banning ' + account.username + ':');
+        if (reason === null) return;
+        if (!reason.trim()) throw new Error('A ban reason is required.');
+        await runAdminAction(account, 'ban', { reason });
+      }, true);
+    }
+    addAction('Set Bytes', async () => {
+      const value = window.prompt('New Bytes balance for ' + account.username + ':', String(account.balance || 0));
+      if (value === null) return;
+      if (!/^[0-9]+$/.test(value.trim())) throw new Error('Enter a whole number.');
+      await runAdminAction(account, 'bytes', { balance: Number(value) });
+    });
+    addAction('Reset password', async () => {
+      const password = window.prompt('Set a new password for ' + account.username + ' (10–128 characters):');
+      if (password === null) return;
+      if (password.length < 10 || password.length > 128) throw new Error('Password must be 10–128 characters.');
+      if (!window.confirm('This signs that account out on all devices. Continue?')) return;
+      await runAdminAction(account, 'password', { password });
+    });
+    if (canManageAdmins) {
+      if (account.role === 'admin') addAction('Remove admin', () => runAdminAction(account, 'revoke-admin'));
+      else if (account.role === 'player') addAction('Make admin', () => runAdminAction(account, 'grant-admin'));
+    }
+    card.append(details, actions);
+    host.append(card);
+  }
+}
+
+async function loadAdminPanel() {
+  const status = $('#adminStatus');
+  const host = $('#adminAccountList');
+  if (!portalAccountToken) { status.textContent = 'Sign in to Portal first.'; host.replaceChildren(); return; }
+  status.textContent = 'Loading accounts…';
+  try {
+    const info = await creatorApi('/api/admin/me');
+    adminRoleInfo = info;
+    $('#adminIdentity').textContent = info.isOwner
+      ? 'Owner account · unlimited Bytes · protected from delegated admins.'
+      : 'Delegated administrator · owner account details and controls are hidden from you.';
+    const query = $('#adminSearchInput').value.trim();
+    const data = await creatorApi('/api/admin/accounts?q=' + encodeURIComponent(query));
+    renderAdminAccounts(data.accounts || [], Boolean(info.canManageAdmins));
+    status.textContent = `Showing ${(data.accounts || []).length} account(s). Email addresses and password data are never exposed here.`;
+  } catch (error) {
+    adminRoleInfo = null;
+    host.replaceChildren();
+    status.textContent = error.message || 'Could not load the admin dashboard.';
   }
 }
 
@@ -1026,11 +1154,14 @@ async function submitPublishRequest(event) {
 }
 
 function setView(view) {
+  const isAdmin = Boolean(portalAccount?.isAdmin || portalAccount?.role === 'admin' || portalAccount?.role === 'owner');
+  if (view === 'admin' && !isAdmin) { showToast('Admin access is required.'); view = 'discover'; }
   const browse = view === 'discover' || view === 'library';
   browseView.hidden = !browse;
   avatarView.hidden = view !== 'avatar';
   friendsView.hidden = view !== 'friends';
   serversView.hidden = view !== 'servers';
+  $('#adminView').hidden = view !== 'admin';
   $('#creatorView').hidden = view !== 'creator';
   playerView.hidden = true;
   $('.topbar').hidden = false;
@@ -1042,12 +1173,34 @@ function setView(view) {
   if (view === 'avatar') void avatarCreator?.open();
   if (view === 'friends') void loadSocialData();
   if (view === 'creator') void loadCreatorDashboard();
+  if (view === 'admin') void loadAdminPanel();
   if (browse) renderCatalog();
 }
 
 function wireNavigation() {
   document.querySelectorAll('[data-view]').forEach((button) => button.addEventListener('click', () => setView(button.dataset.view)));
   $('#refreshCreatorButton').addEventListener('click', () => void loadCreatorDashboard());
+  $('#refreshAdminButton').addEventListener('click', () => void loadAdminPanel());
+  $('#adminSearchButton').addEventListener('click', () => void loadAdminPanel());
+  $('#adminSearchInput').addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') { event.preventDefault(); void loadAdminPanel(); }
+  });
+  $('#adminFlyToggle').addEventListener('click', () => {
+    if (!(portalAccount?.isAdmin || portalAccount?.role === 'owner' || portalAccount?.role === 'admin')) return;
+    adminFlyEnabled = !adminFlyEnabled;
+    updateAdminNavigation();
+    showToast(adminFlyEnabled ? 'Flight enabled. Space up, Shift down.' : 'Flight disabled.');
+  });
+  window.addEventListener('keydown', (event) => {
+    if (event.code === 'KeyF' && !playerView.hidden
+      && (portalAccount?.isAdmin || portalAccount?.role === 'owner' || portalAccount?.role === 'admin')
+      && !event.repeat && document.activeElement?.tagName !== 'INPUT' && document.activeElement?.tagName !== 'TEXTAREA') {
+      event.preventDefault();
+      adminFlyEnabled = !adminFlyEnabled;
+      updateAdminNavigation();
+      showToast(adminFlyEnabled ? 'Flight enabled. Space up, Shift down.' : 'Flight disabled.');
+    }
+  });
   $('#publishRequestForm').addEventListener('submit', submitPublishRequest);
   $('#searchInput').addEventListener('input', renderCatalog);
   $('#categoryRow').addEventListener('click', (event) => {
