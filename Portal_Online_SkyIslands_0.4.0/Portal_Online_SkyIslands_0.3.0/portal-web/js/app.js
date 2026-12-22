@@ -580,7 +580,7 @@ function frame(timestamp) {
   input.moveZ = Math.max(-1, Math.min(1, input.moveZ));
   const isPortalAdmin = Boolean(portalAccount?.isAdmin || portalAccount?.role === 'admin' || portalAccount?.role === 'owner');
   const flying = isPortalAdmin && adminFlyEnabled;
-  const flyVertical = (keys.has('Space') || touchJumpPressed || adminFlyUpPressed ? 1 : 0)
+  const flyVertical = (keys.has('Space') || adminFlyUpPressed ? 1 : 0)
     - (keys.has('ShiftLeft') || keys.has('ShiftRight') || adminFlyDownPressed ? 1 : 0);
   input.jump = !flying && (keys.has('Space') || touchJumpPressed);
   if (currentGame?.mode === 'sky-islands' && multiplayerRoomCode && !skyLocalAlive) input.jump = false;
