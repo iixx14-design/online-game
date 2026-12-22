@@ -292,7 +292,7 @@ test('Portal logo uses a deep navy pixel frame and a purple pixel swirl', async 
   assert.ok(icon.includes('stroke="#c04bff"'));
   assert.ok(icon.includes('shape-rendering="crispEdges"'));
   assert.equal(manifest.icons[0].src, './icons/portal.svg');
-  assert.ok(sw.includes('portal-online-play-0.6.5'));
+  assert.ok(sw.includes('portal-online-play-0.6.6'));
 });
 
 
@@ -308,7 +308,7 @@ test('Portal home hero uses the shared pixel Nether portal logo', async () => {
   assert.ok(css.includes('background:rgba(95,25,180,.2)'));
   assert.ok(!css.includes('border-color: rgba(75,211,234,.5)'));
   assert.ok(css.includes('background:#55119c'));
-  assert.ok(sw.includes('portal-online-play-0.6.5'));
+  assert.ok(sw.includes('portal-online-play-0.6.6'));
 });
 
 
@@ -353,7 +353,7 @@ test('Portal public server browser and Roblox-style in-game menu expose their ac
   assert.ok(server.includes("pathname === '/api/servers'"));
   assert.ok(css.includes('.game-menu-overlay'));
   assert.ok(css.includes('.social-columns'));
-  assert.ok(sw.includes('portal-online-play-0.6.5'));
+  assert.ok(sw.includes('portal-online-play-0.6.6'));
 });
 
 test('Portal account service creates persistent friend request and friendship tables', async () => {
@@ -519,7 +519,7 @@ test('Portal avatar uses rounded R15 body parts, fitted head hair and a flat Rob
   assert.ok(renderer.includes('Face sits directly on the front plane of the head'));
   assert.ok(renderer.includes('scalp shell now starts at the head\'s crown'));
   assert.ok(css.includes('The avatar editor uses the real in-game renderer'));
-  assert.ok(sw.includes('portal-online-play-0.6.5'));
+  assert.ok(sw.includes('portal-online-play-0.6.6'));
 });
 
 
@@ -527,15 +527,15 @@ test('avatar head mesh has restrained bevels and hair styles use fitted strands 
   const renderer = await readFile(new URL('../portal-web/js/renderer.js', import.meta.url), 'utf8');
   assert.ok(renderer.includes('avatarHead=createMesh(gl,roundedCubeData(.045,9))'));
   assert.ok(renderer.includes('headPart([0,.785,.005],[.49,.48,.46],skin'));
-  assert.ok(renderer.includes('hairCap([0,1.018,-.012],[.54,.30,.51],hair)'));
+  assert.ok(renderer.includes('hairCap([0,1.005,-.012],[.52,.34,.50],hair)'));
   assert.ok(renderer.includes('const hairSphere = (offset,size,rotationZ=0)'));
   assert.ok(renderer.includes('spherePart(offset,size,hair,headTilt,rotationZ)'));
-  assert.ok(renderer.includes('hairSphere([0,.985,.315],[.32,.105,.13])'));
-  assert.ok(renderer.includes('side*.315'));
+  assert.ok(renderer.includes('hairLock([.005,.947,.285],[.155,.21,.095],.015)'));
+  assert.ok(renderer.includes('function hairLockData(radialSegments = 12)'));
   assert.ok(renderer.includes('hairSpike([-.035,1.17,-.02]'));
   assert.ok(renderer.includes('hairSphere([0,1.105,.285],[.245,.105,.14])'));
-  assert.match(renderer, /Short fringe and temple pieces remain fully in front of \/ beside the head/);
-  assert.match(renderer, /Forehead fringe is in front of the face plane, not embedded in the skull/);
+  assert.match(renderer, /Three overlapping, tapered locks form a short, textured fringe above the eyes/);
+  assert.match(renderer, /A fitted scalp shell wraps the side and back of the head instead of floating above it/);
   assert.match(renderer, /Five tiny rounded marks form a restrained U-shaped smile/);
   assert.ok(renderer.includes('renderAvatarPreview(avatar, yaw = 0, dt = 1 / 60)'));
 });

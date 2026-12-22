@@ -167,11 +167,16 @@ function sphereData(latitudeBands = 14, longitudeBands = 20) {
   return new Float32Array(data);
 }
 
-function hairCapData(latitudeBands = 8, longitudeBands = 24) {
+function hairCapData(latitudeBands = 16, longitudeBands = 32) {
   const data = [];
   const point = (latitude, longitude) => {
-    const theta = latitude * Math.PI * .5;
     const phi = longitude * Math.PI * 2;
+    const front = Math.max(0, Math.sin(phi));
+    const back = Math.max(0, -Math.sin(phi));
+    const side = Math.abs(Math.cos(phi));
+    // The front hairline stays high while the sides and back wrap around the skull.
+    const edgeAngle = 1.68 + side * .34 + back * .16 - front * .08;
+    const theta = latitude * edgeAngle;
     const y = Math.cos(theta) * .5;
     const ring = Math.sin(theta) * .5;
     return [ring * Math.cos(phi), y, ring * Math.sin(phi)];
@@ -217,6 +222,41 @@ function hairSpikeData() {
   triangle(base[0], base[2], base[1]);
   triangle(base[0], base[3], base[2]);
   for (let i=0;i<4;i++) triangle(base[i],base[(i+1)%4],tip);
+  return new Float32Array(data);
+}
+
+function hairLockData(radialSegments = 12) {
+  const data = [];
+  // A rounded root tapers to a soft point, so fringe pieces read as locks rather than beads.
+  const rings = [
+    [.50, .12], [.36, .34], [.12, .46],
+    [-.16, .37], [-.38, .20], [-.50, .01]
+  ];
+  const point = (ringIndex, angle) => {
+    const [y, radius] = rings[ringIndex];
+    return [Math.cos(angle) * radius, y, Math.sin(angle) * radius];
+  };
+  const normal = (ringIndex, angle) => {
+    const previous = rings[Math.max(0, ringIndex - 1)];
+    const next = rings[Math.min(rings.length - 1, ringIndex + 1)];
+    const slope = (next[1] - previous[1]) / (next[0] - previous[0] || 1);
+    const value = [Math.cos(angle), -slope, Math.sin(angle)];
+    const length = Math.hypot(...value) || 1;
+    return value.map(component => component / length);
+  };
+  const triangle = (a, b, c, na, nb, nc) => {
+    data.push(...a, ...na, ...b, ...nb, ...c, ...nc);
+  };
+  for (let ring = 0; ring < rings.length - 1; ring++) {
+    for (let segment = 0; segment < radialSegments; segment++) {
+      const a0 = segment / radialSegments * Math.PI * 2;
+      const a1 = (segment + 1) / radialSegments * Math.PI * 2;
+      const a = point(ring, a0), b = point(ring + 1, a0);
+      const c = point(ring + 1, a1), d = point(ring, a1);
+      triangle(a, b, c, normal(ring, a0), normal(ring + 1, a0), normal(ring + 1, a1));
+      triangle(a, c, d, normal(ring, a0), normal(ring + 1, a1), normal(ring, a1));
+    }
+  }
   return new Float32Array(data);
 }
 
@@ -278,7 +318,7 @@ export class PortalRenderer {
     const gl = canvas.getContext('webgl', { alpha:false, antialias:true, powerPreference:'high-performance' })
       || canvas.getContext('experimental-webgl');
     if (!gl) throw new Error('This browser does not support WebGL. Try an updated version of Chrome, Edge or Safari.');
-    this.gl=gl; this.program=program(gl); this.cube=createMesh(gl,roundedCubeData()); this.avatarPart=createMesh(gl,roundedCubeData(.075,9)); this.avatarHead=createMesh(gl,roundedCubeData(.045,9)); this.avatarSphere=createMesh(gl,sphereData()); this.avatarHairCap=createMesh(gl,hairCapData()); this.avatarHairSpike=createMesh(gl,hairSpikeData()); this.grid=createMesh(gl,lineData(),gl.LINES);
+    this.gl=gl; this.program=program(gl); this.cube=createMesh(gl,roundedCubeData()); this.avatarPart=createMesh(gl,roundedCubeData(.075,9)); this.avatarHead=createMesh(gl,roundedCubeData(.045,9)); this.avatarSphere=createMesh(gl,sphereData()); this.avatarHairCap=createMesh(gl,hairCapData()); this.avatarHairSpike=createMesh(gl,hairSpikeData()); this.avatarHairLock=createMesh(gl,hairLockData()); this.grid=createMesh(gl,lineData(),gl.LINES);
     this.terrainCache=new WeakMap();
     this.cameraEye=null; this.cameraTarget=null;
     this.cameraVelocity=[0,0,0]; this.cameraTargetVelocity=[0,0,0];
@@ -518,6 +558,8 @@ export class PortalRenderer {
       drawPart(this.avatarHairCap || this.avatarPart || this.cube,offset,size,paint);
     const spike = (offset,size,paint,rotationX=0,rotationZ=0) =>
       drawPart(this.avatarHairSpike || this.avatarPart || this.cube,offset,size,paint,rotationX,rotationZ);
+    const hairLock = (offset,size,rotationZ=0) =>
+      drawPart(this.avatarHairLock || this.avatarSphere || this.avatarPart || this.cube,offset,size,hair,headTilt,rotationZ);
     const segment = (anchor,length,angle,width,depth,paint) => {
       const end = [
         anchor[0],
@@ -608,31 +650,29 @@ export class PortalRenderer {
       part([.18,-.34,.13],[.022,.35,.018],accent);
     }
 
-    // Keep every hair mesh outside the skull. The old cap and fringe centers were
-    // buried inside the head, so depth testing made the hair flicker/disappear.
-    // The scalp shell now starts at the head's crown; locks sit beyond the head bounds.
+    // A fitted scalp shell wraps the side and back of the head instead of floating above it.
+    // Tapered locks create a readable front hairline without round side blobs.
     const hairSphere = (offset,size,rotationZ=0) =>
       spherePart(offset,size,hair,headTilt,rotationZ);
     const hairSpike = (offset,size,rotationX=0,rotationZ=0) =>
       spike(offset,size,hair,headTilt+rotationX,rotationZ);
-    hairCap([0,1.018,-.012],[.54,.30,.51],hair);
-    const sideLock = (side, y=.84, depth=.02) =>
-      hairSphere([side*.315,y,depth],[.105,.19,.255]);
+    hairCap([0,1.005,-.012],[.52,.34,.50],hair);
+
     if (hairId === 'hair-swept' || hairId === 'hair-swept-starter') {
-      // Forehead fringe is in front of the face plane, not embedded in the skull.
-      hairSphere([-.055,.985,.315],[.405,.145,.16],-.19);
-      hairSphere([-.315,.86,.10],[.12,.19,.22],-.12);
-      sideLock(1,.84,-.015);
+      // One broad swept fringe with a tapered end, plus a close temple piece.
+      hairSphere([-.045,.985,.292],[.37,.13,.12],-.18);
+      hairLock([-.145,.935,.275],[.14,.17,.085],-.20);
+      hairSphere([-.238,.885,.012],[.07,.15,.105],-.10);
     } else if (hairId === 'hair-spiky') {
-      hairSphere([0,.985,.315],[.34,.105,.15]);
+      hairSphere([0,.985,.282],[.33,.10,.12]);
       hairSpike([-.145,1.145,-.025],[.13,.235,.13],-.08,-.28);
       hairSpike([-.035,1.17,-.02],[.13,.27,.13],-.05,-.08);
       hairSpike([.075,1.16,-.02],[.13,.25,.13],.03,.10);
       hairSpike([.17,1.13,-.025],[.12,.205,.12],.08,.26);
-      sideLock(-1,.84,.005);
-      sideLock(1,.84,.005);
+      hairSphere([-.238,.885,.012],[.07,.15,.105],-.10);
+      hairSphere([.238,.885,.012],[.07,.15,.105],.10);
     } else if (hairId === 'hair-curly') {
-      // Curls sit on the outside of the crown and front edge of the scalp shell.
+      // Rounded curls overlap the scalp shell, not the sides of the face.
       for (const curl of [
         [-.205,1.12,-.02],[-.145,1.17,-.015],[-.055,1.185,-.02],
         [.055,1.185,-.02],[.145,1.17,-.015],[.205,1.12,-.02],
@@ -640,10 +680,13 @@ export class PortalRenderer {
       ]) hairSphere(curl,[.135,.145,.14]);
       hairSphere([0,1.105,.285],[.245,.105,.14]);
     } else {
-      // Short fringe and temple pieces remain fully in front of / beside the head.
-      hairSphere([0,.985,.315],[.32,.105,.13]);
-      hairSphere([-.315,.86,.09],[.095,.15,.20]);
-      hairSphere([.315,.86,.09],[.095,.15,.20]);
+      // Three overlapping, tapered locks form a short, textured fringe above the eyes.
+      hairLock([-.112,.955,.267],[.16,.19,.09],-.16);
+      hairLock([.005,.947,.285],[.155,.21,.095],.015);
+      hairLock([.12,.955,.267],[.15,.18,.09],.17);
+      // Narrow temple pieces sit against the head instead of floating beside it.
+      hairSphere([-.238,.885,.012],[.065,.15,.105],-.08);
+      hairSphere([.238,.885,.012],[.065,.15,.105],.08);
     }
 
     // Face sits directly on the front plane of the head: two simple dark eyes,
