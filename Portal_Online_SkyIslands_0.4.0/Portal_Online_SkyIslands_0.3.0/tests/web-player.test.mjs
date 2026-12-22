@@ -531,5 +531,5 @@ test('avatar head mesh has restrained bevels and hair styles use fitted strands 
   assert.match(renderer, /Short hair: compact fringe, clean temple coverage/);
   assert.match(renderer, /Swept fringe runs diagonally across the forehead/);
   assert.match(renderer, /Five tiny rounded marks form a restrained U-shaped smile/);
-  assert.match(renderer, /renderAvatarPreview\\(avatar, yaw = 0, dt = 1 \\/ 60\\)/);
+  assert.ok(renderer.includes('renderAvatarPreview(avatar, yaw = 0, dt = 1 / 60)'));
 });
