@@ -616,7 +616,7 @@ export class PortalRenderer {
     // Proportions follow the familiar Roblox R15 block rig: smaller square head,
     // broad upper/lower torso, separated upper/lower arms and legs, and feet.
     part([0,.53,0],[.16,.14,.16],skin);                         // Neck
-    headPart([0,.785,.005],[.50,.50,.50],skin,headTilt);       // Shared UV sphere, full round head
+    headPart([0,.785,.005],[.50,.50,.50],skin,headTilt);       // Head: shared UV sphere, full round head
     part([0,.305,0],[.57,.39,.335],shirt,bodyPitch);            // Upper torso
     part([0,.015,0],[.535,.23,.315],shirt,bodyPitch*.65);       // Lower torso
     part([0,-.12,0],[.525,.075,.305],pants);                    // Waist
