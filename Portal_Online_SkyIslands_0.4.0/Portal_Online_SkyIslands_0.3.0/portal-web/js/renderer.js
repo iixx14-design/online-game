@@ -301,9 +301,13 @@ export class PortalRenderer {
     }
   }
   drawAvatar(vp,player,paletteIndex = 0) {
-    const p=player.position,yaw=player.facingYaw ?? player.yaw,phase=player.walkPhase||0;
-    const walk=player.grounded?Math.sin(phase)*.36:0;
+    const p=player.position;
+    const yaw=player.facingYaw ?? player.yaw ?? 0;
+    const phase=Number(player.walkPhase)||0;
+    const stride=player.grounded ? Math.sin(phase) : 0;
+    const bodyBob=player.grounded ? Math.abs(Math.sin(phase*2))*0.014 : 0;
     const avatar=player.avatar||{};
+
     const color=(hex,fallback=[.5,.5,.5,1])=>{
       if(!/^#[0-9a-f]{6}$/i.test(String(hex||''))) return fallback;
       return [1,3,5].map((offset)=>parseInt(hex.slice(offset,offset+2),16)/255).concat(1);
@@ -330,12 +334,21 @@ export class PortalRenderer {
     const shirt=color(shirtColors[avatar.torso]||'#735BEE',[.45,.36,.93,1]);
     const pants=color(pantColors[avatar.pants]||'#29344D',[.16,.20,.30,1]);
     const accent=color(accentColors[avatar.torso]||accentColors[avatar.pants]||'#5ADCEB',[.35,.86,.92,1]);
-    const dark=[.07,.09,.14,1],shoe=[.085,.105,.16,1],sole=[.19,.22,.29,1];
+    const skinShade=[.72,.47,.34,1];
+    const dark=[.075,.085,.13,1];
+    const white=[.96,.97,1,1];
+    const shoe=[.075,.09,.145,1];
+    const sole=[.18,.21,.29,1];
     const longSleeves=avatar.torso==='torso-hoodie'||avatar.torso==='torso-bomber';
+    const hairId=avatar.hair||'hair-short';
+    const faceId=avatar.face||'face-classic';
+    const torsoId=avatar.torso||'torso-portal-tee';
+    const pantsId=avatar.pants||'pants-classic';
+
     const rotate=(x,z)=>[x*Math.cos(yaw)+z*Math.sin(yaw),-x*Math.sin(yaw)+z*Math.cos(yaw)];
     const worldPosition=(offset)=>{
       const [offsetX,offsetZ]=rotate(offset[0],offset[2]);
-      return [p[0]+offsetX,p[1]+offset[1],p[2]+offsetZ];
+      return [p[0]+offsetX,p[1]+offset[1]+bodyBob,p[2]+offsetZ];
     };
     const part=(offset,size,paint,rotationX=0,rotationZ=0)=>{
       const pos=worldPosition(offset);
@@ -348,107 +361,152 @@ export class PortalRenderer {
       return end;
     };
 
-    // The avatar's 15 rig parts are fifteen visible, block-shaped R15-style body pieces:
-    // Head + UpperTorso + LowerTorso, then UpperArm/LowerArm/Hand
-    // and UpperLeg/LowerLeg/Foot on each side. All use the same
-    // softly bevelled cuboid mesh so the silhouette stays blocky.
-    part([0,.70,0],[.46,.40,.38],skin);                       // Head
-    part([0,.30,0],[.54,.40,.30],shirt);                     // UpperTorso
-    part([0,.025,0],[.50,.24,.29],shirt);                    // LowerTorso
+    // R15 silhouette: head, neck, two torso sections, and independently
+    // animated upper/lower arms, hands, upper/lower legs and feet.
+    part([0,.52,0],[.19,.15,.19],skin);                         // Neck
+    part([0,.77,.005],[.49,.46,.42],skin);                     // Head
+    part([0,.325,0],[.56,.40,.31],shirt);                     // Upper torso
+    part([0,.045,0],[.505,.25,.295],shirt);                    // Lower torso
+    part([0,-.105,0],[.51,.075,.30],pants);                    // Waist / trouser top
 
-    // R15 arms: separate upper arm, forearm and hand on both sides.
+    // A small shoulder cap keeps the shirt connected to each articulated arm.
     for(const side of [-1,1]){
-      const shoulder=[side*.305,.34,0];
-      const upperAngle=walk*(side===-1?1:-1)*.70;
-      const elbow=segment(shoulder,.295,upperAngle,.195,.205,shirt);
-      const lowerAngle=upperAngle+Math.max(0,Math.sin(phase+(side===-1?0:Math.PI)))*.12;
+      const shoulder=[side*.315,.345,0];
+      part([side*.295,.365,0],[.205,.18,.235],shirt);
+      const upperAngle=stride*(side===-1?1:-1)*.72;
+      const elbow=segment(shoulder,.305,upperAngle,.195,.215,shirt);
+      const elbowFlex=Math.max(0,Math.sin(phase+(side===-1?0:Math.PI)))*.15;
+      const lowerAngle=upperAngle+elbowFlex;
       const lowerPaint=longSleeves?shirt:skin;
-      const wrist=segment(elbow,.27,lowerAngle,.17,.18,lowerPaint);
-      part([wrist[0],wrist[1]-.065,wrist[2]+.004],[.18,.15,.19],skin,-lowerAngle);
+      const wrist=segment(elbow,.275,lowerAngle,.17,.19,lowerPaint);
+      if(longSleeves){
+        part([wrist[0],wrist[1]+.045,wrist[2]],[.178,.045,.198],accent,-lowerAngle);
+      }
+      // Block palm and a small thumb make the hand read separately from the sleeve.
+      part([wrist[0],wrist[1]-.055,wrist[2]+.012],[.175,.145,.19],skin,-lowerAngle);
+      part([wrist[0]+side*.073,wrist[1]-.045,wrist[2]+.075],[.052,.085,.08],skinShade,-lowerAngle);
     }
 
-    // R15 legs: trousers are split at the knee, with distinct block feet.
+    // R15 legs have a clear knee break and proper shoes instead of one long block.
     for(const side of [-1,1]){
-      const hip=[side*.135,-.105,0];
-      const upperAngle=walk*(side===-1?-1:1)*.82;
-      const knee=segment(hip,.34,upperAngle,.235,.245,pants);
-      const lowerAngle=upperAngle+Math.max(0,Math.sin(phase+(side===-1?Math.PI:0)))*.22;
-      const ankle=segment(knee,.30,lowerAngle,.215,.225,pants);
-      part([ankle[0],ankle[1]-.065,ankle[2]+.055],[.245,.15,.34],shoe,-lowerAngle);
-      part([ankle[0],ankle[1]-.145,ankle[2]+.055],[.245,.035,.34],sole,-lowerAngle);
+      const hip=[side*.137,-.13,0];
+      const phaseOffset=side===-1?0:Math.PI;
+      const upperAngle=-stride*.48*(side===-1?1:-1);
+      const knee=segment(hip,.36,upperAngle,.235,.25,pants);
+      const kneeFlex=Math.max(0,Math.sin(phase+phaseOffset))*.16;
+      const lowerAngle=upperAngle+kneeFlex;
+      const ankle=segment(knee,.315,lowerAngle,.21,.225,pants);
+      part([ankle[0],ankle[1]-.055,ankle[2]+.075],[.265,.135,.37],shoe,-lowerAngle);
+      part([ankle[0],ankle[1]-.124,ankle[2]+.075],[.268,.028,.37],sole,-lowerAngle);
     }
 
-    // Clothing details are fitted to the front of the torso and legs.
-    if(avatar.torso==='torso-hoodie'){
-      part([0,.14,.157],[.25,.085,.025],accent);
-      part([-.055,.30,.157],[.018,.14,.024],accent);
-      part([.055,.30,.157],[.018,.14,.024],accent);
-    } else if(avatar.torso==='torso-bomber'){
-      part([0,.30,.157],[.022,.35,.025],accent);
-      part([-.205,.37,.157],[.045,.07,.025],accent);
-      part([.205,.37,.157],[.045,.07,.025],accent);
-    } else {
-      part([0,.30,.157],[.12,.075,.025],accent);
+    // Shirt details vary with the selected item rather than using a generic block.
+    if(torsoId==='torso-hoodie'){
+      part([0,.135,.164],[.27,.09,.025],accent);
+      part([-.045,.325,.164],[.018,.16,.022],accent);
+      part([.045,.325,.164],[.018,.16,.022],accent);
+      part([-.07,.42,.164],[.024,.09,.02],white,-.12);
+      part([.07,.42,.164],[.024,.09,.02],white,.12);
+    }else if(torsoId==='torso-bomber'){
+      part([0,.325,.164],[.022,.34,.025],accent);
+      part([-.215,.39,.158],[.045,.075,.025],accent);
+      part([.215,.39,.158],[.045,.075,.025],accent);
+      part([0,.13,.164],[.31,.035,.025],accent);
+    }else{
+      // The Portal chest mark is deliberately small, like a stitched shirt logo.
+      part([-.025,.335,.164],[.075,.105,.022],accent);
+      part([.025,.335,.179],[.027,.073,.012],dark);
     }
-    if(avatar.pants==='pants-cargo'){
-      part([-.145,-.38,.132],[.07,.12,.025],accent);
-      part([.145,-.38,.132],[.07,.12,.025],accent);
-    } else if(avatar.pants==='pants-track'){
-      part([-.145,-.40,.132],[.022,.32,.025],accent);
-      part([.145,-.40,.132],[.022,.32,.025],accent);
+    if(torsoId==='torso-portal-tee'||torsoId==='torso-sky-tee'){
+      part([-.235,.31,.012],[.035,.10,.20],accent);
+      part([.235,.31,.012],[.035,.10,.20],accent);
     }
 
-    // Separate hair silhouettes sit on the block head rather than
-    // turning the whole head into a rounded helmet.
-    const hairId=avatar.hair||'hair-short';
-    part([0,.895,-.025],[.455,.12,.39],hair);
+    // Trousers have separate detailing so cargo and track items are distinct.
+    if(pantsId==='pants-cargo'){
+      part([-.17,-.34,.132],[.09,.12,.025],accent);
+      part([.17,-.34,.132],[.09,.12,.025],accent);
+      part([-.17,-.34,.148],[.065,.025,.012],dark);
+      part([.17,-.34,.148],[.065,.025,.012],dark);
+    }else if(pantsId==='pants-track'){
+      part([-.17,-.34,.128],[.026,.39,.025],accent);
+      part([.17,-.34,.128],[.026,.39,.025],accent);
+    }
+    part([0,-.145,.153],[.24,.018,.018],dark);                 // Front fly seam
+
+    // Layered hair sits on top of the head, with a different silhouette per style.
+    part([0,.98,-.015],[.49,.12,.43],hair);
     if(hairId==='hair-swept'||hairId==='hair-swept-starter'){
-      part([-.105,.83,.145],[.22,.15,.14],hair,-.12);
-      part([.12,.85,.025],[.19,.11,.24],hair,-.08);
-    } else if(hairId==='hair-spiky'){
-      part([-.14,.98,-.015],[.10,.19,.12],hair,-.24);
-      part([-.025,1.005,-.015],[.11,.22,.13],hair,-.06);
-      part([.105,.98,-.015],[.10,.18,.12],hair,.18);
-    } else if(hairId==='hair-curly'){
-      part([-.17,.88,.015],[.15,.16,.16],hair);
-      part([0,.96,-.02],[.17,.14,.17],hair);
-      part([.17,.88,.015],[.15,.16,.16],hair);
-    } else {
-      part([0,.825,.17],[.27,.09,.13],hair);
+      part([.025,.895,.17],[.35,.13,.14],hair,-.08,.13);
+      part([-.17,.86,.075],[.17,.16,.23],hair,-.12,-.14);
+    }else if(hairId==='hair-spiky'){
+      part([-.145,1.055,-.015],[.12,.19,.13],hair,-.22);
+      part([-.025,1.085,-.005],[.12,.23,.14],hair,-.06);
+      part([.105,1.05,-.015],[.12,.18,.13],hair,.18);
+      part([.19,1.015,-.035],[.095,.14,.12],hair,.28);
+    }else if(hairId==='hair-curly'){
+      for(const curl of [
+        [-.19,.96,.04],[-.10,1.035,-.015],[0,1.045,-.025],
+        [.10,1.035,-.015],[.19,.96,.04]
+      ]) part(curl,[.15,.15,.16],hair);
+      part([0,.91,.16],[.27,.10,.12],hair);
+    }else{
+      part([0,.895,.175],[.32,.105,.14],hair);
+      part([-.205,.90,.055],[.10,.13,.22],hair,-.08,-.06);
     }
 
-    // Simple face marks are placed on the forward (+Z) head surface.
-    if(avatar.face==='face-cool'){
-      part([-.092,.715,.198],[.14,.052,.025],dark);
-      part([.092,.715,.198],[.14,.052,.025],dark);
-      part([0,.715,.214],[.045,.018,.02],accent);
-    } else {
-      if(avatar.face==='face-wink'){
-        part([-.092,.715,.198],[.058,.018,.024],dark);
-        part([.092,.715,.198],[.047,.052,.024],dark);
-      } else if(avatar.face==='face-sleepy'){
-        part([-.092,.715,.198],[.058,.018,.024],dark);
-        part([.092,.715,.198],[.058,.018,.024],dark);
-      } else {
-        part([-.092,.715,.198],[.045,.052,.024],dark);
-        part([.092,.715,.198],[.045,.052,.024],dark);
+    // Eyes are layered white/ink pieces to stay readable at normal gameplay distance.
+    const eyeY=.785,eyeZ=.224;
+    if(faceId==='face-cool'){
+      part([-.105,eyeY,eyeZ+.012],[.155,.078,.035],dark);
+      part([.105,eyeY,eyeZ+.012],[.155,.078,.035],dark);
+      part([0,eyeY+.005,eyeZ+.027],[.055,.025,.022],accent);
+      part([-.105,eyeY+.045,eyeZ],[.15,.018,.018],hair);
+      part([.105,eyeY+.045,eyeZ],[.15,.018,.018],hair);
+    }else{
+      if(faceId==='face-sleepy'){
+        part([-.105,eyeY,eyeZ],[.078,.018,.025],dark);
+        part([.105,eyeY,eyeZ],[.078,.018,.025],dark);
+      }else if(faceId==='face-wink'){
+        part([-.105,eyeY,eyeZ],[.078,.018,.025],dark);
+        part([.105,eyeY,eyeZ],[.065,.073,.025],white);
+        part([.105,eyeY,eyeZ+.016],[.028,.046,.015],dark);
+      }else{
+        part([-.105,eyeY,eyeZ],[.078,.082,.025],white);
+        part([.105,eyeY,eyeZ],[.078,.082,.025],white);
+        part([-.105,eyeY,eyeZ+.017],[.031,.055,.014],dark);
+        part([.105,eyeY,eyeZ+.017],[.031,.055,.014],dark);
+        part([-.113,eyeY+.018,eyeZ+.026],[.012,.018,.008],[1,1,1,1]);
+        part([.097,eyeY+.018,eyeZ+.026],[.012,.018,.008],[1,1,1,1]);
       }
     }
-    part([0,.625,.198],[.095,.018,.024],dark);
+    // A curved-looking pixel smile uses three tiny pieces rather than a flat dash.
+    if(faceId!=='face-cool'){
+      part([0,.655,.229],[.105,.018,.025],dark);
+      part([-.043,.663,.23],[.022,.018,.024],dark);
+      part([.043,.663,.23],[.022,.018,.024],dark);
+    }
 
-    // Independent head accessories, with shapes that stay aligned to the head.
+    // Accessories are separate pieces and remain attached to the head.
     const accessory=avatar.accessory||'accessory-none';
     if(accessory==='accessory-headband'){
-      part([0,.825,.195],[.40,.055,.035],accent);
-    } else if(accessory==='accessory-cap'){
-      part([0,.955,-.025],[.48,.105,.40],accent);
-      part([0,.89,.17],[.37,.035,.19],dark);
-    } else if(accessory==='accessory-headphones'){
-      part([-.235,.70,0],[.075,.27,.29],accent);
-      part([.235,.70,0],[.075,.27,.29],accent);
-      part([0,.875,-.035],[.37,.045,.25],dark);
-    } else if(accessory==='accessory-halo'){
-      part([0,1.075,0],[.49,.045,.46],accent);
+      part([0,.88,0],[.505,.055,.44],accent);
+      part([0,.88,.226],[.505,.055,.022],accent);
+    }else if(accessory==='accessory-cap'){
+      part([0,1.025,-.015],[.51,.15,.44],accent);
+      part([0,.955,.24],[.52,.045,.23],dark);
+      part([0,.94,.245],[.27,.018,.08],accent);
+    }else if(accessory==='accessory-headphones'){
+      part([-.253,.76,0],[.075,.26,.30],dark);
+      part([.253,.76,0],[.075,.26,.30],dark);
+      part([-.26,.76,.018],[.082,.17,.24],accent);
+      part([.26,.76,.018],[.082,.17,.24],accent);
+      part([0,1.005,-.015],[.43,.045,.22],dark);
+    }else if(accessory==='accessory-halo'){
+      part([0,1.105,0],[.49,.035,.055],accent);
+      part([0,1.105,0],[.055,.035,.45],accent);
+      part([-.22,1.105,0],[.045,.035,.12],accent);
+      part([.22,1.105,0],[.045,.035,.12],accent);
     }
   }
 }

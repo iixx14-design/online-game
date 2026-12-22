@@ -227,3 +227,26 @@ test('keeps admin flight movement enabled but does not trust a normal player fli
   }), true);
   assert.equal([...hub.rooms.get(normalCode).players.values()][0].state.flying, false);
 });
+
+
+test('multiplayer preserves every purchased avatar style from the Portal catalogue', () => {
+  let now = 1000;
+  const hub = new RoomHub({ now: () => now });
+  const host = new FakePeer();
+  const guest = new FakePeer();
+  hub.createPublicRoom(host, 'Host', 'avatar-style-test');
+  hub.joinRoom(guest, host.last('room_created').roomCode, 'Guest', 'avatar-style-test');
+
+  const avatar = {
+    face: 'face-cool',
+    hair: 'hair-curly',
+    torso: 'torso-bomber',
+    pants: 'pants-track',
+    accessory: 'accessory-halo'
+  };
+  now += 50;
+  assert.equal(hub.updateState(host, {
+    position: [0, 0.9, 5], yaw: 0, pitch: 0.2, walkPhase: 0, grounded: true, avatar
+  }), true);
+  assert.deepEqual(guest.last('player_state').player.state.avatar, avatar);
+});

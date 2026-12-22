@@ -16,11 +16,11 @@ const MAX_CHAT_LENGTH = 180;
 const MAX_CHAT_HISTORY = 40;
 const AVATAR_DEFAULTS = Object.freeze({ face: 'face-classic', hair: 'hair-short', torso: 'torso-portal-tee', pants: 'pants-classic', accessory: 'accessory-none' });
 const AVATAR_ALLOWED = Object.freeze({
-  face: new Set(['face-classic', 'face-wink']),
-  hair: new Set(['hair-short', 'hair-swept-starter']),
-  torso: new Set(['torso-portal-tee', 'torso-sky-tee']),
-  pants: new Set(['pants-classic', 'pants-olive-starter']),
-  accessory: new Set(['accessory-none', 'accessory-headband'])
+  face: new Set(['face-classic', 'face-wink', 'face-cool', 'face-sleepy']),
+  hair: new Set(['hair-short', 'hair-swept', 'hair-spiky', 'hair-curly', 'hair-swept-starter']),
+  torso: new Set(['torso-portal-tee', 'torso-hoodie', 'torso-bomber', 'torso-sky-tee']),
+  pants: new Set(['pants-classic', 'pants-cargo', 'pants-track', 'pants-olive-starter']),
+  accessory: new Set(['accessory-none', 'accessory-cap', 'accessory-headphones', 'accessory-halo', 'accessory-headband'])
 });
 const SKY_CACHE_LOCATIONS = Object.freeze([
   { id: 'west', position: [-20, 0.7, 3] },
