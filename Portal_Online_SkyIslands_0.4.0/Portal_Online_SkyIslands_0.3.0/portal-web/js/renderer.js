@@ -174,8 +174,8 @@ function hairCapData(latitudeBands = 16, longitudeBands = 32) {
     const front = Math.max(0, Math.sin(phi));
     const back = Math.max(0, -Math.sin(phi));
     const side = Math.abs(Math.cos(phi));
-    // The front hairline stays high while the sides and back wrap around the skull.
-    const edgeAngle = 1.68 + side * .34 + back * .16 - front * .08;
+    // A lower, curved hairline follows the forehead and temples rather than making a high cap.
+    const edgeAngle = 1.98 + side * .16 + back * .18 - front * .08;
     const theta = latitude * edgeAngle;
     const y = Math.cos(theta) * .5;
     const ring = Math.sin(theta) * .5;
@@ -229,18 +229,20 @@ function hairLockData(radialSegments = 12) {
   const data = [];
   // A rounded root tapers to a soft point, so fringe pieces read as locks rather than beads.
   const rings = [
-    [.50, .12], [.36, .34], [.12, .46],
-    [-.16, .37], [-.38, .20], [-.50, .01]
+    [.50, -.20, .12], [.34, -.13, .32], [.12, -.04, .44],
+    [-.12, .08, .36], [-.34, .22, .19], [-.50, .29, .01]
   ];
   const point = (ringIndex, angle) => {
-    const [y, radius] = rings[ringIndex];
-    return [Math.cos(angle) * radius, y, Math.sin(angle) * radius];
+    const [y, bend, radius] = rings[ringIndex];
+    return [bend + Math.cos(angle) * radius, y, Math.sin(angle) * radius];
   };
   const normal = (ringIndex, angle) => {
     const previous = rings[Math.max(0, ringIndex - 1)];
     const next = rings[Math.min(rings.length - 1, ringIndex + 1)];
-    const slope = (next[1] - previous[1]) / (next[0] - previous[0] || 1);
-    const value = [Math.cos(angle), -slope, Math.sin(angle)];
+    const span = next[0] - previous[0] || 1;
+    const radiusSlope = (next[2] - previous[2]) / span;
+    const bendSlope = (next[1] - previous[1]) / span;
+    const value = [Math.cos(angle), -(radiusSlope + bendSlope * Math.cos(angle)), Math.sin(angle)];
     const length = Math.hypot(...value) || 1;
     return value.map(component => component / length);
   };
@@ -318,7 +320,7 @@ export class PortalRenderer {
     const gl = canvas.getContext('webgl', { alpha:false, antialias:true, powerPreference:'high-performance' })
       || canvas.getContext('experimental-webgl');
     if (!gl) throw new Error('This browser does not support WebGL. Try an updated version of Chrome, Edge or Safari.');
-    this.gl=gl; this.program=program(gl); this.cube=createMesh(gl,roundedCubeData()); this.avatarPart=createMesh(gl,roundedCubeData(.075,9)); this.avatarHead=createMesh(gl,roundedCubeData(.045,9)); this.avatarSphere=createMesh(gl,sphereData()); this.avatarHairCap=createMesh(gl,hairCapData()); this.avatarHairSpike=createMesh(gl,hairSpikeData()); this.avatarHairLock=createMesh(gl,hairLockData()); this.grid=createMesh(gl,lineData(),gl.LINES);
+    this.gl=gl; this.program=program(gl); this.cube=createMesh(gl,roundedCubeData()); this.avatarPart=createMesh(gl,roundedCubeData(.075,9)); this.avatarHead=createMesh(gl,roundedCubeData(.145,12)); this.avatarSphere=createMesh(gl,sphereData()); this.avatarHairCap=createMesh(gl,hairCapData()); this.avatarHairSpike=createMesh(gl,hairSpikeData()); this.avatarHairLock=createMesh(gl,hairLockData()); this.grid=createMesh(gl,lineData(),gl.LINES);
     this.terrainCache=new WeakMap();
     this.cameraEye=null; this.cameraTarget=null;
     this.cameraVelocity=[0,0,0]; this.cameraTargetVelocity=[0,0,0];
@@ -650,43 +652,37 @@ export class PortalRenderer {
       part([.18,-.34,.13],[.022,.35,.018],accent);
     }
 
-    // A fitted scalp shell wraps the side and back of the head instead of floating above it.
-    // Tapered locks create a readable front hairline without round side blobs.
+    // Hairline follows the forehead and temples; broad swept locks create a proper fringe.
     const hairSphere = (offset,size,rotationZ=0) =>
       spherePart(offset,size,hair,headTilt,rotationZ);
     const hairSpike = (offset,size,rotationX=0,rotationZ=0) =>
       spike(offset,size,hair,headTilt+rotationX,rotationZ);
-    hairCap([0,1.005,-.012],[.52,.34,.50],hair);
+    hairCap([0,1.015,-.012],[.515,.30,.49],hair);
 
     if (hairId === 'hair-swept' || hairId === 'hair-swept-starter') {
-      // One broad swept fringe with a tapered end, plus a close temple piece.
-      hairSphere([-.045,.985,.292],[.37,.13,.12],-.18);
-      hairLock([-.145,.935,.275],[.14,.17,.085],-.20);
-      hairSphere([-.238,.885,.012],[.07,.15,.105],-.10);
+      // A single thick diagonal fringe, with a second lock layered over its tip.
+      hairLock([-.035,.925,.285],[.43,.245,.12],-.20);
+      hairLock([.105,.895,.300],[.24,.19,.105],.22);
+      hairSphere([-.205,.925,.025],[.085,.17,.12],-.12);
     } else if (hairId === 'hair-spiky') {
       hairSphere([0,.985,.282],[.33,.10,.12]);
       hairSpike([-.145,1.145,-.025],[.13,.235,.13],-.08,-.28);
       hairSpike([-.035,1.17,-.02],[.13,.27,.13],-.05,-.08);
       hairSpike([.075,1.16,-.02],[.13,.25,.13],.03,.10);
       hairSpike([.17,1.13,-.025],[.12,.205,.12],.08,.26);
-      hairSphere([-.238,.885,.012],[.07,.15,.105],-.10);
-      hairSphere([.238,.885,.012],[.07,.15,.105],.10);
     } else if (hairId === 'hair-curly') {
-      // Rounded curls overlap the scalp shell, not the sides of the face.
+      // Curls cluster on the crown and wrap forward as one continuous hairstyle.
       for (const curl of [
         [-.205,1.12,-.02],[-.145,1.17,-.015],[-.055,1.185,-.02],
         [.055,1.185,-.02],[.145,1.17,-.015],[.205,1.12,-.02],
         [-.19,1.12,.205],[.19,1.12,.205]
       ]) hairSphere(curl,[.135,.145,.14]);
-      hairSphere([0,1.105,.285],[.245,.105,.14]);
+      hairSphere([0,1.095,.285],[.245,.12,.14]);
     } else {
-      // Three overlapping, tapered locks form a short, textured fringe above the eyes.
-      hairLock([-.112,.955,.267],[.16,.19,.09],-.16);
-      hairLock([.005,.947,.285],[.155,.21,.095],.015);
-      hairLock([.12,.955,.267],[.15,.18,.09],.17);
-      // Narrow temple pieces sit against the head instead of floating beside it.
-      hairSphere([-.238,.885,.012],[.065,.15,.105],-.08);
-      hairSphere([.238,.885,.012],[.065,.15,.105],.08);
+      // Short textured bangs: wide overlapping locks, not bead-like side pieces.
+      hairLock([-.085,.935,.285],[.35,.235,.12],-.15);
+      hairLock([.105,.925,.292],[.29,.215,.115],.16);
+      hairLock([.015,.965,.274],[.20,.16,.10],.02);
     }
 
     // Face sits directly on the front plane of the head: two simple dark eyes,

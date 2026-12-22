@@ -165,7 +165,7 @@ test('Render Portal Player keeps its touch controls and mobile account layout', 
 
 test('Portal PWA cache is versioned for the account and mobile player update', async () => {
   const sw = await readFile(new URL('../portal-web/service-worker.js', import.meta.url), 'utf8');
-  assert.match(sw, /portal-online-play-0\.6\.6/);
+  assert.match(sw, /portal-online-play-0\.6\.7/);
 });
 
 
@@ -223,7 +223,7 @@ test('Portal camera supports smoothed R15 orbit, wheel zoom, touch pinch and zoo
   assert.match(renderer, /smoothDampVector\(this\.cameraEye/);
   assert.match(renderer, /this\.cameraDistanceCurrent/);
   assert.match(renderer, /R15 silhouette: head, neck/);
-  assert.match(sw, /portal-online-play-0\.6\.6/);
+  assert.match(sw, /portal-online-play-0\.6\.7/);
 });
 
 test('avatar editor preview uses the same interactive WebGL renderer as the live game', async () => {
@@ -274,7 +274,7 @@ test('Portal mobile install is configured as a home-screen app on iOS and Androi
   assert.ok(manifest.display_override.includes('standalone'));
   assert.match(css, /\.player-toolbar \{ height:54px;/);
   assert.match(css, /\.jump-button \{ width:68px;/);
-  assert.match(sw, /portal-online-play-0\.6\.6/);
+  assert.match(sw, /portal-online-play-0\.6\.7/);
 });
 
 test('Portal logo uses a deep navy pixel frame and a purple pixel swirl', async () => {
@@ -292,7 +292,7 @@ test('Portal logo uses a deep navy pixel frame and a purple pixel swirl', async 
   assert.ok(icon.includes('stroke="#c04bff"'));
   assert.ok(icon.includes('shape-rendering="crispEdges"'));
   assert.equal(manifest.icons[0].src, './icons/portal.svg');
-  assert.ok(sw.includes('portal-online-play-0.6.6'));
+  assert.ok(sw.includes('portal-online-play-0.6.7'));
 });
 
 
@@ -308,7 +308,7 @@ test('Portal home hero uses the shared pixel Nether portal logo', async () => {
   assert.ok(css.includes('background:rgba(95,25,180,.2)'));
   assert.ok(!css.includes('border-color: rgba(75,211,234,.5)'));
   assert.ok(css.includes('background:#55119c'));
-  assert.ok(sw.includes('portal-online-play-0.6.6'));
+  assert.ok(sw.includes('portal-online-play-0.6.7'));
 });
 
 
@@ -353,7 +353,7 @@ test('Portal public server browser and Roblox-style in-game menu expose their ac
   assert.ok(server.includes("pathname === '/api/servers'"));
   assert.ok(css.includes('.game-menu-overlay'));
   assert.ok(css.includes('.social-columns'));
-  assert.ok(sw.includes('portal-online-play-0.6.6'));
+  assert.ok(sw.includes('portal-online-play-0.6.7'));
 });
 
 test('Portal account service creates persistent friend request and friendship tables', async () => {
@@ -410,7 +410,7 @@ test('Portal in-game Chat is a separate toolbar action and opens its own mobile-
   assert.ok(css.includes('.game-chat-card'));
   assert.ok(css.includes('height:48px;min-width:0;font-size:16px'));
   assert.ok(css.includes('env(safe-area-inset-bottom)'));
-  assert.match(sw, /portal-online-play-0\.6\.6/);
+  assert.match(sw, /portal-online-play-0\.6\.7/);
 });
 
 
@@ -461,7 +461,7 @@ test('Portal admin controls work on touchscreens and the mobile navigation fits 
   assert.match(css, /\.admin-fly-touch-controls\[hidden\]/);
   assert.match(css, /grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
   assert.match(css, /\.mobile-nav-item \{ flex:1 1 0; min-width:0/);
-  assert.match(sw, /portal-online-play-0\.6\.6/);
+  assert.match(sw, /portal-online-play-0\.6\.7/);
 });
 
 
@@ -498,7 +498,7 @@ test('Portal avatars smoothly transition between idle, walking, jumping, flying 
   assert.match(css, /portalAvatarPreviewIdle/);
   assert.match(css, /portalAvatarLeftArm/);
   assert.match(css, /prefers-reduced-motion/);
-  assert.match(sw, /portal-online-play-0\.6\.6/);
+  assert.match(sw, /portal-online-play-0\.6\.7/);
 });
 
 
@@ -512,31 +512,31 @@ test('Portal avatar uses rounded R15 body parts, fitted head hair and a flat Rob
   assert.ok(renderer.includes('function hairCapData('));
   assert.ok(renderer.includes('function hairSpikeData('));
   assert.ok(renderer.includes('avatarPart=createMesh(gl,roundedCubeData(.075,9))'));
-  assert.ok(renderer.includes('avatarHead=createMesh(gl,roundedCubeData(.045,9))'));
+  assert.ok(renderer.includes('avatarHead=createMesh(gl,roundedCubeData(.145,12))'));
   assert.ok(renderer.includes('avatarHairCap=createMesh(gl,hairCapData())'));
   assert.ok(renderer.includes('avatarHairSpike=createMesh(gl,hairSpikeData())'));
   assert.ok(renderer.includes('avatarHairLock=createMesh(gl,hairLockData())'));
   assert.ok(renderer.includes('headPart([0,.785,.005],[.49,.48,.46],skin'));
   assert.ok(renderer.includes('Face sits directly on the front plane of the head'));
-  assert.ok(renderer.includes('A fitted scalp shell wraps the side and back of the head instead of floating above it'));
+  assert.ok(renderer.includes('Hairline follows the forehead and temples; broad swept locks create a proper fringe'));
   assert.ok(css.includes('The avatar editor uses the real in-game renderer'));
-  assert.ok(sw.includes('portal-online-play-0.6.6'));
+  assert.ok(sw.includes('portal-online-play-0.6.7'));
 });
 
 
 test('avatar head mesh has restrained bevels and hair styles use fitted strands around a shared scalp', async () => {
   const renderer = await readFile(new URL('../portal-web/js/renderer.js', import.meta.url), 'utf8');
-  assert.ok(renderer.includes('avatarHead=createMesh(gl,roundedCubeData(.045,9))'));
+  assert.ok(renderer.includes('avatarHead=createMesh(gl,roundedCubeData(.145,12))'));
   assert.ok(renderer.includes('headPart([0,.785,.005],[.49,.48,.46],skin'));
-  assert.ok(renderer.includes('hairCap([0,1.005,-.012],[.52,.34,.50],hair)'));
+  assert.ok(renderer.includes('hairCap([0,1.015,-.012],[.515,.30,.49],hair)'));
   assert.ok(renderer.includes('const hairSphere = (offset,size,rotationZ=0)'));
   assert.ok(renderer.includes('spherePart(offset,size,hair,headTilt,rotationZ)'));
-  assert.ok(renderer.includes('hairLock([.005,.947,.285],[.155,.21,.095],.015)'));
+  assert.ok(renderer.includes('hairLock([-.085,.935,.285],[.35,.235,.12],-.15)'));
   assert.ok(renderer.includes('function hairLockData(radialSegments = 12)'));
   assert.ok(renderer.includes('hairSpike([-.035,1.17,-.02]'));
-  assert.ok(renderer.includes('hairSphere([0,1.105,.285],[.245,.105,.14])'));
-  assert.match(renderer, /Three overlapping, tapered locks form a short, textured fringe above the eyes/);
-  assert.match(renderer, /A fitted scalp shell wraps the side and back of the head instead of floating above it/);
+  assert.ok(renderer.includes('hairSphere([0,1.095,.285],[.245,.12,.14])'));
+  assert.match(renderer, /Short textured bangs: wide overlapping locks, not bead-like side pieces/);
+  assert.match(renderer, /Hairline follows the forehead and temples; broad swept locks create a proper fringe/);
   assert.match(renderer, /Five tiny rounded marks form a restrained U-shaped smile/);
   assert.ok(renderer.includes('renderAvatarPreview(avatar, yaw = 0, dt = 1 / 60)'));
 });
