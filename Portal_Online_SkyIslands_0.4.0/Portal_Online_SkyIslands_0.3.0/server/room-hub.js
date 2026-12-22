@@ -260,9 +260,19 @@ export class RoomHub {
     if (now - player.lastStateAt < STATE_INTERVAL_MS) return false;
     const state = safeState(rawState);
     if (!state) return false;
-    state.flying = Boolean(player.canFly && state.flying);
+    const authorizedFlight = Boolean(player.canFly && state.flying);
+    if (player.hasReceivedState) {
+      const elapsedSeconds = Math.max(STATE_INTERVAL_MS / 1000, Math.min(2, (now - player.lastStateAt) / 1000));
+      const horizontalLimit = (authorizedFlight ? 18 : 12) * elapsedSeconds + 0.45;
+      const verticalLimit = (authorizedFlight ? 18 : 24) * elapsedSeconds + 0.65;
+      const horizontalTravel = distanceXZ(player.state.position, state.position);
+      const verticalTravel = Math.abs(player.state.position[1] - state.position[1]);
+      if (horizontalTravel > horizontalLimit || verticalTravel > verticalLimit) return false;
+    }
+    state.flying = authorizedFlight;
     player.state = state;
     player.lastStateAt = now;
+    player.hasReceivedState = true;
     this.#broadcast(room, { type: 'player_state', player: playerView(player) }, player.playerId);
     if (room.sky?.phase === 'active' && state.position[1] < -12 && !player.immortal) this.#eliminate(room, player, 'fell');
     return true;
@@ -484,7 +494,7 @@ export class RoomHub {
       spawnIndex: 0, adminRole: role, isAdmin: elevated, isOwner: role === 'owner',
       canFly: elevated, immortal: elevated,
       state: { position: [0, 0.9, 5], yaw: 0, pitch: 0.22, walkPhase: 0, grounded: true, flying: false },
-      lastStateAt: 0, alive: true, blocks: 0, outsideSince: null, lastChatAt: 0, chatTimes: []
+      lastStateAt: 0, hasReceivedState: false, alive: true, blocks: 0, outsideSince: null, lastChatAt: 0, chatTimes: []
     };
   }
 

@@ -188,3 +188,42 @@ test('public server browser hides Sky Islands rounds after the round has started
   assert.equal(host.last('game_state').gameState.phase, 'active');
   assert.equal(hub.listPublicRooms('sky-islands-survival').length, 0);
 });
+
+
+test('rejects teleport-sized movement updates after the initial spawn sync', () => {
+  let now = 1000;
+  const hub = new RoomHub({ now: () => now });
+  const player = new FakePeer();
+  hub.createRoom(player, 'Player', 'portal-first-world');
+  const roomCode = player.last('room_created').roomCode;
+
+  assert.equal(hub.updateState(player, {
+    position: [0, 0.9, 5], yaw: 0, pitch: 0.2, walkPhase: 0, grounded: true
+  }), true);
+
+  now += 50;
+  assert.equal(hub.updateState(player, {
+    position: [250, 0.9, 5], yaw: 0, pitch: 0.2, walkPhase: 0, grounded: true
+  }), false);
+
+  const room = hub.rooms.get(roomCode);
+  const storedPlayer = [...room.players.values()][0];
+  assert.deepEqual(storedPlayer.state.position, [0, 0.9, 5]);
+
+  now += 50;
+  assert.equal(hub.updateState(player, {
+    position: [0.3, 0.9, 5], yaw: 0, pitch: 0.2, walkPhase: 0, grounded: true
+  }), true);
+});
+
+test('keeps admin flight movement enabled but does not trust a normal player flight flag', () => {
+  let now = 1000;
+  const hub = new RoomHub({ now: () => now });
+  const normal = new FakePeer();
+  hub.createRoom(normal, 'Player', 'portal-first-world');
+  const normalCode = normal.last('room_created').roomCode;
+  assert.equal(hub.updateState(normal, {
+    position: [0, 0.9, 5], yaw: 0, pitch: 0.2, walkPhase: 0, grounded: true, flying: true
+  }), true);
+  assert.equal([...hub.rooms.get(normalCode).players.values()][0].state.flying, false);
+});
