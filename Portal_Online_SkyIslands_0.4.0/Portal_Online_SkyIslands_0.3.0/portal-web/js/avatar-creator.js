@@ -112,7 +112,7 @@ function itemArtwork(item) {
   return svg;
 }
 
-export function initAvatarCreator({ getToken, onAvatarChanged = () => {} }) {
+export function initAvatarCreator({ getToken, onAvatarChanged = () => {}, onBytesChanged = () => {} }) {
   const modal = $('#avatarView');
   const tabs = $('#avatarSlotTabs');
   const options = $('#avatarOptionGrid');
@@ -123,6 +123,11 @@ export function initAvatarCreator({ getToken, onAvatarChanged = () => {} }) {
   let savedSelections = null;
   let activeCategory = 'face';
   let busy = false;
+  let ownedItemIds = new Set();
+
+  function isItemUnlocked(item) {
+    return Boolean(item?.unlockedByDefault || ownedItemIds.has(item?.id));
+  }
 
   function setStatus(message = '', kind = '') {
     const status = $('#avatarStatus');
@@ -135,7 +140,7 @@ export function initAvatarCreator({ getToken, onAvatarChanged = () => {} }) {
     const normalized = {};
     for (const category of Object.keys(DEFAULTS)) {
       const item = catalog?.items.find((entry) => entry.id === value?.[category]
-        && entry.category === category && entry.unlockedByDefault);
+        && entry.category === category && isItemUnlocked(entry));
       normalized[category] = item?.id || DEFAULTS[category];
     }
     return normalized;
@@ -143,7 +148,7 @@ export function initAvatarCreator({ getToken, onAvatarChanged = () => {} }) {
 
   function isSaveable() {
     return Boolean(catalog) && Object.entries(selections).every(([category,id]) =>
-      catalog.items.some((item) => item.id === id && item.category === category && item.unlockedByDefault));
+      catalog.items.some((item) => item.id === id && item.category === category && isItemUnlocked(item)));
   }
 
   function renderSaveState() {
@@ -170,6 +175,7 @@ export function initAvatarCreator({ getToken, onAvatarChanged = () => {} }) {
     if (!getToken()) {
       savedSelections = null;
       selections = { ...DEFAULTS };
+      ownedItemIds = new Set();
       onAvatarChanged({ ...selections });
       return false;
     }
@@ -180,6 +186,7 @@ export function initAvatarCreator({ getToken, onAvatarChanged = () => {} }) {
     const data = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(data.error || 'Could not load your character.');
     await ensureCatalog();
+    ownedItemIds = new Set(Array.isArray(data.ownedItemIds) ? data.ownedItemIds : []);
     savedSelections = data.avatar ? normalize(data.avatar) : null;
     selections = savedSelections ? { ...savedSelections } : { ...DEFAULTS };
     onAvatarChanged({ ...selections });
@@ -211,7 +218,9 @@ export function initAvatarCreator({ getToken, onAvatarChanged = () => {} }) {
     options.replaceChildren();
     const items = catalog.items.filter((item) => item.category === activeCategory);
     for (const item of items) {
-      const unlocked = Boolean(item.unlockedByDefault);
+      const unlocked = isItemUnlocked(item);
+      const card = document.createElement('div');
+      card.className = 'avatar-item-card';
       const button = document.createElement('button');
       button.type = 'button';
       button.className = 'avatar-item-option';
@@ -226,20 +235,71 @@ export function initAvatarCreator({ getToken, onAvatarChanged = () => {} }) {
       const name = document.createElement('strong');
       name.textContent = item.name;
       const price = document.createElement('small');
-      price.textContent = unlocked ? 'Starter item · Free' : `${item.priceBytes} Bytes · Preview only`;
+      price.textContent = item.unlockedByDefault ? 'Starter item · Free'
+        : unlocked ? 'Owned · No extra charge' : `${item.priceBytes} Bytes`;
       details.append(name, price);
       button.append(details);
       button.addEventListener('click', () => {
         selections[activeCategory] = item.id;
-        if (unlocked) setStatus(`${item.name} previewed. Save your character when you are ready.`);
-        else setStatus(`${item.name} preview only — costs ${item.priceBytes} Bytes. You can inspect it now, but it cannot be equipped until it is unlocked.`);
+        setStatus(unlocked
+          ? `${item.name} selected. Save your character when you are ready.`
+          : `${item.name} preview — buy it for ${item.priceBytes} Bytes to equip it.`);
         renderOptions();
         renderPreview();
-        renderSaveState();
       });
-      options.append(button);
+      card.append(button);
+
+      if (!item.unlockedByDefault && !unlocked) {
+        const buy = document.createElement('button');
+        buy.type = 'button';
+        buy.className = 'button button-secondary avatar-buy-button';
+        buy.textContent = `Buy · ${item.priceBytes} B`;
+        buy.disabled = busy;
+        buy.addEventListener('click', () => void purchaseItem(item));
+        card.append(buy);
+      }
+      options.append(card);
     }
     renderSaveState();
+  }
+
+  async function purchaseItem(item) {
+    if (busy) return;
+    if (!getToken()) {
+      setStatus('Sign in before buying avatar items with Bytes.', 'error');
+      return;
+    }
+    if (!item || isItemUnlocked(item) || !Number.isSafeInteger(item.priceBytes) || item.priceBytes < 1) return;
+    busy = true;
+    renderOptions();
+    setStatus(`Buying ${item.name} for ${item.priceBytes} Bytes…`);
+    try {
+      const response = await fetch(`/api/bytes/avatar-items/${encodeURIComponent(item.id)}/purchase`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${getToken()}`
+        },
+        body: JSON.stringify({ requestId: crypto.randomUUID() }),
+        cache: 'no-store'
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || 'The avatar item could not be purchased.');
+      ownedItemIds.add(item.id);
+      selections[activeCategory] = item.id;
+      onBytesChanged({ balance: data.balance, itemId: item.id, spent: data.spent || 0 });
+      renderOptions();
+      renderPreview();
+      setStatus(data.alreadyOwned
+        ? `${item.name} is already in your inventory.`
+        : `Purchased ${item.name} for ${data.spent} Bytes. You can now equip it.`, 'success');
+    } catch (error) {
+      setStatus(error.message || 'The purchase could not be completed.', 'error');
+    } finally {
+      busy = false;
+      renderOptions();
+      renderSaveState();
+    }
   }
 
   function renderPreview() {
@@ -276,8 +336,8 @@ export function initAvatarCreator({ getToken, onAvatarChanged = () => {} }) {
       renderPreview();
       const lockedSelection = !isSaveable();
       setStatus(lockedSelection
-        ? 'This is a preview-only combination because it includes locked items.'
-        : savedSelections ? 'Choose any starter item and save your changes.' : 'Build your first character using the free starter items.');
+        ? 'Preview locked items, then buy the ones you want with Bytes.'
+        : savedSelections ? 'Choose an owned item and save your changes.' : 'Build your first character using the free starter items.');
       $('#closeAvatarButton').focus({ preventScroll: true });
     } catch (error) {
       setStatus(error.message || 'The character creator could not open.', 'error');
@@ -349,6 +409,7 @@ export function initAvatarCreator({ getToken, onAvatarChanged = () => {} }) {
     reset: () => {
       savedSelections = null;
       selections = { ...DEFAULTS };
+      ownedItemIds = new Set();
       onAvatarChanged({ ...selections });
       renderOptions();
       renderPreview();
