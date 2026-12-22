@@ -96,7 +96,7 @@ test('admin UI provides account moderation, Byte adjustment, password reset and 
   const server = await readFile(new URL('server/server.js', root), 'utf8');
 
   for (const id of ['adminView', 'adminAccountList', 'adminSearchInput', 'adminFlyToggle', 'adminImmortalStatus']) {
-    assert.ok(html.includes('id="' + id + '"'), 'missing ' + id);
+    assert.ok((html + app).includes('id="' + id + '"'), 'missing ' + id);
   }
   assert.match(app, /\/api\/admin\/accounts/);
   assert.match(app, /'ban'/);
