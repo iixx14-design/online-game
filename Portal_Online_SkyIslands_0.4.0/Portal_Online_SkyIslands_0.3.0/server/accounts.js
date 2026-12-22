@@ -784,9 +784,16 @@ export async function handleAccountRequest(req, res, pathname) {
       const accountId = await authenticatedAccountId(db, req);
       if (!accountId) { send(res, 401, { error: 'Sign in to manage your character.' }); return true; }
       if (req.method === 'GET') {
-        const result = await db.query('SELECT selections, updated_at FROM portal_avatars WHERE account_id=$1', [accountId]);
+        const [result, inventory] = await Promise.all([
+          db.query('SELECT selections, updated_at FROM portal_avatars WHERE account_id=$1', [accountId]),
+          db.query('SELECT item_id FROM portal_avatar_inventory WHERE account_id=$1 ORDER BY purchased_at ASC', [accountId])
+        ]);
         const row = result.rows[0];
-        send(res, 200, { avatar: row?.selections || null, updatedAt: row?.updated_at || null });
+        send(res, 200, {
+          avatar: row?.selections || null,
+          ownedItemIds: inventory.rows.map((entry) => entry.item_id),
+          updatedAt: row?.updated_at || null
+        });
         return true;
       }
       if (req.method === 'PUT') {
@@ -796,13 +803,18 @@ export async function handleAccountRequest(req, res, pathname) {
           return true;
         }
         const catalog = await readAvatarCatalog();
+        const inventory = await db.query(
+          'SELECT item_id FROM portal_avatar_inventory WHERE account_id=$1',
+          [accountId]
+        );
+        const ownedItems = new Set(inventory.rows.map((entry) => entry.item_id));
         const selections = {};
         for (const category of catalog.categories) {
           const selectedId = body.selections[category];
           const item = catalog.items.find((entry) => entry.id === selectedId && entry.category === category);
           if (!item) { send(res, 400, { error: `Choose a valid ${category} item.` }); return true; }
-          if (!item.unlockedByDefault) {
-            send(res, 403, { error: `${item.name} is locked. Paid avatar items will be available when the Bytes marketplace launches.` });
+          if (!item.unlockedByDefault && !ownedItems.has(item.id)) {
+            send(res, 403, { error: `${item.name} is locked. Buy it with Bytes before equipping it.` });
             return true;
           }
           selections[category] = item.id;
