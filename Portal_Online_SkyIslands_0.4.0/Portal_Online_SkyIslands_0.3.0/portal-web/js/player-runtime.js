@@ -4,6 +4,7 @@ const GROUND_Y = HALF_HEIGHT;
 const MOVE_SPEED = 5.8;
 const JUMP_SPEED = 8.8;
 const GRAVITY = 18;
+const WORLD_LIMIT = 5000;
 const SKIN = 0.002;
 const PI = Math.PI;
 const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
