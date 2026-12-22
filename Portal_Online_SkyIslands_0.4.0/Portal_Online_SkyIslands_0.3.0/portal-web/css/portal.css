@@ -706,3 +706,30 @@ code { color:#c8baff; }
 .moderation-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
 @media (max-width: 860px) { .creator-grid { grid-template-columns: 1fr; } }
 @media (max-width: 560px) { .creator-panel { padding: 16px; } .creator-form-row { grid-template-columns: 1fr; } .creator-page { padding-bottom: 90px; } }
+
+
+/* Portal owner and delegated administrator dashboard */
+.admin-panel { margin-top: 20px; }
+.admin-search-row { display:flex; gap:10px; align-items:center; }
+.admin-search-row input { flex:1; }
+.admin-account-list { display:grid; gap:11px; margin-top:18px; }
+.admin-account-row { display:flex; align-items:center; justify-content:space-between; gap:14px; padding:16px; border:1px solid var(--line); border-radius:14px; background:rgba(255,255,255,.025); }
+.admin-account-details { min-width:0; display:grid; gap:5px; }
+.admin-account-details strong { font-size:14px; overflow-wrap:anywhere; }
+.admin-account-details p { margin:0; font-size:11px; }
+.admin-account-status { width:max-content; color:#6ee7b7; font-size:9px; font-weight:900; letter-spacing:.12em; }
+.admin-account-status.banned { color:#ff9eaa; }
+.admin-account-actions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:7px; }
+.admin-account-actions .button { min-height:34px; padding:0 10px; font-size:10px; }
+.admin-privacy-note { margin:18px 0 0; color:var(--muted); font-size:11px; line-height:1.55; }
+.admin-game-controls { margin:0 0 16px; padding:14px; border:1px solid rgba(167,139,250,.28); border-radius:14px; background:rgba(120,90,220,.1); }
+.admin-game-controls h3 { margin:0 0 9px; font-size:15px; }
+.admin-game-actions { display:flex; flex-wrap:wrap; align-items:center; gap:10px; }
+.admin-power-status { color:#78e3b2; font-size:11px; font-weight:850; }
+.admin-game-controls .creator-muted { margin:9px 0 0; font-size:10px; }
+@media (max-width:640px) {
+  .admin-search-row { align-items:stretch; flex-direction:column; }
+  .admin-account-row { align-items:stretch; flex-direction:column; }
+  .admin-account-actions { justify-content:flex-start; }
+  .admin-account-actions .button { flex:1 1 40%; }
+}
