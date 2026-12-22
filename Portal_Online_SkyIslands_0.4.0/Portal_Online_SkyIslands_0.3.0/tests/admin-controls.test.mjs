@@ -80,7 +80,9 @@ test('admin account APIs omit private email/password data and protect the config
   assert.match(accounts, /function configuredOwnerUsername\(\)/);
   assert.match(adminList, /a\.username_normalized <> \$1/);
   assert.doesNotMatch(adminList, /a\.email|email_normalized|password_hash/i);
-  assert.match(accounts, /if \(!target \|\| target\.username_normalized===configuredOwnerUsername\(\)\)/);
+  assert.match(accounts, /target\.username_normalized===configuredOwnerUsername\(\)/);
+  assert.match(accounts, /target\.role === 'owner'/);
+  assert.match(accounts, /target\.isSystemAccount/);
   assert.match(accounts, /DELETE FROM portal_sessions WHERE account_id=\$1/);
   assert.match(accounts, /portal_account_bans/);
   assert.match(accounts, /password_reset/);
