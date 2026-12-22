@@ -321,6 +321,7 @@ code { color:#c8baff; }
 .avatar-slot-tabs { display:flex;gap:6px;overflow-x:auto;padding:2px 1px 9px;scrollbar-width:thin; }
 .avatar-slot-tab { flex:none;min-height:36px;padding:0 12px;border:1px solid rgba(190,202,235,.15);border-radius:999px;background:#101522;color:#aeb8d0;font-size:11px;font-weight:800;cursor:pointer;touch-action:manipulation; }
 .avatar-slot-tab[aria-pressed="true"] { border-color:rgba(165,139,255,.5);background:rgba(151,116,255,.2);color:#f5f0ff; }
+.avatar-bytes-balance { margin:0 0 9px;padding:8px 11px;border:1px solid rgba(165,139,255,.2);border-radius:10px;background:rgba(126,99,220,.1);color:#c9bdff;font-size:11px;font-weight:800;font-variant-numeric:tabular-nums; }
 .avatar-option-grid { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;max-height:270px;overflow:auto;padding:2px 2px 6px; }
 .avatar-item-card { display:grid;grid-template-rows:minmax(0,1fr) auto;gap:5px;min-width:0; }
 .avatar-item-option.locked { opacity:.78;cursor:pointer; }
