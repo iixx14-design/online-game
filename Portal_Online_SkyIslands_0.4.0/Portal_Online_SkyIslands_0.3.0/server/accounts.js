@@ -142,8 +142,31 @@ export async function initializeAccounts() {
       ON portal_publish_requests(account_id, submitted_at DESC);
     CREATE INDEX IF NOT EXISTS portal_publish_requests_queue_idx
       ON portal_publish_requests(status, submitted_at ASC);
+    CREATE TABLE IF NOT EXISTS portal_admin_roles (
+      account_id UUID PRIMARY KEY REFERENCES portal_accounts(id) ON DELETE CASCADE,
+      role VARCHAR(12) NOT NULL CHECK (role IN ('owner','admin')),
+      granted_by UUID REFERENCES portal_accounts(id) ON DELETE SET NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+    CREATE TABLE IF NOT EXISTS portal_account_bans (
+      account_id UUID PRIMARY KEY REFERENCES portal_accounts(id) ON DELETE CASCADE,
+      banned_by UUID REFERENCES portal_accounts(id) ON DELETE SET NULL,
+      reason VARCHAR(500) NOT NULL DEFAULT '',
+      banned_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+    CREATE TABLE IF NOT EXISTS portal_admin_audit (
+      id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+      actor_id UUID REFERENCES portal_accounts(id) ON DELETE SET NULL,
+      target_id UUID REFERENCES portal_accounts(id) ON DELETE SET NULL,
+      action VARCHAR(32) NOT NULL,
+      details JSONB NOT NULL DEFAULT '{}'::jsonb,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+    CREATE INDEX IF NOT EXISTS portal_admin_audit_created_idx ON portal_admin_audit(created_at DESC);
+    ALTER TABLE portal_avatar_inventory ALTER COLUMN transaction_id DROP NOT NULL;
   `);
   await ensurePortalStoreAccount(db);
+  await ensurePortalAdminRoles(db);
   return true;
 }
 
@@ -263,7 +286,12 @@ function validUsername(value) {
 }
 
 function publicAccount(row) {
-  return { id: row.id, username: row.username, email: row.email, createdAt: row.created_at };
+  const role = row.admin_role || 'player';
+  return {
+    id: row.id, username: row.username, email: row.email, createdAt: row.created_at,
+    role, isAdmin: role === 'admin' || role === 'owner',
+    isOwner: role === 'owner', unlimitedBytes: role === 'owner'
+  };
 }
 
 async function createSession(db, accountId) {
@@ -289,16 +317,25 @@ export async function authenticateMultiplayerToken(token) {
   if (!db) return null;
   const hash = tokenHash(token);
   const result = await db.query(
-    `SELECT a.id, a.username
+    `SELECT a.id,a.username,COALESCE(ar.role,'player') AS admin_role
      FROM portal_sessions s
      JOIN portal_accounts a ON a.id=s.account_id
-     WHERE s.token_hash=$1 AND s.expires_at>NOW()`,
+     LEFT JOIN portal_admin_roles ar ON ar.account_id=a.id
+     LEFT JOIN portal_account_bans b ON b.account_id=a.id
+     WHERE s.token_hash=$1 AND s.expires_at>NOW() AND b.account_id IS NULL`,
     [hash]
   );
   const row = result.rows[0];
   if (!row) return null;
   await db.query('UPDATE portal_sessions SET last_used_at=NOW() WHERE token_hash=$1', [hash]);
-  return { id: row.id, username: row.username };
+  return {
+    id: row.id, username: row.username, role: row.admin_role,
+    isAdmin: row.admin_role === 'admin' || row.admin_role === 'owner',
+    isOwner: row.admin_role === 'owner',
+    canFly: row.admin_role === 'admin' || row.admin_role === 'owner',
+    immortal: row.admin_role === 'admin' || row.admin_role === 'owner',
+    unlimitedBytes: row.admin_role === 'owner'
+  };
 }
 
 export async function isRegisteredPortalUsername(value) {
@@ -332,6 +369,10 @@ async function readAvatarCatalog() {
   return avatarCatalogPromise;
 }
 
+function configuredOwnerUsername() {
+  return String(process.env.PORTAL_OWNER_USERNAME || 'TheGlitchLord').trim().toLowerCase();
+}
+
 function configuredModeratorUsernames() {
   return new Set(String(process.env.PORTAL_MODERATOR_USERNAMES || '')
     .split(',')
@@ -339,18 +380,50 @@ function configuredModeratorUsernames() {
     .filter(Boolean));
 }
 
-async function moderatorAccountId(db, req) {
+async function ensurePortalAdminRoles(db) {
+  const ownerName = configuredOwnerUsername();
+  const owner = await db.query('SELECT id FROM portal_accounts WHERE username_normalized=$1 LIMIT 1', [ownerName]);
+  if (owner.rows[0]) {
+    await db.query(
+      `INSERT INTO portal_admin_roles (account_id, role) VALUES ($1,'owner')
+       ON CONFLICT (account_id) DO UPDATE SET role='owner'`,
+      [owner.rows[0].id]
+    );
+  }
+  for (const username of configuredModeratorUsernames()) {
+    if (!username || username === ownerName) continue;
+    const account = await db.query('SELECT id FROM portal_accounts WHERE username_normalized=$1 LIMIT 1', [username]);
+    if (account.rows[0]) await db.query(
+      `INSERT INTO portal_admin_roles (account_id,role) VALUES ($1,'admin')
+       ON CONFLICT (account_id) DO NOTHING`, [account.rows[0].id]
+    );
+  }
+}
+
+async function getAdminActor(db, req) {
   const token = bearer(req);
   if (!token) return null;
   const result = await db.query(
-    `SELECT a.id, a.username_normalized
+    `SELECT a.id,a.username,ar.role
      FROM portal_sessions s
      JOIN portal_accounts a ON a.id=s.account_id
+     JOIN portal_admin_roles ar ON ar.account_id=a.id
      WHERE s.token_hash=$1 AND s.expires_at>NOW()`,
     [tokenHash(token)]
   );
-  const row = result.rows[0];
-  return row && configuredModeratorUsernames().has(row.username_normalized) ? row.id : null;
+  return result.rows[0] || null;
+}
+
+async function recordAdminAction(db, actor, targetId, action, details = {}) {
+  await db.query(
+    'INSERT INTO portal_admin_audit (actor_id,target_id,action,details) VALUES ($1,$2,$3,$4::jsonb)',
+    [actor.id,targetId || null,action,JSON.stringify(details)]
+  );
+}
+
+async function moderatorAccountId(db, req) {
+  const actor = await getAdminActor(db, req);
+  return actor?.id || null;
 }
 
 async function ensureBytesWallet(db, accountId) {
@@ -369,23 +442,141 @@ async function ensureBytesWallet(db, accountId) {
 }
 
 export async function handleAccountRequest(req, res, pathname) {
-  if (!pathname.startsWith('/api/accounts/') && !pathname.startsWith('/api/avatars/') && !pathname.startsWith('/api/social/') && !pathname.startsWith('/api/bytes/') && !pathname.startsWith('/api/creator/')) return false;
+  if (!pathname.startsWith('/api/accounts/') && !pathname.startsWith('/api/avatars/') && !pathname.startsWith('/api/social/') && !pathname.startsWith('/api/bytes/') && !pathname.startsWith('/api/creator/') && !pathname.startsWith('/api/admin/')) return false;
   try {
     const db = await database();
     if (!db) {
       send(res, 503, { error: 'Accounts are not available yet: the persistent database is not configured.' });
       return true;
     }
+        if (pathname === '/api/admin/me' && req.method === 'GET') {
+      const actor = await getAdminActor(db, req);
+      if (!actor) { send(res, 403, { error: 'Admin access is required.' }); return true; }
+      send(res, 200, { username: actor.username, role: actor.role, isOwner: actor.role === 'owner',
+        unlimitedBytes: actor.role === 'owner', canManageAdmins: actor.role === 'owner' });
+      return true;
+    }
+
+    if (pathname === '/api/admin/accounts' && req.method === 'GET') {
+      const actor = await getAdminActor(db, req);
+      if (!actor) { send(res, 403, { error: 'Admin access is required.' }); return true; }
+      const query = new URL(req.url || '/', 'http://portal.local').searchParams.get('q')?.trim().slice(0,40) || '';
+      const result = await db.query(
+        `SELECT a.id,a.username,a.created_at AS "createdAt",
+                COALESCE(ar.role,'player') AS role,(b.account_id IS NOT NULL) AS banned,
+                COALESCE(b.reason,'') AS "banReason",COALESCE(w.balance,0) AS balance
+         FROM portal_accounts a
+         LEFT JOIN portal_admin_roles ar ON ar.account_id=a.id
+         LEFT JOIN portal_account_bans b ON b.account_id=a.id
+         LEFT JOIN portal_bytes_wallets w ON w.account_id=a.id
+         WHERE a.username_normalized <> $1 AND ($2='' OR a.username ILIKE '%' || $2 || '%')
+         ORDER BY a.created_at DESC LIMIT 100`,
+        [configuredOwnerUsername(),query]
+      );
+      send(res,200,{accounts:result.rows.map(row=>({...row,balance:Number(row.balance)}))});
+      return true;
+    }
+
+    const adminAccountAction = pathname.match(/^\\/api\\/admin\\/accounts\\/([0-9a-f-]{36})\\/(ban|unban|bytes|password|grant-admin|revoke-admin)$/i);
+    if (adminAccountAction && req.method === 'POST') {
+      const actor = await getAdminActor(db,req);
+      if (!actor) { send(res,403,{error:'Admin access is required.'}); return true; }
+      const [,targetId,actionRaw] = adminAccountAction;
+      const action = actionRaw.toLowerCase();
+      const found = await db.query(
+        `SELECT a.id,a.username,a.username_normalized,COALESCE(ar.role,'player') AS role
+         FROM portal_accounts a LEFT JOIN portal_admin_roles ar ON ar.account_id=a.id
+         WHERE a.id=$1 LIMIT 1`,[targetId]
+      );
+      const target = found.rows[0];
+      if (!target || target.username_normalized===configuredOwnerUsername()) {
+        send(res,404,{error:'That account is unavailable for admin management.'}); return true;
+      }
+      if (target.role!=='player' && actor.role!=='owner') {
+        send(res,403,{error:'Only the Portal owner can change another admin account.'}); return true;
+      }
+      if (target.id===actor.id && ['ban','password','grant-admin','revoke-admin'].includes(action)) {
+        send(res,400,{error:'You cannot use this action on your own admin account.'}); return true;
+      }
+      if (['grant-admin','revoke-admin'].includes(action) && actor.role!=='owner') {
+        send(res,403,{error:'Only the Portal owner can delegate admin access.'}); return true;
+      }
+      const body = await readJson(req);
+      if (action==='ban') {
+        const reason = typeof body.reason==='string' ? body.reason.trim().slice(0,500) : '';
+        if (!reason) { send(res,400,{error:'Enter a reason for the ban.'}); return true; }
+        await db.query(
+          `INSERT INTO portal_account_bans (account_id,banned_by,reason) VALUES ($1,$2,$3)
+           ON CONFLICT (account_id) DO UPDATE SET banned_by=$2,reason=$3,banned_at=NOW()`,
+          [targetId,actor.id,reason]
+        );
+        await db.query('DELETE FROM portal_sessions WHERE account_id=$1',[targetId]);
+        await recordAdminAction(db,actor,targetId,'ban',{reason});
+        send(res,200,{message:target.username+' has been banned.'}); return true;
+      }
+      if (action==='unban') {
+        await db.query('DELETE FROM portal_account_bans WHERE account_id=$1',[targetId]);
+        await recordAdminAction(db,actor,targetId,'unban');
+        send(res,200,{message:target.username+' has been unbanned.'}); return true;
+      }
+      if (action==='bytes') {
+        const balance = Number(body.balance);
+        if (!Number.isSafeInteger(balance)||balance<0) {
+          send(res,400,{error:'Enter a whole-number Bytes balance of zero or more.'}); return true;
+        }
+        await ensureBytesWallet(db,targetId);
+        const before = await db.query('SELECT balance FROM portal_bytes_wallets WHERE account_id=$1 FOR UPDATE',[targetId]);
+        const oldBalance=Number(before.rows[0]?.balance||0);
+        const delta=balance-oldBalance;
+        await db.query('UPDATE portal_bytes_wallets SET balance=$2,updated_at=NOW() WHERE account_id=$1',[targetId,balance]);
+        if (delta!==0) await db.query(
+          `INSERT INTO portal_bytes_ledger (account_id,amount,balance_after,entry_type,description)
+           VALUES ($1,$2,$3,'admin_adjustment',$4)`,
+          [targetId,delta,balance,'Balance adjusted by Portal admin '+actor.username]
+        );
+        await recordAdminAction(db,actor,targetId,'bytes',{before:oldBalance,after:balance});
+        send(res,200,{message:'Bytes balance updated.',balance}); return true;
+      }
+      if (action==='password') {
+        const password=typeof body.password==='string'?body.password:'';
+        if (password.length<10||password.length>128) {
+          send(res,400,{error:'New password must be 10–128 characters.'}); return true;
+        }
+        const hash=await passwordHash(password);
+        await db.query('UPDATE portal_accounts SET password_hash=$2,updated_at=NOW() WHERE id=$1',[targetId,hash]);
+        await db.query('DELETE FROM portal_sessions WHERE account_id=$1',[targetId]);
+        await recordAdminAction(db,actor,targetId,'password_reset');
+        send(res,200,{message:'Password changed. The account must sign in again.'}); return true;
+      }
+      if (action==='grant-admin') {
+        await db.query(
+          `INSERT INTO portal_admin_roles (account_id,role,granted_by) VALUES ($1,'admin',$2)
+           ON CONFLICT (account_id) DO UPDATE SET role='admin',granted_by=$2,created_at=NOW()`,
+          [targetId,actor.id]
+        );
+        await recordAdminAction(db,actor,targetId,'grant_admin');
+        send(res,200,{message:target.username+' is now a Portal admin.'}); return true;
+      }
+      if (action==='revoke-admin') {
+        await db.query("DELETE FROM portal_admin_roles WHERE account_id=$1 AND role='admin'",[targetId]);
+        await recordAdminAction(db,actor,targetId,'revoke_admin');
+        send(res,200,{message:target.username+' no longer has admin access.'}); return true;
+      }
+      send(res,400,{error:'Unknown admin action.'}); return true;
+    }
+
     if (pathname === '/api/bytes/wallet' && req.method === 'GET') {
       const accountId = await authenticatedAccountId(db, req);
       if (!accountId) { send(res, 401, { error: 'Sign in to view your Bytes wallet.' }); return true; }
+      const walletActor = await getAdminActor(db, req);
       await ensureBytesWallet(db, accountId);
       const [wallet, ledger] = await Promise.all([
         db.query('SELECT balance, updated_at FROM portal_bytes_wallets WHERE account_id=$1', [accountId]),
         db.query('SELECT amount, balance_after AS "balanceAfter", entry_type AS "type", description, created_at AS "createdAt" FROM portal_bytes_ledger WHERE account_id=$1 ORDER BY created_at DESC LIMIT 50', [accountId])
       ]);
+      const unlimited = walletActor?.role === 'owner';
       send(res, 200, { mode: 'free-beta', paymentsEnabled: false, cashoutsEnabled: false,
-        balance: Number(wallet.rows[0]?.balance || 0), ledger: ledger.rows });
+        unlimited, balance: unlimited ? null : Number(wallet.rows[0]?.balance || 0), ledger: ledger.rows });
       return true;
     }
 
@@ -393,6 +584,8 @@ export async function handleAccountRequest(req, res, pathname) {
     if (avatarPurchaseMatch && req.method === 'POST') {
       const buyerId = await authenticatedAccountId(db, req);
       if (!buyerId) { send(res, 401, { error: 'Sign in to buy avatar items with Bytes.' }); return true; }
+      const buyerAdmin = await getAdminActor(db, req);
+      const unlimitedBuyer = buyerAdmin?.role === 'owner';
       const body = await readJson(req);
       const requestId = typeof body.requestId === 'string' ? body.requestId.trim() : '';
       if (!/^[A-Za-z0-9_-]{12,80}$/.test(requestId)) {
@@ -441,7 +634,15 @@ export async function handleAccountRequest(req, res, pathname) {
         );
         if (priorOwnership.rowCount) {
           await client.query('COMMIT');
-          send(res, 200, { alreadyOwned: true, itemId: item.id, itemName: item.name, balance: currentBalance });
+          send(res, 200, { alreadyOwned: true, itemId: item.id, itemName: item.name, balance: unlimitedBuyer ? null : currentBalance, unlimited: unlimitedBuyer });
+          return true;
+        }
+
+        if (unlimitedBuyer) {
+          await client.query('INSERT INTO portal_avatar_inventory (account_id,item_id,transaction_id) VALUES ($1,$2,NULL)', [buyerId,item.id]);
+          await recordAdminAction(client,buyerAdmin,buyerId,'owner_avatar_comp',{itemId:item.id});
+          await client.query('COMMIT');
+          send(res,200,{purchased:true,itemId:item.id,itemName:item.name,spent:0,balance:null,unlimited:true});
           return true;
         }
 
@@ -519,7 +720,7 @@ export async function handleAccountRequest(req, res, pathname) {
           spent: item.priceBytes,
           developerEarned: developerAmount,
           platformShare: platformAmount,
-          balance: Number(debit.rows[0].balance)
+          balance: Number(debit.rows[0].balance), unlimited: false
         });
       } catch (error) {
         await client.query('ROLLBACK').catch(() => {});
@@ -639,12 +840,18 @@ export async function handleAccountRequest(req, res, pathname) {
       const password = typeof body.password === 'string' ? body.password : '';
       if (!password || password.length > 128) { send(res, 400, { error: 'Enter a password of no more than 128 characters.' }); return true; }
       const result = await db.query(
-        'SELECT id, username, email, created_at, password_hash FROM portal_accounts WHERE username_normalized=$1 OR email_normalized=$1 LIMIT 1',
+        `SELECT a.id,a.username,a.email,a.created_at,a.password_hash,
+                COALESCE(ar.role,'player') AS admin_role,(b.account_id IS NOT NULL) AS is_banned
+         FROM portal_accounts a
+         LEFT JOIN portal_admin_roles ar ON ar.account_id=a.id
+         LEFT JOIN portal_account_bans b ON b.account_id=a.id
+         WHERE a.username_normalized=$1 OR a.email_normalized=$1 LIMIT 1`,
         [identity]
       );
       const row = result.rows[0];
       const valid = row ? await verifyPassword(password, row.password_hash) : await verifyPassword(password || 'invalid-password-placeholder', 'scrypt:00000000000000000000000000000000:' + '0'.repeat(128));
       if (!row || !valid) { send(res, 401, { error: 'Email/username or password is incorrect.' }); return true; }
+      if (row.is_banned) { send(res, 403, { error: 'This Portal account is banned. Contact Portal support if you think this is a mistake.' }); return true; }
       const session = await createSession(db, row.id);
       send(res, 200, { account: publicAccount(row), session });
       return true;
@@ -654,7 +861,10 @@ export async function handleAccountRequest(req, res, pathname) {
       const token = bearer(req);
       if (!token) { send(res, 401, { error: 'Sign in to continue.' }); return true; }
       const result = await db.query(
-        'SELECT a.id, a.username, a.email, a.created_at FROM portal_sessions s JOIN portal_accounts a ON a.id=s.account_id WHERE s.token_hash=$1 AND s.expires_at>NOW()',
+        `SELECT a.id,a.username,a.email,a.created_at,COALESCE(ar.role,'player') AS admin_role
+         FROM portal_sessions s JOIN portal_accounts a ON a.id=s.account_id
+         LEFT JOIN portal_admin_roles ar ON ar.account_id=a.id
+         WHERE s.token_hash=$1 AND s.expires_at>NOW()`,
         [tokenHash(token)]
       );
       if (!result.rows[0]) { send(res, 401, { error: 'Your session has expired. Please sign in again.' }); return true; }
