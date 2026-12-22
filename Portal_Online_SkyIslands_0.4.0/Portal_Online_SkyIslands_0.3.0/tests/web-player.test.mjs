@@ -247,8 +247,8 @@ test('camera reset restores zoom and smoothed orbit state', async () => {
 test('Portal player avatar uses fifteen distinct blocky R15-style body parts', async () => {
   const renderer = await readFile(new URL('../portal-web/js/renderer.js', import.meta.url), 'utf8');
   assert.match(renderer, /R15 silhouette: head, neck, two torso sections/);
-  assert.match(renderer, /part\(\[0,\.77,\.005\],\[\.49,\.46,\.42\],skin\)/);
-  assert.match(renderer, /part\(\[0,\.325,0\],\[\.56,\.40,\.31\],shirt\)/);
+  assert.match(renderer, /part\(\[0,\.77,\.005\],\[\.54,\.50,\.47\],skin/);
+  assert.match(renderer, /part\(\[0,\.325,0\],\[\.57,\.40,\.33\],shirt/);
   assert.match(renderer, /const shoulder=\[side\*\.315,\.345,0\]/);
   assert.match(renderer, /const hip=\[side\*\.137,-\.13,0\]/);
   assert.match(renderer, /const segment=\(anchor,length,angle,width,depth,paint\)/);
@@ -290,7 +290,7 @@ test('Portal logo uses a deep navy pixel frame and a purple pixel swirl', async 
   assert.ok(icon.includes('stroke="#c04bff"'));
   assert.ok(icon.includes('shape-rendering="crispEdges"'));
   assert.equal(manifest.icons[0].src, './icons/portal.svg');
-  assert.ok(sw.includes('portal-online-play-0.6.1'));
+  assert.ok(sw.includes('portal-online-play-0.6.2'));
 });
 
 
@@ -306,7 +306,7 @@ test('Portal home hero uses the shared pixel Nether portal logo', async () => {
   assert.ok(css.includes('background:rgba(95,25,180,.2)'));
   assert.ok(!css.includes('border-color: rgba(75,211,234,.5)'));
   assert.ok(css.includes('background:#55119c'));
-  assert.ok(sw.includes('portal-online-play-0.6.1'));
+  assert.ok(sw.includes('portal-online-play-0.6.2'));
 });
 
 
@@ -351,7 +351,7 @@ test('Portal public server browser and Roblox-style in-game menu expose their ac
   assert.ok(server.includes("pathname === '/api/servers'"));
   assert.ok(css.includes('.game-menu-overlay'));
   assert.ok(css.includes('.social-columns'));
-  assert.ok(sw.includes('portal-online-play-0.6.1'));
+  assert.ok(sw.includes('portal-online-play-0.6.2'));
 });
 
 test('Portal account service creates persistent friend request and friendship tables', async () => {
@@ -477,4 +477,24 @@ test('Portal renderer builds a detailed R15 avatar with distinct face, hair, out
   assert.match(hub, /'torso-hoodie'.*'torso-bomber'/);
   assert.match(hub, /'pants-cargo'.*'pants-track'/);
   assert.match(hub, /'accessory-cap'.*'accessory-headphones'.*'accessory-halo'/);
+});
+
+
+test('Portal avatars smoothly transition between idle, walking, jumping, flying and landing poses', async () => {
+  const renderer = await readFile(new URL('../portal-web/js/renderer.js', import.meta.url), 'utf8');
+  const css = await readFile(new URL('../portal-web/css/portal.css', import.meta.url), 'utf8');
+  const sw = await readFile(new URL('../portal-web/service-worker.js', import.meta.url), 'utf8');
+
+  assert.match(renderer, /avatarMotionFor\\(key, player, dt\\)/);
+  assert.match(renderer, /walkTarget/);
+  assert.match(renderer, /motion\\.walk \\+=/);
+  assert.match(renderer, /motion\\.air \\+=/);
+  assert.match(renderer, /motion\\.landing/);
+  assert.match(renderer, /raisedAngle/);
+  assert.match(renderer, /kneeFlex/);
+  assert.match(renderer, /this\\.avatarMotion\\?\\.clear\\(\\)/);
+  assert.match(css, /portalAvatarPreviewIdle/);
+  assert.match(css, /portalAvatarLeftArm/);
+  assert.match(css, /prefers-reduced-motion/);
+  assert.match(sw, /portal-online-play-0\\.6\\.2/);
 });

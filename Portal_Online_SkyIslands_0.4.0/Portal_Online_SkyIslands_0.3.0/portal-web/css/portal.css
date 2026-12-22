@@ -850,3 +850,86 @@ code { color:#c8baff; }
 .avatar-page .avatar-r15-figure .avatar-accessory {
   box-shadow:0 2px 5px rgba(0,0,0,.22);
 }
+
+
+/* More lifelike idle preview and matching R15 finish in the avatar editor. */
+.avatar-page .avatar-r15-figure {
+  transform-style:preserve-3d;
+  translate:0 0;
+  animation:portalAvatarPreviewIdle 2.8s ease-in-out infinite;
+}
+.avatar-page .avatar-r15-figure .avatar-head::before,
+.avatar-page .avatar-r15-figure .avatar-head::after {
+  content:"";
+  position:absolute;
+  top:23px;
+  width:9px;
+  height:16px;
+  border-radius:4px;
+  background:linear-gradient(90deg,color-mix(in srgb,var(--skin-color) 76%,#75472f),var(--skin-color));
+  box-shadow:inset 1px 0 0 rgba(255,255,255,.12);
+}
+.avatar-page .avatar-r15-figure .avatar-head::before { left:-5px; }
+.avatar-page .avatar-r15-figure .avatar-head::after { right:-5px; }
+.avatar-page .avatar-r15-figure .avatar-mouth::before {
+  content:"";
+  position:absolute;
+  left:5px;
+  top:-22px;
+  width:4px;
+  height:6px;
+  border-radius:2px;
+  background:color-mix(in srgb,var(--skin-color) 70%,#75472f);
+}
+.avatar-page .avatar-r15-figure .avatar-arm-left {
+  transform-origin:50% 7px;
+  animation:portalAvatarLeftArm 3.2s ease-in-out infinite;
+}
+.avatar-page .avatar-r15-figure .avatar-arm-right {
+  transform-origin:50% 7px;
+  animation:portalAvatarRightArm 3.2s ease-in-out infinite;
+}
+.avatar-page .avatar-r15-figure .avatar-leg-left,
+.avatar-page .avatar-r15-figure .avatar-leg-right {
+  transform-origin:50% 0;
+  animation:portalAvatarLegIdle 3.2s ease-in-out infinite;
+}
+.avatar-page .avatar-r15-figure .avatar-leg-right { animation-delay:-1.6s; }
+.avatar-page .avatar-r15-figure .avatar-upper-torso {
+  position:absolute;
+  background:linear-gradient(105deg,color-mix(in srgb,var(--shirt-color) 78%,white),var(--shirt-color) 52%,color-mix(in srgb,var(--shirt-color) 70%,black));
+  box-shadow:inset 0 4px 0 rgba(255,255,255,.12),inset 0 -5px 0 rgba(0,0,0,.17),0 3px 4px rgba(0,0,0,.12);
+}
+.avatar-page .avatar-r15-figure .avatar-lower-torso {
+  background:linear-gradient(105deg,color-mix(in srgb,var(--shirt-color) 76%,white),var(--shirt-color) 56%,color-mix(in srgb,var(--shirt-color) 66%,black));
+  box-shadow:inset 0 2px 0 rgba(255,255,255,.08),inset 0 -5px 0 rgba(0,0,0,.16);
+}
+.avatar-page .avatar-r15-figure .avatar-foot {
+  background:linear-gradient(110deg,#3b4358,#121827 68%);
+  box-shadow:inset 2px 1px 0 rgba(255,255,255,.13),inset -3px -3px 0 rgba(0,0,0,.3),0 2px 3px rgba(0,0,0,.2);
+}
+@keyframes portalAvatarPreviewIdle {
+  0%,100% { translate:0 0; }
+  50% { translate:0 -2px; }
+}
+@keyframes portalAvatarLeftArm {
+  0%,100% { transform:rotate(3deg); }
+  50% { transform:rotate(-1deg); }
+}
+@keyframes portalAvatarRightArm {
+  0%,100% { transform:rotate(-3deg); }
+  50% { transform:rotate(1deg); }
+}
+@keyframes portalAvatarLegIdle {
+  0%,100% { transform:rotate(0); }
+  50% { transform:rotate(1deg); }
+}
+@media (prefers-reduced-motion:reduce) {
+  .avatar-page .avatar-r15-figure,
+  .avatar-page .avatar-r15-figure .avatar-arm-left,
+  .avatar-page .avatar-r15-figure .avatar-arm-right,
+  .avatar-page .avatar-r15-figure .avatar-leg-left,
+  .avatar-page .avatar-r15-figure .avatar-leg-right {
+    animation:none!important;
+  }
+}
