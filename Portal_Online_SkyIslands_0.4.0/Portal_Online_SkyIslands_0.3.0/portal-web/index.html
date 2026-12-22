@@ -150,25 +150,7 @@
     </section>
   </main>
 
-  <main id="adminView" class="browse-view portal-subpage admin-page" hidden>
-    <div class="page-heading">
-      <div>
-        <p class="eyebrow">PORTAL CONTROL ROOM</p>
-        <h1>Admin dashboard</h1>
-        <p class="page-description" id="adminIdentity">Manage Portal accounts, moderation and Bytes.</p>
-      </div>
-      <button class="button button-quiet" id="refreshAdminButton" type="button">Refresh</button>
-    </div>
-    <section class="creator-panel admin-panel">
-      <div class="admin-search-row">
-        <input class="friends-input" id="adminSearchInput" type="search" maxlength="40" placeholder="Search usernames">
-        <button class="button button-primary" id="adminSearchButton" type="button">Search accounts</button>
-      </div>
-      <p class="creator-muted" id="adminStatus" role="status" aria-live="polite">Loading admin permissions…</p>
-      <div class="admin-account-list" id="adminAccountList"></div>
-      <p class="admin-privacy-note">Private information is deliberately excluded. Admins cannot view email addresses, password hashes, or the Portal owner's account. Password resets set a new password without revealing the old one.</p>
-    </section>
-  </main>
+  <main id="adminView" class="browse-view portal-subpage admin-page" hidden aria-label="Admin dashboard"></main>
 
   <main id="serversView" class="browse-view portal-subpage" hidden>
     <div class="page-heading">
