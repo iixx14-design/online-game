@@ -1051,11 +1051,11 @@ async function runAdminAction(account, action, body = {}) {
   await creatorApi(`/api/admin/accounts/${encodeURIComponent(account.id)}/${action}`, {
     method: 'POST', body: JSON.stringify(body)
   });
-  showToast('Updated ' + account.username + '.');
+  showToast(action === 'delete' ? 'Deleted ' + account.username + '.' : 'Updated ' + account.username + '.');
   await loadAdminPanel();
 }
 
-function renderAdminAccounts(accounts, canManageAdmins) {
+function renderAdminAccounts(accounts, canManageAdmins, canDeleteAccounts) {
   const host = $('#adminAccountList');
   host.replaceChildren();
   if (!accounts.length) {
@@ -1120,6 +1120,16 @@ function renderAdminAccounts(accounts, canManageAdmins) {
       if (account.role === 'admin') addAction('Remove admin', () => runAdminAction(account, 'revoke-admin'));
       else if (account.role === 'player') addAction('Make admin', () => runAdminAction(account, 'grant-admin'));
     }
+    if (canDeleteAccounts) {
+      addAction('Delete account', async () => {
+        const warning = `Permanently delete ${account.username}? This removes their profile, avatar, wallet, friendships, sessions and creator submissions. Existing purchase records are retained with the deleted identity anonymised. This cannot be undone.`;
+        if (!window.confirm(warning)) return;
+        const confirmation = window.prompt(`Type ${account.username} exactly to permanently delete this account:`);
+        if (confirmation === null) return;
+        if (confirmation !== account.username) throw new Error('The username did not match. Nothing was deleted.');
+        await runAdminAction(account, 'delete', { confirmation });
+      }, true);
+    }
     card.append(details, actions);
     host.append(card);
   }
@@ -1158,7 +1168,7 @@ function mountAdminPage() {
       </div>
       <p class="creator-muted" id="adminStatus" role="status" aria-live="polite">Loading admin permissions…</p>
       <div class="admin-account-list" id="adminAccountList"></div>
-      <p class="admin-privacy-note">Private information is deliberately excluded. Admins cannot view email addresses, password hashes, or the Portal owner's account. Password resets set a new password without revealing the old one.</p>
+      <p class="admin-privacy-note">Private information is deliberately excluded. Admins cannot view email addresses, password hashes, or the Portal owner's account. Only the Owner can permanently delete accounts.</p>
     </section>
   `;
   adminPageReady = true;
@@ -1230,7 +1240,7 @@ async function loadAdminPanel() {
       : 'Delegated administrator · owner account details and controls are hidden from you.';
     const data = await creatorApi('/api/admin/accounts?q=' + encodeURIComponent(query));
     if (activeView !== 'admin' || !adminPageReady) return;
-    renderAdminAccounts(data.accounts || [], Boolean(info.canManageAdmins));
+    renderAdminAccounts(data.accounts || [], Boolean(info.canManageAdmins), Boolean(info.canDeleteAccounts && info.isOwner));
     status.textContent = `Showing ${(data.accounts || []).length} account(s). Email addresses and password data are never exposed here.`;
   } catch (error) {
     clearAdminPage();

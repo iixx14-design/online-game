@@ -170,6 +170,36 @@ export async function initializeAccounts() {
   return true;
 }
 
+async function ensureDeletedAccount(db) {
+  // Keep old Byte transaction references valid without keeping the deleted identity.
+  await db.query("SELECT pg_advisory_xact_lock(hashtext('portal-deleted-account'))");
+  const existing = await db.query(
+    "SELECT account_id FROM portal_system_accounts WHERE system_key='portal-deleted-account'"
+  );
+  if (existing.rows[0]?.account_id) return existing.rows[0].account_id;
+
+  const marker = randomBytes(6).toString('hex');
+  const username = `Deleted${marker}`;
+  const email = `deleted-${marker}@system.portal.invalid`;
+  const encodedPassword = await passwordHash(randomBytes(32).toString('base64url'));
+  const created = await db.query(
+    `INSERT INTO portal_accounts
+      (username, username_normalized, email, email_normalized, password_hash)
+     VALUES ($1,$2,$3,$4,$5) RETURNING id`,
+    [username, username.toLowerCase(), email, email.toLowerCase(), encodedPassword]
+  );
+  const accountId = created.rows[0].id;
+  await db.query(
+    "INSERT INTO portal_system_accounts (system_key, account_id) VALUES ('portal-deleted-account',$1)",
+    [accountId]
+  );
+  await db.query(
+    'INSERT INTO portal_bytes_wallets (account_id, balance) VALUES ($1,0) ON CONFLICT (account_id) DO NOTHING',
+    [accountId]
+  );
+  return accountId;
+}
+
 async function ensurePortalStoreAccount(db) {
   const existing = await db.query(
     "SELECT account_id FROM portal_system_accounts WHERE system_key='portal-avatar-store'"
@@ -453,7 +483,7 @@ export async function handleAccountRequest(req, res, pathname) {
       const actor = await getAdminActor(db, req);
       if (!actor) { send(res, 403, { error: 'Admin access is required.' }); return true; }
       send(res, 200, { username: actor.username, role: actor.role, isOwner: actor.role === 'owner',
-        unlimitedBytes: actor.role === 'owner', canManageAdmins: true });
+        unlimitedBytes: actor.role === 'owner', canManageAdmins: true, canDeleteAccounts: actor.role === 'owner' });
       return true;
     }
 
@@ -469,7 +499,9 @@ export async function handleAccountRequest(req, res, pathname) {
          LEFT JOIN portal_admin_roles ar ON ar.account_id=a.id
          LEFT JOIN portal_account_bans b ON b.account_id=a.id
          LEFT JOIN portal_bytes_wallets w ON w.account_id=a.id
-         WHERE a.username_normalized <> $1 AND ($2='' OR a.username ILIKE '%' || $2 || '%')
+         WHERE a.username_normalized <> $1
+           AND NOT EXISTS (SELECT 1 FROM portal_system_accounts sa WHERE sa.account_id=a.id)
+           AND ($2='' OR a.username ILIKE '%' || $2 || '%')
          ORDER BY a.created_at DESC LIMIT 100`,
         [configuredOwnerUsername(),query]
       );
@@ -477,25 +509,102 @@ export async function handleAccountRequest(req, res, pathname) {
       return true;
     }
 
-    const adminAccountAction = pathname.match(/^\/api\/admin\/accounts\/([0-9a-f-]{36})\/(ban|unban|bytes|password|grant-admin|revoke-admin)$/i);
+    const adminAccountAction = pathname.match(/^\/api\/admin\/accounts\/([0-9a-f-]{36})\/(ban|unban|bytes|password|grant-admin|revoke-admin|delete)$/i);
     if (adminAccountAction && req.method === 'POST') {
       const actor = await getAdminActor(db,req);
       if (!actor) { send(res,403,{error:'Admin access is required.'}); return true; }
       const [,targetId,actionRaw] = adminAccountAction;
       const action = actionRaw.toLowerCase();
+      if (action === 'delete' && actor.role !== 'owner') {
+        send(res,403,{error:'Only the Portal owner can permanently delete accounts.'}); return true;
+      }
       const found = await db.query(
-        `SELECT a.id,a.username,a.username_normalized,COALESCE(ar.role,'player') AS role
+        `SELECT a.id,a.username,a.username_normalized,COALESCE(ar.role,'player') AS role,
+                EXISTS (SELECT 1 FROM portal_system_accounts sa WHERE sa.account_id=a.id) AS "isSystemAccount"
          FROM portal_accounts a LEFT JOIN portal_admin_roles ar ON ar.account_id=a.id
          WHERE a.id=$1 LIMIT 1`,[targetId]
       );
       const target = found.rows[0];
-      if (!target || target.username_normalized===configuredOwnerUsername()) {
+      if (!target || target.username_normalized===configuredOwnerUsername()
+        || target.role === 'owner' || target.isSystemAccount) {
         send(res,404,{error:'That account is unavailable for admin management.'}); return true;
       }
-      if (target.id===actor.id && ['ban','password','grant-admin','revoke-admin'].includes(action)) {
+      if (target.id===actor.id && ['ban','password','grant-admin','revoke-admin','delete'].includes(action)) {
         send(res,400,{error:'You cannot use this action on your own admin account.'}); return true;
       }
       const body = await readJson(req);
+      if (action === 'delete') {
+        const confirmation = typeof body.confirmation === 'string' ? body.confirmation : '';
+        if (confirmation !== target.username) {
+          send(res,400,{error:'Type the account username exactly to confirm permanent deletion.'}); return true;
+        }
+
+        const client = await db.connect();
+        try {
+          await client.query('BEGIN');
+          const currentActorResult = await client.query(
+            `SELECT a.id,a.username,ar.role
+             FROM portal_sessions s
+             JOIN portal_accounts a ON a.id=s.account_id
+             JOIN portal_admin_roles ar ON ar.account_id=a.id
+             WHERE s.token_hash=$1 AND s.expires_at>NOW() AND ar.role='owner'
+             FOR UPDATE OF s, ar`,
+            [tokenHash(bearer(req) || '')]
+          );
+          const currentActor = currentActorResult.rows[0];
+          if (!currentActor) {
+            await client.query('ROLLBACK');
+            send(res,403,{error:'Only the Portal owner can permanently delete accounts.'}); return true;
+          }
+
+          const lockedTargetResult = await client.query(
+            `SELECT a.id,a.username,a.username_normalized,COALESCE(ar.role,'player') AS role,
+                    EXISTS (SELECT 1 FROM portal_system_accounts sa WHERE sa.account_id=a.id) AS "isSystemAccount"
+             FROM portal_accounts a LEFT JOIN portal_admin_roles ar ON ar.account_id=a.id
+             WHERE a.id=$1
+             FOR UPDATE OF a`,
+            [targetId]
+          );
+          const lockedTarget = lockedTargetResult.rows[0];
+          if (!lockedTarget || lockedTarget.username_normalized === configuredOwnerUsername()
+            || lockedTarget.role === 'owner' || lockedTarget.isSystemAccount) {
+            await client.query('ROLLBACK');
+            send(res,404,{error:'That account is protected or unavailable for deletion.'}); return true;
+          }
+          if (lockedTarget.username !== confirmation) {
+            await client.query('ROLLBACK');
+            send(res,409,{error:'The account changed before deletion. Refresh the account list and try again.'}); return true;
+          }
+
+          const deletedIdentityId = await ensureDeletedAccount(client);
+          // Keep historical Byte transactions valid for other accounts while anonymising this identity.
+          await client.query(
+            `UPDATE portal_bytes_transactions
+             SET buyer_id=CASE WHEN buyer_id=$1 THEN $2 ELSE buyer_id END,
+                 developer_id=CASE WHEN developer_id=$1 THEN $2 ELSE developer_id END
+             WHERE buyer_id=$1 OR developer_id=$1`,
+            [targetId,deletedIdentityId]
+          );
+          // Preserve reviewed submissions but remove the deleted reviewer's identity.
+          await client.query(
+            'UPDATE portal_publish_requests SET reviewed_by=NULL WHERE reviewed_by=$1',
+            [targetId]
+          );
+          await recordAdminAction(client,currentActor,targetId,'account_deleted',{
+            username: lockedTarget.username,
+            previousRole: lockedTarget.role
+          });
+          await client.query('DELETE FROM portal_accounts WHERE id=$1',[targetId]);
+          await client.query('COMMIT');
+          send(res,200,{deleted:true,message:lockedTarget.username+' and its Portal account data have been permanently deleted.'});
+        } catch (error) {
+          await client.query('ROLLBACK').catch(() => {});
+          throw error;
+        } finally {
+          client.release();
+        }
+        return true;
+      }
       if (action==='ban') {
         const reason = typeof body.reason==='string' ? body.reason.trim().slice(0,500) : '';
         if (!reason) { send(res,400,{error:'Enter a reason for the ban.'}); return true; }

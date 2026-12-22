@@ -85,6 +85,11 @@ test('admin account APIs omit private email/password data and protect the config
   assert.match(accounts, /portal_account_bans/);
   assert.match(accounts, /password_reset/);
   assert.match(accounts, /canManageAdmins: true/);
+  assert.match(accounts, /canDeleteAccounts: actor\.role === 'owner'/);
+  assert.match(accounts, /Only the Portal owner can permanently delete accounts/);
+  assert.match(accounts, /action === 'delete'/);
+  assert.match(accounts, /FOR UPDATE OF s, ar/);
+  assert.match(accounts, /portal-deleted-account/);
   assert.doesNotMatch(accounts, /Only the Portal owner can delegate admin access/);
 });
 
@@ -103,6 +108,9 @@ test('admin UI provides account moderation, Byte adjustment, password reset and 
   assert.match(app, /'bytes'/);
   assert.match(app, /'password'/);
   assert.match(app, /'grant-admin'/);
+  assert.match(app, /'Delete account'/);
+  assert.match(app, /canDeleteAccounts && info\.isOwner/);
+  assert.match(app, /Type \$\{account\.username\} exactly/);
   assert.match(app, /flyVertical/);
   assert.match(runtime, /if \(input\.fly\)/);
   assert.match(hub, /Boolean\(player\.canFly && state\.flying\)/);
@@ -128,4 +136,25 @@ test('non-admin browsers are not sent the Admin dashboard markup; the page mount
   assert.ok(app.includes("if (wasOnAdminPage) setView('discover')"));
   assert.ok(accounts.includes("const actor = await getAdminActor(db, req);"));
   assert.ok(accounts.includes("if (!actor) { send(res, 403, { error: 'Admin access is required.' }); return true; }"));
+});
+
+
+test('account deletion is owner-only, confirmation-gated, and protects internal accounts', async () => {
+  const accounts = await readFile(new URL('server/accounts.js', root), 'utf8');
+  const app = await readFile(new URL('portal-web/js/app.js', root), 'utf8');
+  const actionStart = accounts.indexOf('const adminAccountAction');
+  const actionEnd = accounts.indexOf("if (pathname === '/api/bytes/wallet'", actionStart);
+  const action = accounts.slice(actionStart, actionEnd);
+
+  assert.match(action, /action === 'delete' && actor\.role !== 'owner'/);
+  assert.match(action, /confirmation !== target\.username/);
+  assert.match(action, /lockedTarget\.role === 'owner'/);
+  assert.match(action, /lockedTarget\.isSystemAccount/);
+  assert.match(action, /UPDATE portal_bytes_transactions/);
+  assert.match(action, /UPDATE portal_publish_requests SET reviewed_by=NULL/);
+  assert.match(action, /DELETE FROM portal_accounts WHERE id=\$1/);
+  assert.match(action, /COMMIT/);
+  assert.match(app, /if \(canDeleteAccounts\)/);
+  assert.match(app, /window\.confirm\(warning\)/);
+  assert.match(app, /window\.prompt\(\`Type \$\{account\.username\}/);
 });
