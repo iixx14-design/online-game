@@ -176,6 +176,7 @@ export function initAvatarCreator({ getToken, onAvatarChanged = () => {}, onByte
       savedSelections = null;
       selections = { ...DEFAULTS };
       ownedItemIds = new Set();
+      $('#avatarBytesBalance').textContent = 'Sign in to view your Bytes balance.';
       onAvatarChanged({ ...selections });
       return false;
     }
@@ -186,6 +187,14 @@ export function initAvatarCreator({ getToken, onAvatarChanged = () => {}, onByte
     const data = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(data.error || 'Could not load your character.');
     await ensureCatalog();
+    const walletResponse = await fetch('/api/bytes/wallet', {
+      headers: { Authorization: `Bearer ${getToken()}` },
+      cache: 'no-store'
+    });
+    const walletData = await walletResponse.json().catch(() => ({}));
+    $('#avatarBytesBalance').textContent = walletResponse.ok
+      ? `Available Bytes: ${Number(walletData.balance || 0).toLocaleString()} B`
+      : 'Your Bytes balance could not be loaded.';
     ownedItemIds = new Set(Array.isArray(data.ownedItemIds) ? data.ownedItemIds : []);
     savedSelections = data.avatar ? normalize(data.avatar) : null;
     selections = savedSelections ? { ...savedSelections } : { ...DEFAULTS };
@@ -287,6 +296,7 @@ export function initAvatarCreator({ getToken, onAvatarChanged = () => {}, onByte
       if (!response.ok) throw new Error(data.error || 'The avatar item could not be purchased.');
       ownedItemIds.add(item.id);
       selections[activeCategory] = item.id;
+      $('#avatarBytesBalance').textContent = `Available Bytes: ${Number(data.balance || 0).toLocaleString()} B`;
       onBytesChanged({ balance: data.balance, itemId: item.id, spent: data.spent || 0 });
       renderOptions();
       renderPreview();
