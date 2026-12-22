@@ -290,7 +290,7 @@ test('Portal logo uses a deep navy pixel frame and a purple pixel swirl', async 
   assert.ok(icon.includes('stroke="#c04bff"'));
   assert.ok(icon.includes('shape-rendering="crispEdges"'));
   assert.equal(manifest.icons[0].src, './icons/portal.svg');
-  assert.ok(sw.includes('portal-online-play-0.6.2'));
+  assert.ok(sw.includes('portal-online-play-0.6.3'));
 });
 
 
@@ -306,7 +306,7 @@ test('Portal home hero uses the shared pixel Nether portal logo', async () => {
   assert.ok(css.includes('background:rgba(95,25,180,.2)'));
   assert.ok(!css.includes('border-color: rgba(75,211,234,.5)'));
   assert.ok(css.includes('background:#55119c'));
-  assert.ok(sw.includes('portal-online-play-0.6.2'));
+  assert.ok(sw.includes('portal-online-play-0.6.3'));
 });
 
 
@@ -351,7 +351,7 @@ test('Portal public server browser and Roblox-style in-game menu expose their ac
   assert.ok(server.includes("pathname === '/api/servers'"));
   assert.ok(css.includes('.game-menu-overlay'));
   assert.ok(css.includes('.social-columns'));
-  assert.ok(sw.includes('portal-online-play-0.6.2'));
+  assert.ok(sw.includes('portal-online-play-0.6.3'));
 });
 
 test('Portal account service creates persistent friend request and friendship tables', async () => {
@@ -491,7 +491,7 @@ test('Portal avatars smoothly transition between idle, walking, jumping, flying 
   assert.match(renderer, /motion\.air \+=/);
   assert.match(renderer, /motion\.landing/);
   assert.match(renderer, /raisedAngle/);
-  assert.match(renderer, /kneeFlex/);
+  assert.match(renderer, /kneeBend/);
   assert.match(renderer, /this\.avatarMotion\?\.clear\(\)/);
   assert.match(css, /portalAvatarPreviewIdle/);
   assert.match(css, /portalAvatarLeftArm/);
