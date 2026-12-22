@@ -526,7 +526,7 @@ test('Portal avatar uses smooth rounded R15 parts, a shaped hair cap, tapered ha
 test('avatar head mesh has restrained bevels and hair styles use fitted strands around a shared scalp', async () => {
   const renderer = await readFile(new URL('../portal-web/js/renderer.js', import.meta.url), 'utf8');
   assert.match(renderer, /avatarHead=createMesh\\(gl,roundedCubeData\\(\\.045,9\\)\\)/);
-  assert.match(renderer, /headPart\\(\\[0,\\.785,\\.005\\],\\[\\.49,\\.48,\\.46\\],skin/);
+  assert.ok(renderer.includes('headPart([0,.785,.005],[.49,.48,.46],skin'));
   assert.match(renderer, /hairCap\\(\\[0,\\.925,-\\.012\\],\\[\\.525,\\.405,\\.49\\],hair\\)/);
   assert.match(renderer, /Short hair: compact fringe, clean temple coverage/);
   assert.match(renderer, /Swept fringe runs diagonally across the forehead/);
