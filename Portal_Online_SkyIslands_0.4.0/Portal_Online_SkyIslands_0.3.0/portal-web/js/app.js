@@ -59,6 +59,8 @@ let adminFlyEnabled = false;
 let adminFlyUpPressed = false;
 let adminFlyDownPressed = false;
 let adminRoleInfo = null;
+let adminPageReady = false;
+let adminPageWired = false;
 
 function showToast(message) {
   toast.textContent = message;
@@ -109,8 +111,12 @@ function updateAccountButton() {
   updateAdminNavigation();
 }
 
+function isPortalAdmin() {
+  return Boolean(portalAccount?.isAdmin || portalAccount?.role === 'admin' || portalAccount?.role === 'owner');
+}
+
 function updateAdminNavigation() {
-  const enabled = Boolean(portalAccount?.isAdmin || portalAccount?.role === 'admin' || portalAccount?.role === 'owner');
+  const enabled = isPortalAdmin();
   for (const selector of ['#adminNavButton','#adminMobileNavButton']) {
     const button = $(selector);
     if (button) button.hidden = !enabled;
@@ -328,11 +334,17 @@ async function signOutPortalAccount() {
         headers: { Authorization: `Bearer ${portalAccountToken}` }
       }).catch(() => null);
     }
+    const wasOnAdminPage = !$('#adminView').hidden;
     localStorage.removeItem(ACCOUNT_TOKEN_KEY);
     portalAccountToken = '';
     portalAccount = null;
+    adminFlyEnabled = false;
+    adminRoleInfo = null;
+    clearAdminPage();
     avatarCreator?.reset();
+    updateAccountButton();
     updateAccountCharacterButton();
+    if (wasOnAdminPage) setView('discover');
     renderAccountDialog();
     showToast('You have signed out of Portal.');
   } catch {
@@ -1112,25 +1124,113 @@ function renderAdminAccounts(accounts, canManageAdmins) {
   }
 }
 
+function clearAdminPage() {
+  const view = $('#adminView');
+  if (view) {
+    view.replaceChildren();
+    view.hidden = true;
+  }
+  adminPageReady = false;
+  adminPageWired = false;
+  adminRoleInfo = null;
+}
+
+function mountAdminPage() {
+  const view = $('#adminView');
+  if (view.childElementCount) {
+    adminPageReady = true;
+    return;
+  }
+  view.innerHTML = `
+    <div class="page-heading">
+      <div>
+        <p class="eyebrow">PORTAL CONTROL ROOM</p>
+        <h1>Admin dashboard</h1>
+        <p class="page-description" id="adminIdentity">Manage Portal accounts, moderation and Bytes.</p>
+      </div>
+      <button class="button button-quiet" id="refreshAdminButton" type="button">Refresh</button>
+    </div>
+    <section class="creator-panel admin-panel">
+      <div class="admin-search-row">
+        <input class="friends-input" id="adminSearchInput" type="search" maxlength="40" placeholder="Search usernames">
+        <button class="button button-primary" id="adminSearchButton" type="button">Search accounts</button>
+      </div>
+      <p class="creator-muted" id="adminStatus" role="status" aria-live="polite">Loading admin permissions…</p>
+      <div class="admin-account-list" id="adminAccountList"></div>
+      <p class="admin-privacy-note">Private information is deliberately excluded. Admins cannot view email addresses, password hashes, or the Portal owner's account. Password resets set a new password without revealing the old one.</p>
+    </section>
+  `;
+  adminPageReady = true;
+  wireAdminPage();
+}
+
+function wireAdminPage() {
+  if (adminPageWired) return;
+  $('#refreshAdminButton').addEventListener('click', () => void loadAdminPanel());
+  $('#adminSearchButton').addEventListener('click', () => void loadAdminPanel());
+  $('#adminSearchInput').addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') { event.preventDefault(); void loadAdminPanel(); }
+  });
+  $('#adminFlyToggle')?.addEventListener('click', () => {
+    if (!isPortalAdmin()) return;
+    adminFlyEnabled = !adminFlyEnabled;
+    updateAdminNavigation();
+    showToast(adminFlyEnabled ? 'Flight enabled. Use Space/Shift or the on-screen UP/DOWN buttons.' : 'Flight disabled.');
+  });
+  const bindFlightButton = (selector, setPressed) => {
+    const button = $(selector);
+    if (!button) return;
+    const release = (event) => {
+      if (event) event.preventDefault();
+      setPressed(false);
+    };
+    button.addEventListener('pointerdown', (event) => {
+      if (!adminFlyEnabled || !isPortalAdmin()) return;
+      event.preventDefault();
+      setPressed(true);
+      try { button.setPointerCapture(event.pointerId); } catch {}
+    });
+    for (const eventName of ['pointerup','pointercancel','lostpointercapture','blur']) {
+      button.addEventListener(eventName, release);
+    }
+    button.addEventListener('contextmenu', (event) => event.preventDefault());
+  };
+  bindFlightButton('#adminFlyUpButton', (pressed) => { adminFlyUpPressed = pressed; });
+  bindFlightButton('#adminFlyDownButton', (pressed) => { adminFlyDownPressed = pressed; });
+  adminPageWired = true;
+}
+
 async function loadAdminPanel() {
-  const status = $('#adminStatus');
-  const host = $('#adminAccountList');
-  if (!portalAccountToken) { status.textContent = 'Sign in to Portal first.'; host.replaceChildren(); return; }
-  status.textContent = 'Loading accounts…';
+  const view = $('#adminView');
+  if (!portalAccountToken || !isPortalAdmin()) {
+    clearAdminPage();
+    showToast('Admin access is required.');
+    setView('discover');
+    return;
+  }
   try {
+    // The server checks the current session and role before any dashboard markup is created.
     const info = await creatorApi('/api/admin/me');
+    if (!info || !['admin', 'owner'].includes(info.role)) {
+      throw new Error('Admin access is required.');
+    }
     adminRoleInfo = info;
+    mountAdminPage();
+    view.hidden = false;
+    const status = $('#adminStatus');
+    const query = $('#adminSearchInput').value.trim();
+    status.textContent = 'Loading accounts…';
     $('#adminIdentity').textContent = info.isOwner
       ? 'Owner account · unlimited Bytes · protected from delegated admins.'
       : 'Delegated administrator · owner account details and controls are hidden from you.';
-    const query = $('#adminSearchInput').value.trim();
     const data = await creatorApi('/api/admin/accounts?q=' + encodeURIComponent(query));
     renderAdminAccounts(data.accounts || [], Boolean(info.canManageAdmins));
     status.textContent = `Showing ${(data.accounts || []).length} account(s). Email addresses and password data are never exposed here.`;
   } catch (error) {
-    adminRoleInfo = null;
-    host.replaceChildren();
-    status.textContent = error.message || 'Could not load the admin dashboard.';
+    clearAdminPage();
+    updateAdminNavigation();
+    setView('discover');
+    showToast(error.message || 'Could not load the admin dashboard.');
   }
 }
 
@@ -1166,14 +1266,14 @@ async function submitPublishRequest(event) {
 }
 
 function setView(view) {
-  const isAdmin = Boolean(portalAccount?.isAdmin || portalAccount?.role === 'admin' || portalAccount?.role === 'owner');
-  if (view === 'admin' && !isAdmin) { showToast('Admin access is required.'); view = 'discover'; }
+  if (view === 'admin' && !isPortalAdmin()) { showToast('Admin access is required.'); view = 'discover'; }
+  if (view !== 'admin' && adminPageReady) clearAdminPage();
   const browse = view === 'discover' || view === 'library';
   browseView.hidden = !browse;
   avatarView.hidden = view !== 'avatar';
   friendsView.hidden = view !== 'friends';
   serversView.hidden = view !== 'servers';
-  $('#adminView').hidden = view !== 'admin';
+  $('#adminView').hidden = view !== 'admin' || !adminPageReady;
   $('#creatorView').hidden = view !== 'creator';
   playerView.hidden = true;
   $('.topbar').hidden = false;
@@ -1192,39 +1292,9 @@ function setView(view) {
 function wireNavigation() {
   document.querySelectorAll('[data-view]').forEach((button) => button.addEventListener('click', () => setView(button.dataset.view)));
   $('#refreshCreatorButton').addEventListener('click', () => void loadCreatorDashboard());
-  $('#refreshAdminButton').addEventListener('click', () => void loadAdminPanel());
-  $('#adminSearchButton').addEventListener('click', () => void loadAdminPanel());
-  $('#adminSearchInput').addEventListener('keydown', (event) => {
-    if (event.key === 'Enter') { event.preventDefault(); void loadAdminPanel(); }
-  });
-  $('#adminFlyToggle').addEventListener('click', () => {
-    if (!(portalAccount?.isAdmin || portalAccount?.role === 'owner' || portalAccount?.role === 'admin')) return;
-    adminFlyEnabled = !adminFlyEnabled;
-    updateAdminNavigation();
-    showToast(adminFlyEnabled ? 'Flight enabled. Use Space/Shift or the on-screen UP/DOWN buttons.' : 'Flight disabled.');
-  });
-  const bindFlightButton = (selector, setPressed) => {
-    const button = $(selector);
-    const release = (event) => {
-      if (event) event.preventDefault();
-      setPressed(false);
-    };
-    button.addEventListener('pointerdown', (event) => {
-      if (!adminFlyEnabled) return;
-      event.preventDefault();
-      setPressed(true);
-      try { button.setPointerCapture(event.pointerId); } catch {}
-    });
-    for (const eventName of ['pointerup','pointercancel','lostpointercapture','blur']) {
-      button.addEventListener(eventName, release);
-    }
-    button.addEventListener('contextmenu', (event) => event.preventDefault());
-  };
-  bindFlightButton('#adminFlyUpButton', (pressed) => { adminFlyUpPressed = pressed; });
-  bindFlightButton('#adminFlyDownButton', (pressed) => { adminFlyDownPressed = pressed; });
   window.addEventListener('keydown', (event) => {
     if (event.code === 'KeyF' && !playerView.hidden
-      && (portalAccount?.isAdmin || portalAccount?.role === 'owner' || portalAccount?.role === 'admin')
+      && isPortalAdmin()
       && !event.repeat && document.activeElement?.tagName !== 'INPUT' && document.activeElement?.tagName !== 'TEXTAREA') {
       event.preventDefault();
       adminFlyEnabled = !adminFlyEnabled;
