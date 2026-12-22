@@ -425,8 +425,8 @@ test('Portal Play uses public matchmaking and signed-in Portal usernames for mul
   assert.match(app, /quickJoinPublicRoom\(getPlayerDisplayName\(\), game\.id\)/);
   assert.match(multiplayer, /type: 'quick_join_public'/);
   assert.match(multiplayer, /accountToken: this\.#readAuthToken\(\)/);
-  assert.match(hub, /quickJoinPublicRoom\(socket, rawName, rawGameId\)/);
-  assert.match(server, /case 'quick_join_public': hub\.quickJoinPublicRoom\(peer, playerName, message\.gameId\)/);
+  assert.match(hub, /quickJoinPublicRoom\\(socket, rawName, rawGameId, portalAccount = null\\)/);
+  assert.match(server, /case 'quick_join_public': hub\\.quickJoinPublicRoom\\(peer, playerName, message\\.gameId, peer\\.portalAccount\\)/);
   assert.match(server, /authenticateMultiplayerToken\(accountToken\)/);
   assert.match(accounts, /export async function authenticateMultiplayerToken\(token\)/);
 });
