@@ -7,6 +7,14 @@ const MAX_BODY_BYTES = 16 * 1024;
 const attempts = new Map();
 let poolPromise;
 
+export function calculateByteSplit(grossAmount) {
+  if (!Number.isSafeInteger(grossAmount) || grossAmount < 1) {
+    throw new TypeError('Byte spending must be a positive whole number.');
+  }
+  const developerAmount = Math.floor(grossAmount * 0.8);
+  return { developerAmount, platformAmount: grossAmount - developerAmount };
+}
+
 async function database() {
   if (!process.env.DATABASE_URL) return null;
   if (!poolPromise) {
@@ -103,6 +111,20 @@ export async function initializeAccounts() {
       description VARCHAR(160) NOT NULL,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
+    CREATE TABLE IF NOT EXISTS portal_system_accounts (
+      system_key VARCHAR(48) PRIMARY KEY,
+      account_id UUID NOT NULL UNIQUE REFERENCES portal_accounts(id) ON DELETE CASCADE,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+    CREATE TABLE IF NOT EXISTS portal_avatar_inventory (
+      account_id UUID NOT NULL REFERENCES portal_accounts(id) ON DELETE CASCADE,
+      item_id VARCHAR(80) NOT NULL,
+      transaction_id UUID NOT NULL REFERENCES portal_bytes_transactions(id),
+      purchased_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      PRIMARY KEY (account_id, item_id)
+    );
+    CREATE INDEX IF NOT EXISTS portal_avatar_inventory_account_idx
+      ON portal_avatar_inventory(account_id, purchased_at DESC);
     CREATE TABLE IF NOT EXISTS portal_publish_requests (
       id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
       account_id UUID NOT NULL REFERENCES portal_accounts(id) ON DELETE CASCADE,
@@ -121,7 +143,53 @@ export async function initializeAccounts() {
     CREATE INDEX IF NOT EXISTS portal_publish_requests_queue_idx
       ON portal_publish_requests(status, submitted_at ASC);
   `);
+  await ensurePortalStoreAccount(db);
   return true;
+}
+
+async function ensurePortalStoreAccount(db) {
+  const existing = await db.query(
+    "SELECT account_id FROM portal_system_accounts WHERE system_key='portal-avatar-store'"
+  );
+  if (existing.rows[0]?.account_id) return existing.rows[0].account_id;
+
+  const username = `PortalStore${randomBytes(4).toString('hex')}`;
+  const email = `${username.toLowerCase()}@system.portal.invalid`;
+  const password = randomBytes(32).toString('base64url');
+  const encodedPassword = await passwordHash(password);
+  const client = await db.connect();
+  try {
+    await client.query('BEGIN');
+    const prior = await client.query(
+      "SELECT account_id FROM portal_system_accounts WHERE system_key='portal-avatar-store' FOR UPDATE"
+    );
+    if (prior.rows[0]?.account_id) {
+      await client.query('COMMIT');
+      return prior.rows[0].account_id;
+    }
+    const created = await client.query(
+      `INSERT INTO portal_accounts
+        (username, username_normalized, email, email_normalized, password_hash)
+       VALUES ($1,$2,$3,$4,$5) RETURNING id`,
+      [username, username.toLowerCase(), email, email.toLowerCase(), encodedPassword]
+    );
+    const accountId = created.rows[0].id;
+    await client.query(
+      "INSERT INTO portal_system_accounts (system_key, account_id) VALUES ('portal-avatar-store',$1)",
+      [accountId]
+    );
+    await client.query(
+      'INSERT INTO portal_bytes_wallets (account_id, balance) VALUES ($1,0) ON CONFLICT (account_id) DO NOTHING',
+      [accountId]
+    );
+    await client.query('COMMIT');
+    return accountId;
+  } catch (error) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw error;
+  } finally {
+    client.release();
+  }
 }
 
 function send(res, status, value) {
