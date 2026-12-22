@@ -61,6 +61,7 @@ let adminFlyDownPressed = false;
 let adminRoleInfo = null;
 let adminPageReady = false;
 let adminPageWired = false;
+let activeView = 'discover';
 
 function showToast(message) {
   toast.textContent = message;
@@ -334,7 +335,7 @@ async function signOutPortalAccount() {
         headers: { Authorization: `Bearer ${portalAccountToken}` }
       }).catch(() => null);
     }
-    const wasOnAdminPage = !$('#adminView').hidden;
+    const wasOnAdminPage = activeView === 'admin';
     localStorage.removeItem(ACCOUNT_TOKEN_KEY);
     portalAccountToken = '';
     portalAccount = null;
@@ -1217,6 +1218,7 @@ async function loadAdminPanel() {
     if (!info || !['admin', 'owner'].includes(info.role)) {
       throw new Error('Admin access is required.');
     }
+    if (activeView !== 'admin' || !isPortalAdmin()) return;
     adminRoleInfo = info;
     mountAdminPage();
     view.hidden = false;
@@ -1227,6 +1229,7 @@ async function loadAdminPanel() {
       ? 'Owner account · unlimited Bytes · protected from delegated admins.'
       : 'Delegated administrator · owner account details and controls are hidden from you.';
     const data = await creatorApi('/api/admin/accounts?q=' + encodeURIComponent(query));
+    if (activeView !== 'admin' || !adminPageReady) return;
     renderAdminAccounts(data.accounts || [], Boolean(info.canManageAdmins));
     status.textContent = `Showing ${(data.accounts || []).length} account(s). Email addresses and password data are never exposed here.`;
   } catch (error) {
@@ -1270,6 +1273,7 @@ async function submitPublishRequest(event) {
 
 function setView(view) {
   if (view === 'admin' && !isPortalAdmin()) { showToast('Admin access is required.'); view = 'discover'; }
+  activeView = view;
   if (view !== 'admin' && adminPageReady) clearAdminPage();
   const browse = view === 'discover' || view === 'library';
   browseView.hidden = !browse;
