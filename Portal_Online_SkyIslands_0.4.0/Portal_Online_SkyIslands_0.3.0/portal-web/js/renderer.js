@@ -354,7 +354,7 @@ export class PortalRenderer {
     const gl = canvas.getContext('webgl', { alpha:false, antialias:true, powerPreference:'high-performance' })
       || canvas.getContext('experimental-webgl');
     if (!gl) throw new Error('This browser does not support WebGL. Try an updated version of Chrome, Edge or Safari.');
-    this.gl=gl; this.program=program(gl); this.cube=createMesh(gl,roundedCubeData()); this.avatarPart=createMesh(gl,roundedCubeData(.075,9)); this.avatarHead=createMesh(gl,roundedCubeData(.145,12)); this.avatarSphere=createMesh(gl,sphereData()); this.avatarHairCap=createMesh(gl,hairCapData()); this.avatarHairSpike=createMesh(gl,hairSpikeData()); this.avatarHairLock=createMesh(gl,hairLockData()); this.avatarHaloRing=createMesh(gl,haloRingData()); this.grid=createMesh(gl,lineData(),gl.LINES);
+    this.gl=gl; this.program=program(gl); this.cube=createMesh(gl,roundedCubeData()); this.avatarPart=createMesh(gl,roundedCubeData(.075,9)); this.avatarHead=createMesh(gl,roundedCubeData(.085,12)); this.avatarSphere=createMesh(gl,sphereData()); this.avatarHairCap=createMesh(gl,hairCapData()); this.avatarHairSpike=createMesh(gl,hairSpikeData()); this.avatarHairLock=createMesh(gl,hairLockData()); this.avatarHaloRing=createMesh(gl,haloRingData()); this.grid=createMesh(gl,lineData(),gl.LINES);
     this.terrainCache=new WeakMap();
     this.cameraEye=null; this.cameraTarget=null;
     this.cameraVelocity=[0,0,0]; this.cameraTargetVelocity=[0,0,0];
@@ -615,7 +615,7 @@ export class PortalRenderer {
     // Proportions follow the familiar Roblox R15 block rig: smaller square head,
     // broad upper/lower torso, separated upper/lower arms and legs, and feet.
     part([0,.53,0],[.16,.14,.16],skin);                         // Neck
-    headPart([0,.785,.005],[.49,.48,.46],skin,headTilt);       // Head
+    headPart([0,.785,.005],[.50,.46,.43],skin,headTilt);       // Head
     part([0,.305,0],[.57,.39,.335],shirt,bodyPitch);            // Upper torso
     part([0,.015,0],[.535,.23,.315],shirt,bodyPitch*.65);       // Lower torso
     part([0,-.12,0],[.525,.075,.305],pants);                    // Waist
@@ -722,7 +722,7 @@ export class PortalRenderer {
     // Face sits directly on the front plane of the head: two simple dark eyes,
     // small brows and a smooth curved smile. No protruding nose or white eyeballs.
     const eyeY = .805;
-    const eyeZ = .238;
+    const eyeZ = .223;
     if (faceId === 'face-cool') {
       part([-.105,.805,eyeZ],[.15,.064,.016],dark);
       part([.105,.805,eyeZ],[.15,.064,.016],dark);
@@ -736,12 +736,12 @@ export class PortalRenderer {
     } else {
       spherePart([-.105,eyeY,eyeZ],[.042,.055,.014],dark);
       spherePart([.105,eyeY,eyeZ],[.042,.055,.014],dark);
-      part([-.105,.858,.235],[.074,.012,.012],hair);
-      part([.105,.858,.235],[.074,.012,.012],hair);
+      part([-.105,.858,.222],[.074,.012,.012],hair);
+      part([.105,.858,.222],[.074,.012,.012],hair);
       // Five tiny rounded marks form a restrained U-shaped smile.
       for (const point of [
         [-.040,.680],[-.022,.668],[0,.663],[.022,.668],[.040,.680]
-      ]) spherePart([point[0],point[1],.238],[.014,.012,.009],dark);
+      ]) spherePart([point[0],point[1],.223],[.014,.012,.009],dark);
     }
 
     // Accessories are mounted above the fitted hair rather than through the skull.

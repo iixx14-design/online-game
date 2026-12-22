@@ -249,7 +249,7 @@ test('camera reset restores zoom and smoothed orbit state', async () => {
 test('Portal player avatar uses fifteen distinct blocky R15-style body parts', async () => {
   const renderer = await readFile(new URL('../portal-web/js/renderer.js', import.meta.url), 'utf8');
   assert.match(renderer, /R15 silhouette: head, neck, two torso sections/);
-  assert.ok(renderer.includes('headPart([0,.785,.005],[.49,.48,.46],skin'));
+  assert.ok(renderer.includes('headPart([0,.785,.005],[.50,.46,.43],skin'));
   assert.match(renderer, /part\(\[0,\.305,0\],\[\.57,\.39,\.335\],shirt/);
   assert.match(renderer, /const shoulder = \[side\*\.31,\.315,0\]/);
   assert.match(renderer, /const hip = \[side\*\.135,-\.145,0\]/);
@@ -292,7 +292,7 @@ test('Portal logo uses a deep navy pixel frame and a purple pixel swirl', async 
   assert.ok(icon.includes('stroke="#c04bff"'));
   assert.ok(icon.includes('shape-rendering="crispEdges"'));
   assert.equal(manifest.icons[0].src, './icons/portal.svg');
-  assert.ok(sw.includes('portal-online-play-0.6.8'));
+  assert.ok(sw.includes('portal-online-play-0.6.9'));
 });
 
 
@@ -308,7 +308,7 @@ test('Portal home hero uses the shared pixel Nether portal logo', async () => {
   assert.ok(css.includes('background:rgba(95,25,180,.2)'));
   assert.ok(!css.includes('border-color: rgba(75,211,234,.5)'));
   assert.ok(css.includes('background:#55119c'));
-  assert.ok(sw.includes('portal-online-play-0.6.8'));
+  assert.ok(sw.includes('portal-online-play-0.6.9'));
 });
 
 
@@ -353,7 +353,7 @@ test('Portal public server browser and Roblox-style in-game menu expose their ac
   assert.ok(server.includes("pathname === '/api/servers'"));
   assert.ok(css.includes('.game-menu-overlay'));
   assert.ok(css.includes('.social-columns'));
-  assert.ok(sw.includes('portal-online-play-0.6.8'));
+  assert.ok(sw.includes('portal-online-play-0.6.9'));
 });
 
 test('Portal account service creates persistent friend request and friendship tables', async () => {
@@ -512,22 +512,22 @@ test('Portal avatar uses rounded R15 body parts, fitted head hair and a flat Rob
   assert.ok(renderer.includes('function hairCapData('));
   assert.ok(renderer.includes('function hairSpikeData('));
   assert.ok(renderer.includes('avatarPart=createMesh(gl,roundedCubeData(.075,9))'));
-  assert.ok(renderer.includes('avatarHead=createMesh(gl,roundedCubeData(.145,12))'));
+  assert.ok(renderer.includes('avatarHead=createMesh(gl,roundedCubeData(.085,12))'));
   assert.ok(renderer.includes('avatarHairCap=createMesh(gl,hairCapData())'));
   assert.ok(renderer.includes('avatarHairSpike=createMesh(gl,hairSpikeData())'));
   assert.ok(renderer.includes('avatarHairLock=createMesh(gl,hairLockData())'));
-  assert.ok(renderer.includes('headPart([0,.785,.005],[.49,.48,.46],skin'));
+  assert.ok(renderer.includes('headPart([0,.785,.005],[.50,.46,.43],skin'));
   assert.ok(renderer.includes('Face sits directly on the front plane of the head'));
   assert.ok(renderer.includes('Hairline follows the forehead and temples; broad swept locks create a proper fringe'));
   assert.ok(css.includes('The avatar editor uses the real in-game renderer'));
-  assert.ok(sw.includes('portal-online-play-0.6.8'));
+  assert.ok(sw.includes('portal-online-play-0.6.9'));
 });
 
 
 test('avatar head mesh has restrained bevels and hair styles use fitted strands around a shared scalp', async () => {
   const renderer = await readFile(new URL('../portal-web/js/renderer.js', import.meta.url), 'utf8');
-  assert.ok(renderer.includes('avatarHead=createMesh(gl,roundedCubeData(.145,12))'));
-  assert.ok(renderer.includes('headPart([0,.785,.005],[.49,.48,.46],skin'));
+  assert.ok(renderer.includes('avatarHead=createMesh(gl,roundedCubeData(.085,12))'));
+  assert.ok(renderer.includes('headPart([0,.785,.005],[.50,.46,.43],skin'));
   assert.ok(renderer.includes('hairCap([0,1.015,-.012],[.515,.30,.49],hair)'));
   assert.ok(renderer.includes('const hairSphere = (offset,size,rotationZ=0)'));
   assert.ok(renderer.includes('spherePart(offset,size,hair,headTilt,rotationZ)'));
@@ -549,4 +549,12 @@ test('Portal halo accessory is a single circular 3D ring with no crossbars', asy
   assert.ok(renderer.includes('[.68,.45,.60]'));
   assert.ok(renderer.includes('[0,1.375,0]'));
   assert.doesNotMatch(renderer, /part\(\[0,1\.11,0\],\[\.45,\.022,\.04\]/);
+});
+
+test('Portal head has broad flat faces, Roblox-like proportions and a restrained bevel', async () => {
+  const renderer = await readFile(new URL('../portal-web/js/renderer.js', import.meta.url), 'utf8');
+  assert.ok(renderer.includes('avatarHead=createMesh(gl,roundedCubeData(.085,12))'));
+  assert.ok(renderer.includes('headPart([0,.785,.005],[.50,.46,.43],skin,headTilt)'));
+  assert.ok(renderer.includes('const eyeZ = .223;'));
+  assert.doesNotMatch(renderer, /roundedCubeData\(\.145,12\)/);
 });
