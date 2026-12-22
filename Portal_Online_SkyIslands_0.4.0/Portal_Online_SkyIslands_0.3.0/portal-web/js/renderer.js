@@ -407,10 +407,14 @@ export class PortalRenderer {
       return end;
     };
 
-    // R15-style proportions with separated neck, head, torso, arms, hands and legs.
+    // R15 silhouette: head, neck, two torso sections, upper/lower limbs, hands and feet.
+    // Neck
     part([0,.52,0],[.19,.14,.19],skin);
+    // Head
     part([0,.77,.005],[.54,.50,.47],skin,headTilt);
+    // Upper torso
     part([0,.325,0],[.57,.40,.33],shirt,bodyPitch);
+    // Lower torso
     part([0,.045,0],[.53,.25,.31],shirt,bodyPitch*.72);
     part([0,-.105,0],[.53,.075,.30],pants);
 
@@ -433,10 +437,12 @@ export class PortalRenderer {
       if(longSleeves){
         part([wrist[0],wrist[1]+.045,wrist[2]],[.178,.045,.193],accent,-upperAngle+elbowFlex);
       }
+      // Block palm and thumb stay connected to the lower arm.
       part([wrist[0],wrist[1]-.055,wrist[2]+.012],[.165,.14,.18],skin,-upperAngle+elbowFlex);
       part([wrist[0]+side*.07,wrist[1]-.045,wrist[2]+.068],[.048,.078,.075],skinShade,-upperAngle+elbowFlex);
     }
 
+    // R15 legs have upper and lower segments, articulated knees and separate feet.
     // Knees bend during the stride and tuck smoothly during jumps and falls.
     for(const side of [-1,1]){
       const hip=[side*.137,-.13,0];
