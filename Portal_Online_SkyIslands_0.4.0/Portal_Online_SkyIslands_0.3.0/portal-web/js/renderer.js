@@ -715,9 +715,9 @@ export class PortalRenderer {
       hairSphere([0,1.095,.285],[.245,.12,.14]);
     } else {
       // Short textured bangs: wide overlapping locks, not bead-like side pieces.
-      hairLock([-.085,.935,.285],[.35,.235,.12],-.15);
-      hairLock([.105,.925,.292],[.29,.215,.115],.16);
-      hairLock([.015,.965,.274],[.20,.16,.10],.02);
+      hairLock([-.085,.935,.235],[.35,.235,.14],-.15);
+      hairLock([.105,.925,.240],[.29,.215,.14],.16);
+      hairLock([.015,.965,.232],[.20,.16,.13],.02);
     }
 
     // Face details follow the spherical surface so they do not float or sink into it.

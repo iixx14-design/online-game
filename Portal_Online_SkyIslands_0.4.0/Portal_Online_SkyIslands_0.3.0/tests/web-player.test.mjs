@@ -292,7 +292,7 @@ test('Portal logo uses a deep navy pixel frame and a purple pixel swirl', async 
   assert.ok(icon.includes('stroke="#c04bff"'));
   assert.ok(icon.includes('shape-rendering="crispEdges"'));
   assert.equal(manifest.icons[0].src, './icons/portal.svg');
-  assert.ok(sw.includes('portal-online-play-0.7.1'));
+  assert.ok(sw.includes('portal-online-play-0.7.2'));
 });
 
 
@@ -308,7 +308,7 @@ test('Portal home hero uses the shared pixel Nether portal logo', async () => {
   assert.ok(css.includes('background:rgba(95,25,180,.2)'));
   assert.ok(!css.includes('border-color: rgba(75,211,234,.5)'));
   assert.ok(css.includes('background:#55119c'));
-  assert.ok(sw.includes('portal-online-play-0.7.1'));
+  assert.ok(sw.includes('portal-online-play-0.7.2'));
 });
 
 
@@ -353,7 +353,7 @@ test('Portal public server browser and Roblox-style in-game menu expose their ac
   assert.ok(server.includes("pathname === '/api/servers'"));
   assert.ok(css.includes('.game-menu-overlay'));
   assert.ok(css.includes('.social-columns'));
-  assert.ok(sw.includes('portal-online-play-0.7.1'));
+  assert.ok(sw.includes('portal-online-play-0.7.2'));
 });
 
 test('Portal account service creates persistent friend request and friendship tables', async () => {
@@ -520,7 +520,7 @@ test('Portal avatar uses a smooth spherical R15-style head and curved face detai
   assert.ok(renderer.includes('Face details follow the spherical surface'));
   assert.ok(renderer.includes('Hairline follows the forehead and temples; broad swept locks create a proper fringe'));
   assert.ok(css.includes('The avatar editor uses the real in-game renderer'));
-  assert.ok(sw.includes('portal-online-play-0.7.1'));
+  assert.ok(sw.includes('portal-online-play-0.7.2'));
 });
 
 
@@ -531,7 +531,7 @@ test('avatar head is spherical while hair styles use fitted strands around a sha
   assert.ok(renderer.includes('hairCap([0,1.015,-.012],[.515,.30,.49],hair)'));
   assert.ok(renderer.includes('const hairSphere = (offset,size,rotationZ=0)'));
   assert.ok(renderer.includes('spherePart(offset,size,hair,headTilt,rotationZ)'));
-  assert.ok(renderer.includes('hairLock([-.085,.935,.285],[.35,.235,.12],-.15)'));
+  assert.ok(renderer.includes('hairLock([-.085,.935,.235],[.35,.235,.14],-.15)'));
   assert.ok(renderer.includes('function hairLockData(radialSegments = 12)'));
   assert.ok(renderer.includes('hairSpike([-.035,1.17,-.02]'));
   assert.ok(renderer.includes('hairSphere([0,1.095,.285],[.245,.12,.14])'));
@@ -560,4 +560,12 @@ test('Portal head is a true round sphere and facial details follow its curved su
   assert.ok(renderer.includes('spherePart([point[0],point[1],faceZ(point[0],point[1],.004)]'));
 
   assert.doesNotMatch(renderer, /this\.avatarHead/);
+});
+
+
+test('Portal short fringe strands overlap the scalp instead of floating in front of the face', async () => {
+  const renderer = await readFile(new URL('../portal-web/js/renderer.js', import.meta.url), 'utf8');
+  assert.ok(renderer.includes('hairLock([-.085,.935,.235],[.35,.235,.14],-.15)'));
+  assert.ok(renderer.includes('hairLock([.105,.925,.240],[.29,.215,.14],.16)'));
+  assert.ok(renderer.includes('hairLock([.015,.965,.232],[.20,.16,.13],.02)'));
 });
