@@ -247,7 +247,7 @@ async function ensurePortalStoreAccount(db) {
 
 export function validatePublishProject(project) {
   if (!project || typeof project !== 'object' || Array.isArray(project)) return false;
-  if (project.version !== 1 && project.version !== 2) return false;
+  if (![1, 2, 3].includes(project.version)) return false;
   if (!Array.isArray(project.entities) || project.entities.length > 20000) return false;
   const ids = new Set();
   for (const entity of project.entities) {
@@ -260,6 +260,11 @@ export function validatePublishProject(project) {
     }
     if (entity.position.some((value) => Math.abs(value) > 5000)) return false;
     if (entity.scale.some((value) => Math.abs(value) < 0.0001 || Math.abs(value) > 10000)) return false;
+    if (project.version >= 3) {
+      if (!['block', 'sphere', 'cylinder', 'wedge'].includes(entity.shape)) return false;
+      if (!(entity.color === 'auto' || (typeof entity.color === 'string' && /^#[0-9a-f]{6}$/i.test(entity.color)))) return false;
+      if (!['plastic', 'smoothplastic', 'metal', 'neon'].includes(entity.material)) return false;
+    }
   }
   if (project.version >= 2) {
     const t = project.terrain;

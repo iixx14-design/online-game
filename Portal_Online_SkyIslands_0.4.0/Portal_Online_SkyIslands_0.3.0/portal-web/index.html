@@ -286,7 +286,16 @@
           <p class="studio-tool-section-label">BASIC PARTS</p>
           <div class="studio-tool-list" aria-label="Insert objects">
             <button type="button" class="studio-tool-card" data-studio-add="block" data-studio-tool="part block basic">
-              <span class="studio-tool-icon studio-tool-cube">▦</span><span><strong>Part</strong><small>Basic block</small></span><kbd>+</kbd>
+              <span class="studio-tool-icon studio-tool-cube">▦</span><span><strong>Block</strong><small>Basic solid part</small></span><kbd>+</kbd>
+            </button>
+            <button type="button" class="studio-tool-card" data-studio-add="sphere" data-studio-tool="sphere ball round">
+              <span class="studio-tool-icon studio-tool-sphere">●</span><span><strong>Sphere</strong><small>Round part</small></span><kbd>+</kbd>
+            </button>
+            <button type="button" class="studio-tool-card" data-studio-add="cylinder" data-studio-tool="cylinder tube column">
+              <span class="studio-tool-icon studio-tool-cylinder">▮</span><span><strong>Cylinder</strong><small>Round column</small></span><kbd>+</kbd>
+            </button>
+            <button type="button" class="studio-tool-card" data-studio-add="wedge" data-studio-tool="wedge ramp slope">
+              <span class="studio-tool-icon studio-tool-wedge">◢</span><span><strong>Wedge</strong><small>Sloped part</small></span><kbd>+</kbd>
             </button>
             <button type="button" class="studio-tool-card" data-studio-add="platform" data-studio-tool="platform floor">
               <span class="studio-tool-icon studio-tool-platform">▰</span><span><strong>Platform</strong><small>Wide surface</small></span><kbd>+</kbd>
@@ -336,6 +345,28 @@
             <form id="studioInspectorForm" class="studio-inspector-form" hidden>
               <label>Object name<input id="studioObjectName" maxlength="80" autocomplete="off"></label>
               <label class="studio-active-toggle"><input id="studioObjectActive" type="checkbox"> Visible in game</label>
+              <fieldset>
+                <legend>Appearance</legend>
+                <label>Shape
+                  <select id="studioObjectShape">
+                    <option value="block">Block</option>
+                    <option value="sphere">Sphere</option>
+                    <option value="cylinder">Cylinder</option>
+                    <option value="wedge">Wedge</option>
+                  </select>
+                </label>
+                <div class="studio-appearance-grid">
+                  <label>Color<input id="studioObjectColor" type="color" value="#56a6d9"></label>
+                  <label>Material
+                    <select id="studioObjectMaterial">
+                      <option value="plastic">Plastic</option>
+                      <option value="smoothplastic">Smooth plastic</option>
+                      <option value="metal">Metal</option>
+                      <option value="neon">Neon</option>
+                    </select>
+                  </label>
+                </div>
+              </fieldset>
               <fieldset>
                 <legend>Position</legend>
                 <div class="studio-number-grid">

@@ -12,6 +12,21 @@ export function degreesToRadians(value) {
   return Number(value) * Math.PI / 180;
 }
 
+function defaultStudioColor(name) {
+  const value = String(name || '').toLowerCase();
+  if (value.includes('base') || value.includes('ground')) return '#596b85';
+  if (value.includes('purple')) return '#7d54db';
+  if (value.includes('blue')) return '#3b9ce6';
+  if (value.includes('treasure cache')) return '#d18429';
+  if (value.includes('cache lid')) return '#f5b941';
+  if (value.includes('finish')) return '#40c896';
+  if (value.includes('platform')) return '#598cc7';
+  const palette = ['#56a6d9', '#9274db', '#4dbb9a', '#dd9255'];
+  let hash = 0;
+  for (let i = 0; i < value.length; i++) hash = (hash * 31 + value.charCodeAt(i)) >>> 0;
+  return palette[hash % palette.length];
+}
+
 export function createStudioScene() {
   const row = Array(DEFAULT_GRID_SIZE).fill('0').join(' ');
   const heights = Array(DEFAULT_GRID_SIZE).fill(row).join('\n');
@@ -40,6 +55,14 @@ export function serializeStudioScene(scene) {
     const id = Number(entity?.id);
     const name = String(entity?.name || '').trim().slice(0, 80);
     const active = entity?.active === false ? 0 : 1;
+    const shape = String(entity?.shape || 'block').toLowerCase();
+    const color = String(entity?.color || 'auto').toLowerCase();
+    const material = String(entity?.material || 'plastic').toLowerCase();
+    if (!['block', 'sphere', 'cylinder', 'wedge'].includes(shape)
+      || !(color === 'auto' || /^#[0-9a-f]{6}$/i.test(color))
+      || !['plastic', 'smoothplastic', 'metal', 'neon'].includes(material)) {
+      throw new Error('Object ' + (index + 1) + ' has invalid appearance settings.');
+    }
     const vectors = ['position', 'rotation', 'scale'].map((key) => {
       const values = entity?.[key];
       if (!Array.isArray(values) || values.length !== 3 || values.some((value) => !Number.isFinite(Number(value)))) {
@@ -54,7 +77,7 @@ export function serializeStudioScene(scene) {
       throw new Error('Object "' + name + '" cannot have a zero size.');
     }
     ids.add(id);
-    return [id, active, quote(name), ...vectors.flat()].join(' ');
+    return [id, active, quote(name), ...vectors.flat(), shape, color, material].join(' ');
   });
   const terrain = scene.terrain || {};
   const width = Number(terrain.width || DEFAULT_GRID_SIZE);
@@ -69,7 +92,7 @@ export function serializeStudioScene(scene) {
     throw new Error('The Studio terrain height map is invalid.');
   }
   const lines = [
-    'CODEPILOT_SCENE 2',
+    'CODEPILOT_SCENE 3',
     String(entities.length),
     ...entities,
     ['TERRAIN', terrain.enabled ? 1 : 0, width, depth, cellSize].join(' ')
@@ -92,7 +115,7 @@ function safeName(value) {
 }
 
 function makeEntity(id, name, position, scale) {
-  return { id, active: true, name, position: [...position], rotation: [0, 0, 0], scale: [...scale] };
+  return { id, active: true, name, shape: 'block', color: defaultStudioColor(name), material: 'plastic', position: [...position], rotation: [0, 0, 0], scale: [...scale] };
 }
 
 export function initPortalStudio({ onPlaytest = () => {}, onRequestPublish = async () => {
@@ -122,6 +145,9 @@ export function initPortalStudio({ onPlaytest = () => {}, onRequestPublish = asy
   const viewportStatus = root.querySelector('#studioViewportStatus');
   const countLabel = root.querySelector('#studioObjectCount');
   const selectedType = root.querySelector('#studioSelectedType');
+  const shapeField = root.querySelector('#studioObjectShape');
+  const colorField = root.querySelector('#studioObjectColor');
+  const materialField = root.querySelector('#studioObjectMaterial');
   let scene = createStudioScene();
   let title = 'Untitled world';
   let selectedId = 1;
@@ -228,6 +254,9 @@ export function initPortalStudio({ onPlaytest = () => {}, onRequestPublish = asy
     selectedType.textContent = 'OBJECT';
     root.querySelector('#studioObjectName').value = entity.name;
     root.querySelector('#studioObjectActive').checked = entity.active !== false;
+    if (shapeField) shapeField.value = ['block', 'sphere', 'cylinder', 'wedge'].includes(entity.shape) ? entity.shape : 'block';
+    if (colorField) colorField.value = /^#[0-9a-f]{6}$/i.test(String(entity.color || '')) ? entity.color : defaultStudioColor(entity.name);
+    if (materialField) materialField.value = ['plastic', 'smoothplastic', 'metal', 'neon'].includes(entity.material) ? entity.material : 'plastic';
     for (const input of inspector.querySelectorAll('[data-transform]')) {
       const [key, index] = input.dataset.transform.split('.');
       const rawValue = entity[key][Number(index)];
@@ -429,6 +458,113 @@ export function initPortalStudio({ onPlaytest = () => {}, onRequestPublish = asy
     setStatus(mode[0].toUpperCase() + mode.slice(1) + ' tool selected · ' + ({ move: 'W', rotate: 'E', scale: 'R' })[mode] + ' key.');
   }
 
+  function inverseRotateAndScale(vector, entity) {
+    let [x, y, z] = vector;
+    const [rx, ry, rz] = entity.rotation;
+    const cy = Math.cos(ry), sy = Math.sin(ry);
+    [x, z] = [cy * x - sy * z, sy * x + cy * z];
+    const cx = Math.cos(rx), sx = Math.sin(rx);
+    [y, z] = [cx * y + sx * z, -sx * y + cx * z];
+    const cz = Math.cos(rz), sz = Math.sin(rz);
+    [x, y] = [cz * x + sz * y, -sz * x + cz * y];
+    return [x / entity.scale[0], y / entity.scale[1], z / entity.scale[2]];
+  }
+
+  function boxRayDistance(origin, direction) {
+    let near = 0;
+    let far = Infinity;
+    for (let axis = 0; axis < 3; axis++) {
+      if (Math.abs(direction[axis]) < 1e-8) {
+        if (origin[axis] < -0.5 || origin[axis] > 0.5) return null;
+        continue;
+      }
+      const inverse = 1 / direction[axis];
+      let first = (-0.5 - origin[axis]) * inverse;
+      let second = (0.5 - origin[axis]) * inverse;
+      if (first > second) [first, second] = [second, first];
+      near = Math.max(near, first);
+      far = Math.min(far, second);
+      if (far < near) return null;
+    }
+    return far >= 0 ? Math.max(near, 0) : null;
+  }
+
+  function sphereRayDistance(origin, direction) {
+    const a = dotVector(direction, direction);
+    const b = 2 * dotVector(origin, direction);
+    const c = dotVector(origin, origin) - 0.25;
+    const discriminant = b * b - 4 * a * c;
+    if (discriminant < 0 || a < 1e-10) return null;
+    const root = Math.sqrt(discriminant);
+    const first = (-b - root) / (2 * a);
+    const second = (-b + root) / (2 * a);
+    return first > 0 ? first : second > 0 ? second : null;
+  }
+
+  function cylinderRayDistance(origin, direction) {
+    const hits = [];
+    const a = direction[0] ** 2 + direction[2] ** 2;
+    const b = 2 * (origin[0] * direction[0] + origin[2] * direction[2]);
+    const c = origin[0] ** 2 + origin[2] ** 2 - 0.25;
+    const discriminant = b * b - 4 * a * c;
+    if (a > 1e-10 && discriminant >= 0) {
+      const root = Math.sqrt(discriminant);
+      for (const distance of [(-b - root) / (2 * a), (-b + root) / (2 * a)]) {
+        const y = origin[1] + direction[1] * distance;
+        if (distance > 0 && y >= -0.5 && y <= 0.5) hits.push(distance);
+      }
+    }
+    if (Math.abs(direction[1]) > 1e-10) {
+      for (const capY of [-0.5, 0.5]) {
+        const distance = (capY - origin[1]) / direction[1];
+        const x = origin[0] + direction[0] * distance;
+        const z = origin[2] + direction[2] * distance;
+        if (distance > 0 && x * x + z * z <= 0.25) hits.push(distance);
+      }
+    }
+    return hits.length ? Math.min(...hits) : null;
+  }
+
+  function rayTriangleDistance(origin, direction, a, b, c) {
+    const subtract = (left, right) => left.map((value, index) => value - right[index]);
+    const cross = (left, right) => [
+      left[1] * right[2] - left[2] * right[1],
+      left[2] * right[0] - left[0] * right[2],
+      left[0] * right[1] - left[1] * right[0]
+    ];
+    const dot = (left, right) => left[0] * right[0] + left[1] * right[1] + left[2] * right[2];
+    const edge1 = subtract(b, a);
+    const edge2 = subtract(c, a);
+    const h = cross(direction, edge2);
+    const determinant = dot(edge1, h);
+    if (Math.abs(determinant) < 1e-8) return null;
+    const inverse = 1 / determinant;
+    const offset = subtract(origin, a);
+    const u = inverse * dot(offset, h);
+    if (u < 0 || u > 1) return null;
+    const q = cross(offset, edge1);
+    const v = inverse * dot(direction, q);
+    if (v < 0 || u + v > 1) return null;
+    const distance = inverse * dot(edge2, q);
+    return distance > 0 ? distance : null;
+  }
+
+  function wedgeRayDistance(origin, direction) {
+    const A = [-0.5, -0.5, -0.5], B = [0.5, -0.5, -0.5];
+    const C = [0.5, -0.5, 0.5], D = [-0.5, -0.5, 0.5];
+    const E = [-0.5, 0.5, -0.5], F = [0.5, 0.5, -0.5];
+    const triangles = [
+      [A, B, C], [A, C, D], [A, E, F], [A, F, B],
+      [A, D, E], [B, F, C], [E, C, F], [E, D, C]
+    ];
+    let nearest = Infinity;
+    for (const [a, b, c] of triangles) {
+      const distance = rayTriangleDistance(origin, direction, a, b, c);
+      if (distance !== null && distance < nearest) nearest = distance;
+    }
+    return Number.isFinite(nearest) ? nearest : null;
+  }
+
   function raycastEntity(clientX, clientY) {
     const basis = cameraBasis();
     if (!basis) return null;
@@ -445,18 +581,20 @@ export function initPortalStudio({ onPlaytest = () => {}, onRequestPublish = asy
       basis.forward[1] + basis.right[1] * ndcX * tangent * width / height + basis.up[1] * ndcY * tangent,
       basis.forward[2] + basis.right[2] * ndcX * tangent * width / height + basis.up[2] * ndcY * tangent
     ]);
+    const origin = renderer.cameraEye;
     let nearest = Infinity;
     let picked = null;
     for (const entity of scene.entities) {
-      if (!entity.active || /^Spawn(?:\\s+\\d+)?$/i.test(entity.name) || entity.name.startsWith('Player ')) continue;
-      const offset = entity.position.map((value, index) => value - renderer.cameraEye[index]);
-      const along = dotVector(offset, direction);
-      if (along <= 0) continue;
-      const radius = Math.max(0.08, Math.hypot(...entity.scale) * 0.52);
-      const perpendicularSq = dotVector(offset, offset) - along * along;
-      if (perpendicularSq > radius * radius) continue;
-      const hitDistance = along - Math.sqrt(Math.max(0, radius * radius - perpendicularSq));
-      if (hitDistance > 0 && hitDistance < nearest) {
+      if (!entity.active || (entity.name === 'Spawn' || entity.name.startsWith('Spawn ')) || entity.name.startsWith('Player ')) continue;
+      const offset = origin.map((value, index) => value - entity.position[index]);
+      const localOrigin = inverseRotateAndScale(offset, entity);
+      const localDirection = inverseRotateAndScale(direction, entity);
+      let hitDistance;
+      if (entity.shape === 'sphere') hitDistance = sphereRayDistance(localOrigin, localDirection);
+      else if (entity.shape === 'cylinder') hitDistance = cylinderRayDistance(localOrigin, localDirection);
+      else if (entity.shape === 'wedge') hitDistance = wedgeRayDistance(localOrigin, localDirection);
+      else hitDistance = boxRayDistance(localOrigin, localDirection);
+      if (hitDistance !== null && hitDistance < nearest) {
         nearest = hitDistance;
         picked = entity;
       }
@@ -572,7 +710,11 @@ export function initPortalStudio({ onPlaytest = () => {}, onRequestPublish = asy
     } else if (kind === 'platform') {
       entity = makeEntity(nextId, 'Platform ' + nextId, [basePosition[0] + 4, 0, basePosition[2]], [8, 1, 8]);
     } else {
-      entity = makeEntity(nextId, 'Part ' + nextId, [basePosition[0] + 3, basePosition[1] + 2, basePosition[2]], [2, 2, 2]);
+      const partNames = { sphere: 'Sphere', cylinder: 'Cylinder', wedge: 'Wedge' };
+      const partName = partNames[kind] || 'Part';
+      entity = makeEntity(nextId, partName + ' ' + nextId, [basePosition[0] + 3, basePosition[1] + 2, basePosition[2]], [2, 2, 2]);
+      entity.shape = ['sphere', 'cylinder', 'wedge'].includes(kind) ? kind : 'block';
+      entity.color = defaultStudioColor(partName);
     }
     scene.entities.push(entity);
     selectedId = entity.id;
@@ -831,6 +973,18 @@ export function initPortalStudio({ onPlaytest = () => {}, onRequestPublish = asy
   });
   root.querySelector('#studioObjectActive').addEventListener('change', (event) => {
     updateScene((entity) => { entity.active = event.target.checked; }, 'Object visibility updated.');
+  });
+  shapeField?.addEventListener('change', () => {
+    if (!['block', 'sphere', 'cylinder', 'wedge'].includes(shapeField.value)) return refreshInspector();
+    updateScene((entity) => { entity.shape = shapeField.value; }, 'Part shape updated.');
+  });
+  colorField?.addEventListener('change', () => {
+    if (!/^#[0-9a-f]{6}$/i.test(colorField.value)) return refreshInspector();
+    updateScene((entity) => { entity.color = colorField.value.toLowerCase(); }, 'Part colour updated.');
+  });
+  materialField?.addEventListener('change', () => {
+    if (!['plastic', 'smoothplastic', 'metal', 'neon'].includes(materialField.value)) return refreshInspector();
+    updateScene((entity) => { entity.material = materialField.value; }, 'Part material updated.');
   });
   inspector.addEventListener('change', (event) => {
     const input = event.target.closest('[data-transform]');

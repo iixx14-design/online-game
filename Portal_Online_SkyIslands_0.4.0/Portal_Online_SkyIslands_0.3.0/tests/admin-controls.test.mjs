@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { RoomHub } from '../server/room-hub.js';
+import { validatePublishProject } from '../server/accounts.js';
 import { createPlayer, stepPlayer } from '../portal-web/js/player-runtime.js';
 
 const root = new URL('../', import.meta.url);
@@ -11,6 +12,34 @@ class FakePeer {
   send(payload) { this.messages.push(JSON.parse(payload)); }
   last(type) { return [...this.messages].reverse().find((message) => message.type === type); }
 }
+
+
+test('publish validation accepts v3 appearance fields and rejects unsupported shapes/materials', () => {
+  const baseProject = {
+    version: 3,
+    entities: [{
+      id: 1, active: true, name: 'Metal sphere',
+      shape: 'sphere', color: '#b36cff', material: 'metal',
+      position: [1, 2, 3], rotation: [0, 0, 0], scale: [2, 2, 2]
+    }],
+    terrain: { enabled: false, width: 2, depth: 2, cellSize: 2, heights: [0, 0, 0, 0] }
+  };
+  assert.equal(validatePublishProject(baseProject), true);
+  assert.equal(validatePublishProject({
+    ...baseProject,
+    entities: [{ ...baseProject.entities[0], shape: 'unknown-shape' }]
+  }), false);
+  assert.equal(validatePublishProject({
+    ...baseProject,
+    entities: [{ ...baseProject.entities[0], material: 'unknown-material' }]
+  }), false);
+  const legacy = {
+    version: 2,
+    entities: [{ id: 1, active: true, name: 'Legacy part', position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] }],
+    terrain: { enabled: false, width: 2, depth: 2, cellSize: 2, heights: [0, 0, 0, 0] }
+  };
+  assert.equal(validatePublishProject(legacy), true);
+});
 
 test('Portal owner and delegated admins receive trusted in-game powers; regular players do not', () => {
   const hub = new RoomHub();

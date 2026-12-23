@@ -148,6 +148,56 @@ test('Studio rotation inspector converts degrees to the engine radian format', (
 });
 
 
+
+test('Studio v3 saves and restores primitive shape, colour and material settings', () => {
+  const scene = createStudioScene();
+  scene.entities.push({
+    id: 8, active: true, name: 'Neon sphere', shape: 'sphere', color: '#b36cff', material: 'neon',
+    position: [3, 4, -5], rotation: [0, 0, 0], scale: [2, 2, 2]
+  });
+  const serialized = serializeStudioScene(scene);
+  assert.match(serialized, /^CODEPILOT_SCENE 3/m);
+  const restored = parseScene(serialized).entities.find((entity) => entity.id === 8);
+  assert.equal(restored.shape, 'sphere');
+  assert.equal(restored.color, '#b36cff');
+  assert.equal(restored.material, 'neon');
+  assert.deepEqual(restored.position, [3, 4, -5]);
+});
+
+test('Studio remains compatible with older v2 scenes without appearance fields', () => {
+  const olderScene = [
+    'CODEPILOT_SCENE 2',
+    '1',
+    '3 1 "Legacy block" 1 2 3 0 0 0 4 5 6',
+    'TERRAIN 0 2 2 2',
+    '0 0',
+    '0 0'
+  ].join('\n');
+  const legacy = parseScene(olderScene).entities[0];
+  assert.equal(legacy.shape, 'block');
+  assert.equal(legacy.color, 'auto');
+  assert.equal(legacy.material, 'plastic');
+});
+
+
+test('Studio provides real primitive insertion, appearance controls and mesh rendering', async () => {
+  const html = await readFile(new URL('../portal-web/index.html', import.meta.url), 'utf8');
+  const studio = await readFile(new URL('../portal-web/js/studio.js', import.meta.url), 'utf8');
+  const renderer = await readFile(new URL('../portal-web/js/renderer.js', import.meta.url), 'utf8');
+  for (const shape of ['block', 'sphere', 'cylinder', 'wedge']) {
+    assert.match(html, new RegExp('data-studio-add="' + shape + '"'));
+    assert.match(html, new RegExp('value="' + shape + '"'));
+  }
+  assert.match(html, /id="studioObjectColor"/);
+  assert.match(html, /id="studioObjectMaterial"/);
+  assert.match(studio, /function inverseRotateAndScale\(vector, entity\)/);
+  assert.match(studio, /function cylinderRayDistance\(origin, direction\)/);
+  assert.match(studio, /function wedgeRayDistance\(origin, direction\)/);
+  assert.match(renderer, /function cylinderData\(/);
+  assert.match(renderer, /function wedgeData\(/);
+  assert.match(renderer, /entity\.color\),entity\.material/);
+});
+
 test('Studio provides viewport selection, transform gizmos and W/E/R/F editing shortcuts', async () => {
   const html = await readFile(new URL('../portal-web/index.html', import.meta.url), 'utf8');
   const studio = await readFile(new URL('../portal-web/js/studio.js', import.meta.url), 'utf8');

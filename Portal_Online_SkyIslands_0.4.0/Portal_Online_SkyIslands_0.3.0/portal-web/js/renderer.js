@@ -15,6 +15,7 @@ const FRAGMENT_SHADER = `
 precision mediump float;
 uniform vec4 uColor;
 uniform vec3 uCameraPosition;
+uniform float uMaterial;
 varying vec3 vNormal;
 varying vec3 vWorldPosition;
 void main() {
@@ -23,9 +24,13 @@ void main() {
   float diffuse = max(dot(n, lightDirection), 0.0);
   vec3 viewDirection = normalize(uCameraPosition - vWorldPosition);
   float rim = pow(1.0 - max(dot(n, viewDirection), 0.0), 2.2) * 0.10;
+  float specularPower = uMaterial > 1.5 && uMaterial < 2.5 ? 46.0 : (uMaterial > 0.5 ? 30.0 : 14.0);
+  float specular = pow(max(dot(reflect(-lightDirection, n), viewDirection), 0.0), specularPower);
   float lighting = 0.48 + diffuse * 0.62;
-  vec3 litColor = uColor.rgb * lighting + rim;
-  float fog = smoothstep(48.0, 145.0, distance(uCameraPosition, vWorldPosition));
+  vec3 litColor = uColor.rgb * lighting + rim + vec3(specular * (uMaterial > 0.5 ? 0.22 : 0.06));
+  if (uMaterial > 1.5 && uMaterial < 2.5) litColor = uColor.rgb * (0.28 + diffuse * 0.52) + vec3(specular * 0.48);
+  if (uMaterial > 2.5) litColor = uColor.rgb * (1.12 + diffuse * 0.22) + uColor.rgb * 0.28;
+  float fog = uMaterial > 2.5 ? 0.0 : smoothstep(48.0, 145.0, distance(uCameraPosition, vWorldPosition));
   vec3 sky = vec3(0.47, 0.68, 0.82);
   gl_FragColor = vec4(mix(litColor, sky, fog), uColor.a);
 }`;
@@ -49,7 +54,7 @@ function program(gl) {
   gl.bindAttribLocation(p, 1, 'aNormal');
   gl.linkProgram(p);
   if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(`Portal WebGL link error: ${gl.getProgramInfoLog(p)}`);
-  return { handle: p, vp: gl.getUniformLocation(p, 'uViewProjection'), model: gl.getUniformLocation(p, 'uModel'), color: gl.getUniformLocation(p, 'uColor'), camera: gl.getUniformLocation(p, 'uCameraPosition') };
+  return { handle: p, vp: gl.getUniformLocation(p, 'uViewProjection'), model: gl.getUniformLocation(p, 'uModel'), color: gl.getUniformLocation(p, 'uColor'), camera: gl.getUniformLocation(p, 'uCameraPosition'), material: gl.getUniformLocation(p, 'uMaterial') };
 }
 function mat4() { return new Float32Array(16); }
 function identity(o) { o.fill(0); o[0] = o[5] = o[10] = o[15] = 1; return o; }
@@ -164,6 +169,55 @@ function sphereData(latitudeBands = 14, longitudeBands = 20) {
       triangle(a, c, d);
     }
   }
+  return new Float32Array(data);
+}
+
+function cylinderData(segments = 28) {
+  const data = [];
+  const vertex = (x, y, z, nx, ny, nz) => data.push(x, y, z, nx, ny, nz);
+  for (let i = 0; i < segments; i++) {
+    const a = i / segments * Math.PI * 2;
+    const b = (i + 1) / segments * Math.PI * 2;
+    const ax = Math.cos(a) * 0.5, az = Math.sin(a) * 0.5;
+    const bx = Math.cos(b) * 0.5, bz = Math.sin(b) * 0.5;
+    vertex(ax, -0.5, az, Math.cos(a), 0, Math.sin(a));
+    vertex(bx, -0.5, bz, Math.cos(b), 0, Math.sin(b));
+    vertex(bx, 0.5, bz, Math.cos(b), 0, Math.sin(b));
+    vertex(ax, -0.5, az, Math.cos(a), 0, Math.sin(a));
+    vertex(bx, 0.5, bz, Math.cos(b), 0, Math.sin(b));
+    vertex(ax, 0.5, az, Math.cos(a), 0, Math.sin(a));
+    vertex(0, 0.5, 0, 0, 1, 0);
+    vertex(bx, 0.5, bz, 0, 1, 0);
+    vertex(ax, 0.5, az, 0, 1, 0);
+    vertex(0, -0.5, 0, 0, -1, 0);
+    vertex(ax, -0.5, az, 0, -1, 0);
+    vertex(bx, -0.5, bz, 0, -1, 0);
+  }
+  return new Float32Array(data);
+}
+
+function wedgeData() {
+  const data = [];
+  const triangle = (a, b, c) => {
+    const u = b.map((value, i) => value - a[i]);
+    const v = c.map((value, i) => value - a[i]);
+    const normal = [
+      u[1] * v[2] - u[2] * v[1],
+      u[2] * v[0] - u[0] * v[2],
+      u[0] * v[1] - u[1] * v[0]
+    ];
+    const length = Math.hypot(...normal) || 1;
+    const n = normal.map((value) => value / length);
+    for (const point of [a, b, c]) data.push(...point, ...n);
+  };
+  const A = [-0.5, -0.5, -0.5], B = [0.5, -0.5, -0.5];
+  const C = [0.5, -0.5, 0.5], D = [-0.5, -0.5, 0.5];
+  const E = [-0.5, 0.5, -0.5], F = [0.5, 0.5, -0.5];
+  triangle(A, B, C); triangle(A, C, D);
+  triangle(A, E, F); triangle(A, F, B);
+  triangle(A, D, E);
+  triangle(B, F, C);
+  triangle(E, C, F); triangle(E, D, C);
   return new Float32Array(data);
 }
 
@@ -330,7 +384,10 @@ function lineData() {
   for(let i=-32;i<=32;i++) { d.push(-32,-.485,i,0,1,0, 32,-.485,i,0,1,0); d.push(i,-.485,-32,0,1,0, i,-.485,32,0,1,0); }
   return new Float32Array(d);
 }
-function entityColor(name) {
+function entityColor(name, customColor = 'auto') {
+  if (typeof customColor === 'string' && /^#[0-9a-f]{6}$/i.test(customColor)) {
+    return [1, 3, 5].map((start) => parseInt(customColor.slice(start, start + 2), 16) / 255).concat(1);
+  }
   const n=name.toLowerCase();
   if(n.includes('base')||n.includes('ground')) return [0.35,0.42,0.52,1];
   if(n.includes('purple')) return [0.49,0.33,0.86,1];
@@ -354,7 +411,7 @@ export class PortalRenderer {
     const gl = canvas.getContext('webgl', { alpha:false, antialias:true, powerPreference:'high-performance' })
       || canvas.getContext('experimental-webgl');
     if (!gl) throw new Error('This browser does not support WebGL. Try an updated version of Chrome, Edge or Safari.');
-    this.gl=gl; this.program=program(gl); this.cube=createMesh(gl,roundedCubeData()); this.avatarPart=createMesh(gl,roundedCubeData(.075,9)); this.avatarSphere=createMesh(gl,sphereData()); this.avatarHairCap=createMesh(gl,hairCapData()); this.avatarHairSpike=createMesh(gl,hairSpikeData()); this.avatarHairLock=createMesh(gl,hairLockData()); this.avatarHaloRing=createMesh(gl,haloRingData()); this.grid=createMesh(gl,lineData(),gl.LINES);
+    this.gl=gl; this.program=program(gl); this.cube=createMesh(gl,roundedCubeData()); this.avatarPart=createMesh(gl,roundedCubeData(.075,9)); this.avatarSphere=createMesh(gl,sphereData()); this.cylinder=createMesh(gl,cylinderData()); this.wedge=createMesh(gl,wedgeData()); this.avatarHairCap=createMesh(gl,hairCapData()); this.avatarHairSpike=createMesh(gl,hairSpikeData()); this.avatarHairLock=createMesh(gl,hairLockData()); this.avatarHaloRing=createMesh(gl,haloRingData()); this.grid=createMesh(gl,lineData(),gl.LINES);
     this.terrainCache=new WeakMap();
     this.cameraEye=null; this.cameraTarget=null;
     this.cameraVelocity=[0,0,0]; this.cameraTargetVelocity=[0,0,0];
@@ -369,12 +426,14 @@ export class PortalRenderer {
     if(this.canvas.width!==w||this.canvas.height!==h){this.canvas.width=w;this.canvas.height=h;}
     this.gl.viewport(0,0,w,h);
   }
-  draw(mesh, vp, model, color) {
+  draw(mesh, vp, model, color, material = 'plastic') {
     const gl=this.gl,p=this.program;
     gl.bindBuffer(gl.ARRAY_BUFFER,mesh.buffer);
     gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,3,gl.FLOAT,false,24,0);
     gl.enableVertexAttribArray(1);gl.vertexAttribPointer(1,3,gl.FLOAT,false,24,12);
     gl.uniformMatrix4fv(p.vp,false,vp);gl.uniformMatrix4fv(p.model,false,model);gl.uniform4fv(p.color,color);
+    const materialCode = material === 'smoothplastic' ? 1 : material === 'metal' ? 2 : material === 'neon' ? 3 : 0;
+    gl.uniform1f(p.material, materialCode);
     gl.drawArrays(mesh.mode,0,mesh.count);
   }
   modelFor(position, rotation, dimensions) {
@@ -446,8 +505,9 @@ export class PortalRenderer {
         this.draw(cached,vp,identity(mat4()),[.28,.55,.38,1]);
       }
       for(const entity of scene.entities){
-        if(!entity.active||/^Spawn(?:\\s+\\d+)?$/i.test(entity.name)||entity.name.startsWith('Player ')) continue;
-        this.draw(this.cube,vp,this.modelFor(entity.position,entity.rotation,entity.scale),entityColor(entity.name));
+        if(!entity.active||(entity.name === 'Spawn' || entity.name.startsWith('Spawn '))||entity.name.startsWith('Player ')) continue;
+        const mesh = entity.shape === 'sphere' ? this.avatarSphere : entity.shape === 'cylinder' ? this.cylinder : entity.shape === 'wedge' ? this.wedge : this.cube;
+        this.draw(mesh,vp,this.modelFor(entity.position,entity.rotation,entity.scale),entityColor(entity.name,entity.color),entity.material);
       }
     }
     if (options.showLocalAvatar !== false) this.drawAvatar(vp,player,0,'local',delta);

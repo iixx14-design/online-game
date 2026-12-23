@@ -52,7 +52,7 @@ export function parseScene(text) {
   };
   if (take('scene header') !== 'CODEPILOT_SCENE') throw new Error('This is not a Portal-compatible .cpworld scene.');
   const version = Number(take('scene version'));
-  if (version !== 1 && version !== 2) throw new Error(`Unsupported scene version ${version}.`);
+  if (![1, 2, 3].includes(version)) throw new Error(`Unsupported scene version ${version}.`);
   const count = Number(take('entity count'));
   if (!Number.isInteger(count) || count < 0 || count > MAX_ENTITIES) throw new Error('Scene contains an invalid or excessively large object count.');
   const entities = [];
@@ -62,10 +62,18 @@ export function parseScene(text) {
     const name = take('object name');
     const values = [];
     for (let k = 0; k < 9; k++) values.push(finiteNumber(take('object transform'), 'object transform'));
+    const shape = version >= 3 ? take('object shape') : 'block';
+    const color = version >= 3 ? take('object colour') : 'auto';
+    const material = version >= 3 ? take('object material') : 'plastic';
     if (!Number.isSafeInteger(id) || id <= 0 || (active !== 0 && active !== 1) || !name) throw new Error(`Object ${n + 1} has invalid data.`);
     if (values.slice(6).some((v) => Math.abs(v) < 0.0001)) throw new Error(`Object "${name}" has a zero or invalid scale.`);
+    if (!['block', 'sphere', 'cylinder', 'wedge'].includes(shape)
+      || !(color === 'auto' || /^#[0-9a-f]{6}$/i.test(color))
+      || !['plastic', 'smoothplastic', 'metal', 'neon'].includes(material)) {
+      throw new Error(`Object "${name}" has an unsupported appearance setting.`);
+    }
     entities.push({
-      id, active: active === 1, name,
+      id, active: active === 1, name, shape, color: color.toLowerCase(), material,
       position: values.slice(0, 3), rotation: values.slice(3, 6), scale: values.slice(6, 9)
     });
   }
