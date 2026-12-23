@@ -2061,3 +2061,6 @@ studioEditor = initPortalStudio({
 });
 $('#playDemo')?.addEventListener('click', () => startGame(makeDemoScene(), 'Portal First World', 'Portal Team'));
 loadCatalog();
+window.setInterval(() => {
+  if (activeView === 'discover' && playerView.hidden) void refreshPublishedCatalog();
+}, 30_000);
