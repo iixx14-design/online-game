@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { parseScene, makeDemoScene, formatBytesBalance } from '../portal-web/js/scene.js';
 import { createPlayer, stepPlayer } from '../portal-web/js/player-runtime.js';
+import { PortalRenderer } from '../portal-web/js/renderer.js';
 
 const demo = makeDemoScene();
 const baseScene = (extra = '') => parseScene(`CODEPILOT_SCENE 2
@@ -55,6 +56,19 @@ test('camera-relative movement follows the rotated camera direction', () => {
   assert.ok(player.position[0] > start[0] + 1, 'forward should move along the camera direction after orbiting');
   assert.ok(Math.abs(player.position[2] - start[2]) < 0.2, 'forward should not keep moving along the old world axis');
   assert.ok(Math.abs(player.facingYaw - Math.PI / 2) < 0.2, 'avatar should turn to face its travel direction');
+});
+
+test('remote avatar animation measures movement from a stable position snapshot', () => {
+  const renderer = Object.create(PortalRenderer.prototype);
+  renderer.avatarMotion = new Map();
+  const smoothedPosition = [0, 0.9, 0];
+  const player = { position: smoothedPosition, grounded: true };
+  renderer.avatarMotionFor('remote:friend', player, 1 / 60);
+
+  smoothedPosition[0] = 0.5;
+  const motion = renderer.avatarMotionFor('remote:friend', player, 1 / 60);
+  assert.ok(motion.walk > 0, 'moving remote avatar should enter its walk animation');
+  assert.deepEqual(motion.position, [0.5, 0.9, 0]);
 });
 
 test('a scene without terrain has no invisible world-wide floor', () => {

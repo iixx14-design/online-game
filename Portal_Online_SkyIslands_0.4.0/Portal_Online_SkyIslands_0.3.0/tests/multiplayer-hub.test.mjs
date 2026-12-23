@@ -33,6 +33,26 @@ test('joins same game and broadcasts player arrival', () => {
   assert.equal(host.last('player_joined').player.name, 'Friend');
 });
 
+test('does not expose a fake spawn position for a player before their first state update', () => {
+  let now = 1000;
+  const hub = new RoomHub({ now: () => now });
+  const host = new FakePeer();
+  const guest = new FakePeer();
+  hub.createRoom(host, 'Host', 'portal-first-world');
+  const roomCode = host.last('room_created').roomCode;
+  now += 50;
+  hub.updateState(host, { position: [-8, 0.9, 5], yaw: 0, pitch: 0.2, walkPhase: 0, grounded: true });
+
+  hub.joinRoom(guest, roomCode, 'Guest', 'portal-first-world');
+  assert.equal(host.last('player_joined').player.state, null);
+  const hostInGuestSnapshot = guest.last('room_joined').players.find((player) => player.name === 'Host');
+  assert.deepEqual(hostInGuestSnapshot.state.position, [-8, 0.9, 5]);
+
+  now += 50;
+  hub.updateState(guest, { position: [6, 0.9, 5], yaw: 0, pitch: 0.2, walkPhase: 0, grounded: true });
+  assert.deepEqual(host.last('player_state').player.state.position, [6, 0.9, 5]);
+});
+
 test('rejects a room join when the game does not match', () => {
   const hub = new RoomHub();
   const host = new FakePeer();

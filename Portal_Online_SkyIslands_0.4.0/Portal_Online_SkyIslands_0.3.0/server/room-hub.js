@@ -93,7 +93,7 @@ function playerView(player) {
     name: player.name,
     colorIndex: player.colorIndex,
     spawnIndex: player.spawnIndex,
-    state: player.state,
+    state: player.hasReceivedState ? player.state : null,
     alive: player.alive,
     blocks: player.blocks,
     isAdmin: player.isAdmin,

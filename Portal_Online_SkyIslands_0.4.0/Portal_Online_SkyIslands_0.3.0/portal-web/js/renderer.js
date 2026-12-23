@@ -558,7 +558,7 @@ export class PortalRenderer {
     let motion = this.avatarMotion.get(key);
     if (!motion) {
       motion = {
-        position, phase: 0, time: 0, walk: 0, air: airTarget,
+        position: [...position], phase: 0, time: 0, walk: 0, air: airTarget,
         verticalSpeed: 0, landing: 0, wasAirborne: airborne
       };
       this.avatarMotion.set(key, motion);
@@ -583,7 +583,7 @@ export class PortalRenderer {
     motion.wasAirborne = airborne;
     motion.phase += delta * (8.2 + Math.min(speed, 6) * .14) * motion.walk;
     motion.time += delta;
-    motion.position = position;
+    motion.position = [...position];
     return motion;
   }
   drawAvatar(vp,player,paletteIndex = 0, motionKey = 'local', dt = 1 / 60) {

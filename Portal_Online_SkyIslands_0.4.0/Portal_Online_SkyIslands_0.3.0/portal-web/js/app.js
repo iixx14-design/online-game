@@ -93,6 +93,11 @@ function setAccountStatus(message = '', kind = '') {
   status.classList.toggle('success', kind === 'success');
 }
 
+function hasRenderablePlayerState(player) {
+  const position = player?.state?.position;
+  return Array.isArray(position) && position.length === 3 && position.every(Number.isFinite);
+}
+
 function getPlayerDisplayName() {
   const username = portalAccount?.username?.trim();
   if (username) return username.slice(0, 20);
@@ -733,7 +738,7 @@ function frame(timestamp) {
     for (let axis = 0; axis < 3; axis++) remote.renderPosition[axis] += (remote.state.position[axis] - remote.renderPosition[axis]) * smoothing;
     const yawDelta = Math.atan2(Math.sin(remote.state.yaw - (remote.renderYaw ?? remote.state.yaw)), Math.cos(remote.state.yaw - (remote.renderYaw ?? remote.state.yaw)));
     remote.renderYaw = (remote.renderYaw ?? remote.state.yaw) + yawDelta * smoothing;
-    remotes.push({ ...remote.state, position: remote.renderPosition, yaw: remote.renderYaw, colorIndex: remote.colorIndex, alive: remote.alive, avatar: remote.state.avatar });
+    remotes.push({ ...remote.state, playerId: remote.playerId, position: remote.renderPosition, yaw: remote.renderYaw, colorIndex: remote.colorIndex, alive: remote.alive, avatar: remote.state.avatar });
   }
   try {
     renderer.render(currentScene, currentPlayer, dt, remotes);
@@ -1569,12 +1574,13 @@ function applySkySnapshot(gameState, players = []) {
         skyLocalAlive = player.alive !== false;
         skyBlocks = Math.max(0, Number(player.blocks) || 0);
       } else {
+        if (!hasRenderablePlayerState(player)) continue;
         const existing = remotePlayers.get(player.playerId);
         remotePlayers.set(player.playerId, {
           ...existing, ...player,
-          state: player.state || existing?.state || { position: [0, .9, 0], yaw: 0, facingYaw: 0, pitch: .28, walkPhase: 0, grounded: true },
-          renderPosition: existing?.renderPosition || [...(player.state?.position || [0, .9, 0])],
-          renderYaw: existing?.renderYaw ?? player.state?.yaw ?? 0
+          state: player.state,
+          renderPosition: existing?.renderPosition || [...player.state.position],
+          renderYaw: existing?.renderYaw ?? player.state.yaw ?? 0
         });
       }
     }
@@ -1798,10 +1804,13 @@ function handleMultiplayerMessage(message) {
     multiplayerPlayerId = message.playerId;
     remotePlayers.clear();
     for (const player of message.players || []) {
-      if (player.playerId !== multiplayerPlayerId) remotePlayers.set(player.playerId, {
-        ...player, state: player.state || { position: [0, .9, 0], yaw: 0, facingYaw: 0, pitch: .28, walkPhase: 0, grounded: true }
-      });
-      else { skyLocalAlive = player.alive !== false; skyBlocks = Number(player.blocks) || 0; }
+      if (player.playerId !== multiplayerPlayerId && hasRenderablePlayerState(player)) {
+        remotePlayers.set(player.playerId, {
+          ...player, state: player.state, renderPosition: [...player.state.position], renderYaw: player.state.yaw ?? 0
+        });
+      } else if (player.playerId === multiplayerPlayerId) {
+        skyLocalAlive = player.alive !== false; skyBlocks = Number(player.blocks) || 0;
+      }
     }
     applySkySnapshot(message.gameState, message.players || []);
     if (Array.isArray(message.chatHistory)) gameChatMessages.splice(0, gameChatMessages.length, ...message.chatHistory.slice(-40));
@@ -1813,8 +1822,9 @@ function handleMultiplayerMessage(message) {
     return;
   }
   if (message.type === 'player_joined') {
-    if (message.player?.playerId) remotePlayers.set(message.player.playerId, {
-      ...message.player, state: message.player.state || { position: [0, .9, 0], yaw: 0, facingYaw: 0, pitch: .28, walkPhase: 0, grounded: true }
+    if (message.player?.playerId && hasRenderablePlayerState(message.player)) remotePlayers.set(message.player.playerId, {
+      ...message.player, state: message.player.state,
+      renderPosition: [...message.player.state.position], renderYaw: message.player.state.yaw ?? 0
     });
     renderRoomPlayers(); updateRoomDisplay();
     showToast(`${message.player?.name || 'A friend'} joined the game.`);
@@ -1822,7 +1832,7 @@ function handleMultiplayerMessage(message) {
   }
   if (message.type === 'player_state') {
     const player = message.player;
-    if (!player?.playerId || player.playerId === multiplayerPlayerId) return;
+    if (!player?.playerId || player.playerId === multiplayerPlayerId || !hasRenderablePlayerState(player)) return;
     const existing = remotePlayers.get(player.playerId);
     remotePlayers.set(player.playerId, {
       ...existing, ...player,
