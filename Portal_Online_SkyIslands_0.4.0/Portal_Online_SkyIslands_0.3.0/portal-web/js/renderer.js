@@ -514,6 +514,7 @@ export class PortalRenderer {
         const mesh = entity.shape === 'sphere' ? this.avatarSphere : entity.shape === 'cylinder' ? this.cylinder : entity.shape === 'wedge' ? this.wedge : this.cube;
         this.draw(mesh,vp,this.modelFor(entity.position,entity.rotation,entity.scale),entityColor(entity.name,entity.color),entity.material);
       }
+      for(const visual of (scene.portalVisuals || [])) this.draw(this.cube,vp,this.modelFor(visual.position,visual.rotation,visual.scale),entityColor(visual.name,visual.color),visual.material);
     }
     if (options.showLocalAvatar !== false) this.drawAvatar(vp,player,0,'local',delta);
     for (const remote of remotePlayers) {

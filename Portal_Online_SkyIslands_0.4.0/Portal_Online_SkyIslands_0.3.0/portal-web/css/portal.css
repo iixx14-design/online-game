@@ -1370,3 +1370,5 @@ code { color:#c8baff; }
 .sky-mode-hud:has(#openCacheButton[hidden]) .sky-actions { display:none; }
 
 .sky-mode-hud:has(#openCacheButton[hidden]) .sky-actions { display:none; }
+
+#placeBluePortalButton { background:linear-gradient(120deg,#168ee0,#2855bd); } #placeOrangePortalButton { background:linear-gradient(120deg,#ed8a30,#b94e28); }

@@ -110,6 +110,7 @@ export class PortalMultiplayer {
 
   openNearestCache() { this.#send({ type: 'open_cache' }); }
   buildBridgeBlock() { this.#send({ type: 'build_bridge' }); }
+  placeTagPortal(color) { this.#send({ type: 'place_portal', color }); }
 
   leave() {
     this.closedByUser = true;

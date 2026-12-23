@@ -177,7 +177,7 @@ server.on('upgrade', (req, socket, head) => {
       return;
     }
     // Limit room actions per connection. Movement has its own server-side interval.
-    if (['create', 'create_public', 'join', 'quick_join_public', 'open_cache', 'build_bridge', 'chat'].includes(message.type)) {
+    if (['create', 'create_public', 'join', 'quick_join_public', 'open_cache', 'build_bridge', 'place_portal', 'chat'].includes(message.type)) {
       if (now - peer.rateWindowAt > 10_000) { peer.rateWindowAt = now; peer.rateCount = 0; }
       peer.rateCount += 1;
       if (peer.rateCount > 18) { peer.send(JSON.stringify({ type: 'error', message: 'Too many actions. Please slow down.' })); return; }
@@ -228,6 +228,7 @@ server.on('upgrade', (req, socket, head) => {
       case 'state': hub.updateState(peer, message.state); break;
       case 'open_cache': hub.openNearestCache(peer); break;
       case 'build_bridge': hub.buildBridgeBlock(peer); break;
+      case 'place_portal': hub.placeTagPortal(peer, message.color); break;
       case 'chat': hub.sendChat(peer, message.text); break;
       case 'leave': hub.disconnect(peer); peer.send(JSON.stringify({ type: 'left_room' })); break;
       default: peer.send(JSON.stringify({ type: 'error', message: 'Unknown multiplayer command.' }));
