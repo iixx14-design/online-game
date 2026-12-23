@@ -408,8 +408,7 @@ async function refreshPublishedCatalog() {
       ? data.games.filter((game) => game && game.published === true
         && typeof game.id === 'string' && typeof game.title === 'string' && typeof game.scene === 'string')
       : [];
-    const deletedIds = new Set(Array.isArray(data.deletedIds) ? data.deletedIds : []);
-    catalog = [...builtInCatalog, ...published].filter((game) => !deletedIds.has(game.id));
+    catalog = [...builtInCatalog, ...published];
   } catch (error) {
     catalog = [...builtInCatalog];
     console.warn('Portal community catalogue could not be refreshed:', error);
@@ -488,22 +487,6 @@ function renderCatalog() {
     const servers = document.createElement('button'); servers.className = 'server-card-button'; servers.textContent = 'SERVERS';
     servers.addEventListener('click', () => openServersForGame(game));
     actions.append(play, servers);
-    if (adminRoleInfo?.isOwner) {
-      const remove = document.createElement('button'); remove.className = 'server-card-button'; remove.textContent = 'DELETE';
-      remove.setAttribute('aria-label', 'Delete ' + game.title);
-      remove.addEventListener('click', async () => {
-        if (!window.confirm('Delete “' + game.title + '”? This removes it from the Portal catalogue.')) return;
-        const typed = window.prompt('Type ' + game.id + ' to confirm deletion.');
-        if (typed !== game.id) { showToast('Game deletion cancelled.'); return; }
-        try {
-          const response = await fetch('/api/admin/games/' + encodeURIComponent(game.id) + '/delete', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + portalAccountToken }, body: JSON.stringify({ confirmation: typed }) });
-          const result = await response.json();
-          if (!response.ok) throw new Error(result.error || 'Game could not be deleted.');
-          catalog = catalog.filter((entry) => entry.id !== game.id); renderCatalog(); showToast('Game deleted from Portal.');
-        } catch (error) { showToast(error.message || 'Game deletion failed.'); }
-      });
-      actions.append(remove);
-    }
     footer.append(tag, actions); body.append(title, description, footer); card.append(cover, body); gameGrid.append(card);
   }
   emptyState.hidden = filtered.length !== 0;
@@ -607,7 +590,7 @@ function startGame(scene, title = 'Imported Portal world', creator = 'Local file
   adminFlyDownPressed = false;
   updateAdminNavigation();
   skyGameState = null; skyLocalAlive = true; skyBlocks = 0;
-  $('#skyModeHud').hidden = mode !== 'sky-islands';
+  $('#skyModeHud').hidden = !['sky-islands', 'portal-tag'].includes(mode);
   renderSkyHud();
   networkAccumulator = 0;
   $('#playingGameTitle').textContent = title;
@@ -1472,8 +1455,22 @@ for (const selector of ['#sceneUpload', '#sceneUploadBottom']) {
 
 function renderSkyHud() {
   const hud = $('#skyModeHud');
-  if (!hud || currentGame?.mode !== 'sky-islands') return;
+  if (!hud || !['sky-islands', 'portal-tag'].includes(currentGame?.mode)) return;
   const state = skyGameState;
+  if (currentGame?.mode === 'portal-tag') {
+    $('#skyStatOneLabel').textContent = 'STATUS'; $('#skyStatTwoLabel').textContent = 'TIME LEFT'; $('#skyStatThreeLabel').textContent = 'TAGS';
+    $('#skyPhaseStatus').textContent = state?.phase === 'finished' ? 'FINISHED' : state?.phase === 'active' ? (state.taggedPlayerId === multiplayerPlayerId ? 'YOU ARE IT!' : (state.taggedPlayerName || 'CHASE!').toUpperCase()) : 'WAITING FOR PLAYERS';
+    $('#skyAliveCount').textContent = `${state?.remainingSeconds ?? 150}s`;
+    $('#skyStormStatus').textContent = String(state?.tagCount ?? 0);
+    $('#openCacheButton').hidden = true; $('#buildBridgeButton').hidden = true;
+    let notice = 'Find another player to start. If you are IT, catch someone to pass the tag!';
+    if (state?.phase === 'active') notice = state.taggedPlayerId === multiplayerPlayerId ? 'YOU ARE IT! Chase someone and touch them to pass the tag. Use the glowing portals to escape or cut them off!' : `${state.taggedPlayerName || 'Someone'} is IT — keep moving and use the portals to escape!`;
+    if (state?.phase === 'finished') notice = state.taggedPlayerName ? `${state.taggedPlayerName} was still IT when time ran out!` : 'Round finished.';
+    $('#skyNotice').textContent = notice;
+    return;
+  }
+  $('#skyStatOneLabel').textContent = 'ROUND'; $('#skyStatTwoLabel').textContent = 'PLAYERS'; $('#skyStatThreeLabel').textContent = 'STORM';
+  $('#openCacheButton').hidden = false; $('#buildBridgeButton').hidden = false;
   const phase = state?.phase || 'waiting';
   const phaseLabels = {
     waiting: 'WAITING FOR FRIEND',
@@ -1779,6 +1776,12 @@ function handleMultiplayerMessage(message) {
     });
     return;
   }
+  if (message.type === 'tag_state' || message.type === 'tag_timer' || message.type === 'tag_passed') {
+    applySkySnapshot(message.gameState, []); renderSkyHud();
+    if (message.type === 'tag_passed') showToast(message.taggedPlayerId === multiplayerPlayerId ? 'YOU ARE IT! Tag someone!' : `${message.taggedPlayerName} is IT!`);
+    return;
+  }
+  if (message.type === 'tag_finished') { applySkySnapshot(message.gameState, []); renderSkyHud(); showToast(message.taggedPlayerName ? `${message.taggedPlayerName} finished as IT.` : 'Portal Tag round finished.'); return; }
   if (message.type === 'game_state') {
     applySkySnapshot(message.gameState, message.players || []);
     renderRoomPlayers();

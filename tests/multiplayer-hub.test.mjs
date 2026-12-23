@@ -1,0 +1,271 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { RoomHub } from '../server/room-hub.js';
+
+class FakePeer {
+  messages = [];
+  send(payload) { this.messages.push(JSON.parse(payload)); }
+  last(type) { return [...this.messages].reverse().find((message) => message.type === type); }
+}
+
+ test('creates a private six-character room for a catalogue game', () => {
+  const hub = new RoomHub();
+  const host = new FakePeer();
+  hub.createRoom(host, 'Host', 'portal-first-world');
+  const created = host.last('room_created');
+  assert.match(created.roomCode, /^[A-HJ-NP-Z2-9]{6}$/);
+  assert.equal(created.gameId, 'portal-first-world');
+  assert.equal(created.players.length, 1);
+  assert.equal(created.spawnIndex, 0);
+  assert.equal(hub.getStats().rooms, 1);
+  assert.equal(hub.getStats().players, 1);
+});
+
+test('joins same game and broadcasts player arrival', () => {
+  const hub = new RoomHub();
+  const host = new FakePeer();
+  const guest = new FakePeer();
+  hub.createRoom(host, 'Host', 'sky-platforms');
+  const code = host.last('room_created').roomCode;
+  hub.joinRoom(guest, code, 'Friend', 'sky-platforms');
+  assert.equal(guest.last('room_joined').players.length, 2);
+  assert.equal(guest.last('room_joined').spawnIndex, 1);
+  assert.equal(host.last('player_joined').player.name, 'Friend');
+});
+
+test('rejects a room join when the game does not match', () => {
+  const hub = new RoomHub();
+  const host = new FakePeer();
+  const guest = new FakePeer();
+  hub.createRoom(host, 'Host', 'portal-first-world');
+  hub.joinRoom(guest, host.last('room_created').roomCode, 'Friend', 'sky-platforms');
+  assert.match(guest.last('error').message, /same game/i);
+  assert.equal(hub.getStats().players, 1);
+});
+
+test('relays safe player state and rejects malformed state', () => {
+  let now = 1000;
+  const hub = new RoomHub({ now: () => now });
+  const host = new FakePeer();
+  const guest = new FakePeer();
+  hub.createRoom(host, 'Host', 'portal-first-world');
+  hub.joinRoom(guest, host.last('room_created').roomCode, 'Friend', 'portal-first-world');
+  const friendId = guest.last('room_joined').playerId;
+  now += 50;
+  assert.equal(hub.updateState(guest, { position: [10, 0.9, -4], yaw: 1.25, pitch: 0.3, walkPhase: 2, grounded: true }), true);
+  const update = host.last('player_state');
+  assert.equal(update.player.playerId, friendId);
+  assert.deepEqual(update.player.state.position, [10, 0.9, -4]);
+  now += 50;
+  assert.equal(hub.updateState(guest, { position: ['bad', 0, 0] }), false);
+});
+
+test('disconnect removes a player and closes empty rooms', () => {
+  const hub = new RoomHub();
+  const host = new FakePeer();
+  const guest = new FakePeer();
+  hub.createRoom(host, 'Host', 'portal-first-world');
+  const roomCode = host.last('room_created').roomCode;
+  hub.joinRoom(guest, roomCode, 'Friend', 'portal-first-world');
+  const friendId = guest.last('room_joined').playerId;
+  hub.disconnect(guest);
+  assert.equal(host.last('player_left').playerId, friendId);
+  hub.disconnect(host);
+  assert.deepEqual(hub.getStats(), { rooms: 0, players: 0 });
+});
+
+test('limits rooms to eight players', () => {
+  const hub = new RoomHub();
+  const peers = Array.from({ length: 9 }, () => new FakePeer());
+  hub.createRoom(peers[0], 'Host', 'portal-first-world');
+  const code = peers[0].last('room_created').roomCode;
+  for (let i = 1; i < 8; i++) hub.joinRoom(peers[i], code, `Friend ${i}`, 'portal-first-world');
+  hub.joinRoom(peers[8], code, 'Too many', 'portal-first-world');
+  assert.match(peers[8].last('error').message, /full/i);
+  assert.equal(hub.getStats().players, 8);
+});
+
+test('Sky Islands room starts an automatic countdown when the second player joins', () => {
+  let now = 1000;
+  const hub = new RoomHub({ now: () => now });
+  const host = new FakePeer();
+  const friend = new FakePeer();
+  hub.createRoom(host, 'Host', 'sky-islands-survival');
+  const code = host.last('room_created').roomCode;
+  assert.equal(host.last('room_created').gameState.phase, 'waiting');
+  hub.joinRoom(friend, code, 'Friend', 'sky-islands-survival');
+  assert.equal(friend.last('room_joined').gameState.phase, 'countdown');
+  assert.equal(host.last('game_state').gameState.phase, 'countdown');
+  now += 8000;
+  hub.tick();
+  assert.equal(host.last('game_state').gameState.phase, 'active');
+});
+
+test('Sky Islands cache awards bridge blocks only to a nearby player and bridge placement is shared', () => {
+  let now = 1000;
+  const hub = new RoomHub({ now: () => now });
+  const host = new FakePeer();
+  const friend = new FakePeer();
+  hub.createRoom(host, 'Host', 'sky-islands-survival');
+  const code = host.last('room_created').roomCode;
+  hub.joinRoom(friend, code, 'Friend', 'sky-islands-survival');
+  now += 8000;
+  hub.tick();
+  now += 50;
+  hub.updateState(host, { position: [-18, 0.9, 0], yaw: Math.PI / 2, pitch: 0.2, walkPhase: 0, grounded: true });
+  hub.updateState(friend, { position: [18, 0.9, 0], yaw: -Math.PI / 2, pitch: 0.2, walkPhase: 0, grounded: true });
+  assert.equal(hub.openNearestCache(host), true);
+  assert.equal(host.last('cache_opened').blocksRemaining, 8);
+  assert.equal(friend.last('cache_opened').playerName, 'Host');
+  assert.equal(hub.buildBridgeBlock(host), true);
+  const bridge = friend.last('bridge_block_added');
+  assert.equal(bridge.blocksRemaining, 7);
+  assert.ok(bridge.block.position[0] > -18, 'west island bridge should extend toward the center');
+});
+
+test('Sky Islands falling below the arena ends the round and announces the remaining player', () => {
+  let now = 1000;
+  const hub = new RoomHub({ now: () => now });
+  const host = new FakePeer();
+  const friend = new FakePeer();
+  hub.createRoom(host, 'Host', 'sky-islands-survival');
+  const code = host.last('room_created').roomCode;
+  hub.joinRoom(friend, code, 'Friend', 'sky-islands-survival');
+  now += 8000;
+  hub.tick();
+  now += 50;
+  hub.updateState(host, { position: [-18, 0.9, 0], yaw: 0, pitch: 0.2, walkPhase: 0, grounded: true });
+  hub.updateState(friend, { position: [18, -13, 0], yaw: 0, pitch: 0.2, walkPhase: 0, grounded: false });
+  assert.equal(friend.last('player_eliminated').reason, 'fell');
+  assert.equal(host.last('round_finished').winnerName, 'Host');
+});
+
+
+test('public server browser lists public rooms but hides private invite rooms', () => {
+  const hub = new RoomHub();
+  const privateHost = new FakePeer();
+  const publicHost = new FakePeer();
+  hub.createRoom(privateHost, 'Private Host', 'portal-first-world');
+  const publicCode = hub.createPublicRoom(publicHost, 'Public Host', 'portal-first-world');
+  const servers = hub.listPublicRooms('portal-first-world');
+  assert.equal(servers.length, 1);
+  assert.equal(servers[0].roomCode, publicHost.last('room_created').roomCode);
+  assert.equal(servers[0].playerCount, 1);
+  assert.notEqual(servers[0].roomCode, privateHost.last('room_created').roomCode);
+});
+
+test('server chat broadcasts safe messages and rejects links and contact details', () => {
+  let now = 2000;
+  const hub = new RoomHub({ now: () => now });
+  const host = new FakePeer();
+  const guest = new FakePeer();
+  hub.createPublicRoom(host, 'Host', 'portal-first-world');
+  const code = host.last('room_created').roomCode;
+  hub.joinRoom(guest, code, 'Guest', 'portal-first-world');
+  assert.equal(hub.sendChat(host, '  Hello everyone!  '), true);
+  assert.equal(host.last('chat_message').message.text, 'Hello everyone!');
+  assert.equal(guest.last('chat_message').message.playerName, 'Host');
+  now += 1000;
+  assert.equal(hub.sendChat(host, 'Visit https://example.com'), false);
+  assert.match(host.last('chat_rejected').message, /links/i);
+  now += 1000;
+  assert.equal(hub.sendChat(host, 'My email is player@example.com'), false);
+  assert.match(host.last('chat_rejected').message, /email addresses/i);
+});
+
+
+test('public server browser hides Sky Islands rounds after the round has started', () => {
+  let now = 1000;
+  const hub = new RoomHub({ now: () => now });
+  const host = new FakePeer();
+  const friend = new FakePeer();
+  hub.createPublicRoom(host, 'Host', 'sky-islands-survival');
+  const code = host.last('room_created').roomCode;
+  assert.equal(hub.listPublicRooms('sky-islands-survival').length, 1);
+  hub.joinRoom(friend, code, 'Friend', 'sky-islands-survival');
+  now += 8000;
+  hub.tick();
+  assert.equal(host.last('game_state').gameState.phase, 'active');
+  assert.equal(hub.listPublicRooms('sky-islands-survival').length, 0);
+});
+
+
+test('rejects teleport-sized movement updates after the initial spawn sync', () => {
+  let now = 1000;
+  const hub = new RoomHub({ now: () => now });
+  const player = new FakePeer();
+  hub.createRoom(player, 'Player', 'portal-first-world');
+  const roomCode = player.last('room_created').roomCode;
+
+  assert.equal(hub.updateState(player, {
+    position: [0, 0.9, 5], yaw: 0, pitch: 0.2, walkPhase: 0, grounded: true
+  }), true);
+
+  now += 50;
+  assert.equal(hub.updateState(player, {
+    position: [250, 0.9, 5], yaw: 0, pitch: 0.2, walkPhase: 0, grounded: true
+  }), false);
+
+  const room = hub.rooms.get(roomCode);
+  const storedPlayer = [...room.players.values()][0];
+  assert.deepEqual(storedPlayer.state.position, [0, 0.9, 5]);
+
+  now += 50;
+  assert.equal(hub.updateState(player, {
+    position: [0.3, 0.9, 5], yaw: 0, pitch: 0.2, walkPhase: 0, grounded: true
+  }), true);
+});
+
+test('keeps admin flight movement enabled but does not trust a normal player flight flag', () => {
+  let now = 1000;
+  const hub = new RoomHub({ now: () => now });
+  const normal = new FakePeer();
+  hub.createRoom(normal, 'Player', 'portal-first-world');
+  const normalCode = normal.last('room_created').roomCode;
+  assert.equal(hub.updateState(normal, {
+    position: [0, 0.9, 5], yaw: 0, pitch: 0.2, walkPhase: 0, grounded: true, flying: true
+  }), true);
+  assert.equal([...hub.rooms.get(normalCode).players.values()][0].state.flying, false);
+});
+
+
+test('multiplayer preserves every purchased avatar style from the Portal catalogue', () => {
+  let now = 1000;
+  const hub = new RoomHub({ now: () => now });
+  const host = new FakePeer();
+  const guest = new FakePeer();
+  hub.createPublicRoom(host, 'Host', 'avatar-style-test');
+  hub.joinRoom(guest, host.last('room_created').roomCode, 'Guest', 'avatar-style-test');
+
+  const avatar = {
+    face: 'face-cool',
+    hair: 'hair-curly',
+    torso: 'torso-bomber',
+    pants: 'pants-track',
+    accessory: 'accessory-halo'
+  };
+  now += 50;
+  assert.equal(hub.updateState(host, {
+    position: [0, 0.9, 5], yaw: 0, pitch: 0.2, walkPhase: 0, grounded: true, avatar
+  }), true);
+  assert.deepEqual(guest.last('player_state').player.state.avatar, avatar);
+});
+
+
+test('Portal Tag starts a fast round and passes IT when players touch', () => {
+  let now = 100000; const hub = new RoomHub({ now: () => now });
+  const host = new FakePeer(); const friend = new FakePeer();
+  hub.createPublicRoom(host, 'Host', 'portal-tag'); const code = host.last('room_created').roomCode;
+  hub.joinRoom(friend, code, 'Friend', 'portal-tag');
+  const started = friend.last('tag_state');
+  assert.equal(started.gameState.mode, 'portal-tag'); assert.equal(started.gameState.phase, 'active');
+  const taggedId = started.gameState.taggedPlayerId;
+  const taggedPeer = taggedId === host.last('room_created').playerId ? host : friend;
+  const otherPeer = taggedPeer === host ? friend : host;
+  now += 50;
+  hub.updateState(taggedPeer, { position: [0, .9, 0], yaw: 0, pitch: .2, walkPhase: 0, grounded: true });
+  hub.updateState(otherPeer, { position: [1, .9, 0], yaw: 0, pitch: .2, walkPhase: 0, grounded: true });
+  const passed = [...host.messages, ...friend.messages].find((message) => message.type === 'tag_passed');
+  assert.ok(passed, 'tag should pass when IT touches another player');
+  assert.notEqual(passed.taggedPlayerId, taggedId);
+});
