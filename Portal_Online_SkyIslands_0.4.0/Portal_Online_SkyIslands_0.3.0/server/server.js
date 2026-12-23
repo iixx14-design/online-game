@@ -31,7 +31,7 @@ const MIME = new Map([
   ['.js', 'text/javascript; charset=utf-8'], ['.json', 'application/json; charset=utf-8'],
   ['.webmanifest', 'application/manifest+json; charset=utf-8'], ['.svg', 'image/svg+xml'],
   ['.png', 'image/png'], ['.jpg', 'image/jpeg'], ['.jpeg', 'image/jpeg'],
-  ['.webp', 'image/webp'], ['.ico', 'image/x-icon'], ['.cpworld', 'text/plain; charset=utf-8'],
+  ['.webp', 'image/webp'], ['.ico', 'image/x-icon'], ['.wasm', 'application/wasm'], ['.cpworld', 'text/plain; charset=utf-8'],
 ]);
 
 function sendJson(res, status, data) {

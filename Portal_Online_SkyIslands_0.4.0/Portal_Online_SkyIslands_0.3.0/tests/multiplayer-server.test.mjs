@@ -165,6 +165,7 @@ test('security headers and WebSocket origin checks enforce same-origin defaults'
   const captured = new Map();
   applySecurityHeaders({ setHeader(name, value) { captured.set(name.toLowerCase(), value); } }, { NODE_ENV: 'production' });
   assert.match(captured.get('content-security-policy'), /frame-ancestors 'none'/);
+  assert.match(captured.get('content-security-policy'), /wasm-unsafe-eval/);
   assert.match(captured.get('content-security-policy'), /upgrade-insecure-requests/);
   assert.match(captured.get('strict-transport-security'), /max-age=31536000/);
   assert.equal(captured.get('x-frame-options'), 'DENY');

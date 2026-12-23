@@ -1351,3 +1351,18 @@ code { color:#c8baff; }
   #studioPlaytestStatus { flex-basis:100%;text-align:center; }
   .studio-terrain-slider input { width:120px; }
 }
+
+
+/* Portal Studio Lua 5.4 source editor */
+.studio-inspector-form textarea#studioObjectScript {
+  min-height:210px;
+  padding:10px 11px;
+  color:#dce7f8;
+  font:11px/1.58 ui-monospace,SFMono-Regular,Consolas,monospace;
+  tab-size:4;
+  white-space:pre;
+  overflow:auto;
+}
+.studio-inspector-form textarea#studioObjectScript::placeholder { color:#718096;opacity:.85; }
+.studio-script-hint { line-height:1.55; }
+.studio-script-status { overflow-wrap:anywhere; }

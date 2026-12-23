@@ -1,6 +1,6 @@
 import { PortalRenderer } from './renderer.js';
 import { parseScene } from './scene.js';
-import { validatePortalScript } from './script-runtime.js';
+import { validatePortalScript, validatePortalLua } from './script-runtime.js';
 
 const STORAGE_KEY = 'portal.studio.draft.v1';
 const DEFAULT_GRID_SIZE = 17;
@@ -412,7 +412,7 @@ export function initPortalStudio({ onPlaytest = () => {}, onRequestPublish = asy
     refreshFolderSelect(entity);
     if (scriptField) scriptField.value = String(entity.scriptSource || '');
     if (scriptStatus) scriptStatus.textContent = String(entity.scriptSource || '').trim()
-      ? 'Script attached. It runs during Playtest.' : 'No script attached yet.';
+      ? 'Lua script attached. It runs during Playtest.' : 'No Lua script attached yet.';
     for (const input of inspector.querySelectorAll('[data-transform]')) {
       const [key, index] = input.dataset.transform.split('.');
       const rawValue = entity[key][Number(index)];
@@ -964,25 +964,31 @@ export function initPortalStudio({ onPlaytest = () => {}, onRequestPublish = asy
     refreshHierarchy();
   }
 
-  function applySelectedScript() {
+  async function applySelectedScript() {
     const entity = selectedEntity();
-    if (!entity || !scriptField) { setStatus('Select an object before editing its script.', true); return; }
+    if (!entity || !scriptField) { setStatus('Select an object before editing its Lua script.', true); return; }
     const source = String(scriptField.value || '');
+    if (scriptApplyButton) scriptApplyButton.disabled = true;
+    if (scriptStatus) scriptStatus.textContent = 'Checking Lua syntax…';
     try {
-      if (!validatePortalScript(source)) throw new Error('PortalScript could not be validated. Check the command names and event blocks.');
+      if (!validatePortalScript(source)) throw new Error('Lua scripts must be 4,000 characters or less.');
+      const validation = await validatePortalLua(source);
+      if (!validation.valid) throw new Error(validation.error || 'Lua syntax check failed.');
       entity.scriptSource = source;
-      markDirty(source.trim() ? 'PortalScript saved on ' + entity.name + '.' : 'Script removed from ' + entity.name + '.');
-      if (scriptStatus) scriptStatus.textContent = source.trim() ? 'Script saved. It will run in Playtest.' : 'No script attached.';
+      markDirty(source.trim() ? 'Lua script saved on ' + entity.name + '.' : 'Lua script removed from ' + entity.name + '.');
+      if (scriptStatus) scriptStatus.textContent = source.trim() ? 'Lua script saved. It will run in Playtest.' : 'No Lua script attached.';
     } catch (error) {
-      if (scriptStatus) scriptStatus.textContent = error.message || 'Script validation failed.';
-      setStatus(error.message || 'Could not save this script.', true);
+      if (scriptStatus) scriptStatus.textContent = error.message || 'Lua validation failed.';
+      setStatus(error.message || 'Could not save this Lua script.', true);
+    } finally {
+      if (scriptApplyButton) scriptApplyButton.disabled = false;
     }
   }
 
   function useScriptExample() {
-    if (!selectedEntity() || !scriptField) { setStatus('Select an object before adding a script.', true); return; }
-    scriptField.value = 'onStart {\n  log("PortalScript started");\n  setColor("#f4b942");\n}\n\nonUpdate {\n  spin(0, 35, 0);\n}';
-    if (scriptStatus) scriptStatus.textContent = 'Example loaded. Click Apply Script to save it.';
+    if (!selectedEntity() || !scriptField) { setStatus('Select an object before adding a Lua script.', true); return; }
+    scriptField.value = 'local spinSpeed = math.rad(35)\\n\\nfunction onStart()\\n  print("Portal Lua started")\\n  part:SetColor("#f4b942")\\nend\\n\\nfunction onUpdate(dt)\\n  part:Rotate(0, spinSpeed * dt, 0)\\nend';
+    if (scriptStatus) scriptStatus.textContent = 'Lua example loaded. Click Apply script to compile and save it.';
   }
 
   function newProject() {

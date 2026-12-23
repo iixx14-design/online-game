@@ -438,9 +438,9 @@
                 </div>
               </fieldset>
               <fieldset class="studio-script-fieldset">
-                <legend>PortalScript</legend>
-                <p class="studio-script-hint">Runs on this object in Playtest. Use onStart and onUpdate blocks.</p>
-                <textarea id="studioObjectScript" rows="8" maxlength="4000" spellcheck="false" placeholder="onStart {&#10;  log(&quot;Hello Portal!&quot;);&#10;  setColor(&quot;#f4b942&quot;);&#10;}&#10;&#10;onUpdate {&#10;  spin(0, 35, 0);&#10;}"></textarea>
+                <legend>Lua 5.4</legend>
+                <p class="studio-script-hint">Real Lua syntax. Define onStart() and onUpdate(dt). The part API supports SetColor, MoveTo, MoveBy, Rotate, SetSize and SetVisible.</p>
+                <textarea id="studioObjectScript" rows="12" maxlength="4000" spellcheck="false" aria-label="Lua 5.4 source code" placeholder="local spinSpeed = math.rad(35)&#10;&#10;function onStart()&#10;  print(&quot;Hello Portal!&quot;)&#10;  part:SetColor(&quot;#f4b942&quot;)&#10;end&#10;&#10;function onUpdate(dt)&#10;  part:Rotate(0, spinSpeed * dt, 0)&#10;end"></textarea>
                 <div class="studio-script-actions">
                   <button type="button" id="studioScriptExampleButton">Load example</button>
                   <button type="button" id="studioApplyScriptButton">Apply script</button>
@@ -459,7 +459,7 @@
         <span class="studio-statusbar-hint">Ctrl/⌘ Z Undo · Ctrl/⌘ Y Redo · Ctrl/⌘ S Save</span>
       </footer>
       <section class="studio-next-step">
-        <div><p class="eyebrow">NEXT MILESTONES</p><h2>Growing Portal Studio</h2><p>Explorer folders and terrain sculpting are available. PortalScript runs inside the browser game simulation and Studio playtests; server-authoritative multiplayer scripting, cloud project sync, advanced terrain painting and the separate native Windows app are still future milestones.</p></div>
+        <div><p class="eyebrow">NEXT MILESTONES</p><h2>Growing Portal Studio</h2><p>Explorer folders, terrain sculpting and sandboxed Lua 5.4 scripts are available in local projects and Studio playtests. Scripts currently run in the browser game simulation, not as server-authoritative multiplayer logic. Cloud project sync, advanced terrain materials and the separate native Windows app are still future milestones.</p></div>
       </section>
     </section>
   </main>

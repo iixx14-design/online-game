@@ -199,7 +199,7 @@ test('Studio provides real primitive insertion, appearance controls and mesh ren
 });
 
 
-test('Studio v4 round-trips nested folders and terrain colour with object scripts', () => {
+test('Studio v4 round-trips nested folders, terrain colour and Lua source', () => {
   const scene = createStudioScene();
   scene.folders.push(
     { id: 11, parentId: 0, name: 'Props' },
@@ -211,7 +211,7 @@ test('Studio v4 round-trips nested folders and terrain colour with object script
   scene.entities.push({
     id: 13, active: true, name: 'Spinner', shape: 'cylinder', color: '#b36cff', material: 'metal',
     parentId: 12,
-    scriptSource: 'onStart {\n  log("hello, portal");\n  moveTo(2, 3, 4);\n}\n\nonUpdate {\n  spin(0, 30, 0);\n}',
+    scriptSource: 'function onStart()\n  print("hello, portal")\n  part:SetColor("#b36cff")\n  part:MoveTo(2, 3, 4)\nend\n\nfunction onUpdate(dt)\n  part:Rotate(0, math.rad(30) * dt, 0)\nend',
     position: [2, 3, 4], rotation: [0, 0, 0], scale: [2, 2, 2]
   });
   const restored = parseScene(serializeStudioScene(scene));
@@ -221,7 +221,7 @@ test('Studio v4 round-trips nested folders and terrain colour with object script
     { id: 12, parentId: 11, name: 'Animated' }
   ]);
   assert.equal(spinner.parentId, 12);
-  assert.match(spinner.scriptSource, /moveTo\(2, 3, 4\)/);
+  assert.match(spinner.scriptSource, /part:MoveTo\(2, 3, 4\)/);
   assert.equal(restored.terrain.color, '#638c4f');
   assert.equal(restored.terrain.heights[0], 1.25);
 });
@@ -248,24 +248,28 @@ test('Studio rejects cycles in nested folder data before export', () => {
   assert.throws(() => serializeStudioScene(scene), /cycle/);
 });
 
-test('Studio UI exposes folder hierarchy, terrain tools, PortalScript and playtest controls', async () => {
+test('Studio UI exposes folder hierarchy, terrain tools, Lua 5.4 and playtest controls', async () => {
   const html = await readFile(new URL('../portal-web/index.html', import.meta.url), 'utf8');
   const studio = await readFile(new URL('../portal-web/js/studio.js', import.meta.url), 'utf8');
   const app = await readFile(new URL('../portal-web/js/app.js', import.meta.url), 'utf8');
   const sw = await readFile(new URL('../portal-web/service-worker.js', import.meta.url), 'utf8');
   assert.match(html, /data-studio-ribbon-tab="terrain"/);
+  assert.match(html, /Lua 5\.4/);
   for (const id of ['studioNewFolderButton','studioRenameFolderButton','studioDeleteFolderButton','studioObjectFolder','studioObjectScript','studioApplyScriptButton','studioTerrainEnableButton','studioTerrainRadius','studioTerrainStrength','studioTerrainColor','studioPlaytestPauseButton','studioPlaytestRestartButton','studioPlaytestStopButton']) {
     assert.ok(html.includes('id="' + id + '"'), 'missing ' + id);
   }
   assert.match(studio, /function createFolder\(\)/);
   assert.match(studio, /function deleteSelectedFolder\(\)/);
   assert.match(studio, /function applyTerrainBrush\(event\)/);
-  assert.match(studio, /function applySelectedScript\(\)/);
-  assert.match(app, /new PortalScriptRuntime\(scene/);
+  assert.match(studio, /async function applySelectedScript\(\)/);
+  assert.match(studio, /validatePortalLua\(source\)/);
+  assert.match(app, /function attachGameScripts\(scene\)/);
   assert.match(app, /scriptRuntime\?\.step\(dt\)/);
   assert.match(app, /function toggleStudioPlaytestPause\(\)/);
   assert.match(app, /returnToStudio \? 'studio' : 'discover'/);
-  assert.match(sw, /portal-online-play-0\.9\.2/);
+  assert.match(sw, /portal-online-play-0\.9\.3/);
+  assert.match(sw, /vendor\/portal-lua\.js/);
+  assert.match(sw, /vendor\/glue\.wasm/);
 });
 
 test('Studio provides viewport selection, transform gizmos and W/E/R/F editing shortcuts', async () => {

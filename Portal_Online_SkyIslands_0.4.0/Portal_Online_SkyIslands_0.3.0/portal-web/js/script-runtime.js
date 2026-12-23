@@ -1,168 +1,314 @@
-const MAX_SCRIPT_LENGTH = 4000;
-const MAX_COMMANDS = 160;
-const NUMBER = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/;
+export const MAX_LUA_SOURCE_LENGTH = 4000;
+const MAX_ACTIVE_LUA_SCRIPTS = 24;
+const MAX_LUA_FUNCTION_TIME_MS = 8;
+const MAX_FRAME_SCRIPT_BUDGET_MS = 8;
 
-function splitArguments(source) {
-  const values = [];
-  let quoted = false;
-  let escaped = false;
-  let start = 0;
-  for (let index = 0; index < source.length; index++) {
-    const char = source[index];
-    if (quoted) {
-      if (escaped) escaped = false;
-      else if (char === '\\') escaped = true;
-      else if (char === '"') quoted = false;
-    } else if (char === '"') quoted = true;
-    else if (char === ',') {
-      values.push(source.slice(start, index).trim());
-      start = index + 1;
-    }
-  }
-  if (quoted || escaped) throw new Error('Unclosed string in script command.');
-  const last = source.slice(start).trim();
-  if (last || values.length) values.push(last);
-  return values;
+const SAFE_GLOBALS_BOOTSTRAP = [
+  'local safe = {',
+  '  assert = assert, error = error, ipairs = ipairs, next = next,',
+  '  pairs = pairs, pcall = pcall, select = select, tonumber = tonumber,',
+  '  tostring = tostring, type = type, xpcall = xpcall,',
+  '  math = math, string = string, table = table, utf8 = utf8',
+  '}',
+  'local bridgePrint = __portal_print',
+  'local bridgeWarn = __portal_warn',
+  'local bridgeSetColor = __portal_set_color',
+  'local bridgeMoveTo = __portal_move_to',
+  'local bridgeMoveBy = __portal_move_by',
+  'local bridgeRotate = __portal_rotate',
+  'local bridgeSetSize = __portal_set_size',
+  'local bridgeSetVisible = __portal_set_visible',
+  'local function stringify(...)',
+  '  local output = {}',
+  '  for index = 1, select("#", ...) do output[index] = tostring(select(index, ...)) end',
+  '  return table.concat(output, "\\t")',
+  'end',
+  'local part = {}',
+  'function part:SetColor(color) return bridgeSetColor(color) end',
+  'function part:MoveTo(x, y, z) return bridgeMoveTo(x, y, z) end',
+  'function part:MoveBy(x, y, z) return bridgeMoveBy(x, y, z) end',
+  'function part:Rotate(x, y, z) return bridgeRotate(x, y, z) end',
+  'function part:SetSize(x, y, z) return bridgeSetSize(x, y, z) end',
+  'function part:SetVisible(visible) return bridgeSetVisible(visible) end',
+  'local environment = {',
+  '  print = function(...) return bridgePrint(stringify(...)) end,',
+  '  warn = function(...) return bridgeWarn(stringify(...)) end,',
+  '  part = part, script = { Parent = part }',
+  '}',
+  'setmetatable(environment, { __index = safe })',
+  'local chunk, compileError = load(__portal_source, "@PortalLua", "t", environment)',
+  '__portal_env = environment',
+  '__portal_chunk = chunk',
+  '__portal_error = compileError'
+].join("\n");
+
+function formatError(error) {
+  return String(error?.message || error || "Unknown Lua error.").slice(0, 700);
 }
 
-function readValue(raw) {
-  if (raw.startsWith('"') && raw.endsWith('"')) {
-    try { return JSON.parse(raw); } catch { throw new Error('Invalid quoted string.'); }
-  }
-  if (raw === 'true') return true;
-  if (raw === 'false') return false;
-  if (NUMBER.test(raw)) {
-    const value = Number(raw);
-    if (Number.isFinite(value) && Math.abs(value) <= 100000) return value;
-  }
-  throw new Error('Use a quoted string, true/false, or a number in script commands.');
+function isSafeSource(source) {
+  return typeof source === "string"
+    && source.length <= MAX_LUA_SOURCE_LENGTH
+    && !source.includes("\u0000");
 }
 
-const COMMANDS = {
-  log: { count: 1, types: ['string'], events: ['onStart'] },
-  setColor: { count: 1, types: ['string'], events: ['onStart', 'onUpdate'], check: (a) => /^#[0-9a-f]{6}$/i.test(a[0]) },
-  moveTo: { count: 3, types: ['number', 'number', 'number'], events: ['onStart'] },
-  moveBy: { count: 3, types: ['number', 'number', 'number'], events: ['onStart', 'onUpdate'] },
-  spin: { count: 3, types: ['number', 'number', 'number'], events: ['onUpdate'] },
-  setScale: { count: 3, types: ['number', 'number', 'number'], events: ['onStart'] },
-  setVisible: { count: 1, types: ['boolean'], events: ['onStart', 'onUpdate'] }
-};
-
-export function parsePortalScript(source) {
-  const text = String(source || '');
-  if (text.length > MAX_SCRIPT_LENGTH) throw new Error('Scripts must be 4,000 characters or less.');
-  const events = { onStart: [], onUpdate: [] };
-  let activeEvent = null;
-  let commandCount = 0;
-  const lines = text.split(/\r?\n/);
-  for (let index = 0; index < lines.length; index++) {
-    const line = lines[index].trim();
-    if (!line || line.startsWith('//') || line.startsWith('#')) continue;
-    if (line === '}') {
-      if (!activeEvent) throw new Error('Line ' + (index + 1) + ': unexpected closing brace.');
-      activeEvent = null;
-      continue;
-    }
-    const eventMatch = line.match(/^(onStart|onUpdate)\s*\{$/);
-    if (eventMatch) {
-      if (activeEvent) throw new Error('Line ' + (index + 1) + ': event blocks cannot be nested.');
-      activeEvent = eventMatch[1];
-      continue;
-    }
-    if (!activeEvent) throw new Error('Line ' + (index + 1) + ': put commands inside onStart { } or onUpdate { }.');
-    const commandMatch = line.match(/^([A-Za-z][A-Za-z0-9]*)\s*\((.*)\)\s*;?$/);
-    if (!commandMatch) throw new Error('Line ' + (index + 1) + ': expected a command such as log("Hello");');
-    const [, name, rawArgs] = commandMatch;
-    const definition = COMMANDS[name];
-    if (!definition) throw new Error('Line ' + (index + 1) + ': unknown command "' + name + '".');
-    if (!definition.events.includes(activeEvent)) throw new Error('Line ' + (index + 1) + ': ' + name + ' is not available in ' + activeEvent + '.');
-    const rawValues = splitArguments(rawArgs);
-    if (rawValues.length !== definition.count) throw new Error('Line ' + (index + 1) + ': ' + name + ' needs ' + definition.count + ' argument(s).');
-    const args = rawValues.map(readValue);
-    if (args.some((value, argumentIndex) => typeof value !== definition.types[argumentIndex])) {
-      throw new Error('Line ' + (index + 1) + ': check the argument types for ' + name + '.');
-    }
-    if (definition.check && !definition.check(args)) throw new Error('Line ' + (index + 1) + ': ' + name + ' needs a #RRGGBB colour.');
-    events[activeEvent].push({ name, args });
-    commandCount++;
-    if (commandCount > MAX_COMMANDS) throw new Error('Scripts may contain at most 160 commands.');
-  }
-  if (activeEvent) throw new Error('The ' + activeEvent + ' block is missing its closing brace.');
-  return events;
-}
-
+// Used by scene import/export and publishing checks. Actual syntax validation
+// is performed by validatePortalLua() with the embedded Lua 5.4 parser.
 export function validatePortalScript(source) {
-  try { parsePortalScript(source); return true; } catch { return false; }
+  return isSafeSource(source);
+}
+
+async function createLuaEngine() {
+  const runningInBrowser = typeof window !== "undefined" && typeof document !== "undefined";
+  const bindings = runningInBrowser
+    ? await import("../vendor/portal-lua.js")
+    : await import("wasmoon");
+
+  const wasmLocation = runningInBrowser
+    ? new URL("../vendor/glue.wasm", import.meta.url).href
+    : undefined;
+  const factory = wasmLocation
+    ? new bindings.LuaFactory(wasmLocation)
+    : new bindings.LuaFactory();
+
+  const engine = await factory.createEngine({
+    openStandardLibs: false,
+    functionTimeout: MAX_LUA_FUNCTION_TIME_MS
+  });
+
+  for (const library of [
+    bindings.LuaLibraries.Base,
+    bindings.LuaLibraries.Table,
+    bindings.LuaLibraries.String,
+    bindings.LuaLibraries.Math,
+    bindings.LuaLibraries.UTF8
+  ]) {
+    engine.global.loadLibrary(library);
+  }
+
+  return engine;
+}
+
+export async function validatePortalLua(source) {
+  if (!isSafeSource(source)) {
+    return {
+      valid: false,
+      error: "Lua scripts must be text no longer than "
+        + MAX_LUA_SOURCE_LENGTH.toLocaleString() + " characters."
+    };
+  }
+  if (!source.trim()) return { valid: true, error: "" };
+
+  let engine;
+  try {
+    engine = await createLuaEngine();
+    engine.global.set("__portal_source", source);
+    await engine.doString(
+      'local chunk, compileError = load(__portal_source, "@Studio Lua check", "t", {})\n'
+      + '__portal_compile_error = compileError\n'
+      + '__portal_compile_ok = chunk ~= nil'
+    );
+    const valid = engine.global.get("__portal_compile_ok") === true;
+    const error = engine.global.get("__portal_compile_error");
+    return { valid, error: valid ? "" : formatError(error || "Lua could not compile this script.") };
+  } catch (error) {
+    return { valid: false, error: formatError(error) };
+  } finally {
+    try { engine?.global.close(); } catch { /* state may already be closed */ }
+  }
 }
 
 export class PortalScriptRuntime {
   constructor(scene, { onLog = () => {} } = {}) {
     this.scene = scene;
     this.onLog = onLog;
-    this.scripts = [];
-    for (const entity of scene?.entities || []) {
-      if (!entity.active || !String(entity.scriptSource || '').trim()) continue;
+    this.engine = null;
+    this.instances = [];
+    this.stopped = false;
+    this.failed = false;
+    this.ready = this.initialize();
+  }
+
+  log(entity, message, isError = false) {
+    this.onLog((entity?.name || "Lua script") + ": " + formatError(message), isError);
+  }
+
+  async initialize() {
+    const candidates = (this.scene?.entities || []).filter((entity) =>
+      entity?.active && String(entity.scriptSource || "").trim()
+    );
+    if (!candidates.length) return;
+
+    if (candidates.length > MAX_ACTIVE_LUA_SCRIPTS) {
+      this.onLog(
+        "This world has " + candidates.length + " scripts. Portal currently allows "
+          + MAX_ACTIVE_LUA_SCRIPTS + " active Lua scripts per play session.",
+        true
+      );
+    }
+
+    try {
+      this.engine = await createLuaEngine();
+      if (this.stopped) {
+        this.engine.global.close();
+        this.engine = null;
+        return;
+      }
+
+      for (const entity of candidates.slice(0, MAX_ACTIVE_LUA_SCRIPTS)) {
+        if (this.stopped) break;
+        await this.attach(entity);
+      }
+    } catch (error) {
+      this.failed = true;
+      this.onLog("Lua runtime could not start: " + formatError(error), true);
+      try { this.engine?.global.close(); } catch { /* failed initialization */ }
+      this.engine = null;
+      this.instances = [];
+    }
+  }
+
+  async attach(entity) {
+    const source = String(entity.scriptSource || "");
+    if (!isSafeSource(source)) {
+      this.log(entity, "Lua script is too long or contains invalid text.", true);
+      return;
+    }
+
+    const global = this.engine.global;
+    const finiteNumber = (value) => typeof value === "number"
+      && Number.isFinite(value) && Math.abs(value) <= 100000;
+
+    global.set("__portal_source", source);
+    global.set("__portal_print", (message) => this.log(entity, message, false));
+    global.set("__portal_warn", (message) => this.log(entity, "Warning: " + message, false));
+    global.set("__portal_set_color", (color) => {
+      if (typeof color !== "string" || !/^#[0-9a-f]{6}$/i.test(color)) {
+        throw new Error('part:SetColor() expects a colour in "#RRGGBB" format.');
+      }
+      entity.color = color.toLowerCase();
+      return true;
+    });
+    global.set("__portal_move_to", (x, y, z) => {
+      if (![x, y, z].every(finiteNumber)) throw new Error("part:MoveTo() expects three finite numbers.");
+      entity.position = [x, y, z];
+      return true;
+    });
+    global.set("__portal_move_by", (x, y, z) => {
+      if (![x, y, z].every(finiteNumber)) throw new Error("part:MoveBy() expects three finite numbers.");
+      entity.position = entity.position.map((value, index) => value + [x, y, z][index]);
+      return true;
+    });
+    global.set("__portal_rotate", (x, y, z) => {
+      if (![x, y, z].every(finiteNumber)) throw new Error("part:Rotate() expects three finite radian values.");
+      entity.rotation = entity.rotation.map((value, index) => value + [x, y, z][index]);
+      return true;
+    });
+    global.set("__portal_set_size", (x, y, z) => {
+      if (![x, y, z].every(finiteNumber)) throw new Error("part:SetSize() expects three finite numbers.");
+      entity.scale = [x, y, z].map((value) => Math.max(0.05, Math.min(1000, value)));
+      return true;
+    });
+    global.set("__portal_set_visible", (visible) => {
+      if (typeof visible !== "boolean") throw new Error("part:SetVisible() expects true or false.");
+      entity.active = visible;
+      return true;
+    });
+
+    try {
+      await this.engine.doString(SAFE_GLOBALS_BOOTSTRAP);
+      const compileError = global.get("__portal_error");
+      const chunk = global.get("__portal_chunk");
+
+      if (compileError || typeof chunk !== "function") {
+        this.log(entity, compileError || "Lua could not compile this script.", true);
+        return;
+      }
+
+      // The Lua top-level chunk is called through Wasmoon's bounded callback.
+      chunk();
+
+      await this.engine.doString(
+        '__portal_start = type(__portal_env.onStart) == "function" and __portal_env.onStart or nil\n'
+        + '__portal_update = type(__portal_env.onUpdate) == "function" and __portal_env.onUpdate or nil'
+      );
+
+      const onStart = global.get("__portal_start");
+      const onUpdate = global.get("__portal_update");
+
+      await this.engine.doString([
+        "__portal_source = nil",
+        "__portal_print = nil",
+        "__portal_warn = nil",
+        "__portal_set_color = nil",
+        "__portal_move_to = nil",
+        "__portal_move_by = nil",
+        "__portal_rotate = nil",
+        "__portal_set_size = nil",
+        "__portal_set_visible = nil",
+        "__portal_env = nil",
+        "__portal_chunk = nil",
+        "__portal_error = nil",
+        "__portal_start = nil",
+        "__portal_update = nil"
+      ].join("\n"));
+
+      const instance = { entity, onUpdate, disabled: false };
+      if (typeof onStart === "function") {
+        try {
+          onStart();
+        } catch (error) {
+          instance.disabled = true;
+          this.log(entity, error, true);
+        }
+      }
+      this.instances.push(instance);
+    } catch (error) {
+      this.log(entity, error, true);
       try {
-        this.scripts.push({ entityId: entity.id, events: parsePortalScript(entity.scriptSource) });
-      } catch (error) {
-        this.onLog(entity.name + ': ' + (error.message || 'Script error.'), true);
-      }
+        await this.engine.doString([
+          "__portal_source = nil",
+          "__portal_print = nil",
+          "__portal_warn = nil",
+          "__portal_set_color = nil",
+          "__portal_move_to = nil",
+          "__portal_move_by = nil",
+          "__portal_rotate = nil",
+          "__portal_set_size = nil",
+          "__portal_set_visible = nil",
+          "__portal_env = nil",
+          "__portal_chunk = nil",
+          "__portal_error = nil",
+          "__portal_start = nil",
+          "__portal_update = nil"
+        ].join("\n"));
+      } catch { /* the Lua state may already have failed */ }
     }
-    this.start();
-  }
-
-  target(entityId) {
-    return this.scene.entities.find((entity) => entity.id === entityId);
-  }
-
-  apply(script, command, deltaSeconds, eventName) {
-    const entity = this.target(script.entityId);
-    if (!entity) return;
-    const [a, b, c] = command.args;
-    switch (command.name) {
-      case 'log':
-        this.onLog(entity.name + ': ' + a, false);
-        break;
-      case 'setColor':
-        entity.color = a.toLowerCase();
-        break;
-      case 'moveTo':
-        entity.position = [a, b, c];
-        break;
-      case 'moveBy': {
-        const multiplier = eventName === 'onUpdate' ? deltaSeconds : 1;
-        entity.position = entity.position.map((value, axis) => value + command.args[axis] * multiplier);
-        break;
-      }
-      case 'spin':
-        entity.rotation = entity.rotation.map((value, axis) => value + command.args[axis] * Math.PI / 180 * deltaSeconds);
-        break;
-      case 'setScale':
-        entity.scale = [a, b, c].map((value) => Math.max(0.05, Math.min(1000, value)));
-        break;
-      case 'setVisible':
-        entity.active = a;
-        break;
-    }
-  }
-
-  runEvent(eventName, deltaSeconds = 0) {
-    for (const script of this.scripts) {
-      const entity = this.target(script.entityId);
-      if (!entity) continue;
-      for (const command of script.events[eventName]) {
-        try { this.apply(script, command, deltaSeconds, eventName); }
-        catch (error) { this.onLog(entity.name + ': ' + (error.message || 'Script command failed.'), true); }
-      }
-    }
-  }
-
-  start() {
-    this.runEvent('onStart');
   }
 
   step(deltaSeconds) {
+    if (this.stopped || this.failed || !this.engine || !this.instances.length) return;
     const dt = Math.max(0, Math.min(Number(deltaSeconds) || 0, 0.05));
-    this.runEvent('onUpdate', dt);
+    const startedAt = globalThis.performance?.now?.() ?? Date.now();
+
+    for (const instance of this.instances) {
+      if (instance.disabled || typeof instance.onUpdate !== "function") continue;
+      const elapsed = (globalThis.performance?.now?.() ?? Date.now()) - startedAt;
+      if (elapsed >= MAX_FRAME_SCRIPT_BUDGET_MS) break;
+
+      try {
+        instance.onUpdate(dt);
+      } catch (error) {
+        instance.disabled = true;
+        this.log(instance.entity, error, true);
+      }
+    }
+  }
+
+  stop() {
+    this.stopped = true;
+    this.instances = [];
+    try { this.engine?.global.close(); } catch { /* already closed */ }
+    this.engine = null;
   }
 }

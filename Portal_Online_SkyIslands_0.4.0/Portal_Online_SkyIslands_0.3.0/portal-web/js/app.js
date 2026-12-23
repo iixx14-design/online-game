@@ -533,7 +533,37 @@ async function openCatalogGame(game) {
   }
 }
 
+function attachGameScripts(scene) {
+  scriptRuntime?.stop();
+  scriptPlaytestOutput = [];
+  const runtime = new PortalScriptRuntime(scene, {
+    onLog: (message, isError) => {
+      if (currentGame?.studioPlaytest) {
+        scriptPlaytestOutput.push((isError ? 'ERROR: ' : '') + message);
+        scriptPlaytestOutput = scriptPlaytestOutput.slice(-5);
+        const output = $('#studioPlaytestStatus');
+        if (output) output.textContent = scriptPlaytestOutput.join(' · ');
+      }
+      if (isError) showToast(message);
+    }
+  });
+  scriptRuntime = runtime;
+  if (currentGame?.studioPlaytest) {
+    $('#studioPlaytestStatus').textContent = 'Starting Lua 5.4 runtime…';
+  }
+  void runtime.ready.then(() => {
+    if (scriptRuntime !== runtime || !currentGame?.studioPlaytest || scriptPlaytestOutput.length) return;
+    const count = runtime.instances.length;
+    $('#studioPlaytestStatus').textContent = count
+      ? 'Lua 5.4 ready · ' + count + (count === 1 ? ' script active' : ' scripts active')
+      : 'Lua 5.4 ready · no scripts attached';
+  });
+  return runtime;
+}
+
 function startGame(scene, title = 'Imported Portal world', creator = 'Local file', gameId = '', mode = '', options = {}) {
+  scriptRuntime?.stop();
+  scriptRuntime = null;
   stopGameLoop();
   try {
     if (!renderer) renderer = new PortalRenderer(canvas);
@@ -548,26 +578,13 @@ function startGame(scene, title = 'Imported Portal world', creator = 'Local file
   currentPlayer.avatar = { ...avatarSelections };
   currentGame = { title, creator, id: gameId, mode, studioPlaytest: Boolean(options.studioPlaytest) };
   gamePaused = false;
-  scriptPlaytestOutput = [];
-  scriptRuntime = new PortalScriptRuntime(scene, {
-    onLog: (message, isError) => {
-      if (currentGame?.studioPlaytest) {
-        scriptPlaytestOutput.push((isError ? 'ERROR: ' : '') + message);
-        scriptPlaytestOutput = scriptPlaytestOutput.slice(-5);
-        const output = $('#studioPlaytestStatus');
-        if (output) output.textContent = scriptPlaytestOutput.join(' · ');
-      }
-      if (isError) showToast(message);
-    }
-  });
+  attachGameScripts(scene);
   const playtestBar = $('#studioPlaytestBar');
   if (playtestBar) playtestBar.hidden = !currentGame.studioPlaytest;
   const pauseButton = $('#studioPlaytestPauseButton');
   if (pauseButton) pauseButton.textContent = 'Pause';
   const playtestStatus = $('#studioPlaytestStatus');
-  if (playtestStatus && currentGame.studioPlaytest) playtestStatus.textContent = scriptPlaytestOutput.length
-    ? scriptPlaytestOutput.join(' · ')
-    : 'Running local PortalScript playtest';
+  if (playtestStatus && currentGame.studioPlaytest && scriptPlaytestOutput.length) playtestStatus.textContent = scriptPlaytestOutput.join(' · ');
   adminFlyEnabled = false;
   adminFlyUpPressed = false;
   adminFlyDownPressed = false;
@@ -610,8 +627,9 @@ function leaveGame() {
   const returnToStudio = Boolean(currentGame?.studioPlaytest);
   stopGameLoop();
   disconnectMultiplayer(false);
-  currentScene = currentPlayer = currentGame = null;
+  scriptRuntime?.stop();
   scriptRuntime = null;
+  currentScene = currentPlayer = currentGame = null;
   gamePaused = false;
   scriptPlaytestOutput = [];
   $('#studioPlaytestBar').hidden = true;
@@ -704,18 +722,7 @@ function resetGame() {
   }
   currentPlayer = createPlayer(currentScene, currentSpawnIndex);
   currentPlayer.avatar = { ...avatarSelections };
-  scriptPlaytestOutput = [];
-  scriptRuntime = new PortalScriptRuntime(currentScene, {
-    onLog: (message, isError) => {
-      if (currentGame?.studioPlaytest) {
-        scriptPlaytestOutput.push((isError ? 'ERROR: ' : '') + message);
-        scriptPlaytestOutput = scriptPlaytestOutput.slice(-5);
-        const output = $('#studioPlaytestStatus');
-        if (output) output.textContent = scriptPlaytestOutput.join(' · ');
-      }
-      if (isError) showToast(message);
-    }
-  });
+  attachGameScripts(currentScene);
   renderer?.resetCamera();
   input.moveX = input.moveZ = input.lookX = input.lookY = 0; input.jump = false;
   joystickMoveX = joystickMoveZ = 0; touchJumpPressed = false;

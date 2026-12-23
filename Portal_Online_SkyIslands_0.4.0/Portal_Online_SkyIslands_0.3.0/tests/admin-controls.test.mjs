@@ -42,13 +42,13 @@ test('publish validation accepts v3 appearance fields and rejects unsupported sh
 });
 
 
-test('publish validation accepts v4 folders, terrain colour and safe PortalScript', () => {
+test('publish validation accepts v4 folders, terrain colour and bounded Lua source', () => {
   const project = {
     version: 4,
     entities: [{
       id: 1, active: true, name: 'Rotor',
       shape: 'block', color: '#9b7aff', material: 'plastic',
-      parentId: 7, scriptSource: 'onUpdate {\n  spin(0, 45, 0);\n}',
+      parentId: 7, scriptSource: 'function onUpdate(dt)\n  part:Rotate(0, math.rad(45) * dt, 0)\nend',
       position: [0, 1, 0], rotation: [0, 0, 0], scale: [1, 1, 1]
     }],
     terrain: { enabled: true, width: 2, depth: 2, cellSize: 2, heights: [0, 0, 0, 0], color: '#4f956b' },
@@ -57,7 +57,7 @@ test('publish validation accepts v4 folders, terrain colour and safe PortalScrip
   assert.equal(validatePublishProject(project), true);
   assert.equal(validatePublishProject({
     ...project,
-    entities: [{ ...project.entities[0], scriptSource: 'onStart {\n  runArbitraryCode();\n}' }]
+    entities: [{ ...project.entities[0], scriptSource: 'x'.repeat(4001) }]
   }), false);
   assert.equal(validatePublishProject({
     ...project,
