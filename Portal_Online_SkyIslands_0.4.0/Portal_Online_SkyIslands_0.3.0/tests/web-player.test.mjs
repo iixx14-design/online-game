@@ -165,7 +165,7 @@ test('Render Portal Player keeps its touch controls and mobile account layout', 
 
 test('Portal PWA cache is versioned for the account and mobile player update', async () => {
   const sw = await readFile(new URL('../portal-web/service-worker.js', import.meta.url), 'utf8');
-  assert.match(sw, /portal-online-play-0\.7\.3/);
+  assert.match(sw, /portal-online-play-0\.7\.4/);
 });
 
 
@@ -223,7 +223,7 @@ test('Portal camera supports smoothed R15 orbit, wheel zoom, touch pinch and zoo
   assert.match(renderer, /smoothDampVector\(this\.cameraEye/);
   assert.match(renderer, /this\.cameraDistanceCurrent/);
   assert.match(renderer, /R15 silhouette: head, neck/);
-  assert.match(sw, /portal-online-play-0\.7\.3/);
+  assert.match(sw, /portal-online-play-0\.7\.4/);
 });
 
 test('avatar editor preview uses the same interactive WebGL renderer as the live game', async () => {
@@ -274,7 +274,7 @@ test('Portal mobile install is configured as a home-screen app on iOS and Androi
   assert.ok(manifest.display_override.includes('standalone'));
   assert.match(css, /\.player-toolbar \{ height:54px;/);
   assert.match(css, /\.jump-button \{ width:68px;/);
-  assert.match(sw, /portal-online-play-0\.7\.3/);
+  assert.match(sw, /portal-online-play-0\.7\.4/);
 });
 
 test('Portal logo uses a deep navy pixel frame and a purple pixel swirl', async () => {
@@ -410,7 +410,7 @@ test('Portal in-game Chat is a separate toolbar action and opens its own mobile-
   assert.ok(css.includes('.game-chat-card'));
   assert.ok(css.includes('height:48px;min-width:0;font-size:16px'));
   assert.ok(css.includes('env(safe-area-inset-bottom)'));
-  assert.match(sw, /portal-online-play-0\.7\.3/);
+  assert.match(sw, /portal-online-play-0\.7\.4/);
 });
 
 
@@ -461,7 +461,7 @@ test('Portal admin controls work on touchscreens and the mobile navigation fits 
   assert.match(css, /\.admin-fly-touch-controls\[hidden\]/);
   assert.match(css, /grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
   assert.match(css, /\.mobile-nav-item \{ flex:1 1 0; min-width:0/);
-  assert.match(sw, /portal-online-play-0\.7\.3/);
+  assert.match(sw, /portal-online-play-0\.7\.4/);
 });
 
 
@@ -498,7 +498,7 @@ test('Portal avatars smoothly transition between idle, walking, jumping, flying 
   assert.match(css, /portalAvatarPreviewIdle/);
   assert.match(css, /portalAvatarLeftArm/);
   assert.match(css, /prefers-reduced-motion/);
-  assert.match(sw, /portal-online-play-0\.7\.3/);
+  assert.match(sw, /portal-online-play-0\.7\.4/);
 });
 
 
