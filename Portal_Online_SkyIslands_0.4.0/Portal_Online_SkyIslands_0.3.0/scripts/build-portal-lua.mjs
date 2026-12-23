@@ -35,6 +35,21 @@ await build({
         ].join("\n"),
         loader: "js"
       }));
+      builder.onResolve({ filter: /^(node:)?url$/ }, () => ({
+        path: "url",
+        namespace: "portal-node-url-shim"
+      }));
+      builder.onLoad({ filter: /.*/, namespace: "portal-node-url-shim" }, () => ({
+        contents: [
+          "export function pathToFileURL(value) {",
+          "  return new URL(String(value), 'file:///');",
+          "}",
+          "export function fileURLToPath(value) {",
+          "  return new URL(value).pathname;",
+          "}"
+        ].join("\n"),
+        loader: "js"
+      }));
     }
   }]
 });
