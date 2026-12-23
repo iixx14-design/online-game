@@ -1,7 +1,7 @@
-const CACHE_NAME = 'portal-online-play-0.9.1';
+const CACHE_NAME = 'portal-online-play-0.9.2';
 const APP_SHELL = [
   './', './index.html', './css/portal.css', './js/app.js', './js/scene.js',
-  './js/player-runtime.js', './js/renderer.js', './js/multiplayer.js', './js/avatar-creator.js', './js/studio.js', './avatar-items.json', './manifest.webmanifest', './icons/portal.svg', './games/catalog.json'
+  './js/player-runtime.js', './js/renderer.js', './js/multiplayer.js', './js/avatar-creator.js', './js/studio.js', './js/script-runtime.js', './avatar-items.json', './manifest.webmanifest', './icons/portal.svg', './games/catalog.json'
 ];
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(APP_SHELL)).then(() => self.skipWaiting()));

@@ -460,6 +460,11 @@ export class PortalRenderer {
     this.cameraDistance = 7.2;
     this.cameraDistanceCurrent = 7.2;
   }
+  invalidateTerrain(terrain) {
+    const cached = terrain && this.terrainCache.get(terrain);
+    if (cached?.buffer) this.gl.deleteBuffer(cached.buffer);
+    if (terrain) this.terrainCache.delete(terrain);
+  }
   render(scene, player, dt, remotePlayers = [], options = {}) {
     this.resize();
     const gl=this.gl, w=this.canvas.width,h=this.canvas.height;
@@ -502,7 +507,7 @@ export class PortalRenderer {
       if(scene.terrain?.enabled){
         let cached=this.terrainCache.get(scene.terrain);
         if(!cached){cached=createMesh(gl,terrainData(scene.terrain));this.terrainCache.set(scene.terrain,cached);}
-        this.draw(cached,vp,identity(mat4()),[.28,.55,.38,1]);
+        this.draw(cached,vp,identity(mat4()),entityColor('Terrain',scene.terrain.color || '#4f956b'));
       }
       for(const entity of scene.entities){
         if(!entity.active||(entity.name === 'Spawn' || entity.name.startsWith('Spawn '))||entity.name.startsWith('Player ')) continue;

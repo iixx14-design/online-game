@@ -1,5 +1,6 @@
 import { PortalRenderer } from './renderer.js';
 import { parseScene } from './scene.js';
+import { validatePortalScript } from './script-runtime.js';
 
 const STORAGE_KEY = 'portal.studio.draft.v1';
 const DEFAULT_GRID_SIZE = 17;
@@ -30,7 +31,7 @@ function defaultStudioColor(name) {
 export function createStudioScene() {
   const row = Array(DEFAULT_GRID_SIZE).fill('0').join(' ');
   const heights = Array(DEFAULT_GRID_SIZE).fill(row).join('\n');
-  return parseScene([
+  const scene = parseScene([
     'CODEPILOT_SCENE 2',
     '2',
     '1 1 "Spawn" 0 0 5 0 0 0 1 1 1',
@@ -38,6 +39,10 @@ export function createStudioScene() {
     'TERRAIN 0 17 17 2',
     heights
   ].join('\n'));
+  scene.folders = [];
+  scene.terrain.color = '#4f956b';
+  for (const entity of scene.entities) { entity.parentId = 0; entity.scriptSource = ''; }
+  return scene;
 }
 
 export function serializeStudioScene(scene) {
@@ -63,6 +68,11 @@ export function serializeStudioScene(scene) {
       || !['plastic', 'smoothplastic', 'metal', 'neon'].includes(material)) {
       throw new Error('Object ' + (index + 1) + ' has invalid appearance settings.');
     }
+    const parentId = Number(entity?.parentId || 0);
+    const scriptSource = String(entity?.scriptSource || '');
+    if (!Number.isSafeInteger(parentId) || parentId < 0 || scriptSource.length > 4000 || !validatePortalScript(scriptSource)) {
+      throw new Error('Object ' + (index + 1) + ' has an invalid folder or script setting.');
+    }
     const vectors = ['position', 'rotation', 'scale'].map((key) => {
       const values = entity?.[key];
       if (!Array.isArray(values) || values.length !== 3 || values.some((value) => !Number.isFinite(Number(value)))) {
@@ -77,7 +87,7 @@ export function serializeStudioScene(scene) {
       throw new Error('Object "' + name + '" cannot have a zero size.');
     }
     ids.add(id);
-    return [id, active, quote(name), ...vectors.flat(), shape, color, material].join(' ');
+    return [id, active, quote(name), ...vectors.flat(), shape, color, material, parentId, quote(scriptSource)].join(' ');
   });
   const terrain = scene.terrain || {};
   const width = Number(terrain.width || DEFAULT_GRID_SIZE);
@@ -91,8 +101,38 @@ export function serializeStudioScene(scene) {
   if (heights.length !== width * depth || heights.some((value) => !Number.isFinite(Number(value)))) {
     throw new Error('The Studio terrain height map is invalid.');
   }
+  const folders = Array.isArray(scene.folders) ? scene.folders : [];
+  if (folders.length > 5000) throw new Error('A project can contain at most 5,000 folders.');
+  const folderIds = new Set();
+  for (const [index, folder] of folders.entries()) {
+    const id = Number(folder?.id);
+    const parentId = Number(folder?.parentId || 0);
+    const name = String(folder?.name || '').trim().slice(0, 60);
+    if (!Number.isSafeInteger(id) || id <= 0 || folderIds.has(id) || !Number.isSafeInteger(parentId) || parentId < 0 || !name) {
+      throw new Error('Folder ' + (index + 1) + ' has invalid data.');
+    }
+    folderIds.add(id);
+  }
+  const folderById = new Map(folders.map((folder) => [Number(folder.id), folder]));
+  for (const folder of folders) {
+    if (folder.parentId && !folderById.has(Number(folder.parentId))) throw new Error('Folder ' + folder.name + ' has a missing parent.');
+    const visited = new Set([Number(folder.id)]);
+    let parentId = Number(folder.parentId || 0);
+    let depth = 0;
+    while (parentId) {
+      if (visited.has(parentId)) throw new Error('Folder hierarchy cannot contain a cycle.');
+      if (++depth >= 32) throw new Error('Folder nesting cannot exceed 32 levels.');
+      visited.add(parentId);
+      parentId = Number(folderById.get(parentId)?.parentId || 0);
+    }
+  }
+  for (const entity of scene.entities) {
+    if (entity.parentId && !folderIds.has(Number(entity.parentId))) throw new Error('Object ' + entity.name + ' belongs to a missing folder.');
+  }
+  const terrainColor = String(terrain.color || '#4f956b').toLowerCase();
+  if (!/^#[0-9a-f]{6}$/i.test(terrainColor)) throw new Error('The terrain colour is invalid.');
   const lines = [
-    'CODEPILOT_SCENE 3',
+    'CODEPILOT_SCENE 4',
     String(entities.length),
     ...entities,
     ['TERRAIN', terrain.enabled ? 1 : 0, width, depth, cellSize].join(' ')
@@ -100,6 +140,9 @@ export function serializeStudioScene(scene) {
   for (let z = 0; z < depth; z++) {
     lines.push(heights.slice(z * width, (z + 1) * width).map(Number).join(' '));
   }
+  lines.push('TERRAIN_COLOR ' + terrainColor);
+  lines.push('FOLDERS ' + folders.length);
+  for (const folder of folders) lines.push([Number(folder.id), Number(folder.parentId || 0), quote(String(folder.name).trim())].join(' '));
   const result = lines.join('\n') + '\n';
   parseScene(result);
   return result;
@@ -115,7 +158,7 @@ function safeName(value) {
 }
 
 function makeEntity(id, name, position, scale) {
-  return { id, active: true, name, shape: 'block', color: defaultStudioColor(name), material: 'plastic', position: [...position], rotation: [0, 0, 0], scale: [...scale] };
+  return { id, active: true, name, shape: 'block', color: defaultStudioColor(name), material: 'plastic', parentId: 0, scriptSource: '', position: [...position], rotation: [0, 0, 0], scale: [...scale] };
 }
 
 export function initPortalStudio({ onPlaytest = () => {}, onRequestPublish = async () => {
@@ -148,6 +191,16 @@ export function initPortalStudio({ onPlaytest = () => {}, onRequestPublish = asy
   const shapeField = root.querySelector('#studioObjectShape');
   const colorField = root.querySelector('#studioObjectColor');
   const materialField = root.querySelector('#studioObjectMaterial');
+  const parentFolderField = root.querySelector('#studioObjectFolder');
+  const scriptField = root.querySelector('#studioObjectScript');
+  const scriptStatus = root.querySelector('#studioScriptStatus');
+  const scriptApplyButton = root.querySelector('#studioApplyScriptButton');
+  const scriptExampleButton = root.querySelector('#studioScriptExampleButton');
+  const terrainEnableButton = root.querySelector('#studioTerrainEnableButton');
+  const terrainRadiusField = root.querySelector('#studioTerrainRadius');
+  const terrainStrengthField = root.querySelector('#studioTerrainStrength');
+  const terrainColorField = root.querySelector('#studioTerrainColor');
+  const terrainModeLabel = root.querySelector('#studioTerrainModeLabel');
   let scene = createStudioScene();
   let title = 'Untitled world';
   let selectedId = 1;
@@ -170,6 +223,13 @@ export function initPortalStudio({ onPlaytest = () => {}, onRequestPublish = asy
   let transformMode = 'move';
   let gizmoDrag = null;
   let cameraFocus = null;
+  let selectedFolderId = null;
+  const collapsedFolderIds = new Set();
+  let terrainTool = 'raise';
+  let terrainMode = false;
+  let terrainStroke = false;
+  let terrainRadius = Number(terrainRadiusField?.value || 4);
+  let terrainStrength = Number(terrainStrengthField?.value || 0.8);
 
   function updateHistoryControls() {
     if (undoButton) undoButton.disabled = historyIndex <= 0;
@@ -217,29 +277,121 @@ export function initPortalStudio({ onPlaytest = () => {}, onRequestPublish = asy
     return scene.entities.find((entity) => entity.id === selectedId) || null;
   }
 
+  function folderById(id) {
+    return scene.folders.find((folder) => folder.id === Number(id)) || null;
+  }
+
   function setStatus(message, isError = false) {
     status.textContent = message;
     status.classList.toggle('error', isError);
     viewportStatus.textContent = isError ? 'Check project' : 'Editing';
   }
 
+  function createHierarchyButton(label, className, depth, selected, iconText) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = className;
+    button.style.paddingLeft = (6 + depth * 14) + 'px';
+    button.classList.toggle('selected', Boolean(selected));
+    const icon = document.createElement('span');
+    icon.className = 'studio-tree-icon';
+    icon.textContent = iconText;
+    const text = document.createElement('span');
+    text.textContent = label;
+    button.append(icon, text);
+    return button;
+  }
+
+  function refreshFolderSelect(entity) {
+    if (!parentFolderField) return;
+    parentFolderField.replaceChildren();
+    const rootOption = document.createElement('option');
+    rootOption.value = '0';
+    rootOption.textContent = 'Workspace (root)';
+    parentFolderField.append(rootOption);
+    const sorted = [...scene.folders].sort((a, b) => a.name.localeCompare(b.name));
+    for (const folder of sorted) {
+      const option = document.createElement('option');
+      option.value = String(folder.id);
+      option.textContent = folder.name;
+      parentFolderField.append(option);
+    }
+    parentFolderField.value = String(entity.parentId || 0);
+  }
+
   function refreshHierarchy() {
     hierarchy.replaceChildren();
-    countLabel.textContent = scene.entities.length + (scene.entities.length === 1 ? ' object' : ' objects');
+    countLabel.textContent = scene.entities.length + (scene.entities.length === 1 ? ' object' : ' objects')
+      + ' · ' + scene.folders.length + (scene.folders.length === 1 ? ' folder' : ' folders');
+    if (terrainColorField && /^#[0-9a-f]{6}$/i.test(String(scene.terrain.color || ''))) terrainColorField.value = scene.terrain.color;
+    if (terrainEnableButton) terrainEnableButton.textContent = scene.terrain.enabled ? 'Disable terrain' : 'Enable terrain';
     const filter = String(hierarchySearch?.value || '').trim().toLocaleLowerCase();
-    for (const entity of scene.entities) {
-      const button = document.createElement('button');
-      button.hidden = Boolean(filter) && !entity.name.toLocaleLowerCase().includes(filter);
-      button.type = 'button';
+
+    function renderEntity(entity, depth, parent) {
+      const matches = !filter || entity.name.toLocaleLowerCase().includes(filter);
+      const button = createHierarchyButton(entity.name, 'studio-tree-item studio-tree-object', depth, entity.id === selectedId, '◇');
+      button.hidden = !matches;
       button.dataset.entityId = String(entity.id);
       button.setAttribute('role', 'option');
       button.setAttribute('aria-selected', String(entity.id === selectedId));
-      button.classList.toggle('selected', entity.id === selectedId);
-      const label = document.createElement('span');
-      label.textContent = entity.name;
-      button.append(label);
-      hierarchy.append(button);
+      parent.append(button);
+      return matches;
     }
+
+    function renderFolder(folder, depth, parent) {
+      const wrapper = document.createElement('div');
+      wrapper.className = 'studio-tree-folder';
+      const collapsed = collapsedFolderIds.has(folder.id);
+      const row = document.createElement('div');
+      row.className = 'studio-tree-folder-row';
+      row.style.paddingLeft = (6 + depth * 14) + 'px';
+      const toggle = document.createElement('button');
+      toggle.type = 'button';
+      toggle.className = 'studio-tree-expander';
+      toggle.textContent = collapsed ? '▸' : '▾';
+      toggle.setAttribute('aria-label', collapsed ? 'Expand folder' : 'Collapse folder');
+      toggle.addEventListener('click', () => {
+        if (collapsedFolderIds.has(folder.id)) collapsedFolderIds.delete(folder.id);
+        else collapsedFolderIds.add(folder.id);
+        refreshHierarchy();
+      });
+      const select = document.createElement('button');
+      select.type = 'button';
+      select.className = 'studio-tree-item studio-tree-folder-label';
+      select.classList.toggle('selected', selectedFolderId === folder.id && !selectedId);
+      const icon = document.createElement('span');
+      icon.className = 'studio-tree-icon';
+      icon.textContent = '▰';
+      const label = document.createElement('span');
+      label.textContent = folder.name;
+      select.append(icon, label);
+      select.addEventListener('click', () => {
+        selectedFolderId = folder.id;
+        selectedId = null;
+        refreshHierarchy();
+        setStatus('Selected folder ' + folder.name + '. New folders will be created inside it.');
+      });
+      row.append(toggle, select);
+      wrapper.append(row);
+      let matched = !filter || folder.name.toLocaleLowerCase().includes(filter);
+      if (!collapsed) {
+        const children = document.createElement('div');
+        children.className = 'studio-tree-children';
+        for (const child of scene.folders.filter((item) => item.parentId === folder.id)) {
+          if (renderFolder(child, depth + 1, children)) matched = true;
+        }
+        for (const entity of scene.entities.filter((item) => (item.parentId || 0) === folder.id)) {
+          if (renderEntity(entity, depth + 1, children)) matched = true;
+        }
+        wrapper.append(children);
+      }
+      wrapper.hidden = Boolean(filter) && !matched;
+      parent.append(wrapper);
+      return matched;
+    }
+
+    for (const folder of scene.folders.filter((item) => !item.parentId)) renderFolder(folder, 0, hierarchy);
+    for (const entity of scene.entities.filter((item) => !(item.parentId || 0))) renderEntity(entity, 0, hierarchy);
     refreshInspector();
   }
 
@@ -248,7 +400,7 @@ export function initPortalStudio({ onPlaytest = () => {}, onRequestPublish = asy
     noSelection.hidden = Boolean(entity);
     inspector.hidden = !entity;
     if (!entity) {
-      selectedType.textContent = '—';
+      selectedType.textContent = selectedFolderId ? 'FOLDER' : '—';
       return;
     }
     selectedType.textContent = 'OBJECT';
@@ -257,6 +409,10 @@ export function initPortalStudio({ onPlaytest = () => {}, onRequestPublish = asy
     if (shapeField) shapeField.value = ['block', 'sphere', 'cylinder', 'wedge'].includes(entity.shape) ? entity.shape : 'block';
     if (colorField) colorField.value = /^#[0-9a-f]{6}$/i.test(String(entity.color || '')) ? entity.color : defaultStudioColor(entity.name);
     if (materialField) materialField.value = ['plastic', 'smoothplastic', 'metal', 'neon'].includes(entity.material) ? entity.material : 'plastic';
+    refreshFolderSelect(entity);
+    if (scriptField) scriptField.value = String(entity.scriptSource || '');
+    if (scriptStatus) scriptStatus.textContent = String(entity.scriptSource || '').trim()
+      ? 'Script attached. It runs during Playtest.' : 'No script attached yet.';
     for (const input of inspector.querySelectorAll('[data-transform]')) {
       const [key, index] = input.dataset.transform.split('.');
       const rawValue = entity[key][Number(index)];
@@ -448,6 +604,7 @@ export function initPortalStudio({ onPlaytest = () => {}, onRequestPublish = asy
 
   function setTransformMode(mode) {
     if (!['move', 'rotate', 'scale'].includes(mode)) return;
+    if (terrainMode) stopTerrainMode();
     transformMode = mode;
     root.querySelectorAll('[data-studio-tool-mode]').forEach((button) => {
       const active = button.dataset.studioToolMode === mode;
@@ -716,6 +873,7 @@ export function initPortalStudio({ onPlaytest = () => {}, onRequestPublish = asy
       entity.shape = ['sphere', 'cylinder', 'wedge'].includes(kind) ? kind : 'block';
       entity.color = defaultStudioColor(partName);
     }
+    entity.parentId = selectedFolderId || 0;
     scene.entities.push(entity);
     selectedId = entity.id;
     markDirty('Added ' + entity.name + '.');
@@ -740,14 +898,98 @@ export function initPortalStudio({ onPlaytest = () => {}, onRequestPublish = asy
     const current = selectedEntity();
     if (!current) return;
     scene.entities = scene.entities.filter((entity) => entity.id !== selectedId);
-    selectedId = scene.entities[0]?.id ?? null;
+    selectedId = null;
+    selectedFolderId = current.parentId || null;
     markDirty('Deleted ' + current.name + '.');
     refreshHierarchy();
+  }
+
+
+  function createFolder() {
+    if (scene.folders.length >= 5000) { setStatus('This project already has 5,000 folders.', true); return; }
+    let depth = 0;
+    let ancestor = folderById(selectedFolderId);
+    while (ancestor) {
+      if (++depth >= 32) { setStatus('Folder nesting cannot exceed 32 levels.', true); return; }
+      ancestor = folderById(ancestor.parentId);
+    }
+    const nextId = scene.folders.reduce((maximum, folder) => Math.max(maximum, folder.id), 0) + 1;
+    const name = window.prompt('Name this folder:', 'New Folder');
+    if (name === null) return;
+    const safeName = String(name).trim().slice(0, 60);
+    if (!safeName) { setStatus('Folder names cannot be empty.', true); return; }
+    const parentId = selectedFolderId || 0;
+    scene.folders.push({ id: nextId, parentId, name: safeName });
+    selectedFolderId = nextId;
+    selectedId = null;
+    collapsedFolderIds.delete(nextId);
+    markDirty('Created folder ' + safeName + '.');
+    refreshHierarchy();
+  }
+
+  function renameSelectedFolder() {
+    const folder = folderById(selectedFolderId);
+    if (!folder) { setStatus('Select a folder in Explorer first.', true); return; }
+    const name = window.prompt('Rename folder:', folder.name);
+    if (name === null) return;
+    const nextName = String(name).trim().slice(0, 60);
+    if (!nextName) { setStatus('Folder names cannot be empty.', true); return; }
+    folder.name = nextName;
+    markDirty('Renamed folder to ' + nextName + '.');
+    refreshHierarchy();
+  }
+
+  function deleteSelectedFolder() {
+    const folder = folderById(selectedFolderId);
+    if (!folder) { setStatus('Select a folder in Explorer first.', true); return; }
+    const parentId = folder.parentId || 0;
+    for (const entity of scene.entities) if (entity.parentId === folder.id) entity.parentId = parentId;
+    for (const child of scene.folders) if (child.parentId === folder.id) child.parentId = parentId;
+    scene.folders = scene.folders.filter((item) => item.id !== folder.id);
+    collapsedFolderIds.delete(folder.id);
+    selectedFolderId = parentId || null;
+    selectedId = null;
+    markDirty('Removed folder ' + folder.name + '. Its contents were kept.');
+    refreshHierarchy();
+  }
+
+  function moveSelectedToFolder(folderId) {
+    const entity = selectedEntity();
+    const parentId = Number(folderId) || 0;
+    if (!entity) return;
+    if (parentId && !folderById(parentId)) { refreshInspector(); return; }
+    entity.parentId = parentId;
+    selectedFolderId = parentId || null;
+    markDirty('Moved ' + entity.name + ' to ' + (folderById(parentId)?.name || 'Workspace') + '.');
+    refreshHierarchy();
+  }
+
+  function applySelectedScript() {
+    const entity = selectedEntity();
+    if (!entity || !scriptField) { setStatus('Select an object before editing its script.', true); return; }
+    const source = String(scriptField.value || '');
+    try {
+      if (!validatePortalScript(source)) throw new Error('PortalScript could not be validated. Check the command names and event blocks.');
+      entity.scriptSource = source;
+      markDirty(source.trim() ? 'PortalScript saved on ' + entity.name + '.' : 'Script removed from ' + entity.name + '.');
+      if (scriptStatus) scriptStatus.textContent = source.trim() ? 'Script saved. It will run in Playtest.' : 'No script attached.';
+    } catch (error) {
+      if (scriptStatus) scriptStatus.textContent = error.message || 'Script validation failed.';
+      setStatus(error.message || 'Could not save this script.', true);
+    }
+  }
+
+  function useScriptExample() {
+    if (!selectedEntity() || !scriptField) { setStatus('Select an object before adding a script.', true); return; }
+    scriptField.value = 'onStart {\n  log("PortalScript started");\n  setColor("#f4b942");\n}\n\nonUpdate {\n  spin(0, 35, 0);\n}';
+    if (scriptStatus) scriptStatus.textContent = 'Example loaded. Click Apply Script to save it.';
   }
 
   function newProject() {
     if (dirty && !window.confirm('Start a new world? Unsaved changes in this draft will be replaced.')) return;
     scene = createStudioScene();
+    selectedFolderId = null;
+    collapsedFolderIds.clear();
     captureHistory();
     title = 'Untitled world';
     nameField.value = title;
@@ -771,6 +1013,8 @@ export function initPortalStudio({ onPlaytest = () => {}, onRequestPublish = asy
       const imported = parseScene(text);
       serializeStudioScene(imported);
       scene = imported;
+      selectedFolderId = null;
+      collapsedFolderIds.clear();
       title = safeName(file.name.replace(/\.(cpworld|world)$/i, ''));
       nameField.value = title;
       selectedId = scene.entities[0]?.id ?? null;
@@ -856,6 +1100,7 @@ export function initPortalStudio({ onPlaytest = () => {}, onRequestPublish = asy
     const button = event.target.closest('button[data-entity-id]');
     if (!button) return;
     selectedId = Number(button.dataset.entityId);
+    selectedFolderId = selectedEntity()?.parentId || null;
     refreshHierarchy();
   });
 
@@ -932,6 +1177,34 @@ export function initPortalStudio({ onPlaytest = () => {}, onRequestPublish = asy
     else setStatus('Select an object in Explorer first.', true);
   });
   root.querySelector('#studioDeleteSelectedButton')?.addEventListener('click', deleteSelected);
+  root.querySelector('#studioNewFolderButton')?.addEventListener('click', createFolder);
+  root.querySelector('#studioRenameFolderButton')?.addEventListener('click', renameSelectedFolder);
+  root.querySelector('#studioDeleteFolderButton')?.addEventListener('click', deleteSelectedFolder);
+  parentFolderField?.addEventListener('change', () => moveSelectedToFolder(parentFolderField.value));
+  scriptApplyButton?.addEventListener('click', applySelectedScript);
+  scriptExampleButton?.addEventListener('click', useScriptExample);
+  terrainEnableButton?.addEventListener('click', () => {
+    scene.terrain.enabled = !scene.terrain.enabled;
+    terrainEnableButton.textContent = scene.terrain.enabled ? 'Disable terrain' : 'Enable terrain';
+    renderer?.invalidateTerrain?.(scene.terrain);
+    markDirty(scene.terrain.enabled ? 'Terrain enabled.' : 'Terrain disabled.');
+  });
+  const terrainRadiusOutput = root.querySelector('#studioTerrainRadiusValue');
+  const terrainStrengthOutput = root.querySelector('#studioTerrainStrengthValue');
+  terrainRadiusField?.addEventListener('input', () => {
+    terrainRadius = Math.max(1, Math.min(24, Number(terrainRadiusField.value) || 4));
+    if (terrainRadiusOutput) terrainRadiusOutput.value = String(terrainRadius);
+  });
+  terrainStrengthField?.addEventListener('input', () => {
+    terrainStrength = Math.max(0.1, Math.min(3, Number(terrainStrengthField.value) || 0.8));
+    if (terrainStrengthOutput) terrainStrengthOutput.value = terrainStrength.toFixed(1);
+  });
+  if (terrainRadiusOutput) terrainRadiusOutput.value = String(terrainRadius);
+  if (terrainStrengthOutput) terrainStrengthOutput.value = terrainStrength.toFixed(1);
+  root.querySelectorAll('[data-studio-terrain-tool]').forEach((button) => {
+    button.addEventListener('click', () => setTerrainTool(button.dataset.studioTerrainTool));
+  });
+  root.querySelector('#studioTerrainStopButton')?.addEventListener('click', stopTerrainMode);
   root.querySelector('#studioDuplicateButton').addEventListener('click', duplicateSelected);
   root.querySelector('#studioDeleteButton').addEventListener('click', deleteSelected);
   root.querySelector('#studioNewButton').addEventListener('click', newProject);
@@ -1009,6 +1282,131 @@ export function initPortalStudio({ onPlaytest = () => {}, onRequestPublish = asy
     updateScene((entity) => { entity[key][index] = storedValue; }, 'Object transform updated.');
   });
 
+  function terrainHeightAt(x, z) {
+    const terrain = scene.terrain;
+    const gx = x / terrain.cellSize + (terrain.width - 1) * 0.5;
+    const gz = z / terrain.cellSize + (terrain.depth - 1) * 0.5;
+    if (gx < 0 || gz < 0 || gx > terrain.width - 1 || gz > terrain.depth - 1) return -Infinity;
+    const x0 = Math.floor(gx), z0 = Math.floor(gz);
+    const tx = gx - x0, tz = gz - z0;
+    const at = (ix, iz) => terrain.heights[iz * terrain.width + ix] ?? 0;
+    const x1 = Math.min(terrain.width - 1, x0 + 1);
+    const z1 = Math.min(terrain.depth - 1, z0 + 1);
+    const a = at(x0, z0) * (1 - tx) + at(x1, z0) * tx;
+    const b = at(x0, z1) * (1 - tx) + at(x1, z1) * tx;
+    return a * (1 - tz) + b * tz;
+  }
+
+  function raycastTerrain(clientX, clientY) {
+    const basis = cameraBasis();
+    if (!basis) return null;
+    const rect = canvas.getBoundingClientRect();
+    const width = Math.max(1, rect.width), height = Math.max(1, rect.height);
+    const px = clientX - rect.left, py = clientY - rect.top;
+    const tangent = Math.tan(52 * Math.PI / 360);
+    const ndcX = (px / width) * 2 - 1, ndcY = 1 - (py / height) * 2;
+    const direction = normalizeVector([
+      basis.forward[0] + basis.right[0] * ndcX * tangent * width / height + basis.up[0] * ndcY * tangent,
+      basis.forward[1] + basis.right[1] * ndcX * tangent * width / height + basis.up[1] * ndcY * tangent,
+      basis.forward[2] + basis.right[2] * ndcX * tangent * width / height + basis.up[2] * ndcY * tangent
+    ]);
+    const origin = renderer.cameraEye;
+    if (!scene.terrain.enabled) {
+      if (Math.abs(direction[1]) < 1e-6) return null;
+      const distance = -origin[1] / direction[1];
+      if (distance <= 0) return null;
+      return [origin[0] + direction[0] * distance, origin[2] + direction[2] * distance];
+    }
+    for (let distance = 0.2; distance <= 250; distance += 0.3) {
+      const x = origin[0] + direction[0] * distance;
+      const y = origin[1] + direction[1] * distance;
+      const z = origin[2] + direction[2] * distance;
+      const heightAtPoint = terrainHeightAt(x, z);
+      if (Number.isFinite(heightAtPoint) && y <= heightAtPoint + 0.05) return [x, z];
+    }
+    return null;
+  }
+
+  function applyTerrainBrush(event) {
+    const point = raycastTerrain(event.clientX, event.clientY);
+    if (!point) return;
+    const terrain = scene.terrain;
+    terrain.enabled = true;
+    if (terrainTool === 'paint') {
+      terrain.color = String(terrainColorField?.value || '#4f956b').toLowerCase();
+      renderer?.invalidateTerrain?.(terrain);
+      return;
+    }
+    const width = terrain.width, depth = terrain.depth, cellSize = terrain.cellSize;
+    const centerX = point[0] / cellSize + (width - 1) * 0.5;
+    const centerZ = point[1] / cellSize + (depth - 1) * 0.5;
+    const minX = Math.max(0, Math.floor(centerX - terrainRadius / cellSize));
+    const maxX = Math.min(width - 1, Math.ceil(centerX + terrainRadius / cellSize));
+    const minZ = Math.max(0, Math.floor(centerZ - terrainRadius / cellSize));
+    const maxZ = Math.min(depth - 1, Math.ceil(centerZ + terrainRadius / cellSize));
+    const centerCellX = Math.max(0, Math.min(width - 1, Math.round(centerX)));
+    const centerCellZ = Math.max(0, Math.min(depth - 1, Math.round(centerZ)));
+    const flattenTarget = terrain.heights[centerCellZ * width + centerCellX] || 0;
+    const previous = terrain.heights.slice();
+    for (let z = minZ; z <= maxZ; z++) {
+      for (let x = minX; x <= maxX; x++) {
+        const distance = Math.hypot(x - centerX, z - centerZ) * cellSize;
+        if (distance > terrainRadius) continue;
+        const linearFalloff = Math.max(0, 1 - distance / terrainRadius);
+        const falloff = linearFalloff * linearFalloff * (3 - 2 * linearFalloff);
+        const index = z * width + x;
+        let next = previous[index];
+        if (terrainTool === 'raise') next += terrainStrength * falloff;
+        else if (terrainTool === 'lower') next -= terrainStrength * falloff;
+        else if (terrainTool === 'flatten') next += (flattenTarget - next) * Math.min(1, terrainStrength * 0.35 * falloff);
+        else if (terrainTool === 'smooth') {
+          let sum = 0, count = 0;
+          for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
+            const nx = x + dx, nz = z + dz;
+            if (nx < 0 || nz < 0 || nx >= width || nz >= depth) continue;
+            sum += previous[nz * width + nx];
+            count++;
+          }
+          next += (sum / Math.max(1, count) - next) * Math.min(1, terrainStrength * 0.3 * falloff);
+        }
+        terrain.heights[index] = Math.max(-40, Math.min(100, next));
+      }
+    }
+    renderer?.invalidateTerrain?.(terrain);
+  }
+
+  function finishTerrainStroke() {
+    if (!terrainStroke) return;
+    terrainStroke = false;
+    markDirty(terrainTool === 'paint' ? 'Terrain colour painted.' : 'Terrain sculpting applied.');
+  }
+
+  function setTerrainTool(tool) {
+    if (!['raise', 'lower', 'smooth', 'flatten', 'paint'].includes(tool)) return;
+    terrainTool = tool;
+    terrainMode = true;
+    root.querySelectorAll('[data-studio-terrain-tool]').forEach((button) => {
+      const active = button.dataset.studioTerrainTool === tool;
+      button.classList.toggle('is-pressed', active);
+      button.setAttribute('aria-pressed', String(active));
+    });
+    if (terrainModeLabel) terrainModeLabel.textContent = 'Sculpting: ' + tool;
+    canvas.classList.add('is-terrain-mode');
+    setStatus(tool === 'paint' ? 'Terrain paint tool · click to apply the selected colour to the whole terrain.' : 'Terrain ' + tool + ' brush · click and drag in the viewport.');
+  }
+
+  function stopTerrainMode() {
+    terrainMode = false;
+    finishTerrainStroke();
+    canvas.classList.remove('is-terrain-mode');
+    root.querySelectorAll('[data-studio-terrain-tool]').forEach((button) => {
+      button.classList.remove('is-pressed');
+      button.setAttribute('aria-pressed', 'false');
+    });
+    if (terrainModeLabel) terrainModeLabel.textContent = 'Selection mode';
+    setStatus('Terrain editing stopped. Viewport selection is active.');
+  }
+
   function orbitCamera(dx, dy) {
     cameraYaw += dx * 0.008;
     cameraPitch = Math.max(-0.2, Math.min(1.05, cameraPitch + dy * 0.006));
@@ -1082,9 +1480,18 @@ export function initPortalStudio({ onPlaytest = () => {}, onRequestPublish = asy
   canvas.addEventListener('contextmenu', (event) => event.preventDefault());
   canvas.addEventListener('pointerdown', (event) => {
     if (document.pointerLockElement === canvas) return;
+    if (terrainMode && event.button === 0) {
+      event.preventDefault();
+      terrainStroke = true;
+      captureHistory();
+      try { canvas.setPointerCapture(event.pointerId); } catch {}
+      applyTerrainBrush(event);
+      return;
+    }
     if (event.button === 0 && !event.altKey) {
       const picked = raycastEntity(event.clientX, event.clientY);
       selectedId = picked?.id ?? null;
+      selectedFolderId = picked?.parentId || null;
       refreshHierarchy();
       setStatus(picked ? 'Selected ' + picked.name + '. Press W, E or R to transform it.' : 'Selection cleared.');
       return;
@@ -1096,6 +1503,11 @@ export function initPortalStudio({ onPlaytest = () => {}, onRequestPublish = asy
     canvas.classList.add('is-dragging');
   });
   canvas.addEventListener('pointermove', (event) => {
+    if (terrainStroke) {
+      event.preventDefault();
+      applyTerrainBrush(event);
+      return;
+    }
     if (document.pointerLockElement === canvas) {
       const dx = Number(event.movementX) || 0;
       const dy = Number(event.movementY) || 0;
@@ -1110,6 +1522,10 @@ export function initPortalStudio({ onPlaytest = () => {}, onRequestPublish = asy
     lastPointer = { x: event.clientX, y: event.clientY };
   });
   const releasePointer = (event) => {
+    if (terrainStroke) {
+      finishTerrainStroke();
+      return;
+    }
     if (event.pointerId !== dragPointer) return;
     dragPointer = null;
     lastPointer = null;
@@ -1182,6 +1598,7 @@ export function initPortalStudio({ onPlaytest = () => {}, onRequestPublish = asy
     }
   });
 
+  if (terrainEnableButton) terrainEnableButton.textContent = scene.terrain.enabled ? 'Disable terrain' : 'Enable terrain';
   workspace?.classList.toggle('toolbox-hidden', Boolean(panels.toolbox?.hidden));
   workspace?.classList.toggle('explorer-hidden', Boolean(panels.explorer?.hidden));
   workspace?.classList.toggle('properties-hidden', Boolean(panels.properties?.hidden));

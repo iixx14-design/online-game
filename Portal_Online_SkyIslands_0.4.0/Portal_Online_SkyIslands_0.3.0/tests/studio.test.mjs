@@ -149,14 +149,14 @@ test('Studio rotation inspector converts degrees to the engine radian format', (
 
 
 
-test('Studio v3 saves and restores primitive shape, colour and material settings', () => {
+test('Studio v4 saves and restores primitive shape, colour, material, scripts and folders', () => {
   const scene = createStudioScene();
   scene.entities.push({
     id: 8, active: true, name: 'Neon sphere', shape: 'sphere', color: '#b36cff', material: 'neon',
     position: [3, 4, -5], rotation: [0, 0, 0], scale: [2, 2, 2]
   });
   const serialized = serializeStudioScene(scene);
-  assert.match(serialized, /^CODEPILOT_SCENE 3/m);
+  assert.match(serialized, /^CODEPILOT_SCENE 4/m);
   const restored = parseScene(serialized).entities.find((entity) => entity.id === 8);
   assert.equal(restored.shape, 'sphere');
   assert.equal(restored.color, '#b36cff');
@@ -196,6 +196,76 @@ test('Studio provides real primitive insertion, appearance controls and mesh ren
   assert.match(renderer, /function cylinderData\(/);
   assert.match(renderer, /function wedgeData\(/);
   assert.match(renderer, /entity\.color\),entity\.material/);
+});
+
+
+test('Studio v4 round-trips nested folders and terrain colour with object scripts', () => {
+  const scene = createStudioScene();
+  scene.folders.push(
+    { id: 11, parentId: 0, name: 'Props' },
+    { id: 12, parentId: 11, name: 'Animated' }
+  );
+  scene.terrain.enabled = true;
+  scene.terrain.color = '#638c4f';
+  scene.terrain.heights[0] = 1.25;
+  scene.entities.push({
+    id: 13, active: true, name: 'Spinner', shape: 'cylinder', color: '#b36cff', material: 'metal',
+    parentId: 12,
+    scriptSource: 'onStart {\n  log("hello, portal");\n  moveTo(2, 3, 4);\n}\n\nonUpdate {\n  spin(0, 30, 0);\n}',
+    position: [2, 3, 4], rotation: [0, 0, 0], scale: [2, 2, 2]
+  });
+  const restored = parseScene(serializeStudioScene(scene));
+  const spinner = restored.entities.find((entity) => entity.id === 13);
+  assert.deepEqual(restored.folders, [
+    { id: 11, parentId: 0, name: 'Props' },
+    { id: 12, parentId: 11, name: 'Animated' }
+  ]);
+  assert.equal(spinner.parentId, 12);
+  assert.match(spinner.scriptSource, /moveTo\(2, 3, 4\)/);
+  assert.equal(restored.terrain.color, '#638c4f');
+  assert.equal(restored.terrain.heights[0], 1.25);
+});
+
+
+test('Studio limits folder nesting so the Explorer stays safe to render', () => {
+  const scene = createStudioScene();
+  scene.folders = Array.from({ length: 32 }, (_, index) => ({
+    id: index + 1,
+    parentId: index === 0 ? 0 : index,
+    name: 'Folder ' + (index + 1)
+  }));
+  assert.doesNotThrow(() => serializeStudioScene(scene));
+  scene.folders.push({ id: 33, parentId: 32, name: 'Too deep' });
+  assert.throws(() => serializeStudioScene(scene), /32 levels/);
+});
+
+test('Studio rejects cycles in nested folder data before export', () => {
+  const scene = createStudioScene();
+  scene.folders = [
+    { id: 1, parentId: 2, name: 'First' },
+    { id: 2, parentId: 1, name: 'Second' }
+  ];
+  assert.throws(() => serializeStudioScene(scene), /cycle/);
+});
+
+test('Studio UI exposes folder hierarchy, terrain tools, PortalScript and playtest controls', async () => {
+  const html = await readFile(new URL('../portal-web/index.html', import.meta.url), 'utf8');
+  const studio = await readFile(new URL('../portal-web/js/studio.js', import.meta.url), 'utf8');
+  const app = await readFile(new URL('../portal-web/js/app.js', import.meta.url), 'utf8');
+  const sw = await readFile(new URL('../portal-web/service-worker.js', import.meta.url), 'utf8');
+  assert.match(html, /data-studio-ribbon-tab="terrain"/);
+  for (const id of ['studioNewFolderButton','studioRenameFolderButton','studioDeleteFolderButton','studioObjectFolder','studioObjectScript','studioApplyScriptButton','studioTerrainEnableButton','studioTerrainRadius','studioTerrainStrength','studioTerrainColor','studioPlaytestPauseButton','studioPlaytestRestartButton','studioPlaytestStopButton']) {
+    assert.ok(html.includes('id="' + id + '"'), 'missing ' + id);
+  }
+  assert.match(studio, /function createFolder\(\)/);
+  assert.match(studio, /function deleteSelectedFolder\(\)/);
+  assert.match(studio, /function applyTerrainBrush\(event\)/);
+  assert.match(studio, /function applySelectedScript\(\)/);
+  assert.match(app, /new PortalScriptRuntime\(scene/);
+  assert.match(app, /scriptRuntime\?\.step\(dt\)/);
+  assert.match(app, /function toggleStudioPlaytestPause\(\)/);
+  assert.match(app, /returnToStudio \? 'studio' : 'discover'/);
+  assert.match(sw, /portal-online-play-0\.9\.2/);
 });
 
 test('Studio provides viewport selection, transform gizmos and W/E/R/F editing shortcuts', async () => {

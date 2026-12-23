@@ -41,6 +41,55 @@ test('publish validation accepts v3 appearance fields and rejects unsupported sh
   assert.equal(validatePublishProject(legacy), true);
 });
 
+
+test('publish validation accepts v4 folders, terrain colour and safe PortalScript', () => {
+  const project = {
+    version: 4,
+    entities: [{
+      id: 1, active: true, name: 'Rotor',
+      shape: 'block', color: '#9b7aff', material: 'plastic',
+      parentId: 7, scriptSource: 'onUpdate {\n  spin(0, 45, 0);\n}',
+      position: [0, 1, 0], rotation: [0, 0, 0], scale: [1, 1, 1]
+    }],
+    terrain: { enabled: true, width: 2, depth: 2, cellSize: 2, heights: [0, 0, 0, 0], color: '#4f956b' },
+    folders: [{ id: 7, parentId: 0, name: 'Animated props' }]
+  };
+  assert.equal(validatePublishProject(project), true);
+  assert.equal(validatePublishProject({
+    ...project,
+    entities: [{ ...project.entities[0], scriptSource: 'onStart {\n  runArbitraryCode();\n}' }]
+  }), false);
+  assert.equal(validatePublishProject({
+    ...project,
+    folders: [
+      { id: 7, parentId: 8, name: 'One' },
+      { id: 8, parentId: 7, name: 'Two' }
+    ]
+  }), false);
+  assert.equal(validatePublishProject({ ...project, terrain: { ...project.terrain, color: 'green' } }), false);
+});
+
+
+test('publish validation caps nested folder depth', () => {
+  const folders = Array.from({ length: 32 }, (_, index) => ({
+    id: index + 1,
+    parentId: index === 0 ? 0 : index,
+    name: 'Folder ' + (index + 1)
+  }));
+  const project = {
+    version: 4,
+    entities: [{
+      id: 1, active: true, name: 'Nested part', shape: 'block', color: '#ffffff', material: 'plastic',
+      parentId: 32, scriptSource: '',
+      position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1]
+    }],
+    terrain: { enabled: false, width: 2, depth: 2, cellSize: 2, heights: [0, 0, 0, 0], color: '#4f956b' },
+    folders
+  };
+  assert.equal(validatePublishProject(project), true);
+  assert.equal(validatePublishProject({ ...project, folders: [...folders, { id: 33, parentId: 32, name: 'Too deep' }] }), false);
+});
+
 test('Portal owner and delegated admins receive trusted in-game powers; regular players do not', () => {
   const hub = new RoomHub();
   const owner = new FakePeer();

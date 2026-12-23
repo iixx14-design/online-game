@@ -4,6 +4,7 @@ import { PortalRenderer } from './renderer.js';
 import { PortalMultiplayer } from './multiplayer.js';
 import { initAvatarCreator } from './avatar-creator.js';
 import { initPortalStudio, serializeStudioScene } from './studio.js';
+import { PortalScriptRuntime } from './script-runtime.js';
 
 const $ = (selector) => document.querySelector(selector);
 const browseView = $('#browseView');
@@ -25,6 +26,9 @@ let currentScene = null;
 let currentPlayer = null;
 let renderer = null;
 let currentGame = null;
+let scriptRuntime = null;
+let gamePaused = false;
+let scriptPlaytestOutput = [];
 let selectedServerGame = null;
 let socialData = { friends: [], incoming: [], outgoing: [] };
 let multiplayerClient = null;
@@ -529,7 +533,7 @@ async function openCatalogGame(game) {
   }
 }
 
-function startGame(scene, title = 'Imported Portal world', creator = 'Local file', gameId = '', mode = '') {
+function startGame(scene, title = 'Imported Portal world', creator = 'Local file', gameId = '', mode = '', options = {}) {
   stopGameLoop();
   try {
     if (!renderer) renderer = new PortalRenderer(canvas);
@@ -542,7 +546,28 @@ function startGame(scene, title = 'Imported Portal world', creator = 'Local file
   currentSpawnIndex = 0;
   currentPlayer = createPlayer(scene, currentSpawnIndex);
   currentPlayer.avatar = { ...avatarSelections };
-  currentGame = { title, creator, id: gameId, mode };
+  currentGame = { title, creator, id: gameId, mode, studioPlaytest: Boolean(options.studioPlaytest) };
+  gamePaused = false;
+  scriptPlaytestOutput = [];
+  scriptRuntime = new PortalScriptRuntime(scene, {
+    onLog: (message, isError) => {
+      if (currentGame?.studioPlaytest) {
+        scriptPlaytestOutput.push((isError ? 'ERROR: ' : '') + message);
+        scriptPlaytestOutput = scriptPlaytestOutput.slice(-5);
+        const output = $('#studioPlaytestStatus');
+        if (output) output.textContent = scriptPlaytestOutput.join(' · ');
+      }
+      if (isError) showToast(message);
+    }
+  });
+  const playtestBar = $('#studioPlaytestBar');
+  if (playtestBar) playtestBar.hidden = !currentGame.studioPlaytest;
+  const pauseButton = $('#studioPlaytestPauseButton');
+  if (pauseButton) pauseButton.textContent = 'Pause';
+  const playtestStatus = $('#studioPlaytestStatus');
+  if (playtestStatus && currentGame.studioPlaytest) playtestStatus.textContent = scriptPlaytestOutput.length
+    ? scriptPlaytestOutput.join(' · ')
+    : 'Running local PortalScript playtest';
   adminFlyEnabled = false;
   adminFlyUpPressed = false;
   adminFlyDownPressed = false;
@@ -582,9 +607,14 @@ function stopGameLoop() {
   animationId = 0;
 }
 function leaveGame() {
+  const returnToStudio = Boolean(currentGame?.studioPlaytest);
   stopGameLoop();
   disconnectMultiplayer(false);
   currentScene = currentPlayer = currentGame = null;
+  scriptRuntime = null;
+  gamePaused = false;
+  scriptPlaytestOutput = [];
+  $('#studioPlaytestBar').hidden = true;
   adminFlyEnabled = false;
   adminFlyUpPressed = false;
   adminFlyDownPressed = false;
@@ -593,7 +623,7 @@ function leaveGame() {
   $('#skyModeHud').hidden = true;
   $('#gameMenuOverlay').hidden = true;
   playerView.hidden = true;
-  setView('discover');
+  setView(returnToStudio ? 'studio' : 'discover');
   input.moveX = input.moveZ = input.lookX = input.lookY = 0; input.jump = false;
   joystickMoveX = joystickMoveZ = 0; touchJumpPressed = false;
   joystickPointer = lookPointer = null;
@@ -604,6 +634,14 @@ function frame(timestamp) {
   if (!currentScene || !currentPlayer || playerView.hidden) return;
   const dt = previousFrame === 0 ? 1 / 60 : Math.min((timestamp - previousFrame) / 1000, 0.05);
   previousFrame = timestamp;
+  if (gamePaused) {
+    input.moveX = input.moveZ = input.lookX = input.lookY = 0;
+    input.jump = false;
+    joystickMoveX = joystickMoveZ = 0;
+    touchJumpPressed = false;
+    animationId = requestAnimationFrame(frame);
+    return;
+  }
   if (!$('#gameMenuOverlay').hidden) {
     input.moveX = input.moveZ = input.lookX = input.lookY = 0;
     input.jump = false;
@@ -627,6 +665,7 @@ function frame(timestamp) {
   input.jump = !flying && (keys.has('Space') || touchJumpPressed);
   if (currentGame?.mode === 'sky-islands' && multiplayerRoomCode && !skyLocalAlive) input.jump = false;
   currentPlayer = stepPlayer(currentScene, currentPlayer, { ...input, fly: flying, flyVertical }, dt);
+  scriptRuntime?.step(dt);
   currentPlayer.avatar = { ...avatarSelections };
   networkAccumulator += dt;
   if (multiplayerClient?.connected && multiplayerRoomCode && skyLocalAlive && networkAccumulator >= 0.066) {
@@ -654,18 +693,50 @@ function frame(timestamp) {
 
 function resetGame() {
   if (!currentScene) return;
+  if (currentGame?.studioPlaytest) {
+    gamePaused = false;
+    $('#studioPlaytestPauseButton').textContent = 'Pause';
+    $('#studioPlaytestStatus').textContent = 'Playtest restarted';
+  }
   if (currentGame?.mode === 'sky-islands' && multiplayerRoomCode && !skyLocalAlive) {
     showToast('You are out of this round. You cannot respawn until a new round starts.');
     return;
   }
   currentPlayer = createPlayer(currentScene, currentSpawnIndex);
   currentPlayer.avatar = { ...avatarSelections };
+  scriptPlaytestOutput = [];
+  scriptRuntime = new PortalScriptRuntime(currentScene, {
+    onLog: (message, isError) => {
+      if (currentGame?.studioPlaytest) {
+        scriptPlaytestOutput.push((isError ? 'ERROR: ' : '') + message);
+        scriptPlaytestOutput = scriptPlaytestOutput.slice(-5);
+        const output = $('#studioPlaytestStatus');
+        if (output) output.textContent = scriptPlaytestOutput.join(' · ');
+      }
+      if (isError) showToast(message);
+    }
+  });
   renderer?.resetCamera();
   input.moveX = input.moveZ = input.lookX = input.lookY = 0; input.jump = false;
   joystickMoveX = joystickMoveZ = 0; touchJumpPressed = false;
   keys.clear();
   hideMessage();
   showToast('World restarted.');
+}
+
+
+function toggleStudioPlaytestPause() {
+  if (!currentGame?.studioPlaytest) return;
+  gamePaused = !gamePaused;
+  const button = $('#studioPlaytestPauseButton');
+  if (button) button.textContent = gamePaused ? 'Resume' : 'Pause';
+  const status = $('#studioPlaytestStatus');
+  if (status) status.textContent = gamePaused ? 'Playtest paused' : 'Playtest running';
+  input.moveX = input.moveZ = input.lookX = input.lookY = 0;
+  input.jump = false;
+  joystickMoveX = joystickMoveZ = 0;
+  touchJumpPressed = false;
+  keys.clear();
 }
 
 function openAvatarPage() {
@@ -2034,6 +2105,10 @@ function wireInstall() {
   }
 }
 
+$('#studioPlaytestPauseButton')?.addEventListener('click', toggleStudioPlaytestPause);
+$('#studioPlaytestRestartButton')?.addEventListener('click', () => { if (currentGame?.studioPlaytest) resetGame(); });
+$('#studioPlaytestStopButton')?.addEventListener('click', () => { if (currentGame?.studioPlaytest) leaveGame(); });
+
 wireNavigation();
 wireAccount();
 wirePlayerButtons();
@@ -2043,7 +2118,7 @@ wireFriends();
 wireSocial();
 wireInstall();
 studioEditor = initPortalStudio({
-  onPlaytest: (scene, title) => startGame(scene, title, 'Your Studio project'),
+  onPlaytest: (scene, title) => startGame(scene, title, 'Your Studio project', '', '', { studioPlaytest: true }),
   onRequestPublish: async (scene, title, description) => {
     await accountRestorePromise;
     if (!portalAccountToken) {

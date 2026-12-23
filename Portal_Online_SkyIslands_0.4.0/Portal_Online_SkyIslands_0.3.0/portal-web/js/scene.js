@@ -1,3 +1,5 @@
+import { validatePortalScript } from './script-runtime.js';
+
 const MAX_ENTITIES = 20000;
 const MAX_TERRAIN_CELLS = 256 * 256;
 
@@ -52,7 +54,7 @@ export function parseScene(text) {
   };
   if (take('scene header') !== 'CODEPILOT_SCENE') throw new Error('This is not a Portal-compatible .cpworld scene.');
   const version = Number(take('scene version'));
-  if (![1, 2, 3].includes(version)) throw new Error(`Unsupported scene version ${version}.`);
+  if (![1, 2, 3, 4].includes(version)) throw new Error(`Unsupported scene version ${version}.`);
   const count = Number(take('entity count'));
   if (!Number.isInteger(count) || count < 0 || count > MAX_ENTITIES) throw new Error('Scene contains an invalid or excessively large object count.');
   const entities = [];
@@ -65,15 +67,21 @@ export function parseScene(text) {
     const shape = version >= 3 ? take('object shape') : 'block';
     const color = version >= 3 ? take('object colour') : 'auto';
     const material = version >= 3 ? take('object material') : 'plastic';
+    const parentId = version >= 4 ? Number(take('object parent folder')) : 0;
+    const scriptSource = version >= 4 ? take('object script source') : '';
     if (!Number.isSafeInteger(id) || id <= 0 || (active !== 0 && active !== 1) || !name) throw new Error(`Object ${n + 1} has invalid data.`);
     if (values.slice(6).some((v) => Math.abs(v) < 0.0001)) throw new Error(`Object "${name}" has a zero or invalid scale.`);
+    if (!Number.isSafeInteger(parentId) || parentId < 0 || typeof scriptSource !== 'string'
+      || scriptSource.length > 4000 || !validatePortalScript(scriptSource)) {
+      throw new Error(`Object "${name}" has an invalid folder or script setting.`);
+    }
     if (!['block', 'sphere', 'cylinder', 'wedge'].includes(shape)
       || !(color === 'auto' || /^#[0-9a-f]{6}$/i.test(color))
       || !['plastic', 'smoothplastic', 'metal', 'neon'].includes(material)) {
       throw new Error(`Object "${name}" has an unsupported appearance setting.`);
     }
     entities.push({
-      id, active: active === 1, name, shape, color: color.toLowerCase(), material,
+      id, active: active === 1, name, shape, color: color.toLowerCase(), material, parentId, scriptSource,
       position: values.slice(0, 3), rotation: values.slice(3, 6), scale: values.slice(6, 9)
     });
   }
@@ -94,8 +102,46 @@ export function parseScene(text) {
     terrain.heights = [];
     for (let n = 0; n < width * depth; n++) terrain.heights.push(finiteNumber(take('terrain heightmap'), 'terrain height'));
   }
+  const folders = [];
+  if (version >= 4) {
+    if (take('terrain colour marker') !== 'TERRAIN_COLOR') throw new Error('Scene terrain colour section is missing.');
+    terrain.color = take('terrain colour');
+    if (!/^#[0-9a-f]{6}$/i.test(terrain.color)) throw new Error('Scene terrain colour is invalid.');
+    if (take('folder marker') !== 'FOLDERS') throw new Error('Scene folder section is missing.');
+    const folderCount = Number(take('folder count'));
+    if (!Number.isInteger(folderCount) || folderCount < 0 || folderCount > 5000) throw new Error('Scene contains an invalid folder count.');
+    const folderIds = new Set();
+    for (let n = 0; n < folderCount; n++) {
+      const id = Number(take('folder ID'));
+      const parentId = Number(take('folder parent ID'));
+      const name = take('folder name');
+      if (!Number.isSafeInteger(id) || id <= 0 || folderIds.has(id) || !Number.isSafeInteger(parentId) || parentId < 0
+        || !name || name.length > 60) throw new Error('Folder ' + (n + 1) + ' has invalid data.');
+      folderIds.add(id);
+      folders.push({ id, parentId, name });
+    }
+    const folderById = new Map(folders.map((folder) => [folder.id, folder]));
+    for (const folder of folders) {
+      if (folder.parentId && !folderById.has(folder.parentId)) throw new Error('Folder ' + folder.name + ' has a missing parent.');
+      const visited = new Set([folder.id]);
+      let parent = folder.parentId;
+      let depth = 0;
+      while (parent) {
+        if (visited.has(parent)) throw new Error('Scene folder hierarchy contains a cycle.');
+        if (++depth >= 32) throw new Error('Scene folder nesting cannot exceed 32 levels.');
+        visited.add(parent);
+        parent = folderById.get(parent)?.parentId || 0;
+      }
+    }
+    for (const entity of entities) {
+      if (entity.parentId && !folderById.has(entity.parentId)) throw new Error('Object ' + entity.name + ' belongs to a missing folder.');
+    }
+  } else {
+    terrain.color = '#4f956b';
+    for (const entity of entities) { entity.parentId = 0; entity.scriptSource = ''; }
+  }
   if (i !== t.length) throw new Error('Scene contains unexpected trailing data.');
-  return { version, entities, terrain };
+  return { version, entities, terrain, folders };
 }
 
 export function makeDemoScene() {

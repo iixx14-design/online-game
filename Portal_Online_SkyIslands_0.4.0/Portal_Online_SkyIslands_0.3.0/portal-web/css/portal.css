@@ -1304,3 +1304,50 @@ code { color:#c8baff; }
 @media (max-width:1350px) {
   .studio-transform-tools .studio-ribbon-button { min-width:48px; }
 }
+
+
+/* Portal Studio: hierarchy, terrain tools and PortalScript editing */
+.studio-explorer-actions { grid-template-columns:repeat(2,minmax(0,1fr)); }
+.studio-tree-folder[hidden],.studio-tree-item[hidden] { display:none!important; }
+.studio-tree-folder-row { display:flex;align-items:center;min-height:27px;gap:2px; }
+.studio-tree-expander { width:20px!important;min-width:20px!important;min-height:25px!important;display:grid;place-items:center;padding:0!important;border:0!important;background:transparent!important;color:#9da8bb!important;font-size:12px!important; }
+.studio-tree-item { min-width:0;flex:1;display:flex;align-items:center;gap:7px;min-height:27px;padding:4px 6px;border:1px solid transparent;border-radius:3px;background:transparent;color:#c1c9d5;text-align:left;font-size:9px;cursor:pointer; }
+.studio-tree-item::before { display:none!important;content:none!important; }
+.studio-tree-item:hover,.studio-tree-expander:hover { background:#2c323d!important; }
+.studio-tree-item.selected { border-color:rgba(151,133,255,.42);background:rgba(126,107,223,.2);color:#fff; }
+.studio-tree-item>span { overflow:hidden;text-overflow:ellipsis;white-space:nowrap; }
+.studio-tree-icon { width:14px;flex:none;color:#a998ff;font-size:11px; }
+.studio-tree-folder-label .studio-tree-icon { color:#e7bc70; }
+.studio-tree-children { min-width:0; }
+.studio-inspector-form textarea#studioObjectScript { width:100%;min-width:0;min-height:150px;resize:vertical;padding:9px;border:1px solid #414957;border-radius:5px;outline:none;background:#111720;color:#d9e3f3;font:10px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace;tab-size:2;white-space:pre; }
+.studio-inspector-form textarea#studioObjectScript:focus { border-color:#8f81df;box-shadow:0 0 0 2px rgba(143,129,223,.14); }
+.studio-script-hint { margin:0 0 7px;color:#929cac;font-size:8px;line-height:1.45; }
+.studio-script-actions { display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:7px; }
+.studio-script-actions button { min-height:28px;border:1px solid #414956;border-radius:4px;background:#292e37;color:#d0d7e2;font-size:9px;font-weight:750;cursor:pointer; }
+.studio-script-actions button:last-child { border-color:#7166bc;background:rgba(126,107,223,.2);color:#f3efff; }
+.studio-script-status { min-height:16px;margin:6px 0 0;color:#a9b5c8;font-size:8px;line-height:1.45;overflow-wrap:anywhere; }
+.studio-ribbon-panel[data-studio-ribbon-panel="terrain"] { overflow-x:auto; }
+.studio-terrain-enable-group { min-width:120px; }
+.studio-terrain-tools { gap:2px; }
+.studio-terrain-tools .studio-ribbon-button { min-width:51px; }
+.studio-terrain-settings { min-width:170px;gap:7px; }
+.studio-terrain-slider { display:grid;gap:4px; }
+.studio-terrain-slider label { display:flex;justify-content:space-between;gap:9px;color:#b8c2d0;font-size:8px;font-weight:750; }
+.studio-terrain-slider output { color:#ded6ff;font-variant-numeric:tabular-nums; }
+.studio-terrain-slider input { width:150px;accent-color:#9c8bf4; }
+.studio-terrain-colour-label { display:grid;gap:6px;color:#b8c2d0;font-size:8px;font-weight:800; }
+.studio-terrain-colour-label input { width:66px;height:34px;padding:2px;border:1px solid #4b5360;border-radius:5px;background:#20242b;cursor:pointer; }
+.studio-ribbon-button.is-pressed[data-studio-terrain-tool] { border-color:#9889f0;background:rgba(143,129,223,.26);box-shadow:inset 0 -2px 0 #a99cff; }
+.studio-canvas.is-terrain-mode { cursor:crosshair; }
+.studio-playtest-bar { position:absolute;z-index:20;top:66px;left:50%;transform:translateX(-50%);width:min(720px,calc(100% - 24px));display:flex;align-items:center;gap:12px;padding:9px 12px;border:1px solid rgba(126,221,167,.38);border-radius:11px;background:rgba(17,29,30,.94);color:#e8f4ec;box-shadow:0 10px 32px rgba(0,0,0,.32);backdrop-filter:blur(10px); }
+.studio-playtest-bar[hidden] { display:none!important; }
+.studio-playtest-indicator { flex:none;color:#8ce5b2;font-size:9px;font-weight:950;letter-spacing:.1em; }
+#studioPlaytestStatus { flex:1;min-width:0;color:#afc3b9;font-size:9px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap; }
+.studio-playtest-bar>div { display:flex;gap:5px; }
+.studio-playtest-bar button { min-height:29px;padding:0 9px;border:1px solid rgba(220,240,226,.2);border-radius:6px;background:#293b33;color:#edf8f0;font-size:9px;font-weight:800;cursor:pointer; }
+.studio-playtest-bar button:last-child { border-color:rgba(251,153,167,.35);background:rgba(145,48,68,.4);color:#ffd9df; }
+@media (max-width:680px) {
+  .studio-playtest-bar { top:58px;flex-wrap:wrap;justify-content:center;gap:7px; }
+  #studioPlaytestStatus { flex-basis:100%;text-align:center; }
+  .studio-terrain-slider input { width:120px; }
+}

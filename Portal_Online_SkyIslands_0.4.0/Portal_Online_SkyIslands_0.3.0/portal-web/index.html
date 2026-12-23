@@ -171,6 +171,7 @@
       <nav class="studio-ribbon-tabs" role="tablist" aria-label="Studio ribbon">
         <button type="button" class="studio-ribbon-tab is-active" data-studio-ribbon-tab="home" role="tab" aria-selected="true">Home</button>
         <button type="button" class="studio-ribbon-tab" data-studio-ribbon-tab="model" role="tab" aria-selected="false">Model</button>
+        <button type="button" class="studio-ribbon-tab" data-studio-ribbon-tab="terrain" role="tab" aria-selected="false">Terrain</button>
         <button type="button" class="studio-ribbon-tab" data-studio-ribbon-tab="test" role="tab" aria-selected="false">Test</button>
         <button type="button" class="studio-ribbon-tab" data-studio-ribbon-tab="view" role="tab" aria-selected="false">View</button>
       </nav>
@@ -241,6 +242,43 @@
               </label>
             </div>
             <span class="studio-ribbon-group-label">Snap to grid</span>
+          </div>
+        </div>
+
+        <div class="studio-ribbon-panel" data-studio-ribbon-panel="terrain" role="tabpanel" hidden>
+          <div class="studio-ribbon-group studio-terrain-enable-group">
+            <div class="studio-ribbon-actions">
+              <button class="studio-ribbon-button" id="studioTerrainEnableButton" type="button"><span>▰</span><small>Enable terrain</small></button>
+              <button class="studio-ribbon-button" id="studioTerrainStopButton" type="button"><span>↖</span><small>Selection mode</small></button>
+            </div>
+            <span class="studio-ribbon-group-label" id="studioTerrainModeLabel">Selection mode</span>
+          </div>
+          <div class="studio-ribbon-group">
+            <div class="studio-ribbon-actions studio-terrain-tools">
+              <button class="studio-ribbon-button" data-studio-terrain-tool="raise" type="button" aria-pressed="false"><span>＋</span><small>Raise</small></button>
+              <button class="studio-ribbon-button" data-studio-terrain-tool="lower" type="button" aria-pressed="false"><span>−</span><small>Lower</small></button>
+              <button class="studio-ribbon-button" data-studio-terrain-tool="smooth" type="button" aria-pressed="false"><span>≈</span><small>Smooth</small></button>
+              <button class="studio-ribbon-button" data-studio-terrain-tool="flatten" type="button" aria-pressed="false"><span>▱</span><small>Flatten</small></button>
+            </div>
+            <span class="studio-ribbon-group-label">Sculpt</span>
+          </div>
+          <div class="studio-ribbon-group studio-terrain-settings">
+            <div class="studio-terrain-slider">
+              <label for="studioTerrainRadius">Brush radius <output id="studioTerrainRadiusValue">4</output></label>
+              <input id="studioTerrainRadius" type="range" min="1" max="24" step="1" value="4">
+            </div>
+            <div class="studio-terrain-slider">
+              <label for="studioTerrainStrength">Strength <output id="studioTerrainStrengthValue">0.8</output></label>
+              <input id="studioTerrainStrength" type="range" min="0.1" max="3" step="0.1" value="0.8">
+            </div>
+            <span class="studio-ribbon-group-label">Brush</span>
+          </div>
+          <div class="studio-ribbon-group studio-terrain-paint">
+            <div class="studio-ribbon-actions">
+              <label class="studio-terrain-colour-label">Terrain colour<input id="studioTerrainColor" type="color" value="#4f956b"></label>
+              <button class="studio-ribbon-button" data-studio-terrain-tool="paint" type="button" aria-pressed="false"><span>▧</span><small>Paint</small></button>
+            </div>
+            <span class="studio-ribbon-group-label">Paint</span>
           </div>
         </div>
 
@@ -334,8 +372,11 @@
             </label>
             <div class="studio-hierarchy" id="studioHierarchy" role="listbox" aria-label="World objects"></div>
             <div class="studio-explorer-actions">
-              <button type="button" id="studioRenameSelectedButton">Rename</button>
-              <button type="button" id="studioDeleteSelectedButton">Delete</button>
+              <button type="button" id="studioNewFolderButton">+ Folder</button>
+              <button type="button" id="studioRenameFolderButton">Rename folder</button>
+              <button type="button" id="studioDeleteFolderButton">Delete folder</button>
+              <button type="button" id="studioRenameSelectedButton">Rename part</button>
+              <button type="button" id="studioDeleteSelectedButton">Delete part</button>
             </div>
           </aside>
 
@@ -345,6 +386,11 @@
             <form id="studioInspectorForm" class="studio-inspector-form" hidden>
               <label>Object name<input id="studioObjectName" maxlength="80" autocomplete="off"></label>
               <label class="studio-active-toggle"><input id="studioObjectActive" type="checkbox"> Visible in game</label>
+              <label>Folder
+                <select id="studioObjectFolder">
+                  <option value="0">Workspace (root)</option>
+                </select>
+              </label>
               <fieldset>
                 <legend>Appearance</legend>
                 <label>Shape
@@ -391,6 +437,16 @@
                   <label>Z<input type="number" min="0.05" step="0.1" data-transform="scale.2"></label>
                 </div>
               </fieldset>
+              <fieldset class="studio-script-fieldset">
+                <legend>PortalScript</legend>
+                <p class="studio-script-hint">Runs on this object in Playtest. Use onStart and onUpdate blocks.</p>
+                <textarea id="studioObjectScript" rows="8" maxlength="4000" spellcheck="false" placeholder="onStart {&#10;  log(&quot;Hello Portal!&quot;);&#10;  setColor(&quot;#f4b942&quot;);&#10;}&#10;&#10;onUpdate {&#10;  spin(0, 35, 0);&#10;}"></textarea>
+                <div class="studio-script-actions">
+                  <button type="button" id="studioScriptExampleButton">Load example</button>
+                  <button type="button" id="studioApplyScriptButton">Apply script</button>
+                </div>
+                <p id="studioScriptStatus" class="studio-script-status" role="status">No script attached yet.</p>
+              </fieldset>
             </form>
             <p class="studio-inspector-note">Changes are reflected in the viewport. Save your draft to keep a local copy.</p>
           </section>
@@ -403,7 +459,7 @@
         <span class="studio-statusbar-hint">Ctrl/⌘ Z Undo · Ctrl/⌘ Y Redo · Ctrl/⌘ S Save</span>
       </footer>
       <section class="studio-next-step">
-        <div><p class="eyebrow">IN DEVELOPMENT</p><h2>Studio scripting</h2><p>The viewport now supports direct object selection and Move / Rotate / Scale handles. Script editing and runtime, terrain sculpting, cloud sync and the separate native Windows app remain future milestones.</p></div>
+        <div><p class="eyebrow">NEXT MILESTONES</p><h2>Growing Portal Studio</h2><p>Explorer folders and terrain sculpting are available. PortalScript runs inside the browser game simulation and Studio playtests; server-authoritative multiplayer scripting, cloud project sync, advanced terrain painting and the separate native Windows app are still future milestones.</p></div>
       </section>
     </section>
   </main>
@@ -500,6 +556,15 @@
       </div>
       <div class="player-toolbar-actions">
         <button class="icon-button" id="fullscreenButton" type="button" title="Fullscreen" aria-label="Enter fullscreen">⛶</button>
+      </div>
+    </div>
+    <div id="studioPlaytestBar" class="studio-playtest-bar" hidden>
+      <span class="studio-playtest-indicator">STUDIO PLAYTEST</span>
+      <span id="studioPlaytestStatus">Running your local project</span>
+      <div>
+        <button type="button" id="studioPlaytestPauseButton">Pause</button>
+        <button type="button" id="studioPlaytestRestartButton">Restart</button>
+        <button type="button" id="studioPlaytestStopButton">Stop test</button>
       </div>
     </div>
     <section class="game-stage" id="gameStage" aria-label="Game viewport">

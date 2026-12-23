@@ -1,3 +1,4 @@
+import { validatePortalScript } from '../portal-web/js/script-runtime.js';
 import { createHash, randomBytes, scrypt as scryptCallback, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 import { readFile } from 'node:fs/promises';
@@ -247,7 +248,7 @@ async function ensurePortalStoreAccount(db) {
 
 export function validatePublishProject(project) {
   if (!project || typeof project !== 'object' || Array.isArray(project)) return false;
-  if (![1, 2, 3].includes(project.version)) return false;
+  if (![1, 2, 3, 4].includes(project.version)) return false;
   if (!Array.isArray(project.entities) || project.entities.length > 20000) return false;
   const ids = new Set();
   for (const entity of project.entities) {
@@ -265,6 +266,10 @@ export function validatePublishProject(project) {
       if (!(entity.color === 'auto' || (typeof entity.color === 'string' && /^#[0-9a-f]{6}$/i.test(entity.color)))) return false;
       if (!['plastic', 'smoothplastic', 'metal', 'neon'].includes(entity.material)) return false;
     }
+    if (project.version >= 4) {
+      if (!Number.isSafeInteger(entity.parentId) || entity.parentId < 0) return false;
+      if (typeof entity.scriptSource !== 'string' || entity.scriptSource.length > 4000 || !validatePortalScript(entity.scriptSource)) return false;
+    }
   }
   if (project.version >= 2) {
     const t = project.terrain;
@@ -274,6 +279,29 @@ export function validatePublishProject(project) {
       || !Number.isFinite(cellSize) || cellSize <= 0.01 || cellSize > 1000) return false;
     if (typeof t.enabled !== 'boolean' || !Array.isArray(t.heights) || t.heights.length !== width * depth
       || !t.heights.every((value) => typeof value === 'number' && Number.isFinite(value))) return false;
+  }
+  if (project.version >= 4) {
+    if (!Array.isArray(project.folders) || project.folders.length > 5000) return false;
+    const folders = new Map();
+    for (const folder of project.folders) {
+      if (!folder || !Number.isSafeInteger(folder.id) || folder.id <= 0 || folders.has(folder.id)
+        || !Number.isSafeInteger(folder.parentId) || folder.parentId < 0
+        || typeof folder.name !== 'string' || !folder.name.trim() || folder.name.length > 60) return false;
+      folders.set(folder.id, folder);
+    }
+    for (const folder of folders.values()) {
+      if (folder.parentId && !folders.has(folder.parentId)) return false;
+      const visited = new Set([folder.id]);
+      let parentId = folder.parentId;
+      let depth = 0;
+      while (parentId) {
+        if (visited.has(parentId) || ++depth >= 32) return false;
+        visited.add(parentId);
+        parentId = folders.get(parentId)?.parentId || 0;
+      }
+    }
+    if (project.entities.some((entity) => entity.parentId && !folders.has(entity.parentId))) return false;
+    if (typeof project.terrain?.color !== 'string' || !/^#[0-9a-f]{6}$/i.test(project.terrain.color)) return false;
   }
   return true;
 }
