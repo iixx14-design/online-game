@@ -102,6 +102,7 @@ export function initPortalStudio({ onPlaytest = () => {}, onRequestPublish = asy
   if (!root) return { setVisible() {} };
   const canvas = root.querySelector('#studioCanvas');
   const capturedCursor = root.querySelector('#studioCapturedCursor');
+  const gizmo = root.querySelector('#studioGizmo');
   const hierarchy = root.querySelector('#studioHierarchy');
   const inspector = root.querySelector('#studioInspectorForm');
   const noSelection = root.querySelector('#studioNoSelection');
@@ -140,6 +141,9 @@ export function initPortalStudio({ onPlaytest = () => {}, onRequestPublish = asy
   let historyIndex = -1;
   let applyingHistory = false;
   let snapSize = Number(snapField?.value ?? 1);
+  let transformMode = 'move';
+  let gizmoDrag = null;
+  let cameraFocus = null;
 
   function updateHistoryControls() {
     if (undoButton) undoButton.disabled = historyIndex <= 0;
@@ -292,8 +296,250 @@ export function initPortalStudio({ onPlaytest = () => {}, onRequestPublish = asy
     cameraYaw = 0.62;
     cameraPitch = 0.34;
     cameraDistance = 13;
+    cameraFocus = null;
     renderer?.resetCamera();
     setStatus('Viewport camera reset.');
+  }
+
+
+  function normalizeVector(value) {
+    const length = Math.hypot(value[0], value[1], value[2]) || 1;
+    return value.map((part) => part / length);
+  }
+
+  function dotVector(a, b) {
+    return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  }
+
+  function crossVector(a, b) {
+    return [
+      a[1] * b[2] - a[2] * b[1],
+      a[2] * b[0] - a[0] * b[2],
+      a[0] * b[1] - a[1] * b[0]
+    ];
+  }
+
+  function cameraBasis() {
+    if (!renderer?.cameraEye || !renderer?.cameraTarget) return null;
+    const forward = normalizeVector(renderer.cameraTarget.map((value, index) => value - renderer.cameraEye[index]));
+    const right = normalizeVector(crossVector(forward, [0, 1, 0]));
+    const up = normalizeVector(crossVector(right, forward));
+    return { forward, right, up };
+  }
+
+  function projectWorldPoint(point) {
+    const basis = cameraBasis();
+    if (!basis) return null;
+    const width = Math.max(1, canvas.clientWidth);
+    const height = Math.max(1, canvas.clientHeight);
+    const relative = point.map((value, index) => value - renderer.cameraEye[index]);
+    const depth = dotVector(relative, basis.forward);
+    if (depth <= 0.08) return null;
+    const tangent = Math.tan(52 * Math.PI / 360);
+    const aspect = width / height;
+    const ndcX = dotVector(relative, basis.right) / (depth * tangent * aspect);
+    const ndcY = dotVector(relative, basis.up) / (depth * tangent);
+    return { x: (ndcX + 1) * width * 0.5, y: (1 - ndcY) * height * 0.5, depth };
+  }
+
+  function updateGizmo() {
+    if (!gizmo) return;
+    const entity = selectedEntity();
+    if (!visible || !entity || gizmoDrag || document.pointerLockElement === canvas || !renderer?.cameraEye) {
+      gizmo.hidden = true;
+      return;
+    }
+    const center = projectWorldPoint(entity.position);
+    if (!center) {
+      gizmo.hidden = true;
+      return;
+    }
+    const width = Math.max(1, canvas.clientWidth);
+    const height = Math.max(1, canvas.clientHeight);
+    gizmo.hidden = false;
+    gizmo.style.left = canvas.offsetLeft + 'px';
+    gizmo.style.top = canvas.offsetTop + 'px';
+    gizmo.style.width = width + 'px';
+    gizmo.style.height = height + 'px';
+    gizmo.setAttribute('viewBox', '0 0 ' + width + ' ' + height);
+    gizmo.replaceChildren();
+    const ns = 'http://www.w3.org/2000/svg';
+    const colors = ['#ff5b62', '#64e18d', '#5da8ff'];
+    const axes = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+    const add = (tag, attributes) => {
+      const node = document.createElementNS(ns, tag);
+      for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, String(value));
+      gizmo.append(node);
+      return node;
+    };
+    add('circle', { cx: center.x, cy: center.y, r: 5, fill: '#f4f6fb', stroke: '#171b23', 'stroke-width': 2, 'pointer-events': 'none' });
+    if (transformMode === 'rotate') {
+      const rings = [
+        { axis: 0, rx: 46, ry: 18, rotate: -22 },
+        { axis: 1, rx: 18, ry: 46, rotate: 22 },
+        { axis: 2, rx: 35, ry: 35, rotate: 0 }
+      ];
+      for (const ring of rings) {
+        const color = colors[ring.axis];
+        const transform = 'rotate(' + ring.rotate + ' ' + center.x + ' ' + center.y + ')';
+        add('ellipse', { cx: center.x, cy: center.y, rx: ring.rx, ry: ring.ry, fill: 'none', stroke: color, 'stroke-width': 2.5, transform, 'pointer-events': 'none' });
+        const hit = add('ellipse', {
+          cx: center.x, cy: center.y, rx: ring.rx, ry: ring.ry,
+          fill: 'none', stroke: 'transparent', 'stroke-width': 14, transform,
+          'pointer-events': 'stroke', 'data-gizmo-axis': ring.axis,
+          'data-gizmo-mode': 'rotate', tabindex: 0
+        });
+        hit.style.cursor = 'grab';
+      }
+      return;
+    }
+    for (let axis = 0; axis < 3; axis++) {
+      const endpoint = projectWorldPoint(entity.position.map((value, index) => value + axes[axis][index] * 3.2));
+      if (!endpoint) continue;
+      const dx = endpoint.x - center.x;
+      const dy = endpoint.y - center.y;
+      const length = Math.hypot(dx, dy);
+      if (length < 7) continue;
+      const color = colors[axis];
+      add('line', { x1: center.x, y1: center.y, x2: endpoint.x, y2: endpoint.y, stroke: color, 'stroke-width': 3, 'stroke-linecap': 'round', 'pointer-events': 'none' });
+      if (transformMode === 'move') {
+        add('circle', { cx: endpoint.x, cy: endpoint.y, r: 5, fill: color, stroke: '#111722', 'stroke-width': 1.5, 'pointer-events': 'none' });
+      } else {
+        add('rect', { x: endpoint.x - 5, y: endpoint.y - 5, width: 10, height: 10, fill: color, stroke: '#111722', 'stroke-width': 1.5, 'pointer-events': 'none' });
+      }
+      const hit = add('line', {
+        x1: center.x, y1: center.y, x2: endpoint.x, y2: endpoint.y,
+        stroke: 'transparent', 'stroke-width': 16, 'stroke-linecap': 'round',
+        'pointer-events': 'stroke', 'data-gizmo-axis': axis,
+        'data-gizmo-mode': transformMode, tabindex: 0
+      });
+      hit.style.cursor = transformMode === 'move' ? 'grab' : 'nwse-resize';
+    }
+  }
+
+  function setTransformMode(mode) {
+    if (!['move', 'rotate', 'scale'].includes(mode)) return;
+    transformMode = mode;
+    root.querySelectorAll('[data-studio-tool-mode]').forEach((button) => {
+      const active = button.dataset.studioToolMode === mode;
+      button.classList.toggle('is-pressed', active);
+      button.setAttribute('aria-pressed', String(active));
+    });
+    updateGizmo();
+    setStatus(mode[0].toUpperCase() + mode.slice(1) + ' tool selected · ' + ({ move: 'W', rotate: 'E', scale: 'R' })[mode] + ' key.');
+  }
+
+  function raycastEntity(clientX, clientY) {
+    const basis = cameraBasis();
+    if (!basis) return null;
+    const rect = canvas.getBoundingClientRect();
+    const width = Math.max(1, rect.width);
+    const height = Math.max(1, rect.height);
+    const px = clientX - rect.left;
+    const py = clientY - rect.top;
+    const tangent = Math.tan(52 * Math.PI / 360);
+    const ndcX = (px / width) * 2 - 1;
+    const ndcY = 1 - (py / height) * 2;
+    const direction = normalizeVector([
+      basis.forward[0] + basis.right[0] * ndcX * tangent * width / height + basis.up[0] * ndcY * tangent,
+      basis.forward[1] + basis.right[1] * ndcX * tangent * width / height + basis.up[1] * ndcY * tangent,
+      basis.forward[2] + basis.right[2] * ndcX * tangent * width / height + basis.up[2] * ndcY * tangent
+    ]);
+    let nearest = Infinity;
+    let picked = null;
+    for (const entity of scene.entities) {
+      if (!entity.active || /^Spawn(?:\\s+\\d+)?$/i.test(entity.name) || entity.name.startsWith('Player ')) continue;
+      const offset = entity.position.map((value, index) => value - renderer.cameraEye[index]);
+      const along = dotVector(offset, direction);
+      if (along <= 0) continue;
+      const radius = Math.max(0.08, Math.hypot(...entity.scale) * 0.52);
+      const perpendicularSq = dotVector(offset, offset) - along * along;
+      if (perpendicularSq > radius * radius) continue;
+      const hitDistance = along - Math.sqrt(Math.max(0, radius * radius - perpendicularSq));
+      if (hitDistance > 0 && hitDistance < nearest) {
+        nearest = hitDistance;
+        picked = entity;
+      }
+    }
+    return picked;
+  }
+
+  function focusSelected() {
+    const entity = selectedEntity();
+    if (!entity) {
+      setStatus('Select an object before focusing the camera.', true);
+      return;
+    }
+    cameraFocus = [...entity.position];
+    cameraDistance = Math.max(5, Math.min(16, Math.max(...entity.scale) * 2.1 + 3));
+    setStatus('Focused camera on ' + entity.name + '.');
+  }
+
+  function beginGizmoDrag(event) {
+    const handle = event.target.closest?.('[data-gizmo-axis]');
+    if (!handle || !selectedEntity()) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const axis = Number(handle.dataset.gizmoAxis);
+    const mode = handle.dataset.gizmoMode;
+    const entity = selectedEntity();
+    const center = projectWorldPoint(entity.position);
+    if (!center) return;
+    const axes = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+    const endpoint = projectWorldPoint(entity.position.map((value, index) => value + axes[axis][index] * 3.2));
+    const dx = endpoint ? endpoint.x - center.x : 0;
+    const dy = endpoint ? endpoint.y - center.y : 0;
+    const projectedLength = Math.hypot(dx, dy);
+    const rect = canvas.getBoundingClientRect();
+    gizmoDrag = {
+      pointerId: event.pointerId, axis, mode, center,
+      startX: event.clientX, startY: event.clientY,
+      startAngle: Math.atan2(event.clientY - (rect.top + center.y), event.clientX - (rect.left + center.x)),
+      screenDirection: projectedLength > 1 ? [dx / projectedLength, dy / projectedLength] : [1, 0],
+      pixelsPerStud: Math.max(4, projectedLength / 3.2),
+      startPosition: [...entity.position],
+      startRotation: [...entity.rotation],
+      startScale: [...entity.scale]
+    };
+    try { gizmo.setPointerCapture(event.pointerId); } catch {}
+  }
+
+  function moveGizmoDrag(event) {
+    if (!gizmoDrag || event.pointerId !== gizmoDrag.pointerId) return;
+    event.preventDefault();
+    const drag = gizmoDrag;
+    const entity = selectedEntity();
+    if (!entity) return;
+    if (drag.mode === 'rotate') {
+      const rect = canvas.getBoundingClientRect();
+      const angle = Math.atan2(event.clientY - (rect.top + drag.center.y), event.clientX - (rect.left + drag.center.x));
+      let delta = angle - drag.startAngle;
+      while (delta > Math.PI) delta -= Math.PI * 2;
+      while (delta < -Math.PI) delta += Math.PI * 2;
+      entity.rotation[drag.axis] = drag.startRotation[drag.axis] + delta;
+    } else {
+      const deltaX = event.clientX - drag.startX;
+      const deltaY = event.clientY - drag.startY;
+      const worldDelta = (deltaX * drag.screenDirection[0] + deltaY * drag.screenDirection[1]) / drag.pixelsPerStud;
+      if (drag.mode === 'move') {
+        let next = drag.startPosition[drag.axis] + worldDelta;
+        if (snapSize > 0) next = Math.round(next / snapSize) * snapSize;
+        entity.position[drag.axis] = next;
+      } else {
+        let next = drag.startScale[drag.axis] + worldDelta;
+        if (snapSize > 0) next = drag.startScale[drag.axis] + Math.round(worldDelta / snapSize) * snapSize;
+        entity.scale[drag.axis] = Math.max(0.05, Math.min(1000, next));
+      }
+    }
+    refreshInspector();
+  }
+
+  function finishGizmoDrag(event) {
+    if (!gizmoDrag || (event && event.pointerId !== gizmoDrag.pointerId)) return;
+    const mode = gizmoDrag.mode;
+    gizmoDrag = null;
+    markDirty(mode[0].toUpperCase() + mode.slice(1) + ' transform applied.');
+    refreshHierarchy();
   }
 
   function rotateSelected(degrees) {
@@ -420,13 +666,13 @@ export function initPortalStudio({ onPlaytest = () => {}, onRequestPublish = asy
     try {
       if (!renderer) renderer = new PortalRenderer(canvas);
       renderer.render(scene, {
-        position: [0, 0, 0],
+        position: cameraFocus || [0, 0, 0],
         yaw: -cameraYaw,
         pitch: cameraPitch,
         facingYaw: 0,
         grounded: true
       }, dt, [], {
-        targetHeight: 0.8,
+        targetHeight: cameraFocus ? 0 : 0.8,
         cameraDistance,
         fieldOfView: 52,
         smoothTime: 0.12,
@@ -438,6 +684,7 @@ export function initPortalStudio({ onPlaytest = () => {}, onRequestPublish = asy
       visible = false;
       return;
     }
+    updateGizmo();
     frameId = window.requestAnimationFrame(renderFrame);
   }
 
@@ -665,9 +912,11 @@ export function initPortalStudio({ onPlaytest = () => {}, onRequestPublish = asy
     const locked = document.pointerLockElement === canvas;
     updateMouseLockButton(locked);
     if (locked) {
+      if (gizmo) gizmo.hidden = true;
       setCapturedCursorPosition(canvas.clientWidth / 2, canvas.clientHeight / 2);
       setStatus('Mouse captured · visible cursor follows movement · press Esc to release.');
     } else if (visible && mouseLockButton) {
+      updateGizmo();
       setStatus('Mouse released. Click Lock mouse to capture it again.');
     }
   });
@@ -676,9 +925,17 @@ export function initPortalStudio({ onPlaytest = () => {}, onRequestPublish = asy
     if (visible) setStatus('Mouse capture was blocked by the browser.', true);
   });
 
+  canvas.addEventListener('contextmenu', (event) => event.preventDefault());
   canvas.addEventListener('pointerdown', (event) => {
     if (document.pointerLockElement === canvas) return;
-    if (event.button !== 0) return;
+    if (event.button === 0 && !event.altKey) {
+      const picked = raycastEntity(event.clientX, event.clientY);
+      selectedId = picked?.id ?? null;
+      refreshHierarchy();
+      setStatus(picked ? 'Selected ' + picked.name + '. Press W, E or R to transform it.' : 'Selection cleared.');
+      return;
+    }
+    if (event.button !== 1 && event.button !== 2 && !(event.button === 0 && event.altKey)) return;
     dragPointer = event.pointerId;
     lastPointer = { x: event.clientX, y: event.clientY };
     canvas.setPointerCapture(event.pointerId);
@@ -705,6 +962,14 @@ export function initPortalStudio({ onPlaytest = () => {}, onRequestPublish = asy
     canvas.classList.remove('is-dragging');
   };
   canvas.addEventListener('pointerup', releasePointer);
+  gizmo?.addEventListener('pointerdown', beginGizmoDrag);
+  gizmo?.addEventListener('pointermove', moveGizmoDrag);
+  gizmo?.addEventListener('pointerup', finishGizmoDrag);
+  gizmo?.addEventListener('pointercancel', finishGizmoDrag);
+  gizmo?.addEventListener('lostpointercapture', finishGizmoDrag);
+  root.querySelectorAll('[data-studio-tool-mode]').forEach((button) => {
+    button.addEventListener('click', () => setTransformMode(button.dataset.studioToolMode));
+  });
   canvas.addEventListener('pointercancel', releasePointer);
   canvas.addEventListener('lostpointercapture', releasePointer);
   canvas.addEventListener('wheel', (event) => {
@@ -741,6 +1006,16 @@ export function initPortalStudio({ onPlaytest = () => {}, onRequestPublish = asy
     if (event.key === 'Delete' || event.key === 'Backspace') {
       event.preventDefault();
       deleteSelected();
+      return;
+    }
+    if (key === 'w' || key === 'e' || key === 'r') {
+      event.preventDefault();
+      setTransformMode(key === 'w' ? 'move' : key === 'e' ? 'rotate' : 'scale');
+      return;
+    }
+    if (key === 'f') {
+      event.preventDefault();
+      focusSelected();
       return;
     }
     if (event.key === 'F2') {

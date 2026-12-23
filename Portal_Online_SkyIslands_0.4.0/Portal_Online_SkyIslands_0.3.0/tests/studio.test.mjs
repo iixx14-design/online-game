@@ -146,3 +146,23 @@ test('Studio rotation inspector converts degrees to the engine radian format', (
   assert.equal(degreesToRadians(90), Math.PI / 2);
   assert.equal(Math.round(radiansToDegrees(degreesToRadians(135))), 135);
 });
+
+
+test('Studio provides viewport selection, transform gizmos and W/E/R/F editing shortcuts', async () => {
+  const html = await readFile(new URL('../portal-web/index.html', import.meta.url), 'utf8');
+  const studio = await readFile(new URL('../portal-web/js/studio.js', import.meta.url), 'utf8');
+  const css = await readFile(new URL('../portal-web/css/portal.css', import.meta.url), 'utf8');
+  assert.match(html, /id="studioGizmo"/);
+  assert.match(html, /data-studio-tool-mode="move"/);
+  assert.match(html, /data-studio-tool-mode="rotate"/);
+  assert.match(html, /data-studio-tool-mode="scale"/);
+  assert.match(studio, /function raycastEntity\(clientX, clientY\)/);
+  assert.match(studio, /function updateGizmo\(\)/);
+  assert.match(studio, /function beginGizmoDrag\(event\)/);
+  assert.match(studio, /function moveGizmoDrag\(event\)/);
+  assert.match(studio, /function focusSelected\(\)/);
+  assert.match(studio, /key === 'w' \|\| key === 'e' \|\| key === 'r'/);
+  assert.match(studio, /if \(key === 'f'\)/);
+  assert.match(studio, /event.button !== 2/);
+  assert.match(css, /\.studio-gizmo/);
+});

@@ -205,6 +205,14 @@
 
         <div class="studio-ribbon-panel" data-studio-ribbon-panel="model" role="tabpanel" hidden>
           <div class="studio-ribbon-group">
+            <div class="studio-ribbon-actions studio-transform-tools">
+              <button class="studio-ribbon-button is-pressed" id="studioMoveToolButton" data-studio-tool-mode="move" type="button" aria-pressed="true" title="Move tool (W)"><span>↔</span><small>Move</small></button>
+              <button class="studio-ribbon-button" id="studioRotateToolButton" data-studio-tool-mode="rotate" type="button" aria-pressed="false" title="Rotate tool (E)"><span>⤾</span><small>Rotate</small></button>
+              <button class="studio-ribbon-button" id="studioScaleToolButton" data-studio-tool-mode="scale" type="button" aria-pressed="false" title="Scale tool (R)"><span>⤢</span><small>Scale</small></button>
+            </div>
+            <span class="studio-ribbon-group-label">Tools · W / E / R</span>
+          </div>
+          <div class="studio-ribbon-group">
             <div class="studio-ribbon-actions">
               <button class="studio-ribbon-button" id="studioRotateLeftButton" type="button"><span>↶90°</span><small>Rotate left</small></button>
               <button class="studio-ribbon-button" id="studioRotateRightButton" type="button"><span>↷90°</span><small>Rotate right</small></button>
@@ -294,12 +302,13 @@
           <div class="studio-viewport-topbar">
             <div class="studio-viewport-tab"><span class="studio-viewport-tab-dot"></span><strong>3D View</strong><span>×</span></div>
             <div class="studio-viewport-tools">
-              <span>Capture mouse to orbit freely · Esc releases</span>
+              <span>Left click selects · Right drag orbits · Mouse capture · Esc releases</span>
               <button type="button" id="studioMouseLockButton" aria-pressed="false" title="Capture mouse for Studio camera controls">Lock mouse</button>
               <button type="button" id="studioResetViewQuickButton">Reset</button>
             </div>
           </div>
           <canvas id="studioCanvas" class="studio-canvas" aria-label="Interactive 3D Studio viewport" tabindex="0"></canvas>
+          <svg id="studioGizmo" class="studio-gizmo" aria-label="Selected object transform handles" hidden></svg>
           <div id="studioCapturedCursor" class="studio-captured-cursor" aria-hidden="true" hidden>
             <svg viewBox="0 0 24 30" focusable="false" aria-hidden="true">
               <path d="M2 1.5 2.2 23l5.2-5 4 9 4.1-1.8-4.1-8.8 7.3-.1Z" fill="#fff" stroke="#151820" stroke-width="1.8" stroke-linejoin="round"/>
@@ -363,7 +372,7 @@
         <span class="studio-statusbar-hint">Ctrl/⌘ Z Undo · Ctrl/⌘ Y Redo · Ctrl/⌘ S Save</span>
       </footer>
       <section class="studio-next-step">
-        <div><p class="eyebrow">IN DEVELOPMENT</p><h2>Studio scripting</h2><p>The visual world editor, local playtesting and moderated publishing are available. A script editor and runtime, cloud project sync and the separate native Windows app are still future milestones.</p></div>
+        <div><p class="eyebrow">IN DEVELOPMENT</p><h2>Studio scripting</h2><p>The viewport now supports direct object selection and Move / Rotate / Scale handles. Script editing and runtime, terrain sculpting, cloud sync and the separate native Windows app remain future milestones.</p></div>
       </section>
     </section>
   </main>
