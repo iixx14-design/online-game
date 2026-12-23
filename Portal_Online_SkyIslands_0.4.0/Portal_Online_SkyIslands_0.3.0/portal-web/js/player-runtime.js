@@ -1,7 +1,7 @@
 const RADIUS = 0.35;
 const HALF_HEIGHT = 0.9;
 const GROUND_Y = HALF_HEIGHT;
-const MOVE_SPEED = 7.2;
+const MOVE_SPEED = 5.8;
 const JUMP_SPEED = 8.8;
 const GRAVITY = 18;
 const WORLD_LIMIT = 5000;
@@ -99,8 +99,9 @@ export function stepPlayer(scene, old, input, deltaSeconds) {
   // Movement is always relative to the camera's horizontal facing direction.
   const worldX = mx * cy + mz * sy;
   const worldZ = mx * sy - mz * cy;
-  const totalX = worldX * MOVE_SPEED * dt;
-  const totalZ = worldZ * MOVE_SPEED * dt;
+  const speed = MOVE_SPEED * Math.max(1, Math.min(1.8, Number(input.speedMultiplier) || 1));
+  const totalX = worldX * speed * dt;
+  const totalZ = worldZ * speed * dt;
   if (magnitude > 0.05) {
     const desiredFacing = Math.atan2(worldX, worldZ);
     const turn = Math.atan2(Math.sin(desiredFacing - s.facingYaw), Math.cos(desiredFacing - s.facingYaw));

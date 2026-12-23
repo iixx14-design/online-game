@@ -39,6 +39,7 @@ const gameChatMessages = [];
 let networkAccumulator = 0;
 let currentSpawnIndex = 0;
 let skyGameState = null;
+let portalTagPortalCooldown = 0;
 let skyLocalAlive = true;
 let skyBlocks = 0;
 let animationId = 0;
@@ -697,7 +698,22 @@ function frame(timestamp) {
     - (keys.has('ShiftLeft') || keys.has('ShiftRight') || adminFlyDownPressed ? 1 : 0);
   input.jump = !flying && (keys.has('Space') || touchJumpPressed);
   if (currentGame?.mode === 'sky-islands' && multiplayerRoomCode && !skyLocalAlive) input.jump = false;
-  currentPlayer = stepPlayer(currentScene, currentPlayer, { ...input, fly: flying, flyVertical }, dt);
+  currentPlayer = stepPlayer(currentScene, currentPlayer, { ...input, fly: flying, flyVertical, speedMultiplier: currentGame?.mode === 'portal-tag' ? 1.65 : 1 }, dt);
+  if (currentGame?.mode === 'portal-tag' && currentPlayer && currentScene) {
+    portalTagPortalCooldown = Math.max(0, portalTagPortalCooldown - dt);
+    if (portalTagPortalCooldown <= 0) {
+      const gates = currentScene.entities.filter((entity) => entity.active && /^Portal [AB]$/.test(entity.name));
+      const source = gates.find((gate) => Math.hypot(currentPlayer.position[0] - gate.position[0], currentPlayer.position[2] - gate.position[2]) < 2.15);
+      if (source && gates.length === 2) {
+        const target = gates.find((gate) => gate.id !== source.id);
+        currentPlayer.position = [target.position[0], target.position[1] + .1, target.position[2] + (target.name === 'Portal A' ? 2.5 : -2.5)];
+        currentPlayer.velocity = [0, currentPlayer.velocity[1] || 0, 0];
+        currentPlayer.yaw = target.rotation?.[1] || 0; currentPlayer.facingYaw = currentPlayer.yaw;
+        portalTagPortalCooldown = 1.2;
+        showToast('PORTAL JUMP!');
+      }
+    }
+  }
   scriptRuntime?.step(dt);
   currentPlayer.avatar = { ...avatarSelections };
   networkAccumulator += dt;

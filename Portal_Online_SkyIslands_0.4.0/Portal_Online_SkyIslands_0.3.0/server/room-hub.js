@@ -273,7 +273,11 @@ export class RoomHub {
       const verticalLimit = (authorizedFlight ? 18 : 24) * elapsedSeconds + 0.65;
       const horizontalTravel = distanceXZ(player.state.position, state.position);
       const verticalTravel = Math.abs(player.state.position[1] - state.position[1]);
-      if (horizontalTravel > horizontalLimit || verticalTravel > verticalLimit) return false;
+      const portalA = [-12, 1.6, -12], portalB = [12, 1.6, 12];
+      const nearGate = (position, gate) => distanceXZ(position, gate) < 3.2;
+      const usedPortal = (nearGate(player.state.position, portalA) && nearGate(state.position, portalB))
+        || (nearGate(player.state.position, portalB) && nearGate(state.position, portalA));
+      if (!usedPortal && (horizontalTravel > horizontalLimit || verticalTravel > verticalLimit)) return false;
     }
     state.flying = authorizedFlight;
     player.state = state;

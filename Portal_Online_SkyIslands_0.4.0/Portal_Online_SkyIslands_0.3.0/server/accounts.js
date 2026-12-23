@@ -588,7 +588,7 @@ export async function handleAccountRequest(req, res, pathname) {
     if (deleteGameMatch && req.method === 'POST') {
       const actor = await getAdminActor(db, req);
       if (!actor || actor.role !== 'owner') { send(res, 403, { error: 'Only the Portal owner can delete games.' }); return true; }
-      const body = await readBody(req);
+      const body = await readJson(req);
       const gameId = deleteGameMatch[1];
       if (body.confirmation !== gameId) { send(res, 400, { error: 'Game confirmation did not match.' }); return true; }
       const publishedMatch = gameId.match(/^published_([0-9a-f]{32})$/i);
