@@ -143,7 +143,7 @@ export class RoomHub {
     const room = {
       roomCode, gameId, createdAt: now, isPublic: Boolean(isPublic), chat: [], players: new Map(), nextSpawnIndex: 0,
       sky: gameId === SKY_GAME_ID ? newSkyState(now) : null,
-      tag: gameId === PORTAL_TAG_GAME_ID ? { mode: 'portal-tag', phase: 'waiting', taggedPlayerId: null, taggedPlayerName: null, startedAt: null, endsAt: null, lastTagAt: 0, tagCount: 0 } : null
+      tag: gameId === PORTAL_TAG_GAME_ID ? { mode: 'portal-tag', phase: 'waiting', taggedPlayerId: null, taggedPlayerName: null, startedAt: null, endsAt: null, lastTagAt: 0, tagCount: 0, portalsByPlayer: {}, portalCooldowns: new Map() } : null
     };
     this.rooms.set(roomCode, room);
     const player = this.#newPlayer(socket, rawName, portalAccount);
@@ -288,6 +288,25 @@ export class RoomHub {
     return true;
   }
 
+  placeTagPortal(socket, rawColor) {
+    const context = this.#getMember(socket);
+    if (!context) return false;
+    const { room, player } = context;
+    if (!room.tag || room.tag.phase !== 'active') return this.#error(socket, 'Portals can only be placed during an active Portal Tag round.');
+    const color = rawColor === 'blue' || rawColor === 'orange' ? rawColor : '';
+    if (!color) return this.#error(socket, 'Choose a blue or orange portal.');
+    const now = this.now();
+    if (now - (room.tag.portalCooldowns.get(player.playerId) || 0) < 1200) return this.#error(socket, 'Your portal launcher is recharging.');
+    const [x,y,z] = player.state.position; const yaw = Number(player.state.yaw) || 0;
+    const portal = { x: Math.round((x + Math.sin(yaw) * 3.6) * 10) / 10, y: Math.max(1.6, Math.min(5, y + .7)), z: Math.round((z + Math.cos(yaw) * 3.6) * 10) / 10, yaw };
+    if (Math.abs(portal.x) > 18 || Math.abs(portal.z) > 18) return this.#error(socket, 'Aim at a surface inside the arena.');
+    room.tag.portalsByPlayer[player.playerId] ||= { blue: null, orange: null };
+    room.tag.portalsByPlayer[player.playerId][color] = portal;
+    room.tag.portalCooldowns.set(player.playerId, now);
+    this.#broadcast(room, { type: 'tag_portals', portalsByPlayer: room.tag.portalsByPlayer, placedBy: player.playerId, color, gameState: this.#tagView(room) });
+    return true;
+  }
+
   openNearestCache(socket) {
     const context = this.#getMember(socket);
     if (!context) return false;
@@ -412,6 +431,7 @@ export class RoomHub {
     const leaving = room.players.get(member.playerId);
     room.players.delete(member.playerId);
     if (room.tag?.portalsByPlayer) delete room.tag.portalsByPlayer[member.playerId];
+    if (room.tag?.portalsByPlayer) delete room.tag.portalsByPlayer[member.playerId];
     if (room.players.size === 0) {
       this.rooms.delete(member.roomCode);
       return;
@@ -446,7 +466,7 @@ export class RoomHub {
     if (now >= room.tag.endsAt) { room.tag.phase = 'finished'; this.#broadcast(room, { type: 'tag_finished', taggedPlayerId: room.tag.taggedPlayerId, taggedPlayerName: room.tag.taggedPlayerName, tagCount: room.tag.tagCount, gameState: this.#tagView(room) }); return; }
     this.#broadcast(room, { type: 'tag_timer', gameState: this.#tagView(room) });
   }
-  #tagView(room) { const tag = room.tag; if (!tag) return null; return { mode: tag.mode, phase: tag.phase, taggedPlayerId: tag.taggedPlayerId, taggedPlayerName: tag.taggedPlayerName, remainingSeconds: tag.endsAt ? Math.max(0, Math.ceil((tag.endsAt - this.now()) / 1000)) : TAG_ROUND_MS / 1000, tagCount: tag.tagCount, totalPlayers: room.players.size }; }
+  #tagView(room) { const tag = room.tag; if (!tag) return null; return { mode: tag.mode, phase: tag.phase, taggedPlayerId: tag.taggedPlayerId, taggedPlayerName: tag.taggedPlayerName, remainingSeconds: tag.endsAt ? Math.max(0, Math.ceil((tag.endsAt - this.now()) / 1000)) : TAG_ROUND_MS / 1000, tagCount: tag.tagCount, totalPlayers: room.players.size, portalsByPlayer: tag.portalsByPlayer || {} }; }
   #gameView(room) { return room.tag ? this.#tagView(room) : this.#skyView(room); }
 
   #beginCountdown(room) {

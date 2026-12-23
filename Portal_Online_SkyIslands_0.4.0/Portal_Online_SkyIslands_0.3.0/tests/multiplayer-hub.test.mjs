@@ -250,3 +250,11 @@ test('multiplayer preserves every purchased avatar style from the Portal catalog
   }), true);
   assert.deepEqual(guest.last('player_state').player.state.avatar, avatar);
 });
+
+
+test('Portal Tag allows players to place linked portals', () => {
+  const hub = new RoomHub({ now: () => 100000 }); const a = new FakePeer(), b = new FakePeer();
+  hub.createRoom(a, 'A', 'portal-tag'); hub.joinRoom(b, a.last('room_created').roomCode, 'B', 'portal-tag');
+  hub.placeTagPortal(a, 'blue');
+  assert.ok(a.messages.some(message => message.type === 'tag_portals' && message.portalsByPlayer));
+});

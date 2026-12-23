@@ -40,6 +40,7 @@ let networkAccumulator = 0;
 let currentSpawnIndex = 0;
 let skyGameState = null;
 let portalTagPortalCooldown = 0;
+let portalTagLocalPortals = {};
 let skyLocalAlive = true;
 let skyBlocks = 0;
 let animationId = 0;
@@ -702,15 +703,19 @@ function frame(timestamp) {
   if (currentGame?.mode === 'portal-tag' && currentPlayer && currentScene) {
     portalTagPortalCooldown = Math.max(0, portalTagPortalCooldown - dt);
     if (portalTagPortalCooldown <= 0) {
-      const gates = currentScene.entities.filter((entity) => entity.active && /^Portal [AB]$/.test(entity.name));
-      const source = gates.find((gate) => Math.hypot(currentPlayer.position[0] - gate.position[0], currentPlayer.position[2] - gate.position[2]) < 2.15);
-      if (source && gates.length === 2) {
-        const target = gates.find((gate) => gate.id !== source.id);
-        currentPlayer.position = [target.position[0], target.position[1] + .1, target.position[2] + (target.name === 'Portal A' ? 2.5 : -2.5)];
-        currentPlayer.velocity = [0, currentPlayer.velocity[1] || 0, 0];
-        currentPlayer.yaw = target.rotation?.[1] || 0; currentPlayer.facingYaw = currentPlayer.yaw;
-        portalTagPortalCooldown = 1.2;
-        showToast('PORTAL JUMP!');
+      for (const pair of Object.values(portalTagLocalPortals)) {
+        for (const [sourceKey,targetKey] of [['blue','orange'],['orange','blue']]) {
+          const source=pair?.[sourceKey], target=pair?.[targetKey];
+          if (!source || !target) continue;
+          if (Math.hypot(currentPlayer.position[0]-source.x,currentPlayer.position[2]-source.z)<1.35 && Math.abs(currentPlayer.position[1]-source.y)<2.1) {
+            const outX=Math.sin(target.yaw), outZ=Math.cos(target.yaw);
+            currentPlayer.position=[target.x+outX*2.1,target.y-.7,target.z+outZ*2.1];
+            currentPlayer.velocity=[outX*8,currentPlayer.velocity[1]||0,outZ*8];
+            currentPlayer.yaw=target.yaw; currentPlayer.facingYaw=target.yaw;
+            portalTagPortalCooldown=.9; showToast('PORTAL BOOST!'); break;
+          }
+        }
+        if(portalTagPortalCooldown>0) break;
       }
     }
   }
@@ -1495,6 +1500,7 @@ function renderSkyHud() {
     $('#skyAliveCount').textContent = `${state?.remainingSeconds ?? 150}s`;
     $('#skyStormStatus').textContent = String(state?.tagCount ?? 0);
     $('#openCacheButton').hidden = true; $('#buildBridgeButton').hidden = true;
+    $('#placeBluePortalButton').hidden = false; $('#placeOrangePortalButton').hidden = false;
     let notice = 'Find another player to start. If you are IT, catch someone to pass the tag!';
     if (state?.phase === 'active') notice = state.taggedPlayerId === multiplayerPlayerId ? 'YOU ARE IT! Chase someone and touch them to pass the tag. Use the glowing portals to escape or cut them off!' : `${state.taggedPlayerName || 'Someone'} is IT — keep moving and use the portals to escape!`;
     if (state?.phase === 'finished') notice = state.taggedPlayerName ? `${state.taggedPlayerName} was still IT when time ran out!` : 'Round finished.';
@@ -1503,6 +1509,7 @@ function renderSkyHud() {
   }
   $('#skyStatOneLabel').textContent = 'ROUND'; $('#skyStatTwoLabel').textContent = 'PLAYERS'; $('#skyStatThreeLabel').textContent = 'STORM';
   $('#openCacheButton').hidden = false; $('#buildBridgeButton').hidden = false;
+  $('#placeBluePortalButton').hidden = true; $('#placeOrangePortalButton').hidden = true;
   const phase = state?.phase || 'waiting';
   const phaseLabels = {
     waiting: 'WAITING FOR FRIEND',
@@ -1537,8 +1544,24 @@ function addSkyBridgeBlock(block) {
   });
 }
 
+function applyPortalTagPortals(portalsByPlayer = {}) {
+  portalTagLocalPortals = portalsByPlayer && typeof portalsByPlayer === 'object' ? portalsByPlayer : {};
+  if (!currentScene) return;
+  currentScene.portalVisuals = [];
+  for (const pair of Object.values(portalTagLocalPortals)) for (const [color,portal] of Object.entries(pair || {})) {
+    if (!portal) continue;
+    const blue=color==='blue', main=blue?'#29aaff':'#ff8b32', glow=blue?'#9ce7ff':'#ffd0a1';
+    const sideX=Math.cos(portal.yaw), sideZ=-Math.sin(portal.yaw);
+    const add=(name,ox,oy,sx,sy,shade=main)=>currentScene.portalVisuals.push({name,color:shade,material:2,position:[portal.x+sideX*ox,portal.y+oy,portal.z+sideZ*ox],rotation:[0,portal.yaw,0],scale:[sx,sy,.24]});
+    add(color+' portal top',0,1.62,2.8,.22,glow); add(color+' portal bottom',0,-1.62,2.8,.22,glow);
+    add(color+' portal left',-1.3,0,.22,3.2); add(color+' portal right',1.3,0,.22,3.2);
+    add(color+' portal field',0,0,2.35,2.85,blue?'#155b91':'#8c461c');
+  }
+}
+
 function applySkySnapshot(gameState, players = []) {
   skyGameState = gameState || skyGameState;
+  if (currentGame?.mode === 'portal-tag' && skyGameState?.portalsByPlayer) applyPortalTagPortals(skyGameState.portalsByPlayer);
   if (Array.isArray(players)) {
     for (const player of players) {
       if (!player?.playerId) continue;
@@ -1808,6 +1831,7 @@ function handleMultiplayerMessage(message) {
     });
     return;
   }
+  if (message.type === 'tag_portals') { applyPortalTagPortals(message.portalsByPlayer || {}); if (message.placedBy === multiplayerPlayerId) showToast(String(message.color).toUpperCase() + ' PORTAL PLACED'); return; }
   if (message.type === 'tag_state' || message.type === 'tag_timer' || message.type === 'tag_passed') {
     applySkySnapshot(message.gameState, []); renderSkyHud();
     if (message.type === 'tag_passed') showToast(message.taggedPlayerId === multiplayerPlayerId ? 'YOU ARE IT! Tag someone!' : `${message.taggedPlayerName} is IT!`);
@@ -1984,6 +2008,8 @@ function wirePlayerButtons() {
     if (!multiplayerClient?.connected) { showToast('Join an online Sky Islands room first.'); return; }
     try { multiplayerClient.openNearestCache(); } catch (error) { showToast(error.message); }
   });
+  $('#placeBluePortalButton').addEventListener('click', () => { multiplayerClient?.placeTagPortal('blue'); });
+  $('#placeOrangePortalButton').addEventListener('click', () => { multiplayerClient?.placeTagPortal('orange'); });
   $('#buildBridgeButton').addEventListener('click', () => {
     if (!multiplayerClient?.connected) { showToast('Join an online Sky Islands room first.'); return; }
     try { multiplayerClient.buildBridgeBlock(); } catch (error) { showToast(error.message); }
@@ -2007,6 +2033,7 @@ function wireKeyboard() {
       return;
     }
     if (['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(event.code)) event.preventDefault();
+    if (currentGame?.mode === 'portal-tag' && multiplayerRoomCode && ['KeyQ','KeyE'].includes(event.code)) { event.preventDefault(); try { multiplayerClient?.placeTagPortal(event.code === 'KeyQ' ? 'blue' : 'orange'); } catch (error) { showToast(error.message); } return; }
     if (currentGame?.mode === 'sky-islands' && multiplayerRoomCode && event.code === 'KeyE') { event.preventDefault(); try { multiplayerClient?.openNearestCache(); } catch (error) { showToast(error.message); } return; }
     if (currentGame?.mode === 'sky-islands' && multiplayerRoomCode && event.code === 'KeyQ') { event.preventDefault(); try { multiplayerClient?.buildBridgeBlock(); } catch (error) { showToast(error.message); } return; }
     keys.add(event.code);
