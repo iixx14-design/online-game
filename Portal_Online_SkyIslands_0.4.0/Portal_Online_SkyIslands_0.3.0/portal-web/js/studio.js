@@ -75,7 +75,7 @@ export function serializeStudioScene(scene) {
 }
 
 function copyScene(scene) {
-  return JSON.parse(serializeStudioScene(scene)) && parseScene(serializeStudioScene(scene));
+  return parseScene(serializeStudioScene(scene));
 }
 
 function safeName(value) {

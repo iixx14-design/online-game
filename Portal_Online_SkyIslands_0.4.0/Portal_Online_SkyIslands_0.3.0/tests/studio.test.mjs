@@ -61,6 +61,7 @@ test('Studio has transform inspector, hierarchy, local draft save and playtest a
   assert.match(studio, /onPlaytest\(sceneCopy, safeName\(nameField\.value\)\)/);
   assert.match(studio, /createObjectURL/);
   assert.match(studio, /readAs|file\.text\(\)/);
+  assert.match(studio, /function copyScene\(scene\) \{\s*return parseScene\(serializeStudioScene\(scene\)\);\s*\}/);
 });
 
 test('Studio viewport can render without drawing a player avatar', async () => {
