@@ -95,7 +95,9 @@ function makeEntity(id, name, position, scale) {
   return { id, active: true, name, position: [...position], rotation: [0, 0, 0], scale: [...scale] };
 }
 
-export function initPortalStudio({ onPlaytest = () => {} } = {}) {
+export function initPortalStudio({ onPlaytest = () => {}, onRequestPublish = async () => {
+  throw new Error('Studio publishing is not connected yet.');
+} } = {}) {
   const root = document.querySelector('#studioView');
   if (!root) return { setVisible() {} };
   const canvas = root.querySelector('#studioCanvas');
@@ -103,6 +105,8 @@ export function initPortalStudio({ onPlaytest = () => {} } = {}) {
   const inspector = root.querySelector('#studioInspectorForm');
   const noSelection = root.querySelector('#studioNoSelection');
   const nameField = root.querySelector('#studioProjectName');
+  const descriptionField = root.querySelector('#studioProjectDescription');
+  const publishButton = root.querySelector('#studioPublishRequestButton');
   const status = root.querySelector('#studioStatus');
   const viewportStatus = root.querySelector('#studioViewportStatus');
   const countLabel = root.querySelector('#studioObjectCount');
@@ -185,6 +189,7 @@ export function initPortalStudio({ onPlaytest = () => {} } = {}) {
       localStorage.setItem(STORAGE_KEY, JSON.stringify({
         version: 1,
         title,
+        description: descriptionField.value.slice(0, 2000),
         scene: JSON.parse(JSON.stringify(parseScene(text))),
         savedAt: new Date().toISOString()
       }));
@@ -206,6 +211,7 @@ export function initPortalStudio({ onPlaytest = () => {} } = {}) {
       scene = restored;
       title = safeName(saved.title);
       nameField.value = title;
+      descriptionField.value = typeof saved.description === 'string' ? saved.description.slice(0, 2000) : '';
       selectedId = scene.entities[0]?.id ?? null;
       refreshHierarchy();
       setStatus('Restored the draft saved on this device.');
@@ -268,6 +274,7 @@ export function initPortalStudio({ onPlaytest = () => {} } = {}) {
     scene = createStudioScene();
     title = 'Untitled world';
     nameField.value = title;
+    descriptionField.value = '';
     selectedId = 1;
     dirty = false;
     renderer?.resetCamera();
@@ -394,6 +401,19 @@ export function initPortalStudio({ onPlaytest = () => {} } = {}) {
       setStatus(error.message || 'Could not start this playtest.', true);
     }
   });
+  publishButton.addEventListener('click', async () => {
+    publishButton.disabled = true;
+    try {
+      const sceneCopy = copyScene(scene);
+      const message = await onRequestPublish(sceneCopy, safeName(nameField.value), descriptionField.value.trim());
+      setStatus(message || 'Your game is waiting for review.');
+    } catch (error) {
+      setStatus(error.message || 'Could not submit this publishing request.', true);
+    } finally {
+      publishButton.disabled = false;
+    }
+  });
+  descriptionField.addEventListener('input', () => markDirty('Project description changed.'));
   nameField.addEventListener('change', () => {
     title = safeName(nameField.value);
     nameField.value = title;

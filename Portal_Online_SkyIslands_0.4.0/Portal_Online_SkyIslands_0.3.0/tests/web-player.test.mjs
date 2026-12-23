@@ -165,7 +165,7 @@ test('Render Portal Player keeps its touch controls and mobile account layout', 
 
 test('Portal PWA cache is versioned for the account and mobile player update', async () => {
   const sw = await readFile(new URL('../portal-web/service-worker.js', import.meta.url), 'utf8');
-  assert.match(sw, /portal-online-play-0\.7\.4/);
+  assert.match(sw, /portal-online-play-0\.7\.5/);
 });
 
 
@@ -223,7 +223,7 @@ test('Portal camera supports smoothed R15 orbit, wheel zoom, touch pinch and zoo
   assert.match(renderer, /smoothDampVector\(this\.cameraEye/);
   assert.match(renderer, /this\.cameraDistanceCurrent/);
   assert.match(renderer, /R15 silhouette: head, neck/);
-  assert.match(sw, /portal-online-play-0\.7\.4/);
+  assert.match(sw, /portal-online-play-0\.7\.5/);
 });
 
 test('avatar editor preview uses the same interactive WebGL renderer as the live game', async () => {
@@ -274,7 +274,7 @@ test('Portal mobile install is configured as a home-screen app on iOS and Androi
   assert.ok(manifest.display_override.includes('standalone'));
   assert.match(css, /\.player-toolbar \{ height:54px;/);
   assert.match(css, /\.jump-button \{ width:68px;/);
-  assert.match(sw, /portal-online-play-0\.7\.4/);
+  assert.match(sw, /portal-online-play-0\.7\.5/);
 });
 
 test('Portal logo uses a deep navy pixel frame and a purple pixel swirl', async () => {
@@ -292,7 +292,7 @@ test('Portal logo uses a deep navy pixel frame and a purple pixel swirl', async 
   assert.ok(icon.includes('stroke="#c04bff"'));
   assert.ok(icon.includes('shape-rendering="crispEdges"'));
   assert.equal(manifest.icons[0].src, './icons/portal.svg');
-  assert.ok(sw.includes('portal-online-play-0.7.4'));
+  assert.ok(sw.includes('portal-online-play-0.7.5'));
 });
 
 
@@ -308,7 +308,7 @@ test('Portal home hero uses the shared pixel Nether portal logo', async () => {
   assert.ok(css.includes('background:rgba(95,25,180,.2)'));
   assert.ok(!css.includes('border-color: rgba(75,211,234,.5)'));
   assert.ok(css.includes('background:#55119c'));
-  assert.ok(sw.includes('portal-online-play-0.7.4'));
+  assert.ok(sw.includes('portal-online-play-0.7.5'));
 });
 
 
@@ -353,7 +353,7 @@ test('Portal public server browser and Roblox-style in-game menu expose their ac
   assert.ok(server.includes("pathname === '/api/servers'"));
   assert.ok(css.includes('.game-menu-overlay'));
   assert.ok(css.includes('.social-columns'));
-  assert.ok(sw.includes('portal-online-play-0.7.4'));
+  assert.ok(sw.includes('portal-online-play-0.7.5'));
 });
 
 test('Portal account service creates persistent friend request and friendship tables', async () => {
@@ -410,7 +410,7 @@ test('Portal in-game Chat is a separate toolbar action and opens its own mobile-
   assert.ok(css.includes('.game-chat-card'));
   assert.ok(css.includes('height:48px;min-width:0;font-size:16px'));
   assert.ok(css.includes('env(safe-area-inset-bottom)'));
-  assert.match(sw, /portal-online-play-0\.7\.4/);
+  assert.match(sw, /portal-online-play-0\.7\.5/);
 });
 
 
@@ -421,7 +421,7 @@ test('Portal Play uses public matchmaking and signed-in Portal usernames for mul
   const server = await readFile(new URL('../server/server.js', import.meta.url), 'utf8');
   const accounts = await readFile(new URL('../server/accounts.js', import.meta.url), 'utf8');
 
-  assert.match(app, /play\.addEventListener\('click', \(\) => quickJoinGame\(game\)\)/);
+  assert.match(app, /play\.addEventListener\('click', \(\) => playGame\(game\)\)/);
   assert.match(app, /function getPlayerDisplayName\(\)[\s\S]*?portalAccount\?\.username/);
   assert.match(app, /getAuthToken: \(\) => portalAccountToken/);
   assert.match(app, /quickJoinPublicRoom\(getPlayerDisplayName\(\), game\.id\)/);
@@ -461,7 +461,7 @@ test('Portal admin controls work on touchscreens and the mobile navigation fits 
   assert.match(css, /\.admin-fly-touch-controls\[hidden\]/);
   assert.match(css, /grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
   assert.match(css, /\.mobile-nav-item \{ flex:1 1 0; min-width:0/);
-  assert.match(sw, /portal-online-play-0\.7\.4/);
+  assert.match(sw, /portal-online-play-0\.7\.5/);
 });
 
 
@@ -498,7 +498,7 @@ test('Portal avatars smoothly transition between idle, walking, jumping, flying 
   assert.match(css, /portalAvatarPreviewIdle/);
   assert.match(css, /portalAvatarLeftArm/);
   assert.match(css, /prefers-reduced-motion/);
-  assert.match(sw, /portal-online-play-0\.7\.4/);
+  assert.match(sw, /portal-online-play-0\.7\.5/);
 });
 
 
@@ -520,7 +520,7 @@ test('Portal avatar uses a smooth spherical R15-style head and curved face detai
   assert.ok(renderer.includes('Face details follow the spherical surface'));
   assert.ok(renderer.includes('Hairline follows the forehead and temples; broad swept locks create a proper fringe'));
   assert.ok(css.includes('The avatar editor uses the real in-game renderer'));
-  assert.ok(sw.includes('portal-online-play-0.7.4'));
+  assert.ok(sw.includes('portal-online-play-0.7.5'));
 });
 
 
@@ -594,4 +594,40 @@ test('Portal desktop Studio nav is not shown in touch navigation', async () => {
   assert.doesNotMatch(mobileNav, /data-view="studio"/);
   assert.match(css, /#studioNavButton\s*\{\s*display:none!important;/);
   assert.match(css, /pointer:coarse/);
+});
+
+
+test('approved community games appear for everyone and load their saved Portal scene', async () => {
+  const app = await readFile(new URL('../portal-web/js/app.js', import.meta.url), 'utf8');
+  const server = await readFile(new URL('../server/accounts.js', import.meta.url), 'utf8');
+  const dispatcher = await readFile(new URL('../server/server.js', import.meta.url), 'utf8');
+  assert.match(app, /fetch\('\/api\/games', \{ cache: 'no-store' \}\)/);
+  assert.match(app, /game\.published === true/);
+  assert.match(app, /serializeStudioScene\(payload\.project/);
+  assert.match(server, /WHERE r\.status='approved'/);
+  assert.match(server, /published_' \+ row\.id\.replace/);
+  assert.match(server, /WHERE id=\$1 AND status='approved'/);
+  assert.match(server, /Approved and published!/);
+  assert.match(dispatcher, /pathname === '\/api\/games' \|\| pathname\.startsWith\('\/api\/games\/'\)/);
+});
+
+test('Play joins public matchmaking and manual Servers only offers selection or server creation', async () => {
+  const app = await readFile(new URL('../portal-web/js/app.js', import.meta.url), 'utf8');
+  const html = await readFile(new URL('../portal-web/index.html', import.meta.url), 'utf8');
+  assert.match(app, /play\.addEventListener\('click', \(\) => playGame\(game\)\)/);
+  assert.match(app, /multiplayerClient\.quickJoinPublicRoom\(getPlayerDisplayName\(\), game\.id\)/);
+  assert.match(app, /function joinPublicServer\(roomCode\)/);
+  assert.doesNotMatch(html, /id="quickJoinServerButton"/);
+  assert.doesNotMatch(app, /quickJoinServerButton/);
+});
+
+test('Studio sends its edited world directly to the publishing review queue', async () => {
+  const html = await readFile(new URL('../portal-web/index.html', import.meta.url), 'utf8');
+  const app = await readFile(new URL('../portal-web/js/app.js', import.meta.url), 'utf8');
+  const studio = await readFile(new URL('../portal-web/js/studio.js', import.meta.url), 'utf8');
+  assert.match(html, /id="studioProjectDescription"/);
+  assert.match(html, /id="studioPublishRequestButton"/);
+  assert.match(app, /onRequestPublish: async \(scene, title, description\)/);
+  assert.match(app, /creatorApi\('\/api\/creator\/publish-requests'/);
+  assert.match(studio, /onRequestPublish\(sceneCopy, safeName\(nameField\.value\), descriptionField\.value\.trim\(\)\)/);
 });

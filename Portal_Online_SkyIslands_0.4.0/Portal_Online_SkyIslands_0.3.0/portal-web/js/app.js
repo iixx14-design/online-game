@@ -3,7 +3,7 @@ import { createPlayer, stepPlayer } from './player-runtime.js';
 import { PortalRenderer } from './renderer.js';
 import { PortalMultiplayer } from './multiplayer.js';
 import { initAvatarCreator } from './avatar-creator.js';
-import { initPortalStudio } from './studio.js';
+import { initPortalStudio, serializeStudioScene } from './studio.js';
 
 const $ = (selector) => document.querySelector(selector);
 const browseView = $('#browseView');
@@ -19,6 +19,7 @@ const canvas = $('#gameCanvas');
 const input = { moveX: 0, moveZ: 0, lookX: 0, lookY: 0, jump: false };
 const keys = new Set();
 let catalog = [];
+let builtInCatalog = [];
 let activeCategory = 'All';
 let currentScene = null;
 let currentPlayer = null;
@@ -394,22 +395,39 @@ function wireAccount() {
   accountRestorePromise = restorePortalAccount();
 }
 
+async function refreshPublishedCatalog() {
+  try {
+    const response = await fetch('/api/games', { cache: 'no-store' });
+    if (!response.ok) throw new Error('Published games could not be refreshed.');
+    const data = await response.json();
+    const published = Array.isArray(data.games)
+      ? data.games.filter((game) => game && game.published === true
+        && typeof game.id === 'string' && typeof game.title === 'string' && typeof game.scene === 'string')
+      : [];
+    catalog = [...builtInCatalog, ...published];
+  } catch (error) {
+    catalog = [...builtInCatalog];
+    console.warn('Portal community catalogue could not be refreshed:', error);
+  }
+  renderCatalog();
+}
+
 async function loadCatalog() {
   try {
     const response = await fetch('./games/catalog.json', { cache: 'no-cache' });
     if (!response.ok) throw new Error(`Catalog request returned ${response.status}`);
     const data = await response.json();
     if (!Array.isArray(data.games)) throw new Error('Catalog format is invalid.');
-    catalog = data.games.filter((game) => game && typeof game.id === 'string' && typeof game.title === 'string' && typeof game.scene === 'string');
+    builtInCatalog = data.games.filter((game) => game && typeof game.id === 'string' && typeof game.title === 'string' && typeof game.scene === 'string');
   } catch (error) {
-    catalog = [{
+    builtInCatalog = [{
       id: 'portal-first-world', title: 'Portal First World', creator: 'Portal Team', category: 'Showcase',
       description: 'A small playground to try the Portal browser player.', scene: './games/first-world.cpworld',
       accent: 'linear-gradient(135deg,#5f55c9,#2d9eae)', symbol: '✦', status: 'preview'
     }];
     console.warn('Portal catalog could not be loaded:', error);
   }
-  renderCatalog();
+  await refreshPublishedCatalog();
   const params = new URLSearchParams(location.search);
   const launchGameId = params.get('game');
   const inviteRoomCode = params.get('join');
@@ -461,7 +479,7 @@ function renderCatalog() {
     const tag = document.createElement('span'); tag.className = 'game-tag'; tag.textContent = game.category || 'World';
     const actions = document.createElement('div'); actions.className = 'game-card-actions';
     const play = document.createElement('button'); play.className = 'play-card-button'; play.textContent = 'PLAY';
-    play.addEventListener('click', () => quickJoinGame(game));
+    play.addEventListener('click', () => playGame(game));
     const servers = document.createElement('button'); servers.className = 'server-card-button'; servers.textContent = 'SERVERS';
     servers.addEventListener('click', () => openServersForGame(game));
     actions.append(play, servers);
@@ -470,14 +488,23 @@ function renderCatalog() {
   emptyState.hidden = filtered.length !== 0;
 }
 
-async function quickJoinGame(game) {
+async function loadGameScene(game) {
+  if (!game?.scene) throw new Error('This game has no published world file.');
+  const response = await fetch(game.scene, { cache: 'no-store' });
+  if (!response.ok) throw new Error(`Could not load scene (${response.status}).`);
+  if ((response.headers.get('content-type') || '').includes('application/json')) {
+    const payload = await response.json();
+    return parseScene(serializeStudioScene(payload.project || payload.scene || payload));
+  }
+  return parseScene(await response.text());
+}
+
+async function playGame(game) {
   if (!game?.id) return;
   try {
     await accountRestorePromise;
-    showToast('Finding an available server…');
-    const response = await fetch(game.scene);
-    if (!response.ok) throw new Error(`Could not load scene (${response.status}).`);
-    const scene = parseScene(await response.text());
+    showToast('Joining a public server…');
+    const scene = await loadGameScene(game);
     disconnectMultiplayer(false);
     startGame(scene, game.title, game.creator || 'Portal creator', game.id, game.mode || '');
     if (!currentScene || playerView.hidden) return;
@@ -495,10 +522,7 @@ async function quickJoinGame(game) {
 async function openCatalogGame(game) {
   try {
     showToast('Loading world…');
-    const response = await fetch(game.scene);
-    if (!response.ok) throw new Error(`Could not load scene (${response.status}).`);
-    const sceneText = await response.text();
-    const scene = parseScene(sceneText);
+    const scene = await loadGameScene(game);
     startGame(scene, game.title, game.creator || 'Portal creator', game.id, game.mode || '');
   } catch (error) {
     showToast(error.message || 'Could not open this game.');
@@ -703,9 +727,7 @@ async function refreshPublicServers() {
 
 async function loadSelectedServerScene() {
   if (!selectedServerGame) throw new Error('Choose a game first.');
-  const response = await fetch(selectedServerGame.scene);
-  if (!response.ok) throw new Error('Could not load world (' + response.status + ').');
-  return parseScene(await response.text());
+  return loadGameScene(selectedServerGame);
 }
 
 async function createPublicServer() {
@@ -873,9 +895,7 @@ function wireSocial() {
   $('#refreshFriendsButton').addEventListener('click', loadSocialData);
   $('#refreshServersButton').addEventListener('click', refreshPublicServers);
   $('#createPublicServerButton').addEventListener('click', createPublicServer);
-  $('#quickJoinServerButton').addEventListener('click', () => {
-    if (selectedServerGame) void quickJoinGame(selectedServerGame);
-  });
+
 }
 
 function formatByteBalance(value) {
@@ -1309,6 +1329,7 @@ function setView(view) {
   $('#sectionTitle').textContent = view === 'library' ? 'Your library' : view === 'creator' ? 'Creator dashboard' : 'Discover games';
   document.querySelectorAll('[data-view]').forEach((button) => button.classList.toggle('active', button.dataset.view === view));
   if (view === 'library') showToast('Your saved worlds are stored on this device in this preview.');
+  if (view === 'discover') void refreshPublishedCatalog();
   studioEditor?.setVisible(view === 'studio');
   if (view === 'avatar') void avatarCreator?.open();
   if (view === 'friends') void loadSocialData();
@@ -2022,7 +2043,21 @@ wireFriends();
 wireSocial();
 wireInstall();
 studioEditor = initPortalStudio({
-  onPlaytest: (scene, title) => startGame(scene, title, 'Your Studio project')
+  onPlaytest: (scene, title) => startGame(scene, title, 'Your Studio project'),
+  onRequestPublish: async (scene, title, description) => {
+    await accountRestorePromise;
+    if (!portalAccountToken) {
+      openAccountDialog();
+      setAccountStatus('Sign in to request publication of your Studio project.');
+      throw new Error('Sign in to Portal before requesting publication.');
+    }
+    const result = await creatorApi('/api/creator/publish-requests', {
+      method: 'POST',
+      body: JSON.stringify({ title, description, project: scene })
+    });
+    await loadCreatorDashboard();
+    return result.message || 'Publishing request sent for review.';
+  }
 });
 $('#playDemo')?.addEventListener('click', () => startGame(makeDemoScene(), 'Portal First World', 'Portal Team'));
 loadCatalog();

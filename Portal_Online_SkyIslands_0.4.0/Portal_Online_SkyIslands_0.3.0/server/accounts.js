@@ -245,6 +245,34 @@ async function ensurePortalStoreAccount(db) {
   }
 }
 
+export function validatePublishProject(project) {
+  if (!project || typeof project !== 'object' || Array.isArray(project)) return false;
+  if (project.version !== 1 && project.version !== 2) return false;
+  if (!Array.isArray(project.entities) || project.entities.length > 20000) return false;
+  const ids = new Set();
+  for (const entity of project.entities) {
+    if (!entity || !Number.isSafeInteger(entity.id) || entity.id <= 0 || ids.has(entity.id)) return false;
+    ids.add(entity.id);
+    if (typeof entity.name !== 'string' || !entity.name.trim() || entity.name.length > 80 || typeof entity.active !== 'boolean') return false;
+    for (const key of ['position','rotation','scale']) {
+      const values = entity[key];
+      if (!Array.isArray(values) || values.length !== 3 || !values.every((value) => typeof value === 'number' && Number.isFinite(value))) return false;
+    }
+    if (entity.position.some((value) => Math.abs(value) > 5000)) return false;
+    if (entity.scale.some((value) => Math.abs(value) < 0.0001 || Math.abs(value) > 10000)) return false;
+  }
+  if (project.version >= 2) {
+    const t = project.terrain;
+    if (!t || typeof t !== 'object') return false;
+    const width = Number(t.width), depth = Number(t.depth), cellSize = Number(t.cellSize);
+    if (!Number.isInteger(width) || !Number.isInteger(depth) || width < 2 || depth < 2 || width > 256 || depth > 256
+      || !Number.isFinite(cellSize) || cellSize <= 0.01 || cellSize > 1000) return false;
+    if (typeof t.enabled !== 'boolean' || !Array.isArray(t.heights) || t.heights.length !== width * depth
+      || !t.heights.every((value) => typeof value === 'number' && Number.isFinite(value))) return false;
+  }
+  return true;
+}
+
 function send(res, status, value) {
   const body = Buffer.from(JSON.stringify(value));
   res.writeHead(status, {
@@ -472,14 +500,52 @@ async function ensureBytesWallet(db, accountId) {
 }
 
 export async function handleAccountRequest(req, res, pathname) {
-  if (!pathname.startsWith('/api/accounts/') && !pathname.startsWith('/api/avatars/') && !pathname.startsWith('/api/social/') && !pathname.startsWith('/api/bytes/') && !pathname.startsWith('/api/creator/') && !pathname.startsWith('/api/admin/')) return false;
+  if (pathname !== '/api/games' && !pathname.startsWith('/api/games/')
+    && !pathname.startsWith('/api/accounts/') && !pathname.startsWith('/api/avatars/')
+    && !pathname.startsWith('/api/social/') && !pathname.startsWith('/api/bytes/')
+    && !pathname.startsWith('/api/creator/') && !pathname.startsWith('/api/admin/')) return false;
   try {
     const db = await database();
     if (!db) {
       send(res, 503, { error: 'Accounts are not available yet: the persistent database is not configured.' });
       return true;
     }
-        if (pathname === '/api/admin/me' && req.method === 'GET') {
+    if (pathname === '/api/games' && req.method === 'GET') {
+      const result = await db.query(
+        \`SELECT r.id, r.title, r.description, a.username AS creator
+         FROM portal_publish_requests r
+         JOIN portal_accounts a ON a.id=r.account_id
+         WHERE r.status='approved'
+         ORDER BY r.reviewed_at DESC NULLS LAST, r.submitted_at DESC
+         LIMIT 500\`
+      );
+      send(res, 200, { games: result.rows.map((row) => ({
+        id: 'published_' + row.id.replace(/-/g, ''),
+        title: row.title,
+        description: row.description || '',
+        creator: row.creator,
+        category: 'Community',
+        scene: '/api/games/' + row.id + '/scene',
+        symbol: '◈',
+        accent: 'linear-gradient(135deg,#7654d9,#287e9d)',
+        published: true
+      })) });
+      return true;
+    }
+
+    const publishedScene = pathname.match(/^\/api\/games\/([0-9a-f-]{36})\/scene$/i);
+    if (publishedScene && req.method === 'GET') {
+      const result = await db.query(
+        \`SELECT project FROM portal_publish_requests
+         WHERE id=$1 AND status='approved' LIMIT 1\`,
+        [publishedScene[1]]
+      );
+      if (!result.rowCount) { send(res, 404, { error: 'That published game could not be found.' }); return true; }
+      send(res, 200, { project: result.rows[0].project });
+      return true;
+    }
+
+    if (pathname === '/api/admin/me' && req.method === 'GET') {
       const actor = await getAdminActor(db, req);
       if (!actor) { send(res, 403, { error: 'Admin access is required.' }); return true; }
       send(res, 200, { username: actor.username, role: actor.role, isOwner: actor.role === 'owner',
@@ -861,7 +927,10 @@ export async function handleAccountRequest(req, res, pathname) {
       const project = body.project;
       if (title.length < 3 || title.length > 60) { send(res, 400, { error: 'Game title must be between 3 and 60 characters.' }); return true; }
       if (description.length > 2000) { send(res, 400, { error: 'Description cannot exceed 2,000 characters.' }); return true; }
-      if (!project || typeof project !== 'object' || Array.isArray(project)) { send(res, 400, { error: 'Include the game project data.' }); return true; }
+      if (!validatePublishProject(project)) {
+        send(res, 400, { error: 'The submitted project is not a valid Portal world. Export it again from Portal Studio.' });
+        return true;
+      }
       const projectText = JSON.stringify(project);
       if (Buffer.byteLength(projectText, 'utf8') > 1500000) { send(res, 413, { error: 'Game project is too large for a publishing request.' }); return true; }
       const result = await db.query(
@@ -905,7 +974,7 @@ export async function handleAccountRequest(req, res, pathname) {
       );
       if (!result.rowCount) { send(res, 404, { error: 'That pending publishing request was not found.' }); return true; }
       send(res, 200, { request: result.rows[0], message: action.toLowerCase() === 'approve'
-        ? 'Approved. The game is cleared for publication but still needs to be added to the public game catalogue.'
+        ? 'Approved and published! The game is now in the public Portal catalogue for everyone.'
         : 'Rejected. The game remains unpublished.' });
       return true;
     }
