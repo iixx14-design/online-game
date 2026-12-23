@@ -249,7 +249,7 @@ export class RoomHub {
     if (room.tag) this.#beginTagRound(room);
     this.#send(socket, {
       type: 'room_joined', roomCode, gameId, playerId: player.playerId, spawnIndex: player.spawnIndex,
-      players: [...room.players.values()].map(playerView), gameState: this.#skyView(room),
+      players: [...room.players.values()].map(playerView), gameState: this.#gameView(room),
       chatHistory: [...room.chat]
     });
     this.#broadcast(room, { type: 'player_joined', player: playerView(player) }, player.playerId);
@@ -344,7 +344,6 @@ export class RoomHub {
   tick() {
     const now = this.now();
     for (const room of this.rooms.values()) {
-      if (room.tag) { this.#tickTag(room, now); continue; }
       if (room.tag) { this.#tickTag(room, now); continue; }
       if (!room.sky) continue;
       const sky = room.sky;

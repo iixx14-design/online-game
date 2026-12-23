@@ -408,7 +408,8 @@ async function refreshPublishedCatalog() {
       ? data.games.filter((game) => game && game.published === true
         && typeof game.id === 'string' && typeof game.title === 'string' && typeof game.scene === 'string')
       : [];
-    catalog = [...builtInCatalog, ...published];
+    const deletedIds = new Set(Array.isArray(data.deletedIds) ? data.deletedIds : []);
+    catalog = [...builtInCatalog, ...published].filter((game) => !deletedIds.has(game.id));
   } catch (error) {
     catalog = [...builtInCatalog];
     console.warn('Portal community catalogue could not be refreshed:', error);
@@ -487,6 +488,20 @@ function renderCatalog() {
     const servers = document.createElement('button'); servers.className = 'server-card-button'; servers.textContent = 'SERVERS';
     servers.addEventListener('click', () => openServersForGame(game));
     actions.append(play, servers);
+    if (adminRoleInfo?.isOwner) {
+      const remove = document.createElement('button'); remove.className = 'server-card-button'; remove.textContent = 'DELETE';
+      remove.addEventListener('click', async () => {
+        if (!window.confirm('Delete ' + game.title + ' from the Portal catalogue?')) return;
+        const typed = window.prompt('Type ' + game.id + ' to confirm deletion.');
+        if (typed !== game.id) { showToast('Game deletion cancelled.'); return; }
+        try {
+          const response = await fetch('/api/admin/games/' + encodeURIComponent(game.id) + '/delete', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + portalAccountToken }, body: JSON.stringify({ confirmation: typed }) });
+          const result = await response.json(); if (!response.ok) throw new Error(result.error || 'Game could not be deleted.');
+          catalog = catalog.filter((entry) => entry.id !== game.id); renderCatalog(); showToast('Game deleted from Portal.');
+        } catch (error) { showToast(error.message || 'Game deletion failed.'); }
+      });
+      actions.append(remove);
+    }
     footer.append(tag, actions); body.append(title, description, footer); card.append(cover, body); gameGrid.append(card);
   }
   emptyState.hidden = filtered.length !== 0;
