@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { parseScene, makeDemoScene, formatBytesBalance } from '../portal-web/js/scene.js';
 import { createPlayer, stepPlayer } from '../portal-web/js/player-runtime.js';
-import { PortalRenderer } from '../portal-web/js/renderer.js';
+import { PortalRenderer, transformPortalPoint } from '../portal-web/js/renderer.js';
 
 const demo = makeDemoScene();
 const baseScene = (extra = '') => parseScene(`CODEPILOT_SCENE 2
@@ -56,6 +56,23 @@ test('camera-relative movement follows the rotated camera direction', () => {
   assert.ok(player.position[0] > start[0] + 1, 'forward should move along the camera direction after orbiting');
   assert.ok(Math.abs(player.position[2] - start[2]) < 0.2, 'forward should not keep moving along the old world axis');
   assert.ok(Math.abs(player.facingYaw - Math.PI / 2) < 0.2, 'avatar should turn to face its travel direction');
+});
+
+test('portal camera transform maps a view through its linked endpoint with a half-turn', () => {
+  const mapped=transformPortalPoint([12,4,8],{x:10,y:2,z:5,yaw:0},{x:-4,y:3,z:8,yaw:0});
+  assert.ok(Math.abs(mapped[0]+6)<1e-9);
+  assert.ok(Math.abs(mapped[1]-5)<1e-9);
+  assert.ok(Math.abs(mapped[2]-5)<1e-9);
+});
+
+test('Portal Tag surfaces carry paired endpoints and use texture-backed world views', async () => {
+  const app=await readFile(new URL('../portal-web/js/app.js',import.meta.url),'utf8');
+  const renderer=await readFile(new URL('../portal-web/js/renderer.js',import.meta.url),'utf8');
+  assert.match(app,/portalId:String\(playerId\)\+':'\+color/);
+  assert.match(app,/portalTarget:destination\?/);
+  assert.match(renderer,/framebufferTexture2D/);
+  assert.match(renderer,/renderScenePass\(/);
+  assert.match(renderer,/drawPortalSurface\(/);
 });
 
 test('remote avatar animation measures movement from a stable position snapshot', () => {
@@ -179,7 +196,7 @@ test('Render Portal Player keeps its touch controls and mobile account layout', 
 
 test('Portal PWA cache is versioned for the account and mobile player update', async () => {
   const sw = await readFile(new URL('../portal-web/service-worker.js', import.meta.url), 'utf8');
-  assert.match(sw, /portal-online-play-0\.9\.6/);
+  assert.match(sw, /portal-online-play-0\.9\.7/);
 });
 
 
@@ -237,7 +254,7 @@ test('Portal camera supports smoothed R15 orbit, wheel zoom, touch pinch and zoo
   assert.match(renderer, /smoothDampVector\(this\.cameraEye/);
   assert.match(renderer, /this\.cameraDistanceCurrent/);
   assert.match(renderer, /R15 silhouette: head, neck/);
-  assert.match(sw, /portal-online-play-0\.9\.6/);
+  assert.match(sw, /portal-online-play-0\.9\.7/);
 });
 
 test('avatar editor preview uses the same interactive WebGL renderer as the live game', async () => {
@@ -288,7 +305,7 @@ test('Portal mobile install is configured as a home-screen app on iOS and Androi
   assert.ok(manifest.display_override.includes('standalone'));
   assert.match(css, /\.player-toolbar \{ height:54px;/);
   assert.match(css, /\.jump-button \{ width:68px;/);
-  assert.match(sw, /portal-online-play-0\.9\.6/);
+  assert.match(sw, /portal-online-play-0\.9\.7/);
 });
 
 test('Portal logo uses a deep navy pixel frame and a purple pixel swirl', async () => {
@@ -306,7 +323,7 @@ test('Portal logo uses a deep navy pixel frame and a purple pixel swirl', async 
   assert.ok(icon.includes('stroke="#c04bff"'));
   assert.ok(icon.includes('shape-rendering="crispEdges"'));
   assert.equal(manifest.icons[0].src, './icons/portal.svg');
-  assert.ok(sw.includes('portal-online-play-0.9.6'));
+  assert.ok(sw.includes('portal-online-play-0.9.7'));
 });
 
 
@@ -322,7 +339,7 @@ test('Portal home hero uses the shared pixel Nether portal logo', async () => {
   assert.ok(css.includes('background:rgba(95,25,180,.2)'));
   assert.ok(!css.includes('border-color: rgba(75,211,234,.5)'));
   assert.ok(css.includes('background:#55119c'));
-  assert.ok(sw.includes('portal-online-play-0.9.6'));
+  assert.ok(sw.includes('portal-online-play-0.9.7'));
 });
 
 
@@ -367,7 +384,7 @@ test('Portal public server browser and Roblox-style in-game menu expose their ac
   assert.ok(server.includes("pathname === '/api/servers'"));
   assert.ok(css.includes('.game-menu-overlay'));
   assert.ok(css.includes('.social-columns'));
-  assert.ok(sw.includes('portal-online-play-0.9.6'));
+  assert.ok(sw.includes('portal-online-play-0.9.7'));
 });
 
 test('Portal account service creates persistent friend request and friendship tables', async () => {
@@ -424,7 +441,7 @@ test('Portal in-game Chat is a separate toolbar action and opens its own mobile-
   assert.ok(css.includes('.game-chat-card'));
   assert.ok(css.includes('height:48px;min-width:0;font-size:16px'));
   assert.ok(css.includes('env(safe-area-inset-bottom)'));
-  assert.match(sw, /portal-online-play-0\.9\.6/);
+  assert.match(sw, /portal-online-play-0\.9\.7/);
 });
 
 
@@ -475,7 +492,7 @@ test('Portal admin controls work on touchscreens and the mobile navigation fits 
   assert.match(css, /\.admin-fly-touch-controls\[hidden\]/);
   assert.match(css, /grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
   assert.match(css, /\.mobile-nav-item \{ flex:1 1 0; min-width:0/);
-  assert.match(sw, /portal-online-play-0\.9\.6/);
+  assert.match(sw, /portal-online-play-0\.9\.7/);
 });
 
 
@@ -512,7 +529,7 @@ test('Portal avatars smoothly transition between idle, walking, jumping, flying 
   assert.match(css, /portalAvatarPreviewIdle/);
   assert.match(css, /portalAvatarLeftArm/);
   assert.match(css, /prefers-reduced-motion/);
-  assert.match(sw, /portal-online-play-0\.9\.6/);
+  assert.match(sw, /portal-online-play-0\.9\.7/);
 });
 
 
@@ -534,7 +551,7 @@ test('Portal avatar uses a smooth spherical R15-style head and curved face detai
   assert.ok(renderer.includes('Face details follow the spherical surface'));
   assert.ok(renderer.includes('Hairline follows the forehead and temples; broad swept locks create a proper fringe'));
   assert.ok(css.includes('The avatar editor uses the real in-game renderer'));
-  assert.ok(sw.includes('portal-online-play-0.9.6'));
+  assert.ok(sw.includes('portal-online-play-0.9.7'));
 });
 
 

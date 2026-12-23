@@ -1553,14 +1553,25 @@ function applyPortalTagPortals(portalsByPlayer = {}) {
   portalTagLocalPortals = portalsByPlayer && typeof portalsByPlayer === 'object' ? portalsByPlayer : {};
   if (!currentScene) return;
   currentScene.portalVisuals = [];
-  for (const pair of Object.values(portalTagLocalPortals)) for (const [color,portal] of Object.entries(pair || {})) {
-    if (!portal) continue;
-    const blue=color==='blue', main=blue?'#29aaff':'#ff8b32', glow=blue?'#9ce7ff':'#ffd0a1';
-    const sideX=Math.cos(portal.yaw), sideZ=-Math.sin(portal.yaw);
-    const add=(name,ox,oy,sx,sy,shade=main)=>currentScene.portalVisuals.push({name,color:shade,material:2,position:[portal.x+sideX*ox,portal.y+oy,portal.z+sideZ*ox],rotation:[0,portal.yaw,0],scale:[sx,sy,.24]});
-    add(color+' portal top',0,1.62,2.8,.22,glow); add(color+' portal bottom',0,-1.62,2.8,.22,glow);
-    add(color+' portal left',-1.3,0,.22,3.2); add(color+' portal right',1.3,0,.22,3.2);
-    add(color+' portal field',0,0,2.35,2.85,blue?'#155b91':'#8c461c');
+  for (const [playerId,pair] of Object.entries(portalTagLocalPortals)) {
+    for (const [color,portal] of Object.entries(pair || {})) {
+      if (!portal) continue;
+      const blue=color==='blue', main=blue?'#29aaff':'#ff8b32', glow=blue?'#9ce7ff':'#ffd0a1';
+      const sideX=Math.cos(portal.yaw), sideZ=-Math.sin(portal.yaw);
+      const add=(name,ox,oy,sx,sy,shade=main)=>currentScene.portalVisuals.push({name,color:shade,material:'metal',position:[portal.x+sideX*ox,portal.y+oy,portal.z+sideZ*ox],rotation:[0,portal.yaw,0],scale:[sx,sy,.24]});
+      add(color+' portal top',0,1.62,2.8,.22,glow);
+      add(color+' portal bottom',0,-1.62,2.8,.22,glow);
+      add(color+' portal left',-1.3,0,.22,3.2);
+      add(color+' portal right',1.3,0,.22,3.2);
+      const destination=pair?.[blue?'orange':'blue'] || null;
+      currentScene.portalVisuals.push({
+        name:color+' portal field',color:blue?'#155b91':'#8c461c',material:'plastic',
+        position:[portal.x,portal.y,portal.z],rotation:[0,portal.yaw,0],scale:[2.35,2.85,.24],
+        portalSurface:true,portalId:String(playerId)+':'+color,
+        portalSource:{x:portal.x,y:portal.y,z:portal.z,yaw:portal.yaw},
+        portalTarget:destination?{x:destination.x,y:destination.y,z:destination.z,yaw:destination.yaw}:null
+      });
+    }
   }
 }
 

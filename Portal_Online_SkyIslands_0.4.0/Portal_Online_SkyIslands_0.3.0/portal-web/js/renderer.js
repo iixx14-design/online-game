@@ -56,6 +56,37 @@ function program(gl) {
   if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(`Portal WebGL link error: ${gl.getProgramInfoLog(p)}`);
   return { handle: p, vp: gl.getUniformLocation(p, 'uViewProjection'), model: gl.getUniformLocation(p, 'uModel'), color: gl.getUniformLocation(p, 'uColor'), camera: gl.getUniformLocation(p, 'uCameraPosition'), material: gl.getUniformLocation(p, 'uMaterial') };
 }
+function portalTextureProgram(gl) {
+  const vertexSource = `
+attribute vec3 aPosition;
+attribute vec2 aTexCoord;
+uniform mat4 uViewProjection;
+uniform mat4 uModel;
+varying vec2 vTexCoord;
+void main() { gl_Position = uViewProjection * uModel * vec4(aPosition,1.0); vTexCoord = aTexCoord; }`;
+  const fragmentSource = `
+precision mediump float;
+uniform sampler2D uPortalTexture;
+varying vec2 vTexCoord;
+void main() { gl_FragColor = texture2D(uPortalTexture,vTexCoord); }`;
+  const p=gl.createProgram();
+  gl.attachShader(p,shader(gl,gl.VERTEX_SHADER,vertexSource));
+  gl.attachShader(p,shader(gl,gl.FRAGMENT_SHADER,fragmentSource));
+  gl.bindAttribLocation(p,0,'aPosition'); gl.bindAttribLocation(p,1,'aTexCoord'); gl.linkProgram(p);
+  if(!gl.getProgramParameter(p,gl.LINK_STATUS)) throw new Error(`Portal texture shader link error: ${gl.getProgramInfoLog(p)}`);
+  return {handle:p,viewProjection:gl.getUniformLocation(p,'uViewProjection'),model:gl.getUniformLocation(p,'uModel'),texture:gl.getUniformLocation(p,'uPortalTexture')};
+}
+function portalQuadMesh(gl) {
+  const data=new Float32Array([-.5,-.5,0,0,0,.5,-.5,0,1,0,.5,.5,0,1,1,-.5,-.5,0,0,0,.5,.5,0,1,1,-.5,.5,0,0,1]);
+  const buffer=gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER,buffer); gl.bufferData(gl.ARRAY_BUFFER,data,gl.STATIC_DRAW);
+  return {buffer,count:6,mode:gl.TRIANGLES};
+}
+export function transformPortalPoint(point,source,destination) {
+  const angle=(Number(destination.yaw)||0)-(Number(source.yaw)||0)+Math.PI;
+  const cosine=Math.cos(angle),sine=Math.sin(angle);
+  const dx=point[0]-source.x,dz=point[2]-source.z;
+  return [destination.x+cosine*dx+sine*dz,destination.y+(point[1]-source.y),destination.z-sine*dx+cosine*dz];
+}
 function mat4() { return new Float32Array(16); }
 function identity(o) { o.fill(0); o[0] = o[5] = o[10] = o[15] = 1; return o; }
 function multiply(o, a, b) {
@@ -411,7 +442,8 @@ export class PortalRenderer {
     const gl = canvas.getContext('webgl', { alpha:false, antialias:true, powerPreference:'high-performance' })
       || canvas.getContext('experimental-webgl');
     if (!gl) throw new Error('This browser does not support WebGL. Try an updated version of Chrome, Edge or Safari.');
-    this.gl=gl; this.program=program(gl); this.cube=createMesh(gl,roundedCubeData()); this.avatarPart=createMesh(gl,roundedCubeData(.075,9)); this.avatarSphere=createMesh(gl,sphereData()); this.cylinder=createMesh(gl,cylinderData()); this.wedge=createMesh(gl,wedgeData()); this.avatarHairCap=createMesh(gl,hairCapData()); this.avatarHairSpike=createMesh(gl,hairSpikeData()); this.avatarHairLock=createMesh(gl,hairLockData()); this.avatarHaloRing=createMesh(gl,haloRingData()); this.grid=createMesh(gl,lineData(),gl.LINES);
+    this.gl=gl; this.program=program(gl); this.portalProgram=portalTextureProgram(gl); this.portalQuad=portalQuadMesh(gl); this.portalTargets=new Map();
+    this.cube=createMesh(gl,roundedCubeData()); this.avatarPart=createMesh(gl,roundedCubeData(.075,9)); this.avatarSphere=createMesh(gl,sphereData()); this.cylinder=createMesh(gl,cylinderData()); this.wedge=createMesh(gl,wedgeData()); this.avatarHairCap=createMesh(gl,hairCapData()); this.avatarHairSpike=createMesh(gl,hairSpikeData()); this.avatarHairLock=createMesh(gl,hairLockData()); this.avatarHaloRing=createMesh(gl,haloRingData()); this.grid=createMesh(gl,lineData(),gl.LINES);
     this.terrainCache=new WeakMap();
     this.cameraEye=null; this.cameraTarget=null;
     this.cameraVelocity=[0,0,0]; this.cameraTargetVelocity=[0,0,0];
@@ -465,67 +497,112 @@ export class PortalRenderer {
     if (cached?.buffer) this.gl.deleteBuffer(cached.buffer);
     if (terrain) this.terrainCache.delete(terrain);
   }
-  render(scene, player, dt, remotePlayers = [], options = {}) {
-    this.resize();
-    const gl=this.gl, w=this.canvas.width,h=this.canvas.height;
-    const delta = Math.max(1/240, Math.min(dt || 1/60, .05));
-    const clear = options.clearColor || [.47,.68,.82,1];
-    gl.clearColor(clear[0],clear[1],clear[2],clear[3] ?? 1);
-    gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
-    gl.useProgram(this.program.handle);
-    const target=[player.position[0],player.position[1]+(options.targetHeight ?? .62),player.position[2]];
-    const desiredYaw=-player.yaw,desiredPitch=player.pitch;
-    const angleFollow=1-Math.exp(-18*delta);
-    if(!this.cameraAngles) this.cameraAngles=[desiredYaw,desiredPitch];
-    else {
-      const yawDelta=Math.atan2(Math.sin(desiredYaw-this.cameraAngles[0]),Math.cos(desiredYaw-this.cameraAngles[0]));
-      this.cameraAngles[0]+=yawDelta*angleFollow;
-      this.cameraAngles[1]+=(desiredPitch-this.cameraAngles[1])*angleFollow;
-    }
-    const yaw=this.cameraAngles[0],pitch=this.cameraAngles[1];
-    const targetDistance=options.cameraDistance ?? this.cameraDistance;
-    this.cameraDistanceCurrent+=(targetDistance-this.cameraDistanceCurrent)*(1-Math.exp(-14*delta));
-    const distance=this.cameraDistanceCurrent;
-    const cp=Math.cos(pitch);
-    const desiredEye=[target[0]+Math.sin(yaw)*distance*cp,target[1]+Math.sin(pitch)*distance,target[2]+Math.cos(yaw)*distance*cp];
-    if (!this.cameraEye || !this.cameraTarget) {
-      this.cameraEye=[...desiredEye];
-      this.cameraTarget=[...target];
-      this.cameraVelocity=[0,0,0];
-      this.cameraTargetVelocity=[0,0,0];
-    } else {
-      const smoothTime = options.smoothTime ?? .14;
-      smoothDampVector(this.cameraTarget,target,this.cameraTargetVelocity,smoothTime,delta);
-      smoothDampVector(this.cameraEye,desiredEye,this.cameraVelocity,smoothTime,delta);
-    }
-    const view=lookAt(mat4(),this.cameraEye,this.cameraTarget,[0,1,0]);
-    const proj=perspective(mat4(),(options.fieldOfView ?? 62)*Math.PI/180,w/Math.max(1,h),.08,600);
-    const vp=multiply(mat4(),proj,view);
-    gl.uniform3fv(this.program.camera, this.cameraEye);
-    if (options.sceneVisible !== false) {
+  ensurePortalTarget(id) {
+    const old=this.portalTargets.get(id); if(old) return old;
+    const gl=this.gl,width=256,height=312;
+    const framebuffer=gl.createFramebuffer(),texture=gl.createTexture(),depth=gl.createRenderbuffer();
+    if(!framebuffer||!texture||!depth) return null;
+    gl.bindTexture(gl.TEXTURE_2D,texture);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,width,height,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
+    gl.bindFramebuffer(gl.FRAMEBUFFER,framebuffer);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,texture,0);
+    gl.bindRenderbuffer(gl.RENDERBUFFER,depth); gl.renderbufferStorage(gl.RENDERBUFFER,gl.DEPTH_COMPONENT16,width,height);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,depth);
+    const complete=gl.checkFramebufferStatus(gl.FRAMEBUFFER)===gl.FRAMEBUFFER_COMPLETE;
+    gl.bindFramebuffer(gl.FRAMEBUFFER,null); gl.bindTexture(gl.TEXTURE_2D,null); gl.bindRenderbuffer(gl.RENDERBUFFER,null);
+    if(!complete){gl.deleteFramebuffer(framebuffer);gl.deleteTexture(texture);gl.deleteRenderbuffer(depth);return null;}
+    const target={framebuffer,texture,depth,width,height}; this.portalTargets.set(id,target); return target;
+  }
+  renderScenePass(scene,player,remotePlayers,eye,target,width,height,options,motionOverrides,framebuffer=null,skipPortalSurfaces=false,skipPortalSurfaceIds=null) {
+    const gl=this.gl; gl.bindFramebuffer(gl.FRAMEBUFFER,framebuffer); gl.viewport(0,0,width,height);
+    const clear=options.clearColor||[.47,.68,.82,1]; gl.clearColor(clear[0],clear[1],clear[2],clear[3]??1);
+    gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT); gl.useProgram(this.program.handle);
+    const view=lookAt(mat4(),eye,target,[0,1,0]);
+    const proj=perspective(mat4(),(options.fieldOfView??62)*Math.PI/180,width/Math.max(1,height),.08,600);
+    const vp=multiply(mat4(),proj,view); gl.uniform3fv(this.program.camera,eye);
+    if(options.sceneVisible!==false){
       this.draw(this.grid,vp,identity(mat4()),[.19,.28,.35,.55]);
       if(scene.terrain?.enabled){
         let cached=this.terrainCache.get(scene.terrain);
         if(!cached){cached=createMesh(gl,terrainData(scene.terrain));this.terrainCache.set(scene.terrain,cached);}
-        this.draw(cached,vp,identity(mat4()),entityColor('Terrain',scene.terrain.color || '#4f956b'));
+        this.draw(cached,vp,identity(mat4()),entityColor('Terrain',scene.terrain.color||'#4f956b'));
       }
       for(const entity of scene.entities){
-        if(!entity.active||(entity.name === 'Spawn' || entity.name.startsWith('Spawn '))||entity.name.startsWith('Player ')) continue;
-        const mesh = entity.shape === 'sphere' ? this.avatarSphere : entity.shape === 'cylinder' ? this.cylinder : entity.shape === 'wedge' ? this.wedge : this.cube;
+        if(!entity.active||(entity.name==='Spawn'||entity.name.startsWith('Spawn '))||entity.name.startsWith('Player ')) continue;
+        const mesh=entity.shape==='sphere'?this.avatarSphere:entity.shape==='cylinder'?this.cylinder:entity.shape==='wedge'?this.wedge:this.cube;
         this.draw(mesh,vp,this.modelFor(entity.position,entity.rotation,entity.scale),entityColor(entity.name,entity.color),entity.material);
       }
-      for(const visual of (scene.portalVisuals || [])) this.draw(this.cube,vp,this.modelFor(visual.position,visual.rotation,visual.scale),entityColor(visual.name,visual.color),visual.material);
-    }
-    if (options.showLocalAvatar !== false) this.drawAvatar(vp,player,0,'local',delta);
-    for (const remote of remotePlayers) {
-      if (remote?.alive === false) continue;
-      if (remote?.position?.length === 3 && remote.position.every(Number.isFinite)) {
-        const remoteKey = remote.playerId ?? remote.id ?? remote.name ?? remote.colorIndex ?? 'remote';
-        this.drawAvatar(vp, remote, (remote.colorIndex ?? 1) + 1, 'remote:' + remoteKey, delta);
+      for(const visual of (scene.portalVisuals||[])){
+        if(visual.portalSurface&&(skipPortalSurfaces||skipPortalSurfaceIds?.has(visual.portalId))) continue;
+        this.draw(this.cube,vp,this.modelFor(visual.position,visual.rotation,visual.scale),entityColor(visual.name,visual.color),visual.material);
       }
     }
+    if(options.showLocalAvatar!==false) this.drawAvatar(vp,player,0,'local',1/60,motionOverrides?.get('local'));
+    for(const remote of remotePlayers){
+      if(remote?.alive===false) continue;
+      if(remote?.position?.length===3&&remote.position.every(Number.isFinite)){
+        const key=remote.playerId??remote.id??remote.name??remote.colorIndex??'remote';
+        this.drawAvatar(vp,remote,(remote.colorIndex??1)+1,'remote:'+key,1/60,motionOverrides?.get('remote:'+key));
+      }
+    }
+    return vp;
   }
-  renderAvatarPreview(avatar, yaw = 0, dt = 1 / 60) {
+  drawPortalSurface(visual,texture,viewProjection){
+    const gl=this.gl,p=this.portalProgram; gl.useProgram(p.handle); gl.bindBuffer(gl.ARRAY_BUFFER,this.portalQuad.buffer);
+    gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,3,gl.FLOAT,false,20,0);
+    gl.enableVertexAttribArray(1);gl.vertexAttribPointer(1,2,gl.FLOAT,false,20,12);
+    gl.uniformMatrix4fv(p.viewProjection,false,viewProjection);
+    gl.uniformMatrix4fv(p.model,false,this.modelFor(visual.position,visual.rotation,[2.35,2.85,1]));
+    gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,texture);gl.uniform1i(p.texture,0);
+    gl.drawArrays(gl.TRIANGLES,0,this.portalQuad.count);
+  }
+  render(scene,player,dt,remotePlayers=[],options={}){
+    this.resize();
+    const gl=this.gl,w=this.canvas.width,h=this.canvas.height;
+    const delta=Math.max(1/240,Math.min(dt||1/60,.05));
+    const cameraTarget=[player.position[0],player.position[1]+(options.targetHeight??.62),player.position[2]];
+    const desiredYaw=-player.yaw,desiredPitch=player.pitch,angleFollow=1-Math.exp(-18*delta);
+    if(!this.cameraAngles)this.cameraAngles=[desiredYaw,desiredPitch];
+    else{
+      const yawDelta=Math.atan2(Math.sin(desiredYaw-this.cameraAngles[0]),Math.cos(desiredYaw-this.cameraAngles[0]));
+      this.cameraAngles[0]+=yawDelta*angleFollow;this.cameraAngles[1]+=(desiredPitch-this.cameraAngles[1])*angleFollow;
+    }
+    const yaw=this.cameraAngles[0],pitch=this.cameraAngles[1],targetDistance=options.cameraDistance??this.cameraDistance;
+    this.cameraDistanceCurrent+=(targetDistance-this.cameraDistanceCurrent)*(1-Math.exp(-14*delta));
+    const distance=this.cameraDistanceCurrent,cp=Math.cos(pitch);
+    const desiredEye=[cameraTarget[0]+Math.sin(yaw)*distance*cp,cameraTarget[1]+Math.sin(pitch)*distance,cameraTarget[2]+Math.cos(yaw)*distance*cp];
+    if(!this.cameraEye||!this.cameraTarget){
+      this.cameraEye=[...desiredEye];this.cameraTarget=[...cameraTarget];this.cameraVelocity=[0,0,0];this.cameraTargetVelocity=[0,0,0];
+    }else{
+      const smoothTime=options.smoothTime??.14;
+      smoothDampVector(this.cameraTarget,cameraTarget,this.cameraTargetVelocity,smoothTime,delta);
+      smoothDampVector(this.cameraEye,desiredEye,this.cameraVelocity,smoothTime,delta);
+    }
+    const motions=new Map();motions.set('local',this.avatarMotionFor('local',player,delta));
+    for(const remote of remotePlayers){
+      if(!remote||remote?.position?.length!==3||!remote.position.every(Number.isFinite))continue;
+      const key=remote.playerId??remote.id??remote.name??remote.colorIndex??'remote';
+      motions.set('remote:'+key,this.avatarMotionFor('remote:'+key,remote,delta));
+    }
+    const portalViews=(scene.portalVisuals||[])
+      .filter(v=>v.portalSurface&&v.portalId&&v.portalSource&&v.portalTarget)
+      .map(visual=>({visual,distance:Math.hypot(visual.position[0]-this.cameraEye[0],visual.position[1]-this.cameraEye[1],visual.position[2]-this.cameraEye[2])}))
+      .filter(entry=>entry.distance<120).sort((a,b)=>a.distance-b.distance).slice(0,8)
+      .map(({visual})=>({visual,target:this.ensurePortalTarget(visual.portalId)})).filter(entry=>Boolean(entry.target));
+    const portalIds=new Set(portalViews.map(entry=>entry.visual.portalId));
+    const mainVP=this.renderScenePass(scene,player,remotePlayers,this.cameraEye,this.cameraTarget,w,h,options,motions,null,false,portalIds);
+    for(const {visual,target} of portalViews){
+      const virtualEye=transformPortalPoint(this.cameraEye,visual.portalSource,visual.portalTarget);
+      const virtualLook=transformPortalPoint(this.cameraTarget,visual.portalSource,visual.portalTarget);
+      this.renderScenePass(scene,player,remotePlayers,virtualEye,virtualLook,target.width,target.height,options,motions,target.framebuffer,true);
+      gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,w,h);
+      this.drawPortalSurface(visual,target.texture,mainVP);
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,w,h);
+  }
+    renderAvatarPreview(avatar, yaw = 0, dt = 1 / 60) {
     this.resize();
     const gl = this.gl;
     const width = this.canvas.width;
@@ -586,10 +663,10 @@ export class PortalRenderer {
     motion.position = [...position];
     return motion;
   }
-  drawAvatar(vp,player,paletteIndex = 0, motionKey = 'local', dt = 1 / 60) {
+  drawAvatar(vp,player,paletteIndex = 0, motionKey = 'local', dt = 1 / 60, motionOverride = null) {
     const p = player.position;
     const yaw = player.facingYaw ?? player.yaw ?? 0;
-    const motion = this.avatarMotionFor(motionKey, player, dt);
+    const motion = motionOverride || this.avatarMotionFor(motionKey, player, dt);
     const walk = motion.walk * (1 - motion.air * .94);
     const air = motion.air;
     const flying = player.flying === true;
