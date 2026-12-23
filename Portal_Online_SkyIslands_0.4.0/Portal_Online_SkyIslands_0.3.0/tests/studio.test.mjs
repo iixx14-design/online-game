@@ -111,6 +111,21 @@ test('Studio uses a ribbon-based creator workspace with Toolbox, viewport and do
   assert.match(studio, /function resetSelectedTransform\(\)/);
 });
 
+test('Studio captures the mouse only inside the viewport and releases it when Studio closes', async () => {
+  const html = await readFile(new URL('../portal-web/index.html', import.meta.url), 'utf8');
+  const studio = await readFile(new URL('../portal-web/js/studio.js', import.meta.url), 'utf8');
+  const css = await readFile(new URL('../portal-web/css/portal.css', import.meta.url), 'utf8');
+  assert.match(html, /id="studioMouseLockButton"/);
+  assert.match(studio, /canvas\.requestPointerLock\(\)/);
+  assert.match(studio, /document\.pointerLockElement === canvas/);
+  assert.match(studio, /document\.exitPointerLock\?\.\(\)/);
+  assert.match(studio, /event\.movementX/);
+  assert.match(studio, /pointerlockchange/);
+  assert.match(studio, /pointerlockerror/);
+  assert.match(studio, /if \(!visible\)[\s\S]*?exitPointerLock/);
+  assert.match(css, /\.studio-canvas\.is-pointer-locked/);
+});
+
 test('Studio rotation inspector converts degrees to the engine radian format', () => {
   assert.equal(radiansToDegrees(Math.PI / 2), 90);
   assert.equal(degreesToRadians(90), Math.PI / 2);

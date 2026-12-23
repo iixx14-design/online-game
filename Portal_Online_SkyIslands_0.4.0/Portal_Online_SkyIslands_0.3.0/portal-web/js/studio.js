@@ -113,6 +113,7 @@ export function initPortalStudio({ onPlaytest = () => {}, onRequestPublish = asy
   const hierarchySearch = root.querySelector('#studioHierarchySearch');
   const resetViewButton = root.querySelector('#studioResetViewButton');
   const resetViewQuickButton = root.querySelector('#studioResetViewQuickButton');
+  const mouseLockButton = root.querySelector('#studioMouseLockButton');
   const toolboxSearch = root.querySelector('#studioToolboxSearch');
   const workspace = root.querySelector('#studioWorkspace');
   const status = root.querySelector('#studioStatus');
@@ -441,6 +442,7 @@ export function initPortalStudio({ onPlaytest = () => {}, onRequestPublish = asy
   function setVisible(nextVisible) {
     visible = Boolean(nextVisible);
     if (!visible) {
+      if (document.pointerLockElement === canvas) document.exitPointerLock?.();
       if (frameId) window.cancelAnimationFrame(frameId);
       frameId = 0;
       previousFrame = 0;
@@ -604,7 +606,61 @@ export function initPortalStudio({ onPlaytest = () => {}, onRequestPublish = asy
     updateScene((entity) => { entity[key][index] = storedValue; }, 'Object transform updated.');
   });
 
+  function orbitCamera(dx, dy) {
+    cameraYaw += dx * 0.008;
+    cameraPitch = Math.max(-0.2, Math.min(1.05, cameraPitch + dy * 0.006));
+  }
+
+  function updateMouseLockButton(locked) {
+    if (!mouseLockButton) return;
+    mouseLockButton.textContent = locked ? 'Release mouse' : 'Lock mouse';
+    mouseLockButton.setAttribute('aria-pressed', String(locked));
+    mouseLockButton.title = locked
+      ? 'Release mouse capture (Esc also releases it)'
+      : 'Capture mouse for Studio camera controls';
+    canvas.classList.toggle('is-pointer-locked', locked);
+  }
+
+  function requestStudioMouseLock() {
+    if (!visible) {
+      setStatus('Open Studio before capturing the mouse.', true);
+      return;
+    }
+    if (document.pointerLockElement === canvas) {
+      document.exitPointerLock?.();
+      return;
+    }
+    if (typeof canvas.requestPointerLock !== 'function') {
+      setStatus('Mouse capture is not supported in this browser.', true);
+      return;
+    }
+    try {
+      const result = canvas.requestPointerLock();
+      if (result && typeof result.catch === 'function') {
+        result.catch((error) => setStatus(error?.message || 'The browser could not capture the mouse.', true));
+      }
+    } catch (error) {
+      setStatus(error?.message || 'The browser could not capture the mouse.', true);
+    }
+  }
+
+  mouseLockButton?.addEventListener('click', requestStudioMouseLock);
+  document.addEventListener('pointerlockchange', () => {
+    const locked = document.pointerLockElement === canvas;
+    updateMouseLockButton(locked);
+    if (locked) {
+      setStatus('Mouse captured · move to orbit · press Esc to release.');
+    } else if (visible && mouseLockButton) {
+      setStatus('Mouse released. Click Lock mouse to capture it again.');
+    }
+  });
+  document.addEventListener('pointerlockerror', () => {
+    updateMouseLockButton(false);
+    if (visible) setStatus('Mouse capture was blocked by the browser.', true);
+  });
+
   canvas.addEventListener('pointerdown', (event) => {
+    if (document.pointerLockElement === canvas) return;
     if (event.button !== 0) return;
     dragPointer = event.pointerId;
     lastPointer = { x: event.clientX, y: event.clientY };
@@ -612,11 +668,14 @@ export function initPortalStudio({ onPlaytest = () => {}, onRequestPublish = asy
     canvas.classList.add('is-dragging');
   });
   canvas.addEventListener('pointermove', (event) => {
+    if (document.pointerLockElement === canvas) {
+      orbitCamera(Number(event.movementX) || 0, Number(event.movementY) || 0);
+      return;
+    }
     if (event.pointerId !== dragPointer || !lastPointer) return;
     const dx = event.clientX - lastPointer.x;
     const dy = event.clientY - lastPointer.y;
-    cameraYaw += dx * 0.008;
-    cameraPitch = Math.max(-0.2, Math.min(1.05, cameraPitch + dy * 0.006));
+    orbitCamera(dx, dy);
     lastPointer = { x: event.clientX, y: event.clientY };
   });
   const releasePointer = (event) => {
