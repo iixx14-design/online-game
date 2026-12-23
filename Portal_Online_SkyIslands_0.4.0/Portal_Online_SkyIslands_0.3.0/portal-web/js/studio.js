@@ -112,6 +112,9 @@ export function initPortalStudio({ onPlaytest = () => {}, onRequestPublish = asy
   const snapField = root.querySelector('#studioSnapSize');
   const hierarchySearch = root.querySelector('#studioHierarchySearch');
   const resetViewButton = root.querySelector('#studioResetViewButton');
+  const resetViewQuickButton = root.querySelector('#studioResetViewQuickButton');
+  const toolboxSearch = root.querySelector('#studioToolboxSearch');
+  const workspace = root.querySelector('#studioWorkspace');
   const status = root.querySelector('#studioStatus');
   const viewportStatus = root.querySelector('#studioViewportStatus');
   const countLabel = root.querySelector('#studioObjectCount');
@@ -282,6 +285,34 @@ export function initPortalStudio({ onPlaytest = () => {}, onRequestPublish = asy
     refreshHierarchy();
   }
 
+  function resetView() {
+    cameraYaw = 0.62;
+    cameraPitch = 0.34;
+    cameraDistance = 13;
+    renderer?.resetCamera();
+    setStatus('Viewport camera reset.');
+  }
+
+  function rotateSelected(degrees) {
+    updateScene((entity) => {
+      entity.rotation[1] += degreesToRadians(degrees);
+    }, 'Rotated ' + (selectedEntity()?.name || 'object') + ' by ' + degrees + '°.');
+  }
+
+  function scaleSelected(factor) {
+    updateScene((entity) => {
+      entity.scale = entity.scale.map((value) => Math.max(0.05, Math.min(1000, value * factor)));
+    }, factor > 1 ? 'Scaled object up.' : 'Scaled object down.');
+  }
+
+  function resetSelectedTransform() {
+    updateScene((entity) => {
+      entity.position = [0, 0, 0];
+      entity.rotation = [0, 0, 0];
+      entity.scale = [1, 1, 1];
+    }, 'Reset object transform.');
+  }
+
   function addObject(kind) {
     const nextId = scene.entities.reduce((maximum, entity) => Math.max(maximum, entity.id), 0) + 1;
     const current = selectedEntity();
@@ -438,6 +469,53 @@ export function initPortalStudio({ onPlaytest = () => {}, onRequestPublish = asy
   root.querySelectorAll('[data-studio-add]').forEach((button) => {
     button.addEventListener('click', () => addObject(button.dataset.studioAdd));
   });
+  root.querySelectorAll('[data-studio-ribbon-tab]').forEach((tab) => {
+    tab.addEventListener('click', () => {
+      const target = tab.dataset.studioRibbonTab;
+      root.querySelectorAll('[data-studio-ribbon-tab]').forEach((item) => {
+        const active = item === tab;
+        item.classList.toggle('is-active', active);
+        item.setAttribute('aria-selected', String(active));
+      });
+      root.querySelectorAll('[data-studio-ribbon-panel]').forEach((panel) => {
+        const active = panel.dataset.studioRibbonPanel === target;
+        panel.hidden = !active;
+        panel.classList.toggle('is-active', active);
+      });
+    });
+  });
+  const panels = {
+    toolbox: root.querySelector('#studioToolbox'),
+    explorer: root.querySelector('#studioExplorerPanel'),
+    properties: root.querySelector('#studioPropertiesPanel')
+  };
+  function syncPanelButtons() {
+    root.querySelectorAll('[data-studio-panel-toggle]').forEach((button) => {
+      const panel = panels[button.dataset.studioPanelToggle];
+      const isVisible = Boolean(panel && !panel.hidden);
+      button.setAttribute('aria-pressed', String(isVisible));
+      button.classList.toggle('is-pressed', isVisible);
+    });
+  }
+  root.querySelectorAll('[data-studio-panel-toggle]').forEach((button) => {
+    button.addEventListener('click', () => {
+      const name = button.dataset.studioPanelToggle;
+      const panel = panels[name];
+      if (!panel) return;
+      panel.hidden = !panel.hidden;
+      workspace.classList.toggle(name + '-hidden', panel.hidden);
+      workspace.classList.toggle('toolbox-hidden', Boolean(panels.toolbox?.hidden));
+      workspace.classList.toggle('explorer-hidden', Boolean(panels.explorer?.hidden));
+      workspace.classList.toggle('properties-hidden', Boolean(panels.properties?.hidden));
+      syncPanelButtons();
+    });
+  });
+  toolboxSearch?.addEventListener('input', () => {
+    const query = toolboxSearch.value.trim().toLocaleLowerCase();
+    root.querySelectorAll('[data-studio-tool]').forEach((tool) => {
+      tool.hidden = Boolean(query) && !tool.dataset.studioTool.includes(query);
+    });
+  });
   undoButton?.addEventListener('click', () => travelHistory(-1));
   redoButton?.addEventListener('click', () => travelHistory(1));
   snapField?.addEventListener('change', () => {
@@ -448,13 +526,19 @@ export function initPortalStudio({ onPlaytest = () => {}, onRequestPublish = asy
     setStatus(snapSize > 0 ? 'Position snapping: ' + snapSize + ' studs.' : 'Position snapping disabled.');
   });
   hierarchySearch?.addEventListener('input', refreshHierarchy);
-  resetViewButton?.addEventListener('click', () => {
-    cameraYaw = 0.62;
-    cameraPitch = 0.34;
-    cameraDistance = 13;
-    renderer?.resetCamera();
-    setStatus('Viewport camera reset.');
+  resetViewButton?.addEventListener('click', resetView);
+  resetViewQuickButton?.addEventListener('click', resetView);
+  root.querySelector('#studioRotateLeftButton')?.addEventListener('click', () => rotateSelected(-90));
+  root.querySelector('#studioRotateRightButton')?.addEventListener('click', () => rotateSelected(90));
+  root.querySelector('#studioScaleDownButton')?.addEventListener('click', () => scaleSelected(0.5));
+  root.querySelector('#studioScaleUpButton')?.addEventListener('click', () => scaleSelected(2));
+  root.querySelector('#studioResetTransformButton')?.addEventListener('click', resetSelectedTransform);
+  root.querySelector('#studioRenameSelectedButton')?.addEventListener('click', () => {
+    const nameInput = root.querySelector('#studioObjectName');
+    if (!inspector.hidden && nameInput) { nameInput.focus(); nameInput.select(); }
+    else setStatus('Select an object in Explorer first.', true);
   });
+  root.querySelector('#studioDeleteSelectedButton')?.addEventListener('click', deleteSelected);
   root.querySelector('#studioDuplicateButton').addEventListener('click', duplicateSelected);
   root.querySelector('#studioDeleteButton').addEventListener('click', deleteSelected);
   root.querySelector('#studioNewButton').addEventListener('click', newProject);
@@ -590,6 +674,10 @@ export function initPortalStudio({ onPlaytest = () => {}, onRequestPublish = asy
     }
   });
 
+  workspace?.classList.toggle('toolbox-hidden', Boolean(panels.toolbox?.hidden));
+  workspace?.classList.toggle('explorer-hidden', Boolean(panels.explorer?.hidden));
+  workspace?.classList.toggle('properties-hidden', Boolean(panels.properties?.hidden));
+  syncPanelButtons();
   refreshHierarchy();
   loadSavedDraft();
   captureHistory();

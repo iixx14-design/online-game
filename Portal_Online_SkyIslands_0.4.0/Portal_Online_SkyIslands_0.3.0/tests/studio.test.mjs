@@ -89,6 +89,28 @@ test('Studio exposes undo/redo, object search, grid snapping and keyboard editin
   assert.match(css, /\.studio-snap-field/);
 });
 
+test('Studio uses a ribbon-based creator workspace with Toolbox, viewport and docked Explorer/Properties', async () => {
+  const html = await readFile(new URL('../portal-web/index.html', import.meta.url), 'utf8');
+  const css = await readFile(new URL('../portal-web/css/portal.css', import.meta.url), 'utf8');
+  const studio = await readFile(new URL('../portal-web/js/studio.js', import.meta.url), 'utf8');
+  for (const tab of ['home', 'model', 'test', 'view']) {
+    assert.match(html, new RegExp('data-studio-ribbon-tab="' + tab + '"'));
+    assert.match(html, new RegExp('data-studio-ribbon-panel="' + tab + '"'));
+  }
+  assert.match(html, /id="studioToolbox"/);
+  assert.match(html, /id="studioExplorerPanel"/);
+  assert.match(html, /id="studioPropertiesPanel"/);
+  assert.match(html, /id="studioCanvas"/);
+  assert.match(html, /id="studioPlaytestButton"/);
+  assert.match(html, /id="studioPublishRequestButton"/);
+  assert.match(css, /\.studio-ribbon-tabs/);
+  assert.match(css, /grid-template-areas:"toolbox viewport dock"/);
+  assert.match(studio, /data-studio-panel-toggle/);
+  assert.match(studio, /function rotateSelected\(degrees\)/);
+  assert.match(studio, /function scaleSelected\(factor\)/);
+  assert.match(studio, /function resetSelectedTransform\(\)/);
+});
+
 test('Studio rotation inspector converts degrees to the engine radian format', () => {
   assert.equal(radiansToDegrees(Math.PI / 2), 90);
   assert.equal(degreesToRadians(90), Math.PI / 2);

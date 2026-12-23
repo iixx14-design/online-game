@@ -152,115 +152,213 @@
   </main>
 
   <main id="studioView" class="browse-view portal-subpage studio-page" hidden>
-    <div class="page-heading studio-page-heading">
-      <div>
-        <p class="eyebrow">PORTAL STUDIO · DESKTOP</p>
-        <h1>Build your world.</h1>
-        <p class="page-description">Create and edit a Portal world, save local drafts, and submit finished projects for review.</p>
-      </div>
-      <span class="studio-local-badge">LOCAL DRAFT</span>
-    </div>
-
-    <div class="studio-toolbar" role="toolbar" aria-label="Studio project tools">
-      <label class="studio-project-field">Project name
-        <input id="studioProjectName" maxlength="60" value="Untitled world" autocomplete="off">
-      </label>
-      <div class="studio-toolbar-actions">
-        <button class="button button-quiet" id="studioUndoButton" type="button" title="Undo (Ctrl+Z)" disabled>Undo</button>
-        <button class="button button-quiet" id="studioRedoButton" type="button" title="Redo (Ctrl+Y)" disabled>Redo</button>
-        <label class="studio-snap-field">Position snap
-          <select id="studioSnapSize" aria-label="Position snap size">
-            <option value="0">Off</option>
-            <option value="0.25">0.25</option>
-            <option value="0.5">0.5</option>
-            <option value="1" selected>1</option>
-            <option value="2.5">2.5</option>
-            <option value="5">5</option>
-          </select>
-        </label>
-        <button class="button button-quiet" id="studioNewButton" type="button">New</button>
-        <button class="button button-secondary" id="studioImportButton" type="button">Import</button>
-        <button class="button button-secondary" id="studioSaveButton" type="button">Save draft</button>
-        <button class="button button-secondary" id="studioExportButton" type="button">Export .cpworld</button>
-        <button class="button button-primary" id="studioPlaytestButton" type="button">Playtest</button>
-        <input id="studioImportInput" class="visually-hidden" type="file" accept=".cpworld,.world,text/plain">
-      </div>
-    </div>
-    <div class="studio-publish-row">
-      <label for="studioProjectDescription">Game description</label>
-      <textarea id="studioProjectDescription" rows="2" maxlength="2000" placeholder="Describe what players do in your game."></textarea>
-      <button class="button button-primary" id="studioPublishRequestButton" type="button">Request to publish</button>
-      <p class="studio-publish-hint">Your game stays private until you approve its publishing request in the Creator dashboard.</p>
-    </div>
-
-    <div class="studio-workspace">
-      <aside class="studio-side-panel studio-explorer">
-        <div class="studio-panel-heading"><h2>Explorer</h2><span id="studioObjectCount">0 objects</span></div>
-        <div class="studio-add-tools" aria-label="Add objects">
-          <button type="button" data-studio-add="block">＋ Block</button>
-          <button type="button" data-studio-add="platform">＋ Platform</button>
-          <button type="button" data-studio-add="spawn">＋ Spawn</button>
+    <section class="studio-shell" aria-label="Portal Studio editor">
+      <header class="studio-appbar">
+        <div class="studio-app-brand">
+          <img src="./icons/portal.svg" alt="" width="28" height="28">
+          <div><strong>Portal Studio</strong><span>WORLD EDITOR</span></div>
         </div>
-        <label class="studio-search-field">Find object
-          <input id="studioHierarchySearch" type="search" placeholder="Search by name…" autocomplete="off">
-        </label>
-        <div class="studio-hierarchy" id="studioHierarchy" role="listbox" aria-label="World objects"></div>
-        <div class="studio-explorer-actions">
-          <button type="button" id="studioDuplicateButton">Duplicate</button>
-          <button type="button" id="studioDeleteButton">Delete</button>
+        <div class="studio-document-title">
+          <span>PROJECT</span>
+          <input id="studioProjectName" maxlength="60" value="Untitled world" autocomplete="off" aria-label="Project name">
         </div>
-      </aside>
+        <div class="studio-app-state">
+          <span class="studio-state-dot"></span>
+          <span class="studio-local-badge">LOCAL DRAFT</span>
+        </div>
+      </header>
 
-      <section class="studio-viewport-panel" aria-label="3D world viewport">
-        <div class="studio-viewport-topbar">
-          <strong>World view</strong>
-          <div class="studio-viewport-tools">
-            <span>Drag to orbit · Scroll to zoom</span>
-            <button type="button" id="studioResetViewButton">Reset view</button>
+      <nav class="studio-ribbon-tabs" role="tablist" aria-label="Studio ribbon">
+        <button type="button" class="studio-ribbon-tab is-active" data-studio-ribbon-tab="home" role="tab" aria-selected="true">Home</button>
+        <button type="button" class="studio-ribbon-tab" data-studio-ribbon-tab="model" role="tab" aria-selected="false">Model</button>
+        <button type="button" class="studio-ribbon-tab" data-studio-ribbon-tab="test" role="tab" aria-selected="false">Test</button>
+        <button type="button" class="studio-ribbon-tab" data-studio-ribbon-tab="view" role="tab" aria-selected="false">View</button>
+      </nav>
+
+      <section class="studio-ribbon" aria-label="Studio commands">
+        <div class="studio-ribbon-panel is-active" data-studio-ribbon-panel="home" role="tabpanel">
+          <div class="studio-ribbon-group">
+            <div class="studio-ribbon-actions">
+              <button class="studio-ribbon-button" id="studioUndoButton" type="button" title="Undo (Ctrl+Z)" disabled><span>↶</span><small>Undo</small></button>
+              <button class="studio-ribbon-button" id="studioRedoButton" type="button" title="Redo (Ctrl+Y)" disabled><span>↷</span><small>Redo</small></button>
+            </div>
+            <span class="studio-ribbon-group-label">History</span>
+          </div>
+          <div class="studio-ribbon-group">
+            <div class="studio-ribbon-actions">
+              <button class="studio-ribbon-button" id="studioNewButton" type="button"><span>＋</span><small>New</small></button>
+              <button class="studio-ribbon-button" id="studioImportButton" type="button"><span>⇧</span><small>Import</small></button>
+              <button class="studio-ribbon-button" id="studioSaveButton" type="button"><span>▣</span><small>Save</small></button>
+              <button class="studio-ribbon-button" id="studioExportButton" type="button"><span>⇩</span><small>Export</small></button>
+              <input id="studioImportInput" class="visually-hidden" type="file" accept=".cpworld,.world,text/plain">
+            </div>
+            <span class="studio-ribbon-group-label">Project</span>
+          </div>
+          <div class="studio-ribbon-group">
+            <div class="studio-ribbon-actions">
+              <button class="studio-ribbon-button" id="studioDuplicateButton" type="button"><span>▢</span><small>Duplicate</small></button>
+              <button class="studio-ribbon-button studio-ribbon-danger" id="studioDeleteButton" type="button"><span>×</span><small>Delete</small></button>
+            </div>
+            <span class="studio-ribbon-group-label">Edit</span>
           </div>
         </div>
-        <canvas id="studioCanvas" class="studio-canvas" aria-label="Interactive 3D Studio viewport" tabindex="0"></canvas>
-        <div class="studio-viewport-footer"><span>PORTAL WORLD EDITOR</span><span id="studioViewportStatus">Ready</span></div>
+
+        <div class="studio-ribbon-panel" data-studio-ribbon-panel="model" role="tabpanel" hidden>
+          <div class="studio-ribbon-group">
+            <div class="studio-ribbon-actions">
+              <button class="studio-ribbon-button" id="studioRotateLeftButton" type="button"><span>↶90°</span><small>Rotate left</small></button>
+              <button class="studio-ribbon-button" id="studioRotateRightButton" type="button"><span>↷90°</span><small>Rotate right</small></button>
+            </div>
+            <span class="studio-ribbon-group-label">Rotate</span>
+          </div>
+          <div class="studio-ribbon-group">
+            <div class="studio-ribbon-actions">
+              <button class="studio-ribbon-button" id="studioScaleDownButton" type="button"><span>−</span><small>Scale 0.5×</small></button>
+              <button class="studio-ribbon-button" id="studioScaleUpButton" type="button"><span>＋</span><small>Scale 2×</small></button>
+              <button class="studio-ribbon-button" id="studioResetTransformButton" type="button"><span>⌖</span><small>Reset</small></button>
+            </div>
+            <span class="studio-ribbon-group-label">Transform</span>
+          </div>
+          <div class="studio-ribbon-group">
+            <div class="studio-ribbon-actions studio-snap-ribbon">
+              <label class="studio-snap-field">Move snap
+                <select id="studioSnapSize" aria-label="Position snap size">
+                  <option value="0">Off</option>
+                  <option value="0.25">0.25</option>
+                  <option value="0.5">0.5</option>
+                  <option value="1" selected>1</option>
+                  <option value="2.5">2.5</option>
+                  <option value="5">5</option>
+                </select>
+              </label>
+            </div>
+            <span class="studio-ribbon-group-label">Snap to grid</span>
+          </div>
+        </div>
+
+        <div class="studio-ribbon-panel" data-studio-ribbon-panel="test" role="tabpanel" hidden>
+          <div class="studio-ribbon-group">
+            <div class="studio-ribbon-actions">
+              <button class="studio-ribbon-button studio-ribbon-play" id="studioPlaytestButton" type="button"><span>▶</span><small>Play</small></button>
+            </div>
+            <span class="studio-ribbon-group-label">Test</span>
+          </div>
+          <div class="studio-publish-row">
+            <label for="studioProjectDescription">Game description</label>
+            <textarea id="studioProjectDescription" rows="2" maxlength="2000" placeholder="Describe what players do in your game."></textarea>
+            <button class="button button-primary" id="studioPublishRequestButton" type="button">Request to publish</button>
+            <p class="studio-publish-hint">Submissions stay private until approved in the Creator dashboard.</p>
+          </div>
+        </div>
+
+        <div class="studio-ribbon-panel" data-studio-ribbon-panel="view" role="tabpanel" hidden>
+          <div class="studio-ribbon-group">
+            <div class="studio-ribbon-actions">
+              <button type="button" class="studio-ribbon-button is-pressed" data-studio-panel-toggle="toolbox" aria-pressed="true"><span>▤</span><small>Toolbox</small></button>
+              <button type="button" class="studio-ribbon-button is-pressed" data-studio-panel-toggle="explorer" aria-pressed="true"><span>☷</span><small>Explorer</small></button>
+              <button type="button" class="studio-ribbon-button is-pressed" data-studio-panel-toggle="properties" aria-pressed="true"><span>☷</span><small>Properties</small></button>
+            </div>
+            <span class="studio-ribbon-group-label">Panels</span>
+          </div>
+          <div class="studio-ribbon-group">
+            <div class="studio-ribbon-actions">
+              <button class="studio-ribbon-button" id="studioResetViewButton" type="button"><span>⌖</span><small>Reset camera</small></button>
+            </div>
+            <span class="studio-ribbon-group-label">Viewport</span>
+          </div>
+        </div>
       </section>
 
-      <aside class="studio-side-panel studio-inspector">
-        <div class="studio-panel-heading"><h2>Properties</h2><span id="studioSelectedType">—</span></div>
-        <div id="studioNoSelection" class="studio-no-selection">Select an object in Explorer to edit its properties.</div>
-        <form id="studioInspectorForm" class="studio-inspector-form" hidden>
-          <label>Object name<input id="studioObjectName" maxlength="80" autocomplete="off"></label>
-          <label class="studio-active-toggle"><input id="studioObjectActive" type="checkbox"> Visible in game</label>
-          <fieldset>
-            <legend>Position</legend>
-            <div class="studio-number-grid">
-              <label>X<input type="number" step="0.1" data-transform="position.0"></label>
-              <label>Y<input type="number" step="0.1" data-transform="position.1"></label>
-              <label>Z<input type="number" step="0.1" data-transform="position.2"></label>
+      <div class="studio-workspace" id="studioWorkspace">
+        <aside class="studio-side-panel studio-toolbox" id="studioToolbox">
+          <div class="studio-panel-heading"><h2>Toolbox</h2><span>INSERT</span></div>
+          <label class="studio-search-field">Search toolbox
+            <input id="studioToolboxSearch" type="search" placeholder="Find a part…" autocomplete="off">
+          </label>
+          <p class="studio-tool-section-label">BASIC PARTS</p>
+          <div class="studio-tool-list" aria-label="Insert objects">
+            <button type="button" class="studio-tool-card" data-studio-add="block" data-studio-tool="part block basic">
+              <span class="studio-tool-icon studio-tool-cube">▦</span><span><strong>Part</strong><small>Basic block</small></span><kbd>+</kbd>
+            </button>
+            <button type="button" class="studio-tool-card" data-studio-add="platform" data-studio-tool="platform floor">
+              <span class="studio-tool-icon studio-tool-platform">▰</span><span><strong>Platform</strong><small>Wide surface</small></span><kbd>+</kbd>
+            </button>
+            <button type="button" class="studio-tool-card" data-studio-add="spawn" data-studio-tool="spawn point player">
+              <span class="studio-tool-icon studio-tool-spawn">⌖</span><span><strong>Spawn</strong><small>Player start point</small></span><kbd>+</kbd>
+            </button>
+          </div>
+          <div class="studio-toolbox-note"><strong>Tip</strong><p>Choose an item to insert it into your world. Select it in Explorer to edit its properties.</p></div>
+        </aside>
+
+        <section class="studio-viewport-panel" aria-label="3D world viewport">
+          <div class="studio-viewport-topbar">
+            <div class="studio-viewport-tab"><span class="studio-viewport-tab-dot"></span><strong>3D View</strong><span>×</span></div>
+            <div class="studio-viewport-tools">
+              <span>Right-drag to orbit · Scroll to zoom</span>
+              <button type="button" id="studioResetViewQuickButton">Reset</button>
             </div>
-          </fieldset>
-          <fieldset>
-            <legend>Rotation (degrees)</legend>
-            <div class="studio-number-grid">
-              <label>X<input type="number" step="1" data-transform="rotation.0"></label>
-              <label>Y<input type="number" step="1" data-transform="rotation.1"></label>
-              <label>Z<input type="number" step="1" data-transform="rotation.2"></label>
+          </div>
+          <canvas id="studioCanvas" class="studio-canvas" aria-label="Interactive 3D Studio viewport" tabindex="0"></canvas>
+          <div class="studio-viewport-footer"><span>WORLD EDITOR</span><span id="studioViewportStatus">Ready</span></div>
+        </section>
+
+        <div class="studio-dock-stack">
+          <aside class="studio-side-panel studio-explorer" id="studioExplorerPanel">
+            <div class="studio-panel-heading"><h2>Explorer</h2><span id="studioObjectCount">0 objects</span></div>
+            <label class="studio-search-field">Find object
+              <input id="studioHierarchySearch" type="search" placeholder="Search by name…" autocomplete="off">
+            </label>
+            <div class="studio-hierarchy" id="studioHierarchy" role="listbox" aria-label="World objects"></div>
+            <div class="studio-explorer-actions">
+              <button type="button" id="studioRenameSelectedButton">Rename</button>
+              <button type="button" id="studioDeleteSelectedButton">Delete</button>
             </div>
-          </fieldset>
-          <fieldset>
-            <legend>Size</legend>
-            <div class="studio-number-grid">
-              <label>X<input type="number" min="0.05" step="0.1" data-transform="scale.0"></label>
-              <label>Y<input type="number" min="0.05" step="0.1" data-transform="scale.1"></label>
-              <label>Z<input type="number" min="0.05" step="0.1" data-transform="scale.2"></label>
-            </div>
-          </fieldset>
-        </form>
-        <p class="studio-inspector-note">Changes update the viewport immediately. Use Save draft to keep a copy on this device.</p>
-      </aside>
-    </div>
-    <p class="studio-status" id="studioStatus" role="status" aria-live="polite">Ready to build.</p>
-    <p class="studio-shortcuts">Shortcuts: Ctrl/⌘ + Z undo · Ctrl/⌘ + Y redo · Ctrl/⌘ + D duplicate · Delete remove · F2 rename · Ctrl/⌘ + S save</p>
-    <section class="studio-next-step">
-      <div><p class="eyebrow">NEXT STUDIO MILESTONE</p><h2>Scripting and publishing</h2><p>World building and local playtesting are available in this first website version. A real script runtime, cloud project sync and reviewed publishing flow are still to come.</p></div>
+          </aside>
+
+          <section class="studio-side-panel studio-inspector" id="studioPropertiesPanel">
+            <div class="studio-panel-heading"><h2>Properties</h2><span id="studioSelectedType">—</span></div>
+            <div id="studioNoSelection" class="studio-no-selection">Select an object in Explorer to edit its properties.</div>
+            <form id="studioInspectorForm" class="studio-inspector-form" hidden>
+              <label>Object name<input id="studioObjectName" maxlength="80" autocomplete="off"></label>
+              <label class="studio-active-toggle"><input id="studioObjectActive" type="checkbox"> Visible in game</label>
+              <fieldset>
+                <legend>Position</legend>
+                <div class="studio-number-grid">
+                  <label>X<input type="number" step="0.1" data-transform="position.0"></label>
+                  <label>Y<input type="number" step="0.1" data-transform="position.1"></label>
+                  <label>Z<input type="number" step="0.1" data-transform="position.2"></label>
+                </div>
+              </fieldset>
+              <fieldset>
+                <legend>Rotation (degrees)</legend>
+                <div class="studio-number-grid">
+                  <label>X<input type="number" step="1" data-transform="rotation.0"></label>
+                  <label>Y<input type="number" step="1" data-transform="rotation.1"></label>
+                  <label>Z<input type="number" step="1" data-transform="rotation.2"></label>
+                </div>
+              </fieldset>
+              <fieldset>
+                <legend>Size</legend>
+                <div class="studio-number-grid">
+                  <label>X<input type="number" min="0.05" step="0.1" data-transform="scale.0"></label>
+                  <label>Y<input type="number" min="0.05" step="0.1" data-transform="scale.1"></label>
+                  <label>Z<input type="number" min="0.05" step="0.1" data-transform="scale.2"></label>
+                </div>
+              </fieldset>
+            </form>
+            <p class="studio-inspector-note">Changes are reflected in the viewport. Save your draft to keep a local copy.</p>
+          </section>
+        </div>
+      </div>
+
+      <footer class="studio-statusbar">
+        <span class="studio-statusbar-brand">PORTAL STUDIO</span>
+        <span class="studio-status" id="studioStatus" role="status" aria-live="polite">Ready to build.</span>
+        <span class="studio-statusbar-hint">Ctrl/⌘ Z Undo · Ctrl/⌘ Y Redo · Ctrl/⌘ S Save</span>
+      </footer>
+      <section class="studio-next-step">
+        <div><p class="eyebrow">IN DEVELOPMENT</p><h2>Studio scripting</h2><p>The visual world editor, local playtesting and moderated publishing are available. A script editor and runtime, cloud project sync and the separate native Windows app are still future milestones.</p></div>
+      </section>
     </section>
   </main>
 
