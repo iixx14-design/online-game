@@ -27,6 +27,7 @@
       <button class="nav-link" data-view="avatar">Avatar</button>
       <button class="nav-link" data-view="friends">Friends</button>
       <button class="nav-link" data-view="creator">Creator</button>
+      <button class="nav-link studio-nav-link" id="studioNavButton" data-view="studio">Studio</button>
       <button class="nav-link" id="adminNavButton" data-view="admin" hidden>Admin</button>
     </nav>
     <div class="topbar-actions">
@@ -147,6 +148,94 @@
       <h2>Games waiting for approval</h2>
       <p class="creator-muted">Only configured Portal moderators can see this queue and approve or reject submissions.</p>
       <div id="moderationQueue"><p class="creator-muted">No pending requests.</p></div>
+    </section>
+  </main>
+
+  <main id="studioView" class="browse-view portal-subpage studio-page" hidden>
+    <div class="page-heading studio-page-heading">
+      <div>
+        <p class="eyebrow">PORTAL STUDIO · DESKTOP</p>
+        <h1>Build your world.</h1>
+        <p class="page-description">Create and edit a Portal world. Drafts are saved on this device until publishing is added.</p>
+      </div>
+      <span class="studio-local-badge">LOCAL DRAFT</span>
+    </div>
+
+    <div class="studio-toolbar" role="toolbar" aria-label="Studio project tools">
+      <label class="studio-project-field">Project name
+        <input id="studioProjectName" maxlength="60" value="Untitled world" autocomplete="off">
+      </label>
+      <div class="studio-toolbar-actions">
+        <button class="button button-quiet" id="studioNewButton" type="button">New</button>
+        <button class="button button-secondary" id="studioImportButton" type="button">Import</button>
+        <button class="button button-secondary" id="studioSaveButton" type="button">Save draft</button>
+        <button class="button button-secondary" id="studioExportButton" type="button">Export .cpworld</button>
+        <button class="button button-primary" id="studioPlaytestButton" type="button">Playtest</button>
+        <input id="studioImportInput" class="visually-hidden" type="file" accept=".cpworld,.world,text/plain">
+      </div>
+    </div>
+
+    <div class="studio-workspace">
+      <aside class="studio-side-panel studio-explorer">
+        <div class="studio-panel-heading"><h2>Explorer</h2><span id="studioObjectCount">0 objects</span></div>
+        <div class="studio-add-tools" aria-label="Add objects">
+          <button type="button" data-studio-add="block">＋ Block</button>
+          <button type="button" data-studio-add="platform">＋ Platform</button>
+          <button type="button" data-studio-add="spawn">＋ Spawn</button>
+        </div>
+        <div class="studio-hierarchy" id="studioHierarchy" role="listbox" aria-label="World objects"></div>
+        <div class="studio-explorer-actions">
+          <button type="button" id="studioDuplicateButton">Duplicate</button>
+          <button type="button" id="studioDeleteButton">Delete</button>
+        </div>
+      </aside>
+
+      <section class="studio-viewport-panel" aria-label="3D world viewport">
+        <div class="studio-viewport-topbar">
+          <strong>World view</strong>
+          <span>Drag to orbit · Scroll to zoom</span>
+        </div>
+        <canvas id="studioCanvas" class="studio-canvas" aria-label="Interactive 3D Studio viewport" tabindex="0"></canvas>
+        <div class="studio-viewport-footer"><span>PORTAL WORLD EDITOR</span><span id="studioViewportStatus">Ready</span></div>
+      </section>
+
+      <aside class="studio-side-panel studio-inspector">
+        <div class="studio-panel-heading"><h2>Properties</h2><span id="studioSelectedType">—</span></div>
+        <div id="studioNoSelection" class="studio-no-selection">Select an object in Explorer to edit its properties.</div>
+        <form id="studioInspectorForm" class="studio-inspector-form" hidden>
+          <label>Object name<input id="studioObjectName" maxlength="80" autocomplete="off"></label>
+          <label class="studio-active-toggle"><input id="studioObjectActive" type="checkbox"> Visible in game</label>
+          <fieldset>
+            <legend>Position</legend>
+            <div class="studio-number-grid">
+              <label>X<input type="number" step="0.1" data-transform="position.0"></label>
+              <label>Y<input type="number" step="0.1" data-transform="position.1"></label>
+              <label>Z<input type="number" step="0.1" data-transform="position.2"></label>
+            </div>
+          </fieldset>
+          <fieldset>
+            <legend>Rotation</legend>
+            <div class="studio-number-grid">
+              <label>X<input type="number" step="1" data-transform="rotation.0"></label>
+              <label>Y<input type="number" step="1" data-transform="rotation.1"></label>
+              <label>Z<input type="number" step="1" data-transform="rotation.2"></label>
+            </div>
+          </fieldset>
+          <fieldset>
+            <legend>Size</legend>
+            <div class="studio-number-grid">
+              <label>X<input type="number" min="0.05" step="0.1" data-transform="scale.0"></label>
+              <label>Y<input type="number" min="0.05" step="0.1" data-transform="scale.1"></label>
+              <label>Z<input type="number" min="0.05" step="0.1" data-transform="scale.2"></label>
+            </div>
+          </fieldset>
+        </form>
+        <p class="studio-inspector-note">Changes update the viewport immediately. Use Save draft to keep a copy on this device.</p>
+      </aside>
+    </div>
+    <p class="studio-status" id="studioStatus" role="status" aria-live="polite">Ready to build.</p>
+    <section class="studio-next-step">
+      <div><p class="eyebrow">NEXT STUDIO MILESTONE</p><h2>Scripting and publishing</h2><p>World building and local playtesting are available in this first website version. A real script runtime, cloud project sync and reviewed publishing flow are still to come.</p></div>
     </section>
   </main>
 

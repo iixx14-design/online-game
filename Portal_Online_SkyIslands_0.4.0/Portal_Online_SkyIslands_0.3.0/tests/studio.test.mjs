@@ -1,0 +1,71 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { createStudioScene, serializeStudioScene } from '../portal-web/js/studio.js';
+import { parseScene } from '../portal-web/js/scene.js';
+
+test('Portal Studio starts with a valid editable world', () => {
+  const scene = createStudioScene();
+  assert.equal(scene.entities.length, 2);
+  assert.equal(scene.entities[0].name, 'Spawn');
+  assert.equal(scene.entities[1].name, 'Baseplate');
+  assert.equal(parseScene(serializeStudioScene(scene)).entities.length, 2);
+});
+
+test('Studio exports object names, active state and all transforms to cpworld', () => {
+  const scene = createStudioScene();
+  scene.entities.push({
+    id: 3, active: false, name: 'Purple "Test" Block',
+    position: [3, 4, -5], rotation: [0, 45, 0], scale: [2, 3, 4]
+  });
+  const exported = parseScene(serializeStudioScene(scene));
+  const object = exported.entities[2];
+  assert.equal(object.name, 'Purple "Test" Block');
+  assert.equal(object.active, false);
+  assert.deepEqual(object.position, [3, 4, -5]);
+  assert.deepEqual(object.rotation, [0, 45, 0]);
+  assert.deepEqual(object.scale, [2, 3, 4]);
+});
+
+test('Studio refuses duplicate IDs and zero-sized parts before export', () => {
+  const duplicate = createStudioScene();
+  duplicate.entities.push({ ...duplicate.entities[0], name: 'Duplicate ID' });
+  assert.throws(() => serializeStudioScene(duplicate), /invalid ID or name/);
+  const zeroSize = createStudioScene();
+  zeroSize.entities[0].scale[1] = 0;
+  assert.throws(() => serializeStudioScene(zeroSize), /zero size/);
+});
+
+test('Studio is desktop-only and not listed in mobile navigation', async () => {
+  const html = await readFile(new URL('../portal-web/index.html', import.meta.url), 'utf8');
+  const app = await readFile(new URL('../portal-web/js/app.js', import.meta.url), 'utf8');
+  const css = await readFile(new URL('../portal-web/css/portal.css', import.meta.url), 'utf8');
+  const mobileNav = html.slice(html.indexOf('<nav class=\"mobile-nav\"'));
+  assert.match(html, /id=\"studioNavButton\" data-view=\"studio\"/);
+  assert.match(html, /id=\"studioView\"/);
+  assert.doesNotMatch(mobileNav, /data-view=\"studio\"/);
+  assert.match(app, /view === 'studio'.*window\.innerWidth <= 900/s);
+  assert.match(app, /studioEditor\?\.setVisible\(view === 'studio'\)/);
+  assert.match(css, /#studioNavButton\s*\{\s*display:none!important;/);
+  assert.match(css, /pointer:coarse/);
+});
+
+test('Studio has transform inspector, hierarchy, local draft save and playtest actions', async () => {
+  const html = await readFile(new URL('../portal-web/index.html', import.meta.url), 'utf8');
+  const studio = await readFile(new URL('../portal-web/js/studio.js', import.meta.url), 'utf8');
+  assert.match(html, /id=\"studioHierarchy\"/);
+  assert.match(html, /data-transform=\"position\.0\"/);
+  assert.match(html, /data-transform=\"rotation\.1\"/);
+  assert.match(html, /data-transform=\"scale\.2\"/);
+  assert.match(studio, /localStorage\.setItem\(STORAGE_KEY/);
+  assert.match(studio, /onPlaytest\(sceneCopy, safeName\(nameField\.value\)\)/);
+  assert.match(studio, /createObjectURL/);
+  assert.match(studio, /readAs|file\.text\(\)/);
+});
+
+test('Studio viewport can render without drawing a player avatar', async () => {
+  const renderer = await readFile(new URL('../portal-web/js/renderer.js', import.meta.url), 'utf8');
+  const studio = await readFile(new URL('../portal-web/js/studio.js', import.meta.url), 'utf8');
+  assert.match(renderer, /options\.showLocalAvatar !== false/);
+  assert.match(studio, /showLocalAvatar:\s*false/);
+});

@@ -584,3 +584,14 @@ test('Portal browser scripts contain no stale eyeZ references', async () => {
     assert.doesNotMatch(source, /\\beyeZ\\b/, `stale eyeZ reference in ${scriptPath}`);
   }
 });
+
+
+test('Portal desktop Studio nav is not shown in touch navigation', async () => {
+  const html = await readFile(new URL('../portal-web/index.html', import.meta.url), 'utf8');
+  const css = await readFile(new URL('../portal-web/css/portal.css', import.meta.url), 'utf8');
+  const mobileNav = html.slice(html.indexOf('<nav class="mobile-nav"'));
+  assert.match(html, /id="studioNavButton" data-view="studio"/);
+  assert.doesNotMatch(mobileNav, /data-view="studio"/);
+  assert.match(css, /#studioNavButton\s*\{\s*display:none!important;/);
+  assert.match(css, /pointer:coarse/);
+});

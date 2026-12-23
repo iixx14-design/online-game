@@ -3,6 +3,7 @@ import { createPlayer, stepPlayer } from './player-runtime.js';
 import { PortalRenderer } from './renderer.js';
 import { PortalMultiplayer } from './multiplayer.js';
 import { initAvatarCreator } from './avatar-creator.js';
+import { initPortalStudio } from './studio.js';
 
 const $ = (selector) => document.querySelector(selector);
 const browseView = $('#browseView');
@@ -10,6 +11,7 @@ const playerView = $('#playerView');
 const avatarView = $('#avatarView');
 const friendsView = $('#friendsView');
 const serversView = $('#serversView');
+const studioView = $('#studioView');
 const gameGrid = $('#gameGrid');
 const emptyState = $('#emptyState');
 const toast = $('#toast');
@@ -55,6 +57,7 @@ const ACCOUNT_TOKEN_KEY = 'portal.account.session';
 const DEFAULT_AVATAR = Object.freeze({ face: 'face-classic', hair: 'hair-short', torso: 'torso-portal-tee', pants: 'pants-classic', accessory: 'accessory-none' });
 let avatarSelections = { ...DEFAULT_AVATAR };
 let avatarCreator = null;
+let studioEditor = null;
 let adminFlyEnabled = false;
 let adminFlyUpPressed = false;
 let adminFlyDownPressed = false;
@@ -536,6 +539,8 @@ function startGame(scene, title = 'Imported Portal world', creator = 'Local file
   avatarView.hidden = true;
   friendsView.hidden = true;
   serversView.hidden = true;
+  studioView.hidden = true;
+  studioEditor?.setVisible(false);
   playerView.hidden = false;
   $('.topbar').hidden = true;
   $('.mobile-nav').hidden = true;
@@ -1282,6 +1287,10 @@ async function submitPublishRequest(event) {
 }
 
 function setView(view) {
+  if (view === 'studio' && (window.innerWidth <= 900 || window.matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0)) {
+    showToast('Portal Studio is available on desktop only.');
+    view = 'discover';
+  }
   if (view === 'admin' && !isPortalAdmin()) { showToast('Admin access is required.'); view = 'discover'; }
   activeView = view;
   if (view !== 'admin' && adminPageReady) clearAdminPage();
@@ -1290,6 +1299,7 @@ function setView(view) {
   avatarView.hidden = view !== 'avatar';
   friendsView.hidden = view !== 'friends';
   serversView.hidden = view !== 'servers';
+  studioView.hidden = view !== 'studio';
   $('#adminView').hidden = view !== 'admin' || !adminPageReady;
   $('#creatorView').hidden = view !== 'creator';
   playerView.hidden = true;
@@ -1299,6 +1309,7 @@ function setView(view) {
   $('#sectionTitle').textContent = view === 'library' ? 'Your library' : view === 'creator' ? 'Creator dashboard' : 'Discover games';
   document.querySelectorAll('[data-view]').forEach((button) => button.classList.toggle('active', button.dataset.view === view));
   if (view === 'library') showToast('Your saved worlds are stored on this device in this preview.');
+  studioEditor?.setVisible(view === 'studio');
   if (view === 'avatar') void avatarCreator?.open();
   if (view === 'friends') void loadSocialData();
   if (view === 'creator') void loadCreatorDashboard();
@@ -2010,5 +2021,8 @@ wireTouchAndLook();
 wireFriends();
 wireSocial();
 wireInstall();
+studioEditor = initPortalStudio({
+  onPlaytest: (scene, title) => startGame(scene, title, 'Your Studio project')
+});
 $('#playDemo')?.addEventListener('click', () => startGame(makeDemoScene(), 'Portal First World', 'Portal Team'));
 loadCatalog();

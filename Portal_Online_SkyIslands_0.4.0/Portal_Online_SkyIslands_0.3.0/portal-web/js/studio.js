@@ -1,0 +1,453 @@
+import { PortalRenderer } from './renderer.js';
+import { parseScene } from './scene.js';
+
+const STORAGE_KEY = 'portal.studio.draft.v1';
+const DEFAULT_GRID_SIZE = 17;
+
+export function createStudioScene() {
+  const row = Array(DEFAULT_GRID_SIZE).fill('0').join(' ');
+  const heights = Array(DEFAULT_GRID_SIZE).fill(row).join('\n');
+  return parseScene([
+    'CODEPILOT_SCENE 2',
+    '2',
+    '1 1 "Spawn" 0 0 5 0 0 0 1 1 1',
+    '2 1 "Baseplate" 0 -0.5 0 0 0 0 64 1 64',
+    'TERRAIN 0 17 17 2',
+    heights
+  ].join('\n'));
+}
+
+export function serializeStudioScene(scene) {
+  if (!scene || !Array.isArray(scene.entities) || scene.entities.length > 20000) {
+    throw new Error('This Studio project contains an invalid object list.');
+  }
+  const ids = new Set();
+  const quote = (value) => '"' + String(value)
+    .replace(/\\/g, '\\\\')
+    .replace(/"/g, '\\"')
+    .replace(/\r/g, '\\r')
+    .replace(/\n/g, '\\n')
+    .replace(/\t/g, '\\t') + '"';
+  const entities = scene.entities.map((entity, index) => {
+    const id = Number(entity?.id);
+    const name = String(entity?.name || '').trim().slice(0, 80);
+    const active = entity?.active === false ? 0 : 1;
+    const vectors = ['position', 'rotation', 'scale'].map((key) => {
+      const values = entity?.[key];
+      if (!Array.isArray(values) || values.length !== 3 || values.some((value) => !Number.isFinite(Number(value)))) {
+        throw new Error('Object ' + (index + 1) + ' has an invalid ' + key + ' value.');
+      }
+      return values.map(Number);
+    });
+    if (!Number.isSafeInteger(id) || id <= 0 || ids.has(id) || !name) {
+      throw new Error('Object ' + (index + 1) + ' has an invalid ID or name.');
+    }
+    if (vectors[2].some((value) => Math.abs(value) < 0.0001)) {
+      throw new Error('Object "' + name + '" cannot have a zero size.');
+    }
+    ids.add(id);
+    return [id, active, quote(name), ...vectors.flat()].join(' ');
+  });
+  const terrain = scene.terrain || {};
+  const width = Number(terrain.width || DEFAULT_GRID_SIZE);
+  const depth = Number(terrain.depth || DEFAULT_GRID_SIZE);
+  const cellSize = Number(terrain.cellSize || 2);
+  if (!Number.isInteger(width) || !Number.isInteger(depth) || width < 2 || depth < 2 || width > 256 || depth > 256
+    || !Number.isFinite(cellSize) || cellSize <= 0.01 || cellSize > 1000) {
+    throw new Error('The Studio terrain settings are invalid.');
+  }
+  const heights = Array.isArray(terrain.heights) ? terrain.heights : [];
+  if (heights.length !== width * depth || heights.some((value) => !Number.isFinite(Number(value)))) {
+    throw new Error('The Studio terrain height map is invalid.');
+  }
+  const lines = [
+    'CODEPILOT_SCENE 2',
+    String(entities.length),
+    ...entities,
+    ['TERRAIN', terrain.enabled ? 1 : 0, width, depth, cellSize].join(' ')
+  ];
+  for (let z = 0; z < depth; z++) {
+    lines.push(heights.slice(z * width, (z + 1) * width).map(Number).join(' '));
+  }
+  const result = lines.join('\n') + '\n';
+  parseScene(result);
+  return result;
+}
+
+function copyScene(scene) {
+  return JSON.parse(serializeStudioScene(scene)) && parseScene(serializeStudioScene(scene));
+}
+
+function safeName(value) {
+  const name = String(value || '').trim().slice(0, 60);
+  return name || 'Untitled world';
+}
+
+function makeEntity(id, name, position, scale) {
+  return { id, active: true, name, position: [...position], rotation: [0, 0, 0], scale: [...scale] };
+}
+
+export function initPortalStudio({ onPlaytest = () => {} } = {}) {
+  const root = document.querySelector('#studioView');
+  if (!root) return { setVisible() {} };
+  const canvas = root.querySelector('#studioCanvas');
+  const hierarchy = root.querySelector('#studioHierarchy');
+  const inspector = root.querySelector('#studioInspectorForm');
+  const noSelection = root.querySelector('#studioNoSelection');
+  const nameField = root.querySelector('#studioProjectName');
+  const status = root.querySelector('#studioStatus');
+  const viewportStatus = root.querySelector('#studioViewportStatus');
+  const countLabel = root.querySelector('#studioObjectCount');
+  const selectedType = root.querySelector('#studioSelectedType');
+  let scene = createStudioScene();
+  let title = 'Untitled world';
+  let selectedId = 1;
+  let renderer = null;
+  let visible = false;
+  let frameId = 0;
+  let previousFrame = 0;
+  let cameraYaw = 0.62;
+  let cameraPitch = 0.34;
+  let cameraDistance = 13;
+  let dragPointer = null;
+  let lastPointer = null;
+  let saveTimer = 0;
+  let dirty = false;
+
+  function selectedEntity() {
+    return scene.entities.find((entity) => entity.id === selectedId) || null;
+  }
+
+  function setStatus(message, isError = false) {
+    status.textContent = message;
+    status.classList.toggle('error', isError);
+    viewportStatus.textContent = isError ? 'Check project' : 'Editing';
+  }
+
+  function refreshHierarchy() {
+    hierarchy.replaceChildren();
+    countLabel.textContent = scene.entities.length + (scene.entities.length === 1 ? ' object' : ' objects');
+    for (const entity of scene.entities) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.dataset.entityId = String(entity.id);
+      button.setAttribute('role', 'option');
+      button.setAttribute('aria-selected', String(entity.id === selectedId));
+      button.classList.toggle('selected', entity.id === selectedId);
+      const label = document.createElement('span');
+      label.textContent = entity.name;
+      button.append(label);
+      hierarchy.append(button);
+    }
+    refreshInspector();
+  }
+
+  function refreshInspector() {
+    const entity = selectedEntity();
+    noSelection.hidden = Boolean(entity);
+    inspector.hidden = !entity;
+    if (!entity) {
+      selectedType.textContent = '—';
+      return;
+    }
+    selectedType.textContent = 'OBJECT';
+    root.querySelector('#studioObjectName').value = entity.name;
+    root.querySelector('#studioObjectActive').checked = entity.active !== false;
+    for (const input of inspector.querySelectorAll('[data-transform]')) {
+      const [key, index] = input.dataset.transform.split('.');
+      input.value = String(entity[key][Number(index)]);
+    }
+  }
+
+  function markDirty(message = 'Unsaved changes') {
+    dirty = true;
+    setStatus(message);
+    window.clearTimeout(saveTimer);
+    saveTimer = window.setTimeout(() => saveDraft(false), 650);
+  }
+
+  function saveDraft(announce = true) {
+    title = safeName(nameField.value);
+    nameField.value = title;
+    try {
+      const text = serializeStudioScene(scene);
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({
+        version: 1,
+        title,
+        scene: JSON.parse(JSON.stringify(parseScene(text))),
+        savedAt: new Date().toISOString()
+      }));
+      dirty = false;
+      if (announce) setStatus('Draft saved on this device. It has not been published.');
+      return true;
+    } catch (error) {
+      setStatus(error.message || 'Could not save this draft.', true);
+      return false;
+    }
+  }
+
+  function loadSavedDraft() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return;
+      const saved = JSON.parse(raw);
+      const restored = parseScene(serializeStudioScene(saved.scene));
+      scene = restored;
+      title = safeName(saved.title);
+      nameField.value = title;
+      selectedId = scene.entities[0]?.id ?? null;
+      refreshHierarchy();
+      setStatus('Restored the draft saved on this device.');
+    } catch (error) {
+      setStatus('The saved Studio draft could not be opened: ' + (error.message || 'invalid project'), true);
+    }
+  }
+
+  function updateScene(mutator, message) {
+    const entity = selectedEntity();
+    if (!entity) return;
+    mutator(entity);
+    markDirty(message || 'Object updated.');
+    refreshHierarchy();
+  }
+
+  function addObject(kind) {
+    const nextId = scene.entities.reduce((maximum, entity) => Math.max(maximum, entity.id), 0) + 1;
+    const current = selectedEntity();
+    const basePosition = current ? current.position : [0, 0, 0];
+    let entity;
+    if (kind === 'spawn') {
+      entity = makeEntity(nextId, 'Spawn ' + nextId, [basePosition[0] + 3, 0, basePosition[2]], [1, 1, 1]);
+    } else if (kind === 'platform') {
+      entity = makeEntity(nextId, 'Platform ' + nextId, [basePosition[0] + 4, 0, basePosition[2]], [8, 1, 8]);
+    } else {
+      entity = makeEntity(nextId, 'Part ' + nextId, [basePosition[0] + 3, basePosition[1] + 2, basePosition[2]], [2, 2, 2]);
+    }
+    scene.entities.push(entity);
+    selectedId = entity.id;
+    markDirty('Added ' + entity.name + '.');
+    refreshHierarchy();
+  }
+
+  function duplicateSelected() {
+    const current = selectedEntity();
+    if (!current) return;
+    const nextId = scene.entities.reduce((maximum, entity) => Math.max(maximum, entity.id), 0) + 1;
+    const copy = JSON.parse(JSON.stringify(current));
+    copy.id = nextId;
+    copy.name = current.name + ' Copy';
+    copy.position[0] += 2.5;
+    scene.entities.push(copy);
+    selectedId = nextId;
+    markDirty('Duplicated ' + current.name + '.');
+    refreshHierarchy();
+  }
+
+  function deleteSelected() {
+    const current = selectedEntity();
+    if (!current) return;
+    scene.entities = scene.entities.filter((entity) => entity.id !== selectedId);
+    selectedId = scene.entities[0]?.id ?? null;
+    markDirty('Deleted ' + current.name + '.');
+    refreshHierarchy();
+  }
+
+  function newProject() {
+    if (dirty && !window.confirm('Start a new world? Unsaved changes in this draft will be replaced.')) return;
+    scene = createStudioScene();
+    title = 'Untitled world';
+    nameField.value = title;
+    selectedId = 1;
+    dirty = false;
+    renderer?.resetCamera();
+    refreshHierarchy();
+    saveDraft(false);
+    setStatus('New world created. Add parts from the Explorer.');
+  }
+
+  async function importProject(file) {
+    if (!file) return;
+    if (file.size > 12 * 1024 * 1024) {
+      setStatus('Project files must be 12 MB or smaller.', true);
+      return;
+    }
+    try {
+      const text = await file.text();
+      const imported = parseScene(text);
+      serializeStudioScene(imported);
+      scene = imported;
+      title = safeName(file.name.replace(/\.(cpworld|world)$/i, ''));
+      nameField.value = title;
+      selectedId = scene.entities[0]?.id ?? null;
+      dirty = true;
+      renderer?.resetCamera();
+      refreshHierarchy();
+      markDirty('Imported ' + file.name + '.');
+    } catch (error) {
+      setStatus(error.message || 'Could not import that project file.', true);
+    }
+  }
+
+  function exportProject() {
+    try {
+      const text = serializeStudioScene(scene);
+      const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = safeName(nameField.value).replace(/[^A-Za-z0-9_-]+/g, '-') + '.cpworld';
+      document.body.append(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      setStatus('Exported ' + link.download + '.');
+    } catch (error) {
+      setStatus(error.message || 'Could not export this project.', true);
+    }
+  }
+
+  function renderFrame(timestamp) {
+    if (!visible) return;
+    const dt = previousFrame === 0 ? 1 / 60 : Math.min((timestamp - previousFrame) / 1000, 0.05);
+    previousFrame = timestamp;
+    try {
+      if (!renderer) renderer = new PortalRenderer(canvas);
+      renderer.render(scene, {
+        position: [0, 0, 0],
+        yaw: -cameraYaw,
+        pitch: cameraPitch,
+        facingYaw: 0,
+        grounded: true
+      }, dt, [], {
+        targetHeight: 0.8,
+        cameraDistance,
+        fieldOfView: 52,
+        smoothTime: 0.12,
+        showLocalAvatar: false,
+        clearColor: [0.055, 0.075, 0.12, 1]
+      });
+    } catch (error) {
+      setStatus('The Studio viewport could not start: ' + (error.message || 'WebGL error'), true);
+      visible = false;
+      return;
+    }
+    frameId = window.requestAnimationFrame(renderFrame);
+  }
+
+  function setVisible(nextVisible) {
+    visible = Boolean(nextVisible);
+    if (!visible) {
+      if (frameId) window.cancelAnimationFrame(frameId);
+      frameId = 0;
+      previousFrame = 0;
+      return;
+    }
+    if (!renderer) {
+      try {
+        renderer = new PortalRenderer(canvas);
+      } catch (error) {
+        setStatus(error.message || 'WebGL could not start.', true);
+        visible = false;
+        return;
+      }
+    }
+    previousFrame = 0;
+    if (!frameId) frameId = window.requestAnimationFrame(renderFrame);
+  }
+
+  hierarchy.addEventListener('click', (event) => {
+    const button = event.target.closest('button[data-entity-id]');
+    if (!button) return;
+    selectedId = Number(button.dataset.entityId);
+    refreshHierarchy();
+  });
+
+  root.querySelectorAll('[data-studio-add]').forEach((button) => {
+    button.addEventListener('click', () => addObject(button.dataset.studioAdd));
+  });
+  root.querySelector('#studioDuplicateButton').addEventListener('click', duplicateSelected);
+  root.querySelector('#studioDeleteButton').addEventListener('click', deleteSelected);
+  root.querySelector('#studioNewButton').addEventListener('click', newProject);
+  root.querySelector('#studioSaveButton').addEventListener('click', () => saveDraft(true));
+  root.querySelector('#studioExportButton').addEventListener('click', exportProject);
+  root.querySelector('#studioImportButton').addEventListener('click', () => root.querySelector('#studioImportInput').click());
+  root.querySelector('#studioImportInput').addEventListener('change', (event) => {
+    void importProject(event.target.files?.[0]);
+    event.target.value = '';
+  });
+  root.querySelector('#studioPlaytestButton').addEventListener('click', () => {
+    try {
+      const sceneCopy = copyScene(scene);
+      onPlaytest(sceneCopy, safeName(nameField.value));
+    } catch (error) {
+      setStatus(error.message || 'Could not start this playtest.', true);
+    }
+  });
+  nameField.addEventListener('change', () => {
+    title = safeName(nameField.value);
+    nameField.value = title;
+    markDirty('Project name changed.');
+  });
+  root.querySelector('#studioObjectName').addEventListener('change', (event) => {
+    updateScene((entity) => { entity.name = String(event.target.value || '').trim().slice(0, 80) || 'Unnamed object'; }, 'Object renamed.');
+  });
+  root.querySelector('#studioObjectActive').addEventListener('change', (event) => {
+    updateScene((entity) => { entity.active = event.target.checked; }, 'Object visibility updated.');
+  });
+  inspector.addEventListener('change', (event) => {
+    const input = event.target.closest('[data-transform]');
+    if (!input) return;
+    const [key, indexText] = input.dataset.transform.split('.');
+    const index = Number(indexText);
+    const value = Number(input.value);
+    if (!Number.isFinite(value)) {
+      refreshInspector();
+      setStatus('Enter a valid number.', true);
+      return;
+    }
+    if (key === 'scale' && Math.abs(value) < 0.05) {
+      refreshInspector();
+      setStatus('Object size must be at least 0.05.', true);
+      return;
+    }
+    updateScene((entity) => { entity[key][index] = value; }, 'Object transform updated.');
+  });
+
+  canvas.addEventListener('pointerdown', (event) => {
+    if (event.button !== 0) return;
+    dragPointer = event.pointerId;
+    lastPointer = { x: event.clientX, y: event.clientY };
+    canvas.setPointerCapture(event.pointerId);
+    canvas.classList.add('is-dragging');
+  });
+  canvas.addEventListener('pointermove', (event) => {
+    if (event.pointerId !== dragPointer || !lastPointer) return;
+    const dx = event.clientX - lastPointer.x;
+    const dy = event.clientY - lastPointer.y;
+    cameraYaw += dx * 0.008;
+    cameraPitch = Math.max(-0.2, Math.min(1.05, cameraPitch + dy * 0.006));
+    lastPointer = { x: event.clientX, y: event.clientY };
+  });
+  const releasePointer = (event) => {
+    if (event.pointerId !== dragPointer) return;
+    dragPointer = null;
+    lastPointer = null;
+    canvas.classList.remove('is-dragging');
+  };
+  canvas.addEventListener('pointerup', releasePointer);
+  canvas.addEventListener('pointercancel', releasePointer);
+  canvas.addEventListener('lostpointercapture', releasePointer);
+  canvas.addEventListener('wheel', (event) => {
+    event.preventDefault();
+    cameraDistance = Math.max(4, Math.min(16, cameraDistance + event.deltaY * 0.012));
+  }, { passive: false });
+
+  refreshHierarchy();
+  loadSavedDraft();
+
+  return {
+    setVisible,
+    getScene: () => copyScene(scene),
+    save: () => saveDraft(true)
+  };
+}

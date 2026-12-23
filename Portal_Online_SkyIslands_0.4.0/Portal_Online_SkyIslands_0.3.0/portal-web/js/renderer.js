@@ -450,7 +450,7 @@ export class PortalRenderer {
         this.draw(this.cube,vp,this.modelFor(entity.position,entity.rotation,entity.scale),entityColor(entity.name));
       }
     }
-    this.drawAvatar(vp,player,0,'local',delta);
+    if (options.showLocalAvatar !== false) this.drawAvatar(vp,player,0,'local',delta);
     for (const remote of remotePlayers) {
       if (remote?.alive === false) continue;
       if (remote?.position?.length === 3 && remote.position.every(Number.isFinite)) {
