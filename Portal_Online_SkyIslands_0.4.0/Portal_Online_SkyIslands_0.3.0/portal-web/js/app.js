@@ -1287,7 +1287,7 @@ async function submitPublishRequest(event) {
 }
 
 function setView(view) {
-  if (view === 'studio' && (window.innerWidth <= 900 || window.matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0)) {
+  if (view === 'studio' && (window.innerWidth <= 900 || window.matchMedia('(pointer: coarse)').matches)) {
     showToast('Portal Studio is available on desktop only.');
     view = 'discover';
   }
