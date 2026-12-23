@@ -1365,6 +1365,7 @@ async function loadAdminPanel() {
     if (activeView !== 'admin' || !isPortalAdmin()) return;
     adminRoleInfo = info;
     mountAdminPage();
+    renderCatalog();
     view.hidden = false;
     const status = $('#adminStatus');
     const query = $('#adminSearchInput').value.trim();
