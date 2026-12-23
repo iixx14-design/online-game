@@ -4,6 +4,14 @@ import { parseScene } from './scene.js';
 const STORAGE_KEY = 'portal.studio.draft.v1';
 const DEFAULT_GRID_SIZE = 17;
 
+export function radiansToDegrees(value) {
+  return Number(value) * 180 / Math.PI;
+}
+
+export function degreesToRadians(value) {
+  return Number(value) * Math.PI / 180;
+}
+
 export function createStudioScene() {
   const row = Array(DEFAULT_GRID_SIZE).fill('0').join(' ');
   const heights = Array(DEFAULT_GRID_SIZE).fill(row).join('\n');
@@ -155,7 +163,10 @@ export function initPortalStudio({ onPlaytest = () => {} } = {}) {
     root.querySelector('#studioObjectActive').checked = entity.active !== false;
     for (const input of inspector.querySelectorAll('[data-transform]')) {
       const [key, index] = input.dataset.transform.split('.');
-      input.value = String(entity[key][Number(index)]);
+      const rawValue = entity[key][Number(index)];
+      input.value = String(key === 'rotation'
+        ? Math.round(radiansToDegrees(rawValue) * 10) / 10
+        : rawValue);
     }
   }
 
@@ -410,7 +421,8 @@ export function initPortalStudio({ onPlaytest = () => {} } = {}) {
       setStatus('Object size must be at least 0.05.', true);
       return;
     }
-    updateScene((entity) => { entity[key][index] = value; }, 'Object transform updated.');
+    const storedValue = key === 'rotation' ? degreesToRadians(value) : value;
+    updateScene((entity) => { entity[key][index] = storedValue; }, 'Object transform updated.');
   });
 
   canvas.addEventListener('pointerdown', (event) => {

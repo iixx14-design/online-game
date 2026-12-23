@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { createStudioScene, serializeStudioScene } from '../portal-web/js/studio.js';
+import { createStudioScene, serializeStudioScene, radiansToDegrees, degreesToRadians } from '../portal-web/js/studio.js';
 import { parseScene } from '../portal-web/js/scene.js';
 
 test('Portal Studio starts with a valid editable world', () => {
@@ -69,4 +69,11 @@ test('Studio viewport can render without drawing a player avatar', async () => {
   const studio = await readFile(new URL('../portal-web/js/studio.js', import.meta.url), 'utf8');
   assert.match(renderer, /options\.showLocalAvatar !== false/);
   assert.match(studio, /showLocalAvatar:\s*false/);
+});
+
+
+test('Studio rotation inspector converts degrees to the engine radian format', () => {
+  assert.equal(radiansToDegrees(Math.PI / 2), 90);
+  assert.equal(degreesToRadians(90), Math.PI / 2);
+  assert.equal(Math.round(radiansToDegrees(degreesToRadians(135))), 135);
 });
