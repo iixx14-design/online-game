@@ -166,6 +166,18 @@
         <input id="studioProjectName" maxlength="60" value="Untitled world" autocomplete="off">
       </label>
       <div class="studio-toolbar-actions">
+        <button class="button button-quiet" id="studioUndoButton" type="button" title="Undo (Ctrl+Z)" disabled>Undo</button>
+        <button class="button button-quiet" id="studioRedoButton" type="button" title="Redo (Ctrl+Y)" disabled>Redo</button>
+        <label class="studio-snap-field">Position snap
+          <select id="studioSnapSize" aria-label="Position snap size">
+            <option value="0">Off</option>
+            <option value="0.25">0.25</option>
+            <option value="0.5">0.5</option>
+            <option value="1" selected>1</option>
+            <option value="2.5">2.5</option>
+            <option value="5">5</option>
+          </select>
+        </label>
         <button class="button button-quiet" id="studioNewButton" type="button">New</button>
         <button class="button button-secondary" id="studioImportButton" type="button">Import</button>
         <button class="button button-secondary" id="studioSaveButton" type="button">Save draft</button>
@@ -189,6 +201,9 @@
           <button type="button" data-studio-add="platform">＋ Platform</button>
           <button type="button" data-studio-add="spawn">＋ Spawn</button>
         </div>
+        <label class="studio-search-field">Find object
+          <input id="studioHierarchySearch" type="search" placeholder="Search by name…" autocomplete="off">
+        </label>
         <div class="studio-hierarchy" id="studioHierarchy" role="listbox" aria-label="World objects"></div>
         <div class="studio-explorer-actions">
           <button type="button" id="studioDuplicateButton">Duplicate</button>
@@ -199,7 +214,10 @@
       <section class="studio-viewport-panel" aria-label="3D world viewport">
         <div class="studio-viewport-topbar">
           <strong>World view</strong>
-          <span>Drag to orbit · Scroll to zoom</span>
+          <div class="studio-viewport-tools">
+            <span>Drag to orbit · Scroll to zoom</span>
+            <button type="button" id="studioResetViewButton">Reset view</button>
+          </div>
         </div>
         <canvas id="studioCanvas" class="studio-canvas" aria-label="Interactive 3D Studio viewport" tabindex="0"></canvas>
         <div class="studio-viewport-footer"><span>PORTAL WORLD EDITOR</span><span id="studioViewportStatus">Ready</span></div>
@@ -240,6 +258,7 @@
       </aside>
     </div>
     <p class="studio-status" id="studioStatus" role="status" aria-live="polite">Ready to build.</p>
+    <p class="studio-shortcuts">Shortcuts: Ctrl/⌘ + Z undo · Ctrl/⌘ + Y redo · Ctrl/⌘ + D duplicate · Delete remove · F2 rename · Ctrl/⌘ + S save</p>
     <section class="studio-next-step">
       <div><p class="eyebrow">NEXT STUDIO MILESTONE</p><h2>Scripting and publishing</h2><p>World building and local playtesting are available in this first website version. A real script runtime, cloud project sync and reviewed publishing flow are still to come.</p></div>
     </section>

@@ -72,6 +72,23 @@ test('Studio viewport can render without drawing a player avatar', async () => {
 });
 
 
+test('Studio exposes undo/redo, object search, grid snapping and keyboard editing controls', async () => {
+  const html = await readFile(new URL('../portal-web/index.html', import.meta.url), 'utf8');
+  const studio = await readFile(new URL('../portal-web/js/studio.js', import.meta.url), 'utf8');
+  const css = await readFile(new URL('../portal-web/css/portal.css', import.meta.url), 'utf8');
+  assert.match(html, /id="studioUndoButton"/);
+  assert.match(html, /id="studioRedoButton"/);
+  assert.match(html, /id="studioSnapSize"/);
+  assert.match(html, /id="studioHierarchySearch"/);
+  assert.match(html, /id="studioResetViewButton"/);
+  assert.match(studio, /function captureHistory\(\)/);
+  assert.match(studio, /function travelHistory\(offset\)/);
+  assert.match(studio, /Math\.round\(value \/ snapSize\) \* snapSize/);
+  assert.match(studio, /event\.key === 'F2'/);
+  assert.match(studio, /key === 'd'/);
+  assert.match(css, /\.studio-snap-field/);
+});
+
 test('Studio rotation inspector converts degrees to the engine radian format', () => {
   assert.equal(radiansToDegrees(Math.PI / 2), 90);
   assert.equal(degreesToRadians(90), Math.PI / 2);

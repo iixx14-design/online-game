@@ -107,6 +107,11 @@ export function initPortalStudio({ onPlaytest = () => {}, onRequestPublish = asy
   const nameField = root.querySelector('#studioProjectName');
   const descriptionField = root.querySelector('#studioProjectDescription');
   const publishButton = root.querySelector('#studioPublishRequestButton');
+  const undoButton = root.querySelector('#studioUndoButton');
+  const redoButton = root.querySelector('#studioRedoButton');
+  const snapField = root.querySelector('#studioSnapSize');
+  const hierarchySearch = root.querySelector('#studioHierarchySearch');
+  const resetViewButton = root.querySelector('#studioResetViewButton');
   const status = root.querySelector('#studioStatus');
   const viewportStatus = root.querySelector('#studioViewportStatus');
   const countLabel = root.querySelector('#studioObjectCount');
@@ -125,6 +130,52 @@ export function initPortalStudio({ onPlaytest = () => {}, onRequestPublish = asy
   let lastPointer = null;
   let saveTimer = 0;
   let dirty = false;
+  let history = [];
+  let historyIndex = -1;
+  let applyingHistory = false;
+  let snapSize = Number(snapField?.value ?? 1);
+
+  function updateHistoryControls() {
+    if (undoButton) undoButton.disabled = historyIndex <= 0;
+    if (redoButton) redoButton.disabled = historyIndex < 0 || historyIndex >= history.length - 1;
+  }
+
+  function captureHistory() {
+    if (applyingHistory) return;
+    let snapshot;
+    try {
+      snapshot = serializeStudioScene(scene);
+    } catch {
+      return;
+    }
+    if (historyIndex >= 0 && history[historyIndex] === snapshot) return;
+    history = history.slice(0, historyIndex + 1);
+    history.push(snapshot);
+    if (history.length > 80) history.shift();
+    historyIndex = history.length - 1;
+    updateHistoryControls();
+  }
+
+  function travelHistory(offset) {
+    const nextIndex = historyIndex + offset;
+    if (nextIndex < 0 || nextIndex >= history.length) return;
+    applyingHistory = true;
+    try {
+      scene = parseScene(history[nextIndex]);
+      historyIndex = nextIndex;
+      selectedId = scene.entities[0]?.id ?? null;
+      refreshHierarchy();
+      dirty = true;
+      setStatus(offset < 0 ? 'Undo complete.' : 'Redo complete.');
+      window.clearTimeout(saveTimer);
+      saveTimer = window.setTimeout(() => saveDraft(false), 650);
+    } catch (error) {
+      setStatus(error.message || 'Could not restore this edit.', true);
+    } finally {
+      applyingHistory = false;
+      updateHistoryControls();
+    }
+  }
 
   function selectedEntity() {
     return scene.entities.find((entity) => entity.id === selectedId) || null;
@@ -139,8 +190,10 @@ export function initPortalStudio({ onPlaytest = () => {}, onRequestPublish = asy
   function refreshHierarchy() {
     hierarchy.replaceChildren();
     countLabel.textContent = scene.entities.length + (scene.entities.length === 1 ? ' object' : ' objects');
+    const filter = String(hierarchySearch?.value || '').trim().toLocaleLowerCase();
     for (const entity of scene.entities) {
       const button = document.createElement('button');
+      button.hidden = Boolean(filter) && !entity.name.toLocaleLowerCase().includes(filter);
       button.type = 'button';
       button.dataset.entityId = String(entity.id);
       button.setAttribute('role', 'option');
@@ -175,6 +228,7 @@ export function initPortalStudio({ onPlaytest = () => {}, onRequestPublish = asy
   }
 
   function markDirty(message = 'Unsaved changes') {
+    captureHistory();
     dirty = true;
     setStatus(message);
     window.clearTimeout(saveTimer);
@@ -272,6 +326,7 @@ export function initPortalStudio({ onPlaytest = () => {}, onRequestPublish = asy
   function newProject() {
     if (dirty && !window.confirm('Start a new world? Unsaved changes in this draft will be replaced.')) return;
     scene = createStudioScene();
+    captureHistory();
     title = 'Untitled world';
     nameField.value = title;
     descriptionField.value = '';
@@ -383,6 +438,23 @@ export function initPortalStudio({ onPlaytest = () => {}, onRequestPublish = asy
   root.querySelectorAll('[data-studio-add]').forEach((button) => {
     button.addEventListener('click', () => addObject(button.dataset.studioAdd));
   });
+  undoButton?.addEventListener('click', () => travelHistory(-1));
+  redoButton?.addEventListener('click', () => travelHistory(1));
+  snapField?.addEventListener('change', () => {
+    snapSize = Number(snapField.value);
+    for (const input of inspector.querySelectorAll('[data-transform^="position."]')) {
+      input.step = snapSize > 0 ? String(snapSize) : '0.1';
+    }
+    setStatus(snapSize > 0 ? 'Position snapping: ' + snapSize + ' studs.' : 'Position snapping disabled.');
+  });
+  hierarchySearch?.addEventListener('input', refreshHierarchy);
+  resetViewButton?.addEventListener('click', () => {
+    cameraYaw = 0.62;
+    cameraPitch = 0.34;
+    cameraDistance = 13;
+    renderer?.resetCamera();
+    setStatus('Viewport camera reset.');
+  });
   root.querySelector('#studioDuplicateButton').addEventListener('click', duplicateSelected);
   root.querySelector('#studioDeleteButton').addEventListener('click', deleteSelected);
   root.querySelector('#studioNewButton').addEventListener('click', newProject);
@@ -441,7 +513,10 @@ export function initPortalStudio({ onPlaytest = () => {}, onRequestPublish = asy
       setStatus('Object size must be at least 0.05.', true);
       return;
     }
-    const storedValue = key === 'rotation' ? degreesToRadians(value) : value;
+    const snappedValue = key === 'position' && snapSize > 0
+      ? Math.round(value / snapSize) * snapSize
+      : value;
+    const storedValue = key === 'rotation' ? degreesToRadians(snappedValue) : snappedValue;
     updateScene((entity) => { entity[key][index] = storedValue; }, 'Object transform updated.');
   });
 
@@ -474,8 +549,51 @@ export function initPortalStudio({ onPlaytest = () => {}, onRequestPublish = asy
     cameraDistance = Math.max(4, Math.min(16, cameraDistance + event.deltaY * 0.012));
   }, { passive: false });
 
+  window.addEventListener('keydown', (event) => {
+    if (!visible || event.defaultPrevented) return;
+    const target = event.target;
+    if (target?.closest?.('input, textarea, select, [contenteditable="true"]')) return;
+    const modifier = event.ctrlKey || event.metaKey;
+    const key = event.key.toLowerCase();
+    if (modifier && key === 'z') {
+      event.preventDefault();
+      travelHistory(event.shiftKey ? 1 : -1);
+      return;
+    }
+    if (modifier && key === 'y') {
+      event.preventDefault();
+      travelHistory(1);
+      return;
+    }
+    if (modifier && key === 'd') {
+      event.preventDefault();
+      duplicateSelected();
+      return;
+    }
+    if (modifier && key === 's') {
+      event.preventDefault();
+      saveDraft(true);
+      return;
+    }
+    if (event.key === 'Delete' || event.key === 'Backspace') {
+      event.preventDefault();
+      deleteSelected();
+      return;
+    }
+    if (event.key === 'F2') {
+      event.preventDefault();
+      const nameInput = root.querySelector('#studioObjectName');
+      if (nameInput && !nameInput.disabled && !inspector.hidden) {
+        nameInput.focus();
+        nameInput.select();
+      }
+    }
+  });
+
   refreshHierarchy();
   loadSavedDraft();
+  captureHistory();
+  updateHistoryControls();
 
   return {
     setVisible,
