@@ -242,20 +242,22 @@ test('Portal item options create a real visual thumbnail for every clothing and 
   assert.match(creator, /button\.disabled = busy/);
 });
 
-test('Portal camera supports smoothed R15 orbit, wheel zoom, touch pinch and zoom buttons', async () => {
-  const html = await readFile(new URL('../portal-web/index.html', import.meta.url), 'utf8');
-  const app = await readFile(new URL('../portal-web/js/app.js', import.meta.url), 'utf8');
+test('Portal first-person camera follows player aim, hides the local avatar and supports FOV zoom', async () => {
   const renderer = await readFile(new URL('../portal-web/js/renderer.js', import.meta.url), 'utf8');
-  const sw = await readFile(new URL('../portal-web/service-worker.js', import.meta.url), 'utf8');
-  assert.match(html, /id="cameraZoomIn"/);
-  assert.match(html, /id="cameraZoomOut"/);
+  const app = await readFile(new URL('../portal-web/js/app.js', import.meta.url), 'utf8');
+  const html = await readFile(new URL('../portal-web/index.html', import.meta.url), 'utf8');
+  assert.match(renderer, /options\.eyeHeight\?\?\.76/);
+  assert.match(renderer, /const forward=\[Math\.sin\(yaw\)\*cp,Math\.sin\(pitch\),-Math\.cos\(yaw\)\*cp\]/);
+  assert.match(renderer, /showLocalAvatar:false/);
+  assert.match(renderer, /fieldOfView/);
+  assert.match(renderer, /smoothDampVector\(this\.cameraEye/);
   assert.match(app, /event\.deltaY \* \.012/);
   assert.match(app, /lastPinchDistance - distance/);
-  assert.match(renderer, /smoothDampVector\(this\.cameraEye/);
-  assert.match(renderer, /this\.cameraDistanceCurrent/);
-  assert.match(renderer, /R15 silhouette: head, neck/);
-  assert.match(sw, /portal-online-play-0\.9\.7/);
+  assert.match(html, /id="cameraZoomIn"/);
+  assert.match(html, /id="cameraZoomOut"/);
+  assert.match(html, /SWIPE RIGHT SIDE TO LOOK/);
 });
+
 
 test('avatar editor preview uses the same interactive WebGL renderer as the live game', async () => {
   const html = await readFile(new URL('../portal-web/index.html', import.meta.url), 'utf8');
@@ -271,10 +273,10 @@ test('avatar editor preview uses the same interactive WebGL renderer as the live
   assert.match(html, /DRAG TO ROTATE/);
 });
 
-test('camera reset restores zoom and smoothed orbit state', async () => {
+test('camera reset restores first-person look and field of view', async () => {
   const renderer = await readFile(new URL('../portal-web/js/renderer.js', import.meta.url), 'utf8');
   assert.match(renderer, /resetCamera\(\)[\s\S]*?cameraAngles = null/);
-  assert.match(renderer, /cameraDistanceCurrent = 7\.2/);
+  assert.match(renderer, /fieldOfView = 76/);
 });
 
 test('Portal player avatar uses fifteen distinct blocky R15-style body parts', async () => {
@@ -323,7 +325,7 @@ test('Portal logo uses a deep navy pixel frame and a purple pixel swirl', async 
   assert.ok(icon.includes('stroke="#c04bff"'));
   assert.ok(icon.includes('shape-rendering="crispEdges"'));
   assert.equal(manifest.icons[0].src, './icons/portal.svg');
-  assert.ok(sw.includes('portal-online-play-0.9.7'));
+  assert.ok(sw.includes('portal-online-play-0.9.8'));
 });
 
 
@@ -339,7 +341,7 @@ test('Portal home hero uses the shared pixel Nether portal logo', async () => {
   assert.ok(css.includes('background:rgba(95,25,180,.2)'));
   assert.ok(!css.includes('border-color: rgba(75,211,234,.5)'));
   assert.ok(css.includes('background:#55119c'));
-  assert.ok(sw.includes('portal-online-play-0.9.7'));
+  assert.ok(sw.includes('portal-online-play-0.9.8'));
 });
 
 
@@ -384,7 +386,7 @@ test('Portal public server browser and Roblox-style in-game menu expose their ac
   assert.ok(server.includes("pathname === '/api/servers'"));
   assert.ok(css.includes('.game-menu-overlay'));
   assert.ok(css.includes('.social-columns'));
-  assert.ok(sw.includes('portal-online-play-0.9.7'));
+  assert.ok(sw.includes('portal-online-play-0.9.8'));
 });
 
 test('Portal account service creates persistent friend request and friendship tables', async () => {
@@ -551,7 +553,7 @@ test('Portal avatar uses a smooth spherical R15-style head and curved face detai
   assert.ok(renderer.includes('Face details follow the spherical surface'));
   assert.ok(renderer.includes('Hairline follows the forehead and temples; broad swept locks create a proper fringe'));
   assert.ok(css.includes('The avatar editor uses the real in-game renderer'));
-  assert.ok(sw.includes('portal-online-play-0.9.7'));
+  assert.ok(sw.includes('portal-online-play-0.9.8'));
 });
 
 

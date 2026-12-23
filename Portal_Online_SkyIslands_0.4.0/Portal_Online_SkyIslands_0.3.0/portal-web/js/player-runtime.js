@@ -21,7 +21,7 @@ export function createPlayer(scene, spawnIndex = 0) {
   const desired = spawn
     ? [spawn.position[0] + offsetX, spawn.position[1] + HALF_HEIGHT, spawn.position[2] + offsetZ]
     : [offsetX, GROUND_Y, 5 + offsetZ];
-  const state = { position: [...desired], velocity: [0, 0, 0], yaw: spawn?.rotation?.[1] || 0, facingYaw: spawn?.rotation?.[1] || 0, pitch: 0.28, grounded: true, walkPhase: 0, jumpLatch: false };
+  const state = { position: [...desired], velocity: [0, 0, 0], yaw: spawn?.rotation?.[1] || 0, facingYaw: spawn?.rotation?.[1] || 0, pitch: 0.02, grounded: true, walkPhase: 0, jumpLatch: false };
   if (overlaps(scene, state.position)) {
     let found = false;
     for (let ring = 1; ring <= 8 && !found; ring++) {

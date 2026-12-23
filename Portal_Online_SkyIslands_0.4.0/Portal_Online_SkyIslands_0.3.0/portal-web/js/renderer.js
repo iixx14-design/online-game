@@ -448,7 +448,7 @@ export class PortalRenderer {
     this.terrainCache=new WeakMap();
     this.cameraEye=null; this.cameraTarget=null;
     this.cameraVelocity=[0,0,0]; this.cameraTargetVelocity=[0,0,0];
-    this.cameraDistance=7.2; this.cameraDistanceCurrent=7.2; this.cameraAngles=null; this.avatarMotion=new Map();
+    this.cameraDistance=7.2; this.cameraDistanceCurrent=7.2; this.fieldOfView=76; this.cameraAngles=null; this.avatarMotion=new Map();
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.disable(gl.CULL_FACE);
     gl.useProgram(this.program.handle);
   }
@@ -481,7 +481,9 @@ export class PortalRenderer {
     return this.cameraDistance;
   }
   zoomBy(amount) {
-    return this.setCameraDistance(this.cameraDistance + (Number(amount) || 0));
+    const change = Math.max(-8, Math.min(8, Number(amount) || 0));
+    this.fieldOfView = Math.max(50, Math.min(88, this.fieldOfView + change * 8));
+    return this.fieldOfView;
   }
   resetCamera() {
     this.cameraEye = null;
@@ -492,6 +494,7 @@ export class PortalRenderer {
     this.avatarMotion?.clear();
     this.cameraDistance = 7.2;
     this.cameraDistanceCurrent = 7.2;
+    this.fieldOfView = 76;
   }
   invalidateTerrain(terrain) {
     const cached = terrain && this.terrainCache.get(terrain);
@@ -563,25 +566,39 @@ export class PortalRenderer {
     this.resize();
     const gl=this.gl,w=this.canvas.width,h=this.canvas.height;
     const delta=Math.max(1/240,Math.min(dt||1/60,.05));
-    const cameraTarget=[player.position[0],player.position[1]+(options.targetHeight??.62),player.position[2]];
-    const desiredYaw=-player.yaw,desiredPitch=player.pitch,angleFollow=1-Math.exp(-18*delta);
+    const desiredYaw=Number(player.yaw)||0;
+    const desiredPitch=Math.max(-1.25,Math.min(1.25,Number(player.pitch)||0));
+    const angleFollow=1-Math.exp(-24*delta);
     if(!this.cameraAngles)this.cameraAngles=[desiredYaw,desiredPitch];
     else{
       const yawDelta=Math.atan2(Math.sin(desiredYaw-this.cameraAngles[0]),Math.cos(desiredYaw-this.cameraAngles[0]));
-      this.cameraAngles[0]+=yawDelta*angleFollow;this.cameraAngles[1]+=(desiredPitch-this.cameraAngles[1])*angleFollow;
+      this.cameraAngles[0]+=yawDelta*angleFollow;
+      this.cameraAngles[1]+=(desiredPitch-this.cameraAngles[1])*angleFollow;
     }
-    const yaw=this.cameraAngles[0],pitch=this.cameraAngles[1],targetDistance=options.cameraDistance??this.cameraDistance;
-    this.cameraDistanceCurrent+=(targetDistance-this.cameraDistanceCurrent)*(1-Math.exp(-14*delta));
-    const distance=this.cameraDistanceCurrent,cp=Math.cos(pitch);
-    const desiredEye=[cameraTarget[0]+Math.sin(yaw)*distance*cp,cameraTarget[1]+Math.sin(pitch)*distance,cameraTarget[2]+Math.cos(yaw)*distance*cp];
-    if(!this.cameraEye||!this.cameraTarget){
-      this.cameraEye=[...desiredEye];this.cameraTarget=[...cameraTarget];this.cameraVelocity=[0,0,0];this.cameraTargetVelocity=[0,0,0];
+    const yaw=this.cameraAngles[0],pitch=this.cameraAngles[1];
+    const walkBob=player.grounded?Math.sin(Number(player.walkPhase)||0)*.009:0;
+    const desiredEye=[
+      player.position[0],
+      player.position[1]+(options.eyeHeight??.76)+walkBob,
+      player.position[2]
+    ];
+    if(!this.cameraEye){
+      this.cameraEye=[...desiredEye];
+      this.cameraVelocity=[0,0,0];
     }else{
-      const smoothTime=options.smoothTime??.14;
-      smoothDampVector(this.cameraTarget,cameraTarget,this.cameraTargetVelocity,smoothTime,delta);
-      smoothDampVector(this.cameraEye,desiredEye,this.cameraVelocity,smoothTime,delta);
+      smoothDampVector(this.cameraEye,desiredEye,this.cameraVelocity,options.smoothTime??.055,delta);
     }
-    const motions=new Map();motions.set('local',this.avatarMotionFor('local',player,delta));
+    const cp=Math.cos(pitch);
+    const forward=[Math.sin(yaw)*cp,Math.sin(pitch),-Math.cos(yaw)*cp];
+    const target=[
+      this.cameraEye[0]+forward[0]*12,
+      this.cameraEye[1]+forward[1]*12,
+      this.cameraEye[2]+forward[2]*12
+    ];
+    this.cameraTarget=[...target];
+    const renderOptions={...options,showLocalAvatar:false,fieldOfView:options.fieldOfView??this.fieldOfView};
+    const motions=new Map();
+    motions.set('local',this.avatarMotionFor('local',player,delta));
     for(const remote of remotePlayers){
       if(!remote||remote?.position?.length!==3||!remote.position.every(Number.isFinite))continue;
       const key=remote.playerId??remote.id??remote.name??remote.colorIndex??'remote';
@@ -593,16 +610,17 @@ export class PortalRenderer {
       .filter(entry=>entry.distance<120).sort((a,b)=>a.distance-b.distance).slice(0,8)
       .map(({visual})=>({visual,target:this.ensurePortalTarget(visual.portalId)})).filter(entry=>Boolean(entry.target));
     const portalIds=new Set(portalViews.map(entry=>entry.visual.portalId));
-    const mainVP=this.renderScenePass(scene,player,remotePlayers,this.cameraEye,this.cameraTarget,w,h,options,motions,null,false,portalIds);
+    const mainVP=this.renderScenePass(scene,player,remotePlayers,this.cameraEye,this.cameraTarget,w,h,renderOptions,motions,null,false,portalIds);
     for(const {visual,target} of portalViews){
       const virtualEye=transformPortalPoint(this.cameraEye,visual.portalSource,visual.portalTarget);
       const virtualLook=transformPortalPoint(this.cameraTarget,visual.portalSource,visual.portalTarget);
-      this.renderScenePass(scene,player,remotePlayers,virtualEye,virtualLook,target.width,target.height,options,motions,target.framebuffer,true);
+      this.renderScenePass(scene,player,remotePlayers,virtualEye,virtualLook,target.width,target.height,renderOptions,motions,target.framebuffer,true);
       gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,w,h);
       this.drawPortalSurface(visual,target.texture,mainVP);
     }
     gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,w,h);
   }
+
     renderAvatarPreview(avatar, yaw = 0, dt = 1 / 60) {
     this.resize();
     const gl = this.gl;

@@ -1372,3 +1372,28 @@ code { color:#c8baff; }
 .sky-mode-hud:has(#openCacheButton[hidden]) .sky-actions { display:none; }
 
 #placeBluePortalButton { background:linear-gradient(120deg,#168ee0,#2855bd); } #placeOrangePortalButton { background:linear-gradient(120deg,#ed8a30,#b94e28); }
+
+
+/* First-person play and clearer touch look guidance. */
+.touch-look-hint {
+  position:absolute;z-index:8;right:max(18px,env(safe-area-inset-right));
+  bottom:calc(126px + env(safe-area-inset-bottom));display:none;
+  padding:7px 10px;border:1px solid rgba(220,225,255,.2);border-radius:999px;
+  background:rgba(13,19,34,.56);color:rgba(241,243,255,.82);
+  font-size:8px;font-weight:900;letter-spacing:.11em;pointer-events:none;
+  backdrop-filter:blur(8px);text-shadow:0 1px 5px rgba(0,0,0,.4);
+}
+@media (pointer:coarse) {
+  .touch-look-hint { display:block; }
+  .joystick-zone,.jump-button { user-select:none;-webkit-user-select:none; }
+}
+@media (max-width:640px) {
+  .touch-look-hint { right:18px;bottom:calc(116px + env(safe-area-inset-bottom));font-size:7px;padding:7px 9px; }
+  .camera-zoom-controls { right:max(8px,env(safe-area-inset-right)); }
+  .camera-zoom-controls button { width:38px;height:38px; }
+  .jump-button { width:86px;height:86px; }
+}
+@media (orientation:landscape) and (max-height:520px) and (pointer:coarse) {
+  .touch-look-hint { bottom:88px;right:16px; }
+  .jump-button { width:68px;height:68px; }
+}
