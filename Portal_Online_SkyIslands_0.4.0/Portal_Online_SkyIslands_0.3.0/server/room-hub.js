@@ -273,10 +273,9 @@ export class RoomHub {
       const verticalLimit = (authorizedFlight ? 18 : 24) * elapsedSeconds + 0.65;
       const horizontalTravel = distanceXZ(player.state.position, state.position);
       const verticalTravel = Math.abs(player.state.position[1] - state.position[1]);
-      const portals = room.tag?.portals || {};
+      const portalPairs = Object.values(room.tag?.portalsByPlayer || {});
       const nearGate = (position, gate) => gate && distanceXZ(position, [gate.x, gate.y, gate.z]) < 3.8;
-      const usedPortal = (nearGate(player.state.position, portals.blue) && nearGate(state.position, portals.orange))
-        || (nearGate(player.state.position, portals.orange) && nearGate(state.position, portals.blue));
+      const usedPortal = portalPairs.some((pair) => (nearGate(player.state.position, pair.blue) && nearGate(state.position, pair.orange)) || (nearGate(player.state.position, pair.orange) && nearGate(state.position, pair.blue)));
       if (!usedPortal && (horizontalTravel > horizontalLimit || verticalTravel > verticalLimit)) return false;
     }
     state.flying = authorizedFlight;
@@ -412,6 +411,7 @@ export class RoomHub {
     if (!room) return;
     const leaving = room.players.get(member.playerId);
     room.players.delete(member.playerId);
+    if (room.tag?.portalsByPlayer) delete room.tag.portalsByPlayer[member.playerId];
     if (room.players.size === 0) {
       this.rooms.delete(member.roomCode);
       return;
