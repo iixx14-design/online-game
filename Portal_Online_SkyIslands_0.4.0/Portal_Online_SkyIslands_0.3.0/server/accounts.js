@@ -512,12 +512,12 @@ export async function handleAccountRequest(req, res, pathname) {
     }
     if (pathname === '/api/games' && req.method === 'GET') {
       const result = await db.query(
-        \`SELECT r.id, r.title, r.description, a.username AS creator
+        `SELECT r.id, r.title, r.description, a.username AS creator
          FROM portal_publish_requests r
          JOIN portal_accounts a ON a.id=r.account_id
          WHERE r.status='approved'
          ORDER BY r.reviewed_at DESC NULLS LAST, r.submitted_at DESC
-         LIMIT 500\`
+         LIMIT 500`
       );
       send(res, 200, { games: result.rows.map((row) => ({
         id: 'published_' + row.id.replace(/-/g, ''),
@@ -536,8 +536,8 @@ export async function handleAccountRequest(req, res, pathname) {
     const publishedScene = pathname.match(/^\/api\/games\/([0-9a-f-]{36})\/scene$/i);
     if (publishedScene && req.method === 'GET') {
       const result = await db.query(
-        \`SELECT project FROM portal_publish_requests
-         WHERE id=$1 AND status='approved' LIMIT 1\`,
+        `SELECT project FROM portal_publish_requests
+         WHERE id=$1 AND status='approved' LIMIT 1`,
         [publishedScene[1]]
       );
       if (!result.rowCount) { send(res, 404, { error: 'That published game could not be found.' }); return true; }
