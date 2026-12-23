@@ -126,6 +126,11 @@ export async function initializeAccounts() {
     );
     CREATE INDEX IF NOT EXISTS portal_avatar_inventory_account_idx
       ON portal_avatar_inventory(account_id, purchased_at DESC);
+    CREATE TABLE IF NOT EXISTS portal_game_deletions (
+      game_id VARCHAR(100) PRIMARY KEY,
+      deleted_by UUID REFERENCES portal_accounts(id),
+      deleted_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
     CREATE TABLE IF NOT EXISTS portal_publish_requests (
       id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
       account_id UUID NOT NULL REFERENCES portal_accounts(id) ON DELETE CASCADE,
@@ -552,7 +557,8 @@ export async function handleAccountRequest(req, res, pathname) {
          ORDER BY r.reviewed_at DESC NULLS LAST, r.submitted_at DESC
          LIMIT 500`
       );
-      send(res, 200, { games: result.rows.map((row) => ({
+      const deleted = await db.query('SELECT game_id FROM portal_game_deletions');
+      send(res, 200, { deletedIds: deleted.rows.map((row) => row.game_id), games: result.rows.map((row) => ({
         id: 'published_' + row.id.replace(/-/g, ''),
         title: row.title,
         description: row.description || '',
@@ -575,6 +581,34 @@ export async function handleAccountRequest(req, res, pathname) {
       );
       if (!result.rowCount) { send(res, 404, { error: 'That published game could not be found.' }); return true; }
       send(res, 200, { project: result.rows[0].project });
+      return true;
+    }
+
+    const deleteGameMatch = pathname.match(/^\/api\/admin\/games\/([A-Za-z0-9_-]{1,100})\/delete$/);
+    if (deleteGameMatch && req.method === 'POST') {
+      const actor = await getAdminActor(db, req);
+      if (!actor || actor.role !== 'owner') { send(res, 403, { error: 'Only the Portal owner can delete games.' }); return true; }
+      const body = await readBody(req);
+      const gameId = deleteGameMatch[1];
+      if (body.confirmation !== gameId) { send(res, 400, { error: 'Game confirmation did not match.' }); return true; }
+      const publishedMatch = gameId.match(/^published_([0-9a-f]{32})$/i);
+      if (publishedMatch) {
+        const uuid = publishedMatch[1].replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, '$1-$2-$3-$4-$5');
+        const result = await db.query(
+          "UPDATE portal_publish_requests SET status='rejected', moderator_note='Removed by Portal owner', reviewed_at=NOW(), reviewed_by=$2 WHERE id=$1 AND status='approved' RETURNING id",
+          [uuid, actor.id]
+        );
+        if (!result.rowCount) { send(res, 404, { error: 'Published game not found.' }); return true; }
+      } else {
+        if (!['sky-islands-survival','portal-first-world','sky-platforms','portal-tag'].includes(gameId)) {
+          send(res, 404, { error: 'Built-in game not found.' }); return true;
+        }
+        await db.query(
+          'INSERT INTO portal_game_deletions (game_id, deleted_by) VALUES ($1,$2) ON CONFLICT (game_id) DO UPDATE SET deleted_by=EXCLUDED.deleted_by, deleted_at=NOW()',
+          [gameId, actor.id]
+        );
+      }
+      send(res, 200, { ok: true, deletedId: gameId });
       return true;
     }
 

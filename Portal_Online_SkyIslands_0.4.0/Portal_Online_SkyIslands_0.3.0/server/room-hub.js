@@ -7,6 +7,10 @@ const MAX_ROOMS = 128;
 const STATE_INTERVAL_MS = 40;
 const WORLD_LIMIT = 5000;
 const SKY_GAME_ID = 'sky-islands-survival';
+const PORTAL_TAG_GAME_ID = 'portal-tag';
+const TAG_ROUND_MS = 150_000;
+const TAG_TOUCH_DISTANCE = 2.35;
+const TAG_COOLDOWN_MS = 1100;
 const SKY_COUNTDOWN_MS = 8000;
 const SKY_STORM_DELAY_MS = 90_000;
 const SKY_ROUND_LIMIT_MS = 300_000;
@@ -138,7 +142,8 @@ export class RoomHub {
     const now = this.now();
     const room = {
       roomCode, gameId, createdAt: now, isPublic: Boolean(isPublic), chat: [], players: new Map(), nextSpawnIndex: 0,
-      sky: gameId === SKY_GAME_ID ? newSkyState(now) : null
+      sky: gameId === SKY_GAME_ID ? newSkyState(now) : null,
+      tag: gameId === PORTAL_TAG_GAME_ID ? { mode: 'portal-tag', phase: 'waiting', taggedPlayerId: null, taggedPlayerName: null, startedAt: null, endsAt: null, lastTagAt: 0, tagCount: 0 } : null
     };
     this.rooms.set(roomCode, room);
     const player = this.#newPlayer(socket, rawName, portalAccount);
@@ -147,7 +152,7 @@ export class RoomHub {
     this.membership.set(socket, { roomCode, playerId: player.playerId });
     this.#send(socket, {
       type: 'room_created', roomCode, gameId, playerId: player.playerId, spawnIndex: player.spawnIndex,
-      players: [...room.players.values()].map(playerView), gameState: this.#skyView(room)
+      players: [...room.players.values()].map(playerView), gameState: this.#gameView(room)
     });
     return roomCode;
   }
@@ -241,6 +246,7 @@ export class RoomHub {
     room.players.set(player.playerId, player);
     this.membership.set(socket, { roomCode, playerId: player.playerId });
     if (room.sky) this.#beginCountdown(room);
+    if (room.tag) this.#beginTagRound(room);
     this.#send(socket, {
       type: 'room_joined', roomCode, gameId, playerId: player.playerId, spawnIndex: player.spawnIndex,
       players: [...room.players.values()].map(playerView), gameState: this.#skyView(room),
@@ -275,6 +281,7 @@ export class RoomHub {
     player.hasReceivedState = true;
     this.#broadcast(room, { type: 'player_state', player: playerView(player) }, player.playerId);
     if (room.sky?.phase === 'active' && state.position[1] < -12 && !player.immortal) this.#eliminate(room, player, 'fell');
+    if (room.tag?.phase === 'active' && room.tag.taggedPlayerId !== player.playerId && now - room.tag.lastTagAt >= TAG_COOLDOWN_MS) { const tagged = room.players.get(room.tag.taggedPlayerId); if (tagged && distanceXZ(tagged.state.position, state.position) < TAG_TOUCH_DISTANCE && Math.abs(tagged.state.position[1] - state.position[1]) < 2.2) { room.tag.taggedPlayerId = player.playerId; room.tag.taggedPlayerName = player.name; room.tag.lastTagAt = now; room.tag.tagCount += 1; this.#broadcast(room, { type: 'tag_passed', taggedPlayerId: player.playerId, taggedPlayerName: player.name, previousPlayerId: tagged.playerId, tagCount: room.tag.tagCount, gameState: this.#tagView(room) }); } }
     return true;
   }
 
@@ -337,6 +344,8 @@ export class RoomHub {
   tick() {
     const now = this.now();
     for (const room of this.rooms.values()) {
+      if (room.tag) { this.#tickTag(room, now); continue; }
+      if (room.tag) { this.#tickTag(room, now); continue; }
       if (!room.sky) continue;
       const sky = room.sky;
       if (sky.phase === 'waiting') {
@@ -420,6 +429,22 @@ export class RoomHub {
     for (const room of this.rooms.values()) players += room.players.size;
     return { rooms: this.rooms.size, players };
   }
+
+  #beginTagRound(room) {
+    if (!room.tag || room.tag.phase !== 'waiting' || room.players.size < 2) return;
+    const players = [...room.players.values()]; const first = players[Math.floor(Math.random() * players.length)]; const now = this.now();
+    room.tag.phase = 'active'; room.tag.taggedPlayerId = first.playerId; room.tag.taggedPlayerName = first.name; room.tag.startedAt = now; room.tag.endsAt = now + TAG_ROUND_MS; room.tag.lastTagAt = now;
+    this.#broadcast(room, { type: 'tag_state', gameState: this.#tagView(room) });
+  }
+  #tickTag(room, now) {
+    if (room.tag.phase === 'waiting') { this.#beginTagRound(room); return; }
+    if (room.tag.phase !== 'active') return;
+    if (room.players.size < 2) { room.tag.phase = 'waiting'; room.tag.taggedPlayerId = null; room.tag.taggedPlayerName = null; this.#broadcast(room, { type: 'tag_state', gameState: this.#tagView(room) }); return; }
+    if (now >= room.tag.endsAt) { room.tag.phase = 'finished'; this.#broadcast(room, { type: 'tag_finished', taggedPlayerId: room.tag.taggedPlayerId, taggedPlayerName: room.tag.taggedPlayerName, tagCount: room.tag.tagCount, gameState: this.#tagView(room) }); return; }
+    this.#broadcast(room, { type: 'tag_timer', gameState: this.#tagView(room) });
+  }
+  #tagView(room) { const tag = room.tag; if (!tag) return null; return { mode: tag.mode, phase: tag.phase, taggedPlayerId: tag.taggedPlayerId, taggedPlayerName: tag.taggedPlayerName, remainingSeconds: tag.endsAt ? Math.max(0, Math.ceil((tag.endsAt - this.now()) / 1000)) : TAG_ROUND_MS / 1000, tagCount: tag.tagCount, totalPlayers: room.players.size }; }
+  #gameView(room) { return room.tag ? this.#tagView(room) : this.#skyView(room); }
 
   #beginCountdown(room) {
     if (!room.sky || room.sky.phase !== 'waiting' || room.players.size < 2) return;

@@ -590,7 +590,7 @@ function startGame(scene, title = 'Imported Portal world', creator = 'Local file
   adminFlyDownPressed = false;
   updateAdminNavigation();
   skyGameState = null; skyLocalAlive = true; skyBlocks = 0;
-  $('#skyModeHud').hidden = mode !== 'sky-islands';
+  $('#skyModeHud').hidden = !['sky-islands', 'portal-tag'].includes(mode);
   renderSkyHud();
   networkAccumulator = 0;
   $('#playingGameTitle').textContent = title;
@@ -1455,8 +1455,22 @@ for (const selector of ['#sceneUpload', '#sceneUploadBottom']) {
 
 function renderSkyHud() {
   const hud = $('#skyModeHud');
-  if (!hud || currentGame?.mode !== 'sky-islands') return;
+  if (!hud || !['sky-islands', 'portal-tag'].includes(currentGame?.mode)) return;
   const state = skyGameState;
+  if (currentGame?.mode === 'portal-tag') {
+    $('#skyStatOneLabel').textContent = 'STATUS'; $('#skyStatTwoLabel').textContent = 'TIME LEFT'; $('#skyStatThreeLabel').textContent = 'TAGS';
+    $('#skyPhaseStatus').textContent = state?.phase === 'finished' ? 'FINISHED' : state?.phase === 'active' ? (state.taggedPlayerId === multiplayerPlayerId ? 'YOU ARE IT!' : (state.taggedPlayerName || 'CHASE!').toUpperCase()) : 'WAITING FOR PLAYERS';
+    $('#skyAliveCount').textContent = `${state?.remainingSeconds ?? 150}s`;
+    $('#skyStormStatus').textContent = String(state?.tagCount ?? 0);
+    $('#openCacheButton').hidden = true; $('#buildBridgeButton').hidden = true;
+    let notice = 'Find another player to start. If you are IT, catch someone to pass the tag!';
+    if (state?.phase === 'active') notice = state.taggedPlayerId === multiplayerPlayerId ? 'YOU ARE IT! Chase someone and touch them to pass the tag. Use the glowing portals to escape or cut them off!' : `${state.taggedPlayerName || 'Someone'} is IT — keep moving and use the portals to escape!`;
+    if (state?.phase === 'finished') notice = state.taggedPlayerName ? `${state.taggedPlayerName} was still IT when time ran out!` : 'Round finished.';
+    $('#skyNotice').textContent = notice;
+    return;
+  }
+  $('#skyStatOneLabel').textContent = 'ROUND'; $('#skyStatTwoLabel').textContent = 'PLAYERS'; $('#skyStatThreeLabel').textContent = 'STORM';
+  $('#openCacheButton').hidden = false; $('#buildBridgeButton').hidden = false;
   const phase = state?.phase || 'waiting';
   const phaseLabels = {
     waiting: 'WAITING FOR FRIEND',
@@ -1762,6 +1776,18 @@ function handleMultiplayerMessage(message) {
     });
     return;
   }
+  if (message.type === 'tag_state' || message.type === 'tag_timer' || message.type === 'tag_passed') {
+    applySkySnapshot(message.gameState, []); renderSkyHud();
+    if (message.type === 'tag_passed') showToast(message.taggedPlayerId === multiplayerPlayerId ? 'YOU ARE IT! Tag someone!' : `${message.taggedPlayerName} is IT!`);
+    return;
+  }
+  if (message.type === 'tag_finished') { applySkySnapshot(message.gameState, []); renderSkyHud(); showToast(message.taggedPlayerName ? `${message.taggedPlayerName} finished as IT.` : 'Portal Tag round finished.'); return; }
+  if (message.type === 'tag_state' || message.type === 'tag_timer' || message.type === 'tag_passed') {
+    applySkySnapshot(message.gameState, []); renderSkyHud();
+    if (message.type === 'tag_passed') showToast(message.taggedPlayerId === multiplayerPlayerId ? 'YOU ARE IT! Tag someone!' : `${message.taggedPlayerName} is IT!`);
+    return;
+  }
+  if (message.type === 'tag_finished') { applySkySnapshot(message.gameState, []); renderSkyHud(); showToast(message.taggedPlayerName ? `${message.taggedPlayerName} finished as IT.` : 'Portal Tag round finished.'); return; }
   if (message.type === 'game_state') {
     applySkySnapshot(message.gameState, message.players || []);
     renderRoomPlayers();
