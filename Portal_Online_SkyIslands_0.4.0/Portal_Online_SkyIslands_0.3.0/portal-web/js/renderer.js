@@ -58,6 +58,7 @@ function program(gl) {
 }
 function portalTextureProgram(gl) {
   const vertexSource = `
+precision mediump float;
 attribute vec3 aPosition;
 attribute vec2 aTexCoord;
 uniform mat4 uViewProjection;
@@ -539,7 +540,7 @@ export class PortalRenderer {
         this.draw(this.cube,vp,this.modelFor(visual.position,visual.rotation,visual.scale),entityColor(visual.name,visual.color),visual.material);
       }
     }
-    if(options.showLocalAvatar!==false) this.drawAvatar(vp,player,0,'local',1/60,motionOverrides?.get('local'));
+    if (options.showLocalAvatar !== false) this.drawAvatar(vp,player,0,'local',1/60,motionOverrides?.get('local'));
     for(const remote of remotePlayers){
       if(remote?.alive===false) continue;
       if(remote?.position?.length===3&&remote.position.every(Number.isFinite)){
