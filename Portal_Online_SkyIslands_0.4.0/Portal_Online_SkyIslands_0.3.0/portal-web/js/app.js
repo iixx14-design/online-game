@@ -2041,9 +2041,11 @@ function wirePlayerButtons() {
       else await document.exitFullscreen?.();
     } catch { showToast('Fullscreen is not available in this browser.'); }
   });
-  $('#helpButton').addEventListener('click', () => showToast(currentGame?.mode === 'sky-islands'
-    ? (matchMedia('(pointer:coarse)').matches ? 'Use the left joystick to move, swipe the right side to look, pinch or use +/− to adjust your first-person view, and tap Jump. Open Cache and Build Step are in the game HUD.' : 'WASD move, Space jumps, E opens a nearby cache, Q builds a cloud step. Right-drag to look; scroll or use +/− to adjust your first-person view.')
-    : (matchMedia('(pointer:coarse)').matches ? 'Move with the left joystick. Swipe the right side to look. Pinch or use +/− to adjust your first-person view. Tap JUMP to jump.' : 'Move with WASD or arrow keys. Space jumps. Hold right mouse and drag to look; use the scroll wheel or +/− to adjust your first-person view.')));
+  $('#helpButton').addEventListener('click', () => showToast(currentGame?.mode === 'portal-tag'
+    ? (matchMedia('(pointer:coarse)').matches ? 'Move with the left joystick, swipe the right side to look, and tap BLUE PORTAL or ORANGE PORTAL in the top-right HUD to place or move your portals. Pinch or use +/− to adjust your view.' : 'Move with WASD, look with right-drag, and press Q for blue or E for orange to place or move your portals. Scroll or use +/− to adjust your view.')
+    : currentGame?.mode === 'sky-islands'
+      ? (matchMedia('(pointer:coarse)').matches ? 'Use the left joystick to move, swipe the right side to look, pinch or use +/− to adjust your first-person view, and tap Jump. Open Cache and Build Step are in the game HUD.' : 'WASD move, Space jumps, E opens a nearby cache, Q builds a cloud step. Right-drag to look; scroll or use +/− to adjust your first-person view.')
+      : (matchMedia('(pointer:coarse)').matches ? 'Move with the left joystick. Swipe the right side to look. Pinch or use +/− to adjust your first-person view. Tap JUMP to jump.' : 'Move with WASD or arrow keys. Space jumps. Hold right mouse and drag to look; use the scroll wheel or +/− to adjust your first-person view.')));
 }
 
 function wireKeyboard() {

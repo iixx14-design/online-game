@@ -325,7 +325,7 @@ test('Portal logo uses a deep navy pixel frame and a purple pixel swirl', async 
   assert.ok(icon.includes('stroke="#c04bff"'));
   assert.ok(icon.includes('shape-rendering="crispEdges"'));
   assert.equal(manifest.icons[0].src, './icons/portal.svg');
-  assert.ok(sw.includes('portal-online-play-0.9.8'));
+  assert.ok(sw.includes('portal-online-play-0.9.9'));
 });
 
 
@@ -341,7 +341,7 @@ test('Portal home hero uses the shared pixel Nether portal logo', async () => {
   assert.ok(css.includes('background:rgba(95,25,180,.2)'));
   assert.ok(!css.includes('border-color: rgba(75,211,234,.5)'));
   assert.ok(css.includes('background:#55119c'));
-  assert.ok(sw.includes('portal-online-play-0.9.8'));
+  assert.ok(sw.includes('portal-online-play-0.9.9'));
 });
 
 
@@ -386,7 +386,7 @@ test('Portal public server browser and Roblox-style in-game menu expose their ac
   assert.ok(server.includes("pathname === '/api/servers'"));
   assert.ok(css.includes('.game-menu-overlay'));
   assert.ok(css.includes('.social-columns'));
-  assert.ok(sw.includes('portal-online-play-0.9.8'));
+  assert.ok(sw.includes('portal-online-play-0.9.9'));
 });
 
 test('Portal account service creates persistent friend request and friendship tables', async () => {
@@ -553,7 +553,7 @@ test('Portal avatar uses a smooth spherical R15-style head and curved face detai
   assert.ok(renderer.includes('Face details follow the spherical surface'));
   assert.ok(renderer.includes('Hairline follows the forehead and temples; broad swept locks create a proper fringe'));
   assert.ok(css.includes('The avatar editor uses the real in-game renderer'));
-  assert.ok(sw.includes('portal-online-play-0.9.8'));
+  assert.ok(sw.includes('portal-online-play-0.9.9'));
 });
 
 
@@ -664,4 +664,24 @@ test('Studio sends its edited world directly to the publishing review queue', as
   assert.match(app, /onRequestPublish: async \(scene, title, description\)/);
   assert.match(app, /creatorApi\('\/api\/creator\/publish-requests'/);
   assert.match(studio, /onRequestPublish\(sceneCopy, safeName\(nameField\.value\), descriptionField\.value\.trim\(\)\)/);
+});
+
+
+test('Portal Tag blue and orange portal placement controls remain visible and tappable on mobile', async () => {
+  const html = await readFile(new URL('../portal-web/index.html', import.meta.url), 'utf8');
+  const app = await readFile(new URL('../portal-web/js/app.js', import.meta.url), 'utf8');
+  const css = await readFile(new URL('../portal-web/css/portal.css', import.meta.url), 'utf8');
+  const sw = await readFile(new URL('../portal-web/service-worker.js', import.meta.url), 'utf8');
+
+  assert.match(html, /id="placeBluePortalButton"[^>]*>BLUE PORTAL/);
+  assert.match(html, /id="placeOrangePortalButton"[^>]*>ORANGE PORTAL/);
+  assert.match(app, /placeBluePortalButton'\)\.hidden = false/);
+  assert.match(app, /placeOrangePortalButton'\)\.hidden = false/);
+  assert.match(app, /placeTagPortal\('blue'\)/);
+  assert.match(app, /placeTagPortal\('orange'\)/);
+  assert.match(app, /tap BLUE PORTAL or ORANGE PORTAL/);
+  assert.match(css, /\.sky-mode-hud:has\(#placeBluePortalButton:not\(\[hidden\]\)\) \.sky-actions/);
+  assert.match(css, /#placeBluePortalButton,#placeOrangePortalButton \{\s*min-height:48px/);
+  assert.doesNotMatch(css, /\.sky-mode-hud:has\(#openCacheButton\[hidden\]\) \.sky-actions \{ display:none/);
+  assert.match(sw, /portal-online-play-0\.9\.9/);
 });

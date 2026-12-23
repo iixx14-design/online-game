@@ -1367,9 +1367,9 @@ code { color:#c8baff; }
 .studio-script-hint { line-height:1.55; }
 .studio-script-status { overflow-wrap:anywhere; }
 
-.sky-mode-hud:has(#openCacheButton[hidden]) .sky-actions { display:none; }
 
-.sky-mode-hud:has(#openCacheButton[hidden]) .sky-actions { display:none; }
+
+
 
 #placeBluePortalButton { background:linear-gradient(120deg,#168ee0,#2855bd); } #placeOrangePortalButton { background:linear-gradient(120deg,#ed8a30,#b94e28); }
 
@@ -1396,4 +1396,25 @@ code { color:#c8baff; }
 @media (orientation:landscape) and (max-height:520px) and (pointer:coarse) {
   .touch-look-hint { bottom:88px;right:16px; }
   .jump-button { width:68px;height:68px; }
+}
+
+
+/* Portal Tag keeps its two portal placement actions visible on touchscreens. */
+#placeBluePortalButton,#placeOrangePortalButton { min-height:44px; }
+@media (max-width:640px) {
+  .sky-mode-hud:has(#placeBluePortalButton:not([hidden])) {
+    width:min(248px,calc(100% - 16px));
+  }
+  .sky-mode-hud:has(#placeBluePortalButton:not([hidden])) .sky-actions {
+    display:grid;
+    grid-template-columns:repeat(2,minmax(0,1fr));
+    gap:7px;
+  }
+  #placeBluePortalButton,#placeOrangePortalButton {
+    min-height:48px;
+    padding:8px 5px;
+    font-size:clamp(9px,2.6vw,11px);
+    line-height:1.15;
+    white-space:normal;
+  }
 }
