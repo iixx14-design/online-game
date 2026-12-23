@@ -101,6 +101,7 @@ export function initPortalStudio({ onPlaytest = () => {}, onRequestPublish = asy
   const root = document.querySelector('#studioView');
   if (!root) return { setVisible() {} };
   const canvas = root.querySelector('#studioCanvas');
+  const capturedCursor = root.querySelector('#studioCapturedCursor');
   const hierarchy = root.querySelector('#studioHierarchy');
   const inspector = root.querySelector('#studioInspectorForm');
   const noSelection = root.querySelector('#studioNoSelection');
@@ -132,6 +133,7 @@ export function initPortalStudio({ onPlaytest = () => {}, onRequestPublish = asy
   let cameraDistance = 13;
   let dragPointer = null;
   let lastPointer = null;
+  let capturedCursorPosition = { x: 0, y: 0 };
   let saveTimer = 0;
   let dirty = false;
   let history = [];
@@ -611,8 +613,22 @@ export function initPortalStudio({ onPlaytest = () => {}, onRequestPublish = asy
     cameraPitch = Math.max(-0.2, Math.min(1.05, cameraPitch + dy * 0.006));
   }
 
+  function setCapturedCursorPosition(x, y) {
+    const width = canvas.clientWidth;
+    const height = canvas.clientHeight;
+    capturedCursorPosition = {
+      x: Math.max(0, Math.min(width, x)),
+      y: Math.max(0, Math.min(height, y))
+    };
+    if (capturedCursor) {
+      capturedCursor.style.left = (canvas.offsetLeft + capturedCursorPosition.x) + 'px';
+      capturedCursor.style.top = (canvas.offsetTop + capturedCursorPosition.y) + 'px';
+    }
+  }
+
   function updateMouseLockButton(locked) {
     if (!mouseLockButton) return;
+    if (capturedCursor) capturedCursor.hidden = !locked;
     mouseLockButton.textContent = locked ? 'Release mouse' : 'Lock mouse';
     mouseLockButton.setAttribute('aria-pressed', String(locked));
     mouseLockButton.title = locked
@@ -649,7 +665,8 @@ export function initPortalStudio({ onPlaytest = () => {}, onRequestPublish = asy
     const locked = document.pointerLockElement === canvas;
     updateMouseLockButton(locked);
     if (locked) {
-      setStatus('Mouse captured · move to orbit · press Esc to release.');
+      setCapturedCursorPosition(canvas.clientWidth / 2, canvas.clientHeight / 2);
+      setStatus('Mouse captured · visible cursor follows movement · press Esc to release.');
     } else if (visible && mouseLockButton) {
       setStatus('Mouse released. Click Lock mouse to capture it again.');
     }
@@ -669,7 +686,10 @@ export function initPortalStudio({ onPlaytest = () => {}, onRequestPublish = asy
   });
   canvas.addEventListener('pointermove', (event) => {
     if (document.pointerLockElement === canvas) {
-      orbitCamera(Number(event.movementX) || 0, Number(event.movementY) || 0);
+      const dx = Number(event.movementX) || 0;
+      const dy = Number(event.movementY) || 0;
+      orbitCamera(dx, dy);
+      setCapturedCursorPosition(capturedCursorPosition.x + dx, capturedCursorPosition.y + dy);
       return;
     }
     if (event.pointerId !== dragPointer || !lastPointer) return;

@@ -126,6 +126,21 @@ test('Studio captures the mouse only inside the viewport and releases it when St
   assert.match(css, /\.studio-canvas\.is-pointer-locked/);
 });
 
+test('Studio keeps a visible custom cursor while native mouse capture is active', async () => {
+  const html = await readFile(new URL('../portal-web/index.html', import.meta.url), 'utf8');
+  const studio = await readFile(new URL('../portal-web/js/studio.js', import.meta.url), 'utf8');
+  const css = await readFile(new URL('../portal-web/css/portal.css', import.meta.url), 'utf8');
+  assert.match(html, /id="studioCapturedCursor"/);
+  assert.match(html, /studioCapturedCursor[\s\S]*?<svg/);
+  assert.match(studio, /function setCapturedCursorPosition\(x, y\)/);
+  assert.match(studio, /capturedCursor\.hidden = !locked/);
+  assert.match(studio, /capturedCursorPosition\.x \+ dx/);
+  assert.match(studio, /capturedCursorPosition\.y \+ dy/);
+  assert.match(studio, /visible cursor follows movement/);
+  assert.match(css, /\.studio-captured-cursor/);
+  assert.match(css, /pointer-events:none/);
+});
+
 test('Studio rotation inspector converts degrees to the engine radian format', () => {
   assert.equal(radiansToDegrees(Math.PI / 2), 90);
   assert.equal(degreesToRadians(90), Math.PI / 2);
