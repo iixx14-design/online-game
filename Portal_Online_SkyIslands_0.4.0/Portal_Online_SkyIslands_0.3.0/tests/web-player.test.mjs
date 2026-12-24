@@ -246,21 +246,21 @@ test('Portal Tag is locked to first-person, while every other game can zoom from
   const renderer = await readFile(new URL('../portal-web/js/renderer.js', import.meta.url), 'utf8');
   const app = await readFile(new URL('../portal-web/js/app.js', import.meta.url), 'utf8');
   const html = await readFile(new URL('../portal-web/index.html', import.meta.url), 'utf8');
-  assert.match(renderer, /const forcedFirstPerson = options\\.firstPerson === true \\|\\| this\\.forceFirstPerson/);
-  assert.match(renderer, /const firstPerson = forcedFirstPerson \\|\\| this\\.cameraDistance <= FIRST_PERSON_ZOOM_DISTANCE/);
-  assert.match(renderer, /const MIN_CAMERA_DISTANCE = 0\\.55/);
-  assert.match(renderer, /const FIRST_PERSON_ZOOM_DISTANCE = 0\\.9/);
-  assert.match(renderer, /showLocalAvatar:!firstPerson/);
-  assert.match(renderer, /if\\(firstPerson\\)/);
-  assert.match(renderer, /if \\(!forcedFirstPerson\\)/);
-  assert.match(renderer, /if \\(this\\.forceFirstPerson\\)/);
-  assert.match(renderer, /setCameraMode\\(firstPerson\\)/);
-  assert.match(app, /firstPerson: currentGame\\?\\.mode === 'portal-tag'/);
-  assert.match(app, /zoom all the way into first-person/i);
-  assert.match(app, /lastPinchDistance - distance/);
-  assert.match(html, /id="cameraZoomIn"/);
-  assert.match(html, /id="cameraZoomOut"/);
-  assert.match(html, /SWIPE RIGHT SIDE TO LOOK/);
+  assert.ok(renderer.includes('const forcedFirstPerson = options.firstPerson === true || this.forceFirstPerson;'));
+  assert.ok(renderer.includes('const firstPerson = forcedFirstPerson || this.cameraDistance <= FIRST_PERSON_ZOOM_DISTANCE;'));
+  assert.ok(renderer.includes('const MIN_CAMERA_DISTANCE = 0.55;'));
+  assert.ok(renderer.includes('const FIRST_PERSON_ZOOM_DISTANCE = 0.9;'));
+  assert.ok(renderer.includes('showLocalAvatar:!firstPerson'));
+  assert.ok(renderer.includes('if(firstPerson){'));
+  assert.ok(renderer.includes('if (!forcedFirstPerson) {'));
+  assert.ok(renderer.includes('if (this.forceFirstPerson) {'));
+  assert.ok(renderer.includes('setCameraMode(firstPerson)'));
+  assert.ok(app.includes("firstPerson: currentGame?.mode === 'portal-tag'"));
+  assert.ok(app.includes('zoom all the way into first-person'));
+  assert.ok(app.includes('lastPinchDistance - distance'));
+  assert.ok(html.includes('id="cameraZoomIn"'));
+  assert.ok(html.includes('id="cameraZoomOut"'));
+  assert.ok(html.includes('SWIPE RIGHT SIDE TO LOOK'));
 });
 
 
