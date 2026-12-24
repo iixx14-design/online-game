@@ -2046,8 +2046,8 @@ function wirePlayerButtons() {
   $('#helpButton').addEventListener('click', () => showToast(currentGame?.mode === 'portal-tag'
     ? (matchMedia('(pointer:coarse)').matches ? 'Move with the left joystick, swipe the right side to look, and tap BLUE PORTAL or ORANGE PORTAL in the top-right HUD to place or move your portals. Pinch or use +/− to adjust your view.' : 'Move with WASD, look with right-drag, and press Q for blue or E for orange to place or move your portals. Scroll or use +/− to adjust your view.')
     : currentGame?.mode === 'sky-islands'
-      ? (matchMedia('(pointer:coarse)').matches ? 'Use the left joystick to move, swipe the right side to orbit the third-person camera, pinch or use +/− to zoom, and tap Jump. Open Cache and Build Step are in the game HUD.' : 'WASD move, Space jumps, E opens a nearby cache, Q builds a cloud step. Right-drag to orbit the third-person camera; scroll or use +/− to zoom.')
-      : (matchMedia('(pointer:coarse)').matches ? 'Move with the left joystick. Swipe the right side to orbit the third-person camera. Pinch or use +/− to zoom. Tap JUMP to jump.' : 'Move with WASD or arrow keys. Space jumps. Hold right mouse and drag to orbit the third-person camera; use the scroll wheel or +/− to zoom.')));
+      ? (matchMedia('(pointer:coarse)').matches ? 'Use the left joystick to move, swipe the right side to orbit the camera, and pinch or use +/− to zoom all the way into first-person. Tap Jump. Open Cache and Build Step are in the game HUD.' : 'WASD move, Space jumps, E opens a nearby cache, Q builds a cloud step. Right-drag to orbit; scroll or use +/− to zoom all the way into first-person.')
+      : (matchMedia('(pointer:coarse)').matches ? 'Move with the left joystick. Swipe the right side to orbit the camera. Pinch or use +/− to zoom all the way into first-person. Tap JUMP to jump.' : 'Move with WASD or arrow keys. Space jumps. Hold right mouse and drag to orbit the camera; use the scroll wheel or +/− to zoom all the way into first-person.')));
 }
 
 function wireKeyboard() {

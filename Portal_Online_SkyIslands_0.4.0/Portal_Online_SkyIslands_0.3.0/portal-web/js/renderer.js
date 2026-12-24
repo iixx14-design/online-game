@@ -437,6 +437,9 @@ function entityColor(name, customColor = 'auto') {
   return palette[hash%palette.length];
 }
 
+const MIN_CAMERA_DISTANCE = 0.55;
+const FIRST_PERSON_ZOOM_DISTANCE = 0.9;
+
 export class PortalRenderer {
   constructor(canvas) {
     this.canvas = canvas;
@@ -448,7 +451,7 @@ export class PortalRenderer {
     this.terrainCache=new WeakMap();
     this.cameraEye=null; this.cameraTarget=null;
     this.cameraVelocity=[0,0,0]; this.cameraTargetVelocity=[0,0,0];
-    this.cameraDistance=7.2; this.cameraDistanceCurrent=7.2; this.fieldOfView=76; this.cameraAngles=null; this.firstPersonMode=false; this.avatarMotion=new Map();
+    this.cameraDistance=7.2; this.cameraDistanceCurrent=7.2; this.fieldOfView=76; this.cameraAngles=null; this.forceFirstPerson=false; this.firstPersonMode=false; this.avatarMotion=new Map();
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.disable(gl.CULL_FACE);
     gl.useProgram(this.program.handle);
   }
@@ -477,20 +480,22 @@ export class PortalRenderer {
     return multiply(mat4(),m,scale(dimensions[0],dimensions[1],dimensions[2]));
   }
   setCameraDistance(distance) {
-    this.cameraDistance = Math.max(2.6, Math.min(16, Number(distance) || 7.2));
+    const value = Number(distance);
+    this.cameraDistance = Math.max(MIN_CAMERA_DISTANCE, Math.min(16, Number.isFinite(value) ? value : 7.2));
     return this.cameraDistance;
   }
   zoomBy(amount) {
     const change = Math.max(-8, Math.min(8, Number(amount) || 0));
-    if (this.firstPersonMode) {
+    if (this.forceFirstPerson) {
       this.fieldOfView = Math.max(50, Math.min(88, this.fieldOfView + change * 8));
       return this.fieldOfView;
     }
-    this.cameraDistance = Math.max(2.6, Math.min(16, this.cameraDistance + change));
+    this.cameraDistance = Math.max(MIN_CAMERA_DISTANCE, Math.min(16, this.cameraDistance + change));
     return this.cameraDistance;
   }
   setCameraMode(firstPerson) {
-    this.firstPersonMode = firstPerson === true;
+    this.forceFirstPerson = firstPerson === true;
+    this.firstPersonMode = this.forceFirstPerson;
   }
   resetCamera() {
     this.cameraEye = null;
@@ -502,6 +507,7 @@ export class PortalRenderer {
     this.cameraDistance = 7.2;
     this.cameraDistanceCurrent = 7.2;
     this.fieldOfView = 76;
+    this.forceFirstPerson = false;
     this.firstPersonMode = false;
   }
   invalidateTerrain(terrain) {
@@ -574,8 +580,12 @@ export class PortalRenderer {
     this.resize();
     const gl=this.gl,w=this.canvas.width,h=this.canvas.height;
     const delta=Math.max(1/240,Math.min(dt||1/60,.05));
-    const firstPerson = options.firstPerson === true;
+    const forcedFirstPerson = options.firstPerson === true || this.forceFirstPerson;
+    const firstPerson = forcedFirstPerson || this.cameraDistance <= FIRST_PERSON_ZOOM_DISTANCE;
     this.firstPersonMode = firstPerson;
+    if (!forcedFirstPerson) {
+      this.cameraDistanceCurrent += (this.cameraDistance - this.cameraDistanceCurrent) * (1 - Math.exp(-12 * delta));
+    }
     const desiredYaw=Number(player.yaw)||0;
     const desiredPitch=Math.max(-1.25,Math.min(1.25,Number(player.pitch)||0));
     const angleFollow=1-Math.exp(-24*delta);
@@ -594,7 +604,6 @@ export class PortalRenderer {
       cameraForward=[Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),-Math.cos(yaw)*Math.cos(pitch)];
       desiredEye=[player.position[0],player.position[1]+(options.eyeHeight??.76)+walkBob,player.position[2]];
     }else{
-      this.cameraDistanceCurrent+=(this.cameraDistance-this.cameraDistanceCurrent)*(1-Math.exp(-12*delta));
       const orbitPitch=Math.max(-1.0,Math.min(.65,pitch-.18));
       cameraForward=[Math.sin(yaw)*Math.cos(orbitPitch),Math.sin(orbitPitch),-Math.cos(yaw)*Math.cos(orbitPitch)];
       desiredEye=[
