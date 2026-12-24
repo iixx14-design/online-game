@@ -278,6 +278,19 @@ test('avatar editor preview uses the same interactive WebGL renderer as the live
   assert.match(html, /DRAG TO ROTATE/);
 });
 
+
+test('camera look is fast and responsive on mouse and touch', async () => {
+  const app = await readFile(new URL('../portal-web/js/app.js', import.meta.url), 'utf8');
+  const runtime = await readFile(new URL('../portal-web/js/player-runtime.js', import.meta.url), 'utf8');
+  const renderer = await readFile(new URL('../portal-web/js/renderer.js', import.meta.url), 'utf8');
+  assert.ok(app.includes('input.lookX += dx * .40;'));
+  assert.ok(app.includes('input.lookY += dy * .40;'));
+  assert.ok(runtime.includes('* 0.020;'));
+  assert.ok(runtime.includes('* 0.015, -0.75, 1.15)'));
+  assert.ok(renderer.includes('Math.exp(-55*delta)'));
+  assert.ok(renderer.includes('options.smoothTime??.035'));
+});
+
 test('camera reset restores default follow distance and first-person FOV', async () => {
   const renderer = await readFile(new URL('../portal-web/js/renderer.js', import.meta.url), 'utf8');
   assert.match(renderer, /resetCamera\(\)[\s\S]*?cameraAngles = null/);
@@ -330,7 +343,7 @@ test('Portal logo uses a deep navy pixel frame and a purple pixel swirl', async 
   assert.ok(icon.includes('stroke="#c04bff"'));
   assert.ok(icon.includes('shape-rendering="crispEdges"'));
   assert.equal(manifest.icons[0].src, './icons/portal.svg');
-  assert.ok(sw.includes('portal-online-play-1.0.1'));
+  assert.ok(sw.includes('portal-online-play-1.0.2'));
 });
 
 
@@ -346,7 +359,7 @@ test('Portal home hero uses the shared pixel Nether portal logo', async () => {
   assert.ok(css.includes('background:rgba(95,25,180,.2)'));
   assert.ok(!css.includes('border-color: rgba(75,211,234,.5)'));
   assert.ok(css.includes('background:#55119c'));
-  assert.ok(sw.includes('portal-online-play-1.0.1'));
+  assert.ok(sw.includes('portal-online-play-1.0.2'));
 });
 
 
@@ -391,7 +404,7 @@ test('Portal public server browser and Roblox-style in-game menu expose their ac
   assert.ok(server.includes("pathname === '/api/servers'"));
   assert.ok(css.includes('.game-menu-overlay'));
   assert.ok(css.includes('.social-columns'));
-  assert.ok(sw.includes('portal-online-play-1.0.1'));
+  assert.ok(sw.includes('portal-online-play-1.0.2'));
 });
 
 test('Portal account service creates persistent friend request and friendship tables', async () => {
@@ -558,7 +571,7 @@ test('Portal avatar uses a smooth spherical R15-style head and curved face detai
   assert.ok(renderer.includes('Face details follow the spherical surface'));
   assert.ok(renderer.includes('Hairline follows the forehead and temples; broad swept locks create a proper fringe'));
   assert.ok(css.includes('The avatar editor uses the real in-game renderer'));
-  assert.ok(sw.includes('portal-online-play-1.0.1'));
+  assert.ok(sw.includes('portal-online-play-1.0.2'));
 });
 
 

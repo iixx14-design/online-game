@@ -87,8 +87,8 @@ export function stepPlayer(scene, old, input, deltaSeconds) {
   const dt = clamp(Number(deltaSeconds) || 0, 0, 0.05);
   if (dt <= 0) return s;
   recover(scene, s);
-  s.yaw += clamp(input.lookX || 0, -2000, 2000) * 0.012;
-  s.pitch = clamp(s.pitch - clamp(input.lookY || 0, -2000, 2000) * 0.009, -0.75, 1.15);
+  s.yaw += clamp(input.lookX || 0, -2000, 2000) * 0.020;
+  s.pitch = clamp(s.pitch - clamp(input.lookY || 0, -2000, 2000) * 0.015, -0.75, 1.15);
   while (s.yaw > PI) s.yaw -= PI * 2;
   while (s.yaw < -PI) s.yaw += PI * 2;
 

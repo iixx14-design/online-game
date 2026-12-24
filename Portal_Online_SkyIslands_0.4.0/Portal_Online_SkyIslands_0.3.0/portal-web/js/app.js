@@ -2153,8 +2153,8 @@ function wireTouchAndLook() {
     if (event.pointerId !== lookPointer || !lastLook) return;
     const dx = event.clientX - lastLook.x;
     const dy = event.clientY - lastLook.y;
-    input.lookX += dx * .22;
-    input.lookY += dy * .22;
+    input.lookX += dx * .40;
+    input.lookY += dy * .40;
     lastLook = { x: event.clientX, y: event.clientY };
   });
 

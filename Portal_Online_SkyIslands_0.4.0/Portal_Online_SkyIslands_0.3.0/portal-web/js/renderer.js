@@ -588,7 +588,7 @@ export class PortalRenderer {
     }
     const desiredYaw=Number(player.yaw)||0;
     const desiredPitch=Math.max(-1.25,Math.min(1.25,Number(player.pitch)||0));
-    const angleFollow=1-Math.exp(-24*delta);
+    const angleFollow=1-Math.exp(-55*delta);
     if(!this.cameraAngles)this.cameraAngles=[desiredYaw,desiredPitch];
     else{
       const yawDelta=Math.atan2(Math.sin(desiredYaw-this.cameraAngles[0]),Math.cos(desiredYaw-this.cameraAngles[0]));
@@ -616,7 +616,7 @@ export class PortalRenderer {
       this.cameraEye=[...desiredEye];
       this.cameraVelocity=[0,0,0];
     }else{
-      smoothDampVector(this.cameraEye,desiredEye,this.cameraVelocity,options.smoothTime??.075,delta);
+      smoothDampVector(this.cameraEye,desiredEye,this.cameraVelocity,options.smoothTime??.035,delta);
     }
     this.cameraTarget=firstPerson?[
       this.cameraEye[0]+cameraForward[0]*12,
