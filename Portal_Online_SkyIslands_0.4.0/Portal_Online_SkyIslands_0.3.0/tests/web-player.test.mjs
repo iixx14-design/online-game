@@ -242,16 +242,18 @@ test('Portal item options create a real visual thumbnail for every clothing and 
   assert.match(creator, /button\.disabled = busy/);
 });
 
-test('Portal first-person camera follows player aim, hides the local avatar and supports FOV zoom', async () => {
+test('Portal Tag alone uses first-person while every other game uses a visible third-person follow camera', async () => {
   const renderer = await readFile(new URL('../portal-web/js/renderer.js', import.meta.url), 'utf8');
   const app = await readFile(new URL('../portal-web/js/app.js', import.meta.url), 'utf8');
   const html = await readFile(new URL('../portal-web/index.html', import.meta.url), 'utf8');
-  assert.match(renderer, /options\.eyeHeight\?\?\.76/);
-  assert.match(renderer, /const forward=\[Math\.sin\(yaw\)\*cp,Math\.sin\(pitch\),-Math\.cos\(yaw\)\*cp\]/);
-  assert.match(renderer, /showLocalAvatar:false/);
-  assert.match(renderer, /fieldOfView/);
-  assert.match(renderer, /smoothDampVector\(this\.cameraEye/);
-  assert.match(app, /event\.deltaY \* \.012/);
+  assert.match(renderer, /const firstPerson = options\.firstPerson === true/);
+  assert.match(renderer, /showLocalAvatar:!firstPerson/);
+  assert.match(renderer, /if\(firstPerson\)/);
+  assert.match(renderer, /this\.cameraDistanceCurrent\+=/);
+  assert.match(renderer, /if \(this\.firstPersonMode\)/);
+  assert.match(renderer, /setCameraMode\(firstPerson\)/);
+  assert.match(app, /firstPerson: currentGame\?\.mode === 'portal-tag'/);
+  assert.match(app, /third-person camera/);
   assert.match(app, /lastPinchDistance - distance/);
   assert.match(html, /id="cameraZoomIn"/);
   assert.match(html, /id="cameraZoomOut"/);
@@ -273,7 +275,7 @@ test('avatar editor preview uses the same interactive WebGL renderer as the live
   assert.match(html, /DRAG TO ROTATE/);
 });
 
-test('camera reset restores first-person look and field of view', async () => {
+test('camera reset restores default follow distance and first-person FOV', async () => {
   const renderer = await readFile(new URL('../portal-web/js/renderer.js', import.meta.url), 'utf8');
   assert.match(renderer, /resetCamera\(\)[\s\S]*?cameraAngles = null/);
   assert.match(renderer, /fieldOfView = 76/);
@@ -325,7 +327,7 @@ test('Portal logo uses a deep navy pixel frame and a purple pixel swirl', async 
   assert.ok(icon.includes('stroke="#c04bff"'));
   assert.ok(icon.includes('shape-rendering="crispEdges"'));
   assert.equal(manifest.icons[0].src, './icons/portal.svg');
-  assert.ok(sw.includes('portal-online-play-0.9.9'));
+  assert.ok(sw.includes('portal-online-play-1.0.0'));
 });
 
 
@@ -341,7 +343,7 @@ test('Portal home hero uses the shared pixel Nether portal logo', async () => {
   assert.ok(css.includes('background:rgba(95,25,180,.2)'));
   assert.ok(!css.includes('border-color: rgba(75,211,234,.5)'));
   assert.ok(css.includes('background:#55119c'));
-  assert.ok(sw.includes('portal-online-play-0.9.9'));
+  assert.ok(sw.includes('portal-online-play-1.0.0'));
 });
 
 
@@ -386,7 +388,7 @@ test('Portal public server browser and Roblox-style in-game menu expose their ac
   assert.ok(server.includes("pathname === '/api/servers'"));
   assert.ok(css.includes('.game-menu-overlay'));
   assert.ok(css.includes('.social-columns'));
-  assert.ok(sw.includes('portal-online-play-0.9.9'));
+  assert.ok(sw.includes('portal-online-play-1.0.0'));
 });
 
 test('Portal account service creates persistent friend request and friendship tables', async () => {
@@ -553,7 +555,7 @@ test('Portal avatar uses a smooth spherical R15-style head and curved face detai
   assert.ok(renderer.includes('Face details follow the spherical surface'));
   assert.ok(renderer.includes('Hairline follows the forehead and temples; broad swept locks create a proper fringe'));
   assert.ok(css.includes('The avatar editor uses the real in-game renderer'));
-  assert.ok(sw.includes('portal-online-play-0.9.9'));
+  assert.ok(sw.includes('portal-online-play-1.0.0'));
 });
 
 
