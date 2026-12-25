@@ -26,6 +26,22 @@ const AVATAR_ALLOWED = Object.freeze({
   pants: new Set(['pants-classic', 'pants-cargo', 'pants-track', 'pants-olive-starter']),
   accessory: new Set(['accessory-none', 'accessory-cap', 'accessory-headphones', 'accessory-halo', 'accessory-headband'])
 });
+const AVATAR_UGC_STYLES = Object.freeze({
+  face: new Set(['smile','wink','cool','sleepy']),
+  hair: new Set(['short','swept','spiky','curly']),
+  torso: new Set(['tee','hoodie','bomber']),
+  pants: new Set(['classic','cargo','track']),
+  accessory: new Set(['cap','headphones','halo','headband'])
+});
+function isAllowedAvatarSelection(category, selected) {
+  if (AVATAR_ALLOWED[category].has(selected)) return true;
+  const match = typeof selected === 'string'
+    ? selected.match(/^ugc_(face|hair|torso|pants|accessory)_([a-z]+)_([0-9a-f]{6})_([0-9a-f]{6})_([0-9a-f]{8})$/i)
+    : null;
+  return Boolean(match
+    && match[1].toLowerCase() === category
+    && AVATAR_UGC_STYLES[category].has(match[2].toLowerCase()));
+}
 const SKY_CACHE_LOCATIONS = Object.freeze([
   { id: 'west', position: [-20, 0.7, 3] },
   { id: 'east', position: [20, 0.7, -3] },
@@ -50,7 +66,7 @@ function safeAvatar(value) {
   const avatar = {};
   for (const [category, fallback] of Object.entries(AVATAR_DEFAULTS)) {
     const selected = typeof value?.[category] === 'string' ? value[category] : fallback;
-    avatar[category] = AVATAR_ALLOWED[category].has(selected) ? selected : fallback;
+    avatar[category] = isAllowedAvatarSelection(category, selected) ? selected : fallback;
   }
   return avatar;
 }
