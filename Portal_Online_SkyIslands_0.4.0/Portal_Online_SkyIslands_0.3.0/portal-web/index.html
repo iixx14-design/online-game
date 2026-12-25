@@ -783,9 +783,10 @@
           <section class="game-chat-panel" id="gameChatPanel">
             <div class="game-chat-log" id="gameChatLog" aria-live="polite" aria-relevant="additions"></div>
             <form class="game-chat-form" id="gameChatForm">
-              <input id="gameChatInput" maxlength="180" placeholder="Message this server…" autocomplete="off" enterkeyhint="send">
+              <input id="gameChatInput" maxlength="180" placeholder="Message this server or type /help…" autocomplete="off" enterkeyhint="send">
               <button class="button button-primary" type="submit">Send</button>
             </form>
+            <p class="game-chat-safety" id="adminCommandHint" hidden>ADMIN 2: /help · /players · /fly [on|off] · /kick username · /announce message. OWNER also has /god [on|off].</p>
             <p class="game-chat-safety">Keep personal information private. Links and contact details are filtered.</p>
           </section>
         </section>

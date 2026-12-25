@@ -191,6 +191,7 @@ server.on('upgrade', (req, socket, head) => {
             return;
           }
           peer.portalAccount = refreshed;
+          hub.refreshPlayerPermissions(peer, refreshed);
           if (hub.isAdminOnlyMember(peer) && !refreshed.isAdmin) {
             hub.disconnect(peer);
             peer.send(JSON.stringify({ type: 'error', message: 'Your admin access was removed. You have been removed from the Admin Voice Lounge.' }));

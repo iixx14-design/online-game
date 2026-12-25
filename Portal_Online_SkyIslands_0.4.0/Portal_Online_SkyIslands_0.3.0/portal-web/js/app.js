@@ -71,6 +71,7 @@ let avatarCreator = null;
 let avatarItemWorkshop = null;
 let studioEditor = null;
 let adminFlyEnabled = false;
+let adminImmortalEnabled = false;
 let adminFlyUpPressed = false;
 let adminFlyDownPressed = false;
 let adminRoleInfo = null;
@@ -153,7 +154,9 @@ function updateAdminNavigation() {
   const fly = $('#adminFlyToggle');
   if (fly) fly.textContent = adminFlyEnabled ? 'Disable flight' : 'Enable flight';
   const immortal = $('#adminImmortalStatus');
-  if (immortal) immortal.textContent = enabled ? 'Immortality: ON' : 'Immortality: OFF';
+  if (immortal) immortal.textContent = portalAccount?.role === 'owner'
+    ? 'God mode: ' + (adminImmortalEnabled ? 'ON' : 'OFF')
+    : 'God mode: OFF · OWNER only';
   const touchFlight = $('#adminFlyTouchControls');
   if (touchFlight) touchFlight.hidden = !(enabled && adminFlyEnabled);
   if (!enabled || !adminFlyEnabled) {
@@ -1308,7 +1311,7 @@ async function runAdminAction(account, action, body = {}) {
   await loadAdminPanel();
 }
 
-function renderAdminAccounts(accounts, canManageAdmins, canDeleteAccounts) {
+function renderAdminAccounts(accounts, canManageAdmins, canDeleteAccounts, canManageBytes, canResetPasswords) {
   const host = $('#adminAccountList');
   host.replaceChildren();
   if (!accounts.length) {
@@ -1327,7 +1330,8 @@ function renderAdminAccounts(accounts, canManageAdmins, canDeleteAccounts) {
     title.textContent = account.username;
     const meta = document.createElement('p');
     meta.className = 'creator-muted';
-    meta.textContent = `${account.role} · Joined ${new Date(account.createdAt).toLocaleDateString()} · ${Number(account.balance || 0).toLocaleString()} B`;
+    const roleLabel = account.role === 'owner' ? 'OWNER' : account.role === 'admin' ? 'ADMIN 2' : 'PLAYER';
+    meta.textContent = `${roleLabel} · Joined ${new Date(account.createdAt).toLocaleDateString()} · ${Number(account.balance || 0).toLocaleString()} B`;
     const status = document.createElement('span');
     status.className = account.banned ? 'admin-account-status banned' : 'admin-account-status';
     status.textContent = account.banned ? 'BANNED' : 'ACTIVE';
@@ -1356,13 +1360,13 @@ function renderAdminAccounts(accounts, canManageAdmins, canDeleteAccounts) {
         await runAdminAction(account, 'ban', { reason });
       }, true);
     }
-    addAction('Set Bytes', async () => {
+    if (canManageBytes) addAction('Set Bytes', async () => {
       const value = window.prompt('New Bytes balance for ' + account.username + ':', String(account.balance || 0));
       if (value === null) return;
       if (!/^[0-9]+$/.test(value.trim())) throw new Error('Enter a whole number.');
       await runAdminAction(account, 'bytes', { balance: Number(value) });
     });
-    addAction('Reset password', async () => {
+    if (canResetPasswords) addAction('Reset password', async () => {
       const password = window.prompt('Set a new password for ' + account.username + ' (10–128 characters):');
       if (password === null) return;
       if (password.length < 10 || password.length > 128) throw new Error('Password must be 10–128 characters.');
@@ -1490,11 +1494,13 @@ async function loadAdminPanel() {
     const query = $('#adminSearchInput').value.trim();
     status.textContent = 'Loading accounts…';
     $('#adminIdentity').textContent = info.isOwner
-      ? 'Owner account · unlimited Bytes · protected from delegated admins.'
-      : 'Delegated administrator · owner account details and controls are hidden from you.';
+      ? 'OWNER · Rank 3 · full Portal permissions, God mode, unlimited Bytes and control of ADMIN 2.'
+      : 'ADMIN 2 · Rank 2 · can moderate regular players and use flight, but cannot use God mode, manage admins, change Bytes or reset passwords.';
     const data = await creatorApi('/api/admin/accounts?q=' + encodeURIComponent(query));
     if (activeView !== 'admin' || !adminPageReady) return;
-    renderAdminAccounts(data.accounts || [], Boolean(info.canManageAdmins), Boolean(info.canDeleteAccounts && info.isOwner));
+    renderAdminAccounts(data.accounts || [], Boolean(info.canManageAdmins && info.isOwner),
+      Boolean(info.canDeleteAccounts && info.isOwner), Boolean(info.canManageBytes && info.isOwner),
+      Boolean(info.canResetPasswords && info.isOwner));
     status.textContent = `Showing ${(data.accounts || []).length} account(s). Email addresses and password data are never exposed here.`;
   } catch (error) {
     clearAdminPage();
@@ -1753,7 +1759,8 @@ function renderGamePlayerList() {
     const name = document.createElement('strong');
     name.textContent = player.name || 'Player';
     const state = document.createElement('span');
-    state.textContent = player.alive === false ? 'Out' : 'In this server';
+    const rank = player.adminRole === 'owner' ? 'OWNER' : player.adminRole === 'admin' ? 'ADMIN 2' : '';
+    state.textContent = (player.alive === false ? 'Out' : 'In this server') + (rank ? ' · ' + rank : '');
     row.append(name, state);
     list.append(row);
   }
@@ -1772,7 +1779,7 @@ function appendGameChatMessage(message) {
   const log = $('#gameChatLog');
   if (!log) return;
   const row = document.createElement('div');
-  row.className = 'game-chat-message';
+  row.className = message.system ? 'game-chat-message game-chat-system-message' : 'game-chat-message';
   const name = document.createElement('strong');
   name.textContent = message.playerName || 'Player';
   const text = document.createElement('span');
@@ -1784,6 +1791,8 @@ function appendGameChatMessage(message) {
 
 function renderGameChatHistory() {
   $('#gameChatLog').replaceChildren();
+  const commandHint = $('#adminCommandHint');
+  if (commandHint) commandHint.hidden = !isPortalAdmin();
   if (!gameChatMessages.length) {
     const empty = document.createElement('p');
     empty.className = 'game-menu-empty';
@@ -1794,7 +1803,7 @@ function renderGameChatHistory() {
   }
   for (const message of gameChatMessages) {
     const row = document.createElement('div');
-    row.className = 'game-chat-message';
+    row.className = message.system ? 'game-chat-message game-chat-system-message' : 'game-chat-message';
     const name = document.createElement('strong'); name.textContent = message.playerName || 'Player';
     const text = document.createElement('span'); text.textContent = message.text || '';
     row.append(name, text);
@@ -1914,6 +1923,24 @@ function handleMultiplayerMessage(message) {
     appendGameChatMessage(message.message);
     return;
   }
+  if (message.type === 'admin_command_result') {
+    if (typeof message.flyEnabled === 'boolean') {
+      adminFlyEnabled = message.flyEnabled;
+      updateAdminNavigation();
+    }
+    if (typeof message.godEnabled === 'boolean') {
+      adminImmortalEnabled = message.godEnabled;
+      updateAdminNavigation();
+    }
+    appendGameChatMessage({ playerName: 'Portal Commands', text: message.message || 'Command completed.', system: true });
+    showToast(message.message || 'Command completed.');
+    return;
+  }
+  if (message.type === 'admin_kicked') {
+    showToast(message.message || 'You were removed from this server by an administrator.');
+    leaveGame();
+    return;
+  }
   if (message.type === 'chat_rejected') {
     showToast(message.message || 'That chat message could not be sent.');
     return;
@@ -1940,9 +1967,11 @@ function handleMultiplayerMessage(message) {
         });
       } else if (player.playerId === multiplayerPlayerId) {
         skyLocalAlive = player.alive !== false; skyBlocks = Number(player.blocks) || 0;
+        adminImmortalEnabled = Boolean(player.immortal);
       }
     }
     applySkySnapshot(message.gameState, message.players || []);
+    updateAdminNavigation();
     if (Array.isArray(message.chatHistory)) gameChatMessages.splice(0, gameChatMessages.length, ...message.chatHistory.slice(-40));
     else gameChatMessages.length = 0;
     renderGameChatHistory();
@@ -1959,6 +1988,19 @@ function handleMultiplayerMessage(message) {
     });
     renderRoomPlayers(); updateRoomDisplay();
     showToast(`${message.player?.name || 'A friend'} joined the game.`);
+    return;
+  }
+  if (message.type === 'player_permissions') {
+    const player = message.player;
+    if (!player?.playerId) return;
+    if (player.playerId === multiplayerPlayerId) {
+      adminImmortalEnabled = Boolean(player.immortal);
+      updateAdminNavigation();
+    } else {
+      const existing = remotePlayers.get(player.playerId) || {};
+      remotePlayers.set(player.playerId, { ...existing, ...player });
+      renderGamePlayerList();
+    }
     return;
   }
   if (message.type === 'player_state') {

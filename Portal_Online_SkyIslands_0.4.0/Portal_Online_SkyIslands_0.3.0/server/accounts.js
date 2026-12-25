@@ -415,8 +415,11 @@ function publicAccount(row) {
   const role = row.admin_role || 'player';
   return {
     id: row.id, username: row.username, email: row.email, createdAt: row.created_at,
-    role, isAdmin: role === 'admin' || role === 'owner',
-    isOwner: role === 'owner', unlimitedBytes: role === 'owner'
+    role, rank: role === 'owner' ? 3 : role === 'admin' ? 2 : 0,
+    rankName: role === 'owner' ? 'OWNER' : role === 'admin' ? 'ADMIN 2' : 'PLAYER',
+    isAdmin: role === 'admin' || role === 'owner',
+    isOwner: role === 'owner', canFly: role === 'admin' || role === 'owner',
+    immortal: role === 'owner', unlimitedBytes: role === 'owner'
   };
 }
 
@@ -456,10 +459,12 @@ export async function authenticateMultiplayerToken(token) {
   await db.query('UPDATE portal_sessions SET last_used_at=NOW() WHERE token_hash=$1', [hash]);
   return {
     id: row.id, username: row.username, role: row.admin_role,
+    rank: row.admin_role === 'owner' ? 3 : row.admin_role === 'admin' ? 2 : 0,
+    rankName: row.admin_role === 'owner' ? 'OWNER' : row.admin_role === 'admin' ? 'ADMIN 2' : 'PLAYER',
     isAdmin: row.admin_role === 'admin' || row.admin_role === 'owner',
     isOwner: row.admin_role === 'owner',
     canFly: row.admin_role === 'admin' || row.admin_role === 'owner',
-    immortal: row.admin_role === 'admin' || row.admin_role === 'owner',
+    immortal: row.admin_role === 'owner',
     unlimitedBytes: row.admin_role === 'owner'
   };
 }
@@ -769,8 +774,15 @@ export async function handleAccountRequest(req, res, pathname) {
     if (pathname === '/api/admin/me' && req.method === 'GET') {
       const actor = await getAdminActor(db, req);
       if (!actor) { send(res, 403, { error: 'Admin access is required.' }); return true; }
-      send(res, 200, { username: actor.username, role: actor.role, isOwner: actor.role === 'owner',
-        unlimitedBytes: actor.role === 'owner', canManageAdmins: true, canDeleteAccounts: actor.role === 'owner' });
+      const isOwner = actor.role === 'owner';
+      send(res, 200, {
+        username: actor.username, role: actor.role, rank: isOwner ? 3 : 2,
+        rankName: isOwner ? 'OWNER' : 'ADMIN 2', isOwner,
+        unlimitedBytes: isOwner, canFly: true, immortal: isOwner,
+        canManageAdmins: isOwner, canDeleteAccounts: isOwner,
+        canManageBytes: isOwner, canResetPasswords: isOwner,
+        canModeratePlayers: true
+      });
       return true;
     }
 
@@ -802,6 +814,9 @@ export async function handleAccountRequest(req, res, pathname) {
       if (!actor) { send(res,403,{error:'Admin access is required.'}); return true; }
       const [,targetId,actionRaw] = adminAccountAction;
       const action = actionRaw.toLowerCase();
+      if (actor.role !== 'owner' && !['ban','unban'].includes(action)) {
+        send(res,403,{error:'ADMIN 2 can only ban or unban regular player accounts. This action is OWNER-only.'}); return true;
+      }
       if (action === 'delete' && actor.role !== 'owner') {
         send(res,403,{error:'Only the Portal owner can permanently delete accounts.'}); return true;
       }
@@ -815,6 +830,9 @@ export async function handleAccountRequest(req, res, pathname) {
       if (!target || target.username_normalized===configuredOwnerUsername()
         || target.role === 'owner' || target.isSystemAccount) {
         send(res,404,{error:'That account is unavailable for admin management.'}); return true;
+      }
+      if (actor.role !== 'owner' && target.role !== 'player') {
+        send(res,403,{error:'ADMIN 2 can only moderate regular player accounts, not other administrators.'}); return true;
       }
       if (target.id===actor.id && ['ban','password','grant-admin','revoke-admin','delete'].includes(action)) {
         send(res,400,{error:'You cannot use this action on your own admin account.'}); return true;

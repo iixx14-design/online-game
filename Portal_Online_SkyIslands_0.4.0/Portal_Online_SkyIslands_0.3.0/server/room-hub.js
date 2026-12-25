@@ -135,6 +135,9 @@ function playerView(player) {
     blocks: player.blocks,
     isAdmin: player.isAdmin,
     isOwner: player.isOwner,
+    adminRole: player.adminRole,
+    rank: player.adminRole === 'owner' ? 3 : player.adminRole === 'admin' ? 2 : 0,
+    rankName: player.adminRole === 'owner' ? 'OWNER' : player.adminRole === 'admin' ? 'ADMIN 2' : 'PLAYER',
     canFly: player.canFly,
     immortal: player.immortal
   };
@@ -255,6 +258,7 @@ export class RoomHub {
     }
     player.lastChatAt = now;
     player.chatTimes.push(now);
+    if (text.startsWith('/')) return this.#runAdminCommand(room, player, socket, text);
     const message = {
       id: randomBytes(6).toString('hex'),
       playerId: player.playerId,
@@ -268,6 +272,121 @@ export class RoomHub {
     return true;
   }
 
+  refreshPlayerPermissions(socket, account) {
+    const membership = this.membership.get(socket);
+    if (!membership) return false;
+    const room = this.rooms.get(membership.roomCode);
+    const player = room?.players.get(membership.playerId);
+    if (!room || !player) return false;
+    const role = account?.role === 'owner' || account?.role === 'admin' ? account.role : 'player';
+    const changed = player.adminRole !== role;
+    player.adminRole = role;
+    player.isAdmin = role === 'owner' || role === 'admin';
+    player.isOwner = role === 'owner';
+    player.canFly = player.isAdmin;
+    if (changed) player.immortal = player.isOwner;
+    if (!player.isOwner) player.immortal = false;
+    const update = { type: 'player_permissions', player: playerView(player) };
+    this.#send(socket, update);
+    this.#broadcast(room, update, player.playerId);
+    return true;
+  }
+
+  #commandResult(socket, success, message, details = {}) {
+    this.#send(socket, { type: 'admin_command_result', success: Boolean(success), message, ...details });
+    return Boolean(success);
+  }
+
+  #systemMessage(room, text, playerName = 'Portal') {
+    const message = {
+      id: randomBytes(6).toString('hex'),
+      playerId: '',
+      playerName,
+      text: cleanChatText(text),
+      sentAt: this.now(),
+      system: true
+    };
+    room.chat.push(message);
+    if (room.chat.length > MAX_CHAT_HISTORY) room.chat.splice(0, room.chat.length - MAX_CHAT_HISTORY);
+    this.#broadcast(room, { type: 'chat_message', message });
+  }
+
+  #runAdminCommand(room, player, socket, text) {
+    if (!player.isAdmin) {
+      this.#send(socket, { type: 'chat_rejected', message: 'Admin commands are only available to Portal administrators.' });
+      return false;
+    }
+    const [rawName, ...args] = text.slice(1).trim().split(/\s+/);
+    const command = String(rawName || '').toLowerCase();
+    const isOwner = player.adminRole === 'owner';
+    const label = isOwner ? 'OWNER' : 'ADMIN 2';
+    const usage = (message) => this.#commandResult(socket, false, message);
+    const reply = (message, details = {}) => this.#commandResult(socket, true, message, details);
+
+    if (command === 'help' || command === 'commands') {
+      const common = '/help, /players, /fly [on|off], /kick <username>, /announce <message>';
+      const ownerOnly = ' /god [on|off]';
+      return reply(label + ' commands: ' + common + (isOwner ? ownerOnly : '') +
+        (isOwner ? '. You also control ranks, Bytes, password resets and account deletion in the Admin dashboard.' :
+          '. You can moderate regular players, but cannot change admin ranks or use OWNER powers.'));
+    }
+
+    if (command === 'players') {
+      const players = [...room.players.values()].map((item) => {
+        const roleText = item.adminRole === 'owner' ? ' [OWNER]' : item.adminRole === 'admin' ? ' [ADMIN 2]' : '';
+        const stateText = item.alive === false ? ' (out)' : '';
+        return item.name + roleText + stateText;
+      });
+      return reply('Players (' + players.length + '): ' + players.join(', '));
+    }
+
+    if (command === 'fly') {
+      const setting = String(args[0] || 'on').toLowerCase();
+      if (!['on', 'off'].includes(setting)) return usage('Usage: /fly [on|off]');
+      return reply('Flight ' + (setting === 'on' ? 'enabled' : 'disabled') + '.', { flyEnabled: setting === 'on' });
+    }
+
+    if (command === 'god') {
+      if (!isOwner) return usage('Only the OWNER can use /god.');
+      const setting = String(args[0] || 'toggle').toLowerCase();
+      if (!['toggle', 'on', 'off'].includes(setting)) return usage('Usage: /god [on|off]');
+      player.immortal = setting === 'toggle' ? !player.immortal : setting === 'on';
+      const update = { type: 'player_permissions', player: playerView(player) };
+      this.#send(socket, update);
+      this.#broadcast(room, update, player.playerId);
+      return reply('God mode ' + (player.immortal ? 'enabled' : 'disabled') + '.', { godEnabled: player.immortal });
+    }
+
+    if (command === 'kick') {
+      const targetName = args.join(' ').trim();
+      if (!targetName) return usage('Usage: /kick <username>');
+      const targets = [...room.players.values()].filter((item) => item.name.toLowerCase() === targetName.toLowerCase());
+      if (targets.length !== 1) return usage(targets.length ? 'More than one player has that name. Use their exact Portal username.' : 'Player "' + targetName + '" was not found in this server.');
+      const target = targets[0];
+      if (target.playerId === player.playerId || target.adminRole === 'owner' || (!isOwner && target.isAdmin)) {
+        return usage(isOwner ? 'You cannot kick the OWNER account or yourself.' : 'ADMIN 2 can only kick regular players, not other administrators.');
+      }
+      this.#send(target.socket, { type: 'admin_kicked', message: 'You were removed from this server by ' + player.name + '.' });
+      this.#systemMessage(room, target.name + ' was removed from the server by ' + player.name + '.', label);
+      this.disconnect(target.socket);
+      try { target.socket.close?.(4003, 'Removed by a Portal administrator'); } catch { /* closing is best-effort */ }
+      return reply(target.name + ' was removed from this server.');
+    }
+
+    if (command === 'announce') {
+      const announcement = cleanChatText(args.join(' '));
+      if (!announcement) return usage('Usage: /announce <message>');
+      if (/(https?:\/\/|www\.)/i.test(announcement)
+        || /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i.test(announcement)
+        || /(?:\+?\d[\d ()-]{7,}\d)/.test(announcement)) {
+        return usage('Announcements cannot contain links, email addresses or phone numbers.');
+      }
+      this.#systemMessage(room, announcement, label + ' · ' + player.name);
+      return reply('Announcement sent.');
+    }
+
+    return usage('Unknown admin command. Type /help to see commands for your rank.');
+  }
   isAdminOnlyMember(socket) {
     const member = this.membership.get(socket);
     return Boolean(member && this.rooms.get(member.roomCode)?.adminOnly);
@@ -601,7 +720,7 @@ export class RoomHub {
     return {
       socket, playerId, name: cleanName(name), colorIndex: this.nextColor++ % 6,
       spawnIndex: 0, adminRole: role, isAdmin: elevated, isOwner: role === 'owner',
-      canFly: elevated, immortal: elevated,
+      canFly: elevated, immortal: role === 'owner',
       state: { position: [0, 0.9, 5], yaw: 0, pitch: 0.22, walkPhase: 0, grounded: true, flying: false },
       lastStateAt: 0, hasReceivedState: false, alive: true, blocks: 0, outsideSince: null, lastChatAt: 0, chatTimes: []
     };

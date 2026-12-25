@@ -90,7 +90,7 @@ test('publish validation caps nested folder depth', () => {
   assert.equal(validatePublishProject({ ...project, folders: [...folders, { id: 33, parentId: 32, name: 'Too deep' }] }), false);
 });
 
-test('Portal owner and delegated admins receive trusted in-game powers; regular players do not', () => {
+test('Portal OWNER and ADMIN 2 receive different in-game powers; regular players do not', () => {
   const hub = new RoomHub();
   const owner = new FakePeer();
   const admin = new FakePeer();
@@ -111,10 +111,68 @@ test('Portal owner and delegated admins receive trusted in-game powers; regular 
   assert.equal(adminState.isOwner, false);
   assert.equal(adminState.isAdmin, true);
   assert.equal(adminState.canFly, true);
-  assert.equal(adminState.immortal, true);
+  assert.equal(adminState.immortal, false, 'ADMIN 2 must not receive God mode');
   assert.equal(playerState.isAdmin, false);
   assert.equal(playerState.canFly, false);
   assert.equal(playerState.immortal, false);
+});
+
+
+test('OWNER and ADMIN 2 have separate server-enforced chat command permissions', () => {
+  let now = 1000;
+  const hub = new RoomHub({ now: () => now });
+  const owner = new FakePeer();
+  const admin = new FakePeer();
+  const player = new FakePeer();
+  hub.createPublicRoom(owner, 'PortalOwner', 'admin-command-test', { id: 'owner-id', username: 'PortalOwner', role: 'owner' });
+  const roomCode = owner.last('room_created').roomCode;
+  hub.joinRoom(admin, roomCode, 'AdminTwo', 'admin-command-test', { id: 'admin-id', username: 'AdminTwo', role: 'admin' });
+  hub.joinRoom(player, roomCode, 'RegularPlayer', 'admin-command-test', { id: 'player-id', username: 'RegularPlayer', role: 'player' });
+
+  now += 900;
+  hub.sendChat(admin, '/help');
+  const adminHelp = admin.last('admin_command_result');
+  assert.equal(adminHelp.success, true);
+  assert.match(adminHelp.message, /ADMIN 2/);
+  assert.doesNotMatch(adminHelp.message, /\/god/);
+
+  now += 900;
+  hub.sendChat(admin, '/god on');
+  assert.equal(admin.last('admin_command_result').success, false);
+  assert.equal(hub.rooms.get(roomCode).players.get(admin.last('room_joined').playerId).immortal, false);
+
+  now += 900;
+  hub.sendChat(admin, '/fly on');
+  assert.equal(admin.last('admin_command_result').flyEnabled, true);
+
+  now += 900;
+  hub.sendChat(admin, '/kick PortalOwner');
+  assert.match(admin.last('admin_command_result').message, /cannot kick|only kick/i);
+  assert.equal(hub.rooms.get(roomCode).players.size, 3);
+
+  now += 900;
+  hub.sendChat(admin, '/announce Server rules are active.');
+  assert.equal(admin.last('admin_command_result').success, true);
+  assert.equal(player.last('chat_message').message.system, true);
+  assert.match(player.last('chat_message').message.playerName, /ADMIN 2/);
+
+  now += 900;
+  hub.sendChat(player, '/god on');
+  assert.equal(player.last('chat_rejected').type, 'chat_rejected');
+
+  now += 900;
+  hub.sendChat(owner, '/god off');
+  assert.equal(owner.last('admin_command_result').godEnabled, false);
+  assert.equal(owner.last('player_permissions').player.immortal, false);
+
+  now += 900;
+  hub.sendChat(owner, '/god on');
+  assert.equal(owner.last('admin_command_result').godEnabled, true);
+
+  now += 900;
+  hub.sendChat(owner, '/kick AdminTwo');
+  assert.equal(admin.last('admin_kicked').type, 'admin_kicked');
+  assert.equal(hub.rooms.get(roomCode).players.size, 2);
 });
 
 test('Portal admin flight moves vertically without gravity in the Player runtime', () => {
@@ -160,12 +218,15 @@ test('admin account APIs omit private email/password data and protect the config
   assert.doesNotMatch(adminList, /a\.email|email_normalized|password_hash/i);
   assert.match(accounts, /target\.username_normalized===configuredOwnerUsername\(\)/);
   assert.match(accounts, /target\.role === 'owner'/);
+  assert.match(accounts, /actor\.role !== 'owner' && !\['ban','unban'\]\.includes\(action\)/);
+  assert.match(accounts, /actor\.role !== 'owner' && target\.role !== 'player'/);
+  assert.match(accounts, /immortal: row\.admin_role === 'owner'/);
   assert.match(accounts, /target\.isSystemAccount/);
   assert.match(accounts, /DELETE FROM portal_sessions WHERE account_id=\$1/);
   assert.match(accounts, /portal_account_bans/);
   assert.match(accounts, /password_reset/);
-  assert.match(accounts, /canManageAdmins: true/);
-  assert.match(accounts, /canDeleteAccounts: actor\.role === 'owner'/);
+  assert.match(accounts, /canManageAdmins: isOwner/);
+  assert.match(accounts, /canDeleteAccounts: isOwner/);
   assert.match(accounts, /Only the Portal owner can permanently delete accounts/);
   assert.match(accounts, /action === 'delete'/);
   assert.match(accounts, /FOR UPDATE OF s, ar/);
@@ -188,6 +249,10 @@ test('admin UI provides account moderation, Byte adjustment, password reset and 
   assert.match(app, /'bytes'/);
   assert.match(app, /'password'/);
   assert.match(app, /'grant-admin'/);
+  assert.match(app, /if \(canManageBytes\)/);
+  assert.match(app, /if \(canResetPasswords\)/);
+  assert.match(app, /ADMIN 2 · Rank 2/);
+  assert.match(hub, /Only the OWNER can use \/god/);
   assert.match(app, /'Delete account'/);
   assert.match(app, /canDeleteAccounts && info\.isOwner/);
   assert.match(app, /Type \$\{account\.username\} exactly/);
