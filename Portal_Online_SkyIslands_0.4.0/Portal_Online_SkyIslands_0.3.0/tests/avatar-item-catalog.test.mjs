@@ -121,7 +121,7 @@ test('the 3D workshop edits individual model pieces and persists their transform
   assert.match(rendererSource,/drawCustomGeometry\('hair'/);
   assert.match(rendererSource,/setAvatarItemCatalog\(items\)/);
   assert.match(rendererSource,/this\.avatarItemById\.get\(itemId\)/);
-  assert.match(serviceWorkerSource,/portal-online-play-1\.1\.0/);
+  assert.match(serviceWorkerSource,/portal-online-play-1\.1\.1/);
 });
 
 
@@ -133,7 +133,7 @@ test('avatar workshop supports touch-friendly move and rotate modes without a Sh
   assert.match(workshop,/dragMode = editMode/);
   assert.match(workshop,/part\.rotation\[1\].*dx/);
   assert.match(workshop,/pointerdown/);
-  assert.match(serviceWorkerSource,/portal-online-play-1\.1\.0/);
+  assert.match(serviceWorkerSource,/portal-online-play-1\.1\.1/);
 });
 
 test('custom geometry is additive and preserves the complete built-in R15 character', () => {
@@ -158,5 +158,5 @@ test('avatar workshop provides simple beginner controls with advanced transforms
   assert.match(creatorPage,/Add a shape\. 2\. Move it on the preview\. 3\. Pick a colour\./);
   assert.match(workshop,/updatePartVector\('position',index,event\.target\.value,false\)/);
   assert.match(workshop,/part\.scale = \[size,size,size\]/);
-  assert.match(serviceWorkerSource,/portal-online-play-1\.1\.0/);
+  assert.match(serviceWorkerSource,/portal-online-play-1\.1\.1/);
 });
