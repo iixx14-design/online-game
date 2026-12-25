@@ -79,10 +79,10 @@ test('the voice endpoint remains POST-only and authenticates a Portal admin befo
   assert.notEqual(start, -1);
   const end = source.indexOf("if (pathname === '/api/games'", start);
   const route = source.slice(start, end);
-  assert.match(route, /req\\.method !== 'POST'/);
+  assert.match(route, /req\.method !== 'POST'/);
   assert.match(route, /authenticateMultiplayerToken\\(sessionToken\\)/);
-  assert.match(route, /account\\.isAdmin/);
+  assert.match(route, /account\.isAdmin/);
   assert.match(route, /\\['admin', 'owner'\\]/);
-  assert.match(route, /generateVoiceTurnCredentials\\(process\\.env\\.METERED_DOMAIN, process\\.env\\.METERED_TURN_API_KEY\\)/);
-  assert.match(route, /iceServers: turn\\.iceServers/);
+  assert.match(route, /generateVoiceTurnCredentials\\(process\.env\.METERED_DOMAIN, process\.env\.METERED_TURN_API_KEY\\)/);
+  assert.match(route, /iceServers: turn\.iceServers/);
 });
