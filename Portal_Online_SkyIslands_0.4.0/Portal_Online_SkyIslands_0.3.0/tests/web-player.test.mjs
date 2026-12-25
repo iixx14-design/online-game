@@ -383,7 +383,7 @@ test('Portal logo uses a deep navy pixel frame and a purple pixel swirl', async 
   assert.ok(icon.includes('stroke="#c04bff"'));
   assert.ok(icon.includes('shape-rendering="crispEdges"'));
   assert.equal(manifest.icons[0].src, './icons/portal.svg');
-  assert.ok(sw.includes('portal-online-play-1.1.3'));
+  assert.ok(sw.includes('portal-online-play-1.1.4'));
 });
 
 
@@ -399,7 +399,7 @@ test('Portal home hero uses the shared pixel Nether portal logo', async () => {
   assert.ok(css.includes('background:rgba(95,25,180,.2)'));
   assert.ok(!css.includes('border-color: rgba(75,211,234,.5)'));
   assert.ok(css.includes('background:#55119c'));
-  assert.ok(sw.includes('portal-online-play-1.1.3'));
+  assert.ok(sw.includes('portal-online-play-1.1.4'));
 });
 
 
@@ -444,7 +444,7 @@ test('Portal public server browser and Roblox-style in-game menu expose their ac
   assert.ok(server.includes("pathname === '/api/servers'"));
   assert.ok(css.includes('.game-menu-overlay'));
   assert.ok(css.includes('.social-columns'));
-  assert.ok(sw.includes('portal-online-play-1.1.3'));
+  assert.ok(sw.includes('portal-online-play-1.1.4'));
 });
 
 test('Portal account service creates persistent friend request and friendship tables', async () => {
@@ -611,7 +611,7 @@ test('Portal avatar uses a smooth spherical R15-style head and curved face detai
   assert.ok(renderer.includes('Face details follow the spherical surface'));
   assert.ok(renderer.includes('Hairline follows the forehead and temples; broad swept locks create a proper fringe'));
   assert.ok(css.includes('The avatar editor uses the real in-game renderer'));
-  assert.ok(sw.includes('portal-online-play-1.1.3'));
+  assert.ok(sw.includes('portal-online-play-1.1.4'));
 });
 
 
