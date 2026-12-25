@@ -157,7 +157,6 @@ export class PortalVoiceChat {
     this.peers = new Map();
     this.pendingPeers = new Map();
     this.localStream = null;
-    this.audioContext = null;
     this.active = false;
     this.muted = false;
   }
@@ -206,7 +205,7 @@ export class PortalVoiceChat {
         this.onStatus('Your microphone could not be attached to the voice connection.');
         return null;
       }
-      const peer = { pc, sender, pendingCandidates: [], state: 'connecting', audio: null, remoteSource: null, remoteStream: null };
+      const peer = { pc, sender, pendingCandidates: [], state: 'connecting', audio: null, remoteStream: null };
       this.peers.set(id, peer);
       pc.onicecandidate = (event) => {
         if (event.candidate && this.active) this.#send(id, { candidate: event.candidate.toJSON() });
@@ -266,24 +265,15 @@ export class PortalVoiceChat {
   }
 
   async enableMicrophone() {
-    // Resume audio output immediately from the microphone button gesture. This
-    // is important on browsers that block remote audio until a user interacts.
-    const outputUnlock = this.#unlockAudioOutput();
-    if (this.localStream) {
-      await outputUnlock;
-      return;
-    }
+    if (this.localStream) return;
     if (!navigator.mediaDevices?.getUserMedia) {
       throw new Error('Microphone access needs HTTPS and a browser with microphone support. Open Portal over its secure website.');
     }
 
-    // Start both operations before awaiting so getUserMedia still runs directly
-    // from the user's click, while audio output is being unlocked as well.
-    const mediaRequest = navigator.mediaDevices.getUserMedia({
+    const stream = await navigator.mediaDevices.getUserMedia({
       audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
       video: false
     });
-    const [stream] = await Promise.all([mediaRequest, outputUnlock]);
     const track = stream.getAudioTracks()[0];
     if (!track) {
       stream.getTracks().forEach((item) => item.stop());
@@ -299,45 +289,17 @@ export class PortalVoiceChat {
     this.#updateStatus();
   }
 
-  async #unlockAudioOutput() {
-    const AudioContextType = globalThis.AudioContext || globalThis.webkitAudioContext;
-    if (!AudioContextType) return false;
-    try {
-      if (!this.audioContext || this.audioContext.state === 'closed') {
-        this.audioContext = new AudioContextType();
-      }
-      if (this.audioContext.state !== 'running') await this.audioContext.resume();
-      return this.audioContext.state === 'running';
-    } catch {
-      return false;
-    }
-  }
-
   #attachRemoteAudio(peer, event) {
     const remoteStream = event.streams?.[0] || new MediaStream([event.track]);
     peer.remoteStream = remoteStream;
-
-    // Prefer Web Audio: it is unlocked in the same click that requests the
-    // microphone and therefore does not depend on a delayed autoplay attempt.
-    if (this.audioContext && this.audioContext.state !== 'closed') {
-      try {
-        peer.remoteSource?.disconnect?.();
-        peer.remoteSource = this.audioContext.createMediaStreamSource(remoteStream);
-        peer.remoteSource.connect(this.audioContext.destination);
-        if (this.audioContext.state !== 'running') {
-          void this.audioContext.resume().catch(() => this.onStatus('Tap Unmute mic once to enable incoming voice audio.'));
-        }
-        return;
-      } catch {
-        // Fall through to the regular audio element on browsers without Web
-        // Audio stream support.
-      }
-    }
-
     if (!peer.audio) {
       const audio = new Audio();
       audio.autoplay = true;
       audio.playsInline = true;
+      audio.muted = false;
+      audio.volume = 1;
+      audio.setAttribute('autoplay', '');
+      audio.setAttribute('playsinline', '');
       audio.setAttribute('aria-label', 'Admin voice chat audio');
       Object.assign(audio.style, {
         position: 'fixed', width: '1px', height: '1px',
@@ -347,9 +309,39 @@ export class PortalVoiceChat {
       document.body.append(audio);
     }
     peer.audio.srcObject = remoteStream;
-    void peer.audio.play().catch(() => {
-      this.onStatus('Voice is connected. Tap Unmute mic to allow incoming audio playback.');
-    });
+    peer.audio.muted = false;
+    peer.audio.volume = 1;
+    void this.#tryPlayRemoteAudio(peer);
+  }
+
+  async #tryPlayRemoteAudio(peer) {
+    if (!this.active || !peer?.audio || !peer.remoteStream) return false;
+    try {
+      peer.audio.muted = false;
+      peer.audio.volume = 1;
+      await peer.audio.play();
+      peer.audioBlocked = false;
+      return true;
+    } catch {
+      peer.audioBlocked = true;
+      this.onStatus('Your browser blocked incoming sound. Tap Enable speaker in the voice panel.');
+      return false;
+    }
+  }
+
+  async resumeAudioOutput() {
+    const peers = [...this.peers.values()].filter((peer) => peer.remoteStream && peer.audio);
+    if (!peers.length) {
+      this.onStatus('Voice is connected, but no incoming audio track has arrived yet. Ask your friend to check their microphone.');
+      return false;
+    }
+    const results = await Promise.all(peers.map((peer) => this.#tryPlayRemoteAudio(peer)));
+    if (results.every(Boolean)) {
+      this.onStatus('Speaker output enabled.');
+      return true;
+    }
+    this.onStatus('Your browser blocked speaker playback. Check the tab/site sound permission, then tap Enable speaker again.');
+    return false;
   }
 
   setMuted(muted) {
@@ -357,7 +349,7 @@ export class PortalVoiceChat {
     for (const track of this.localStream?.getAudioTracks?.() || []) track.enabled = !this.muted;
     // Unmute is also a fresh user gesture, so use it to recover suspended
     // mobile/browser audio contexts.
-    if (!this.muted) void this.#unlockAudioOutput();
+    if (!this.muted) void this.resumeAudioOutput();
     this.onMicState({ enabled: Boolean(this.localStream), muted: this.muted });
   }
 
@@ -367,7 +359,6 @@ export class PortalVoiceChat {
     this.peers.delete(id);
     this.players.delete(id);
     try { peer.pc.close(); } catch { /* ignore */ }
-    try { peer.remoteSource?.disconnect?.(); } catch { /* ignore */ }
     if (peer.audio) {
       peer.audio.pause();
       peer.audio.srcObject = null;
@@ -384,7 +375,6 @@ export class PortalVoiceChat {
     this.pendingPeers.clear();
     for (const [id, peer] of this.peers) {
       try { peer.pc.close(); } catch { /* ignore */ }
-      try { peer.remoteSource?.disconnect?.(); } catch { /* ignore */ }
       if (peer.audio) {
         peer.audio.pause();
         peer.audio.srcObject = null;
@@ -395,8 +385,6 @@ export class PortalVoiceChat {
     for (const track of this.localStream?.getTracks?.() || []) track.stop();
     this.localStream = null;
     this.muted = false;
-    if (this.audioContext && this.audioContext.state !== 'closed') void this.audioContext.close().catch(() => {});
-    this.audioContext = null;
     this.onMicState({ enabled: false, muted: false });
     this.onStatus('Voice disconnected. You are still in the Admin Lounge.');
   }

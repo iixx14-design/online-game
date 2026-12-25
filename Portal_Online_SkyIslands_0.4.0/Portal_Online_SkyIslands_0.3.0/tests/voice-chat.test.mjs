@@ -33,27 +33,20 @@ class FakePeerConnection {
   async addIceCandidate() {}
   close() { this.connectionState = 'closed'; }
 }
-class FakeAudioContext {
-  static instances = [];
+class FakeAudio {
+  static blockPlayback = true;
   constructor() {
-    this.state = 'suspended';
-    this.destination = { name: 'speaker-output' };
-    this.resumeCalls = 0;
-    this.sources = [];
-    FakeAudioContext.instances.push(this);
+    this.autoplay = false; this.playsInline = false; this.muted = false; this.volume = 1;
+    this.srcObject = null; this.style = {}; this.paused = true; this.playCalls = 0; this.attributes = {};
   }
-  async resume() { this.resumeCalls++; this.state = 'running'; }
-  createMediaStreamSource(stream) {
-    const source = {
-      stream,
-      connectedTo: null,
-      connect(destination) { this.connectedTo = destination; },
-      disconnect() { this.connectedTo = null; }
-    };
-    this.sources.push(source);
-    return source;
+  setAttribute(name, value) { this.attributes[name] = value; }
+  async play() {
+    this.playCalls++;
+    if (FakeAudio.blockPlayback) throw new Error('autoplay blocked until a speaker gesture');
+    this.paused = false;
   }
-  async close() { this.state = 'closed'; }
+  pause() { this.paused = true; }
+  remove() { this.removed = true; }
 }
 
 function createClient() {
@@ -72,27 +65,29 @@ test('two admins both publish microphone tracks and play incoming voice simultan
   const original = {
     navigator: Object.getOwnPropertyDescriptor(globalThis, 'navigator'),
     RTCPeerConnection: globalThis.RTCPeerConnection,
-    AudioContext: globalThis.AudioContext,
-    MediaStream: globalThis.MediaStream
+    MediaStream: globalThis.MediaStream,
+    Audio: globalThis.Audio,
+    document: Object.getOwnPropertyDescriptor(globalThis, 'document')
   };
   t.after(() => {
     if (original.navigator) Object.defineProperty(globalThis, 'navigator', original.navigator);
     else delete globalThis.navigator;
     if (original.RTCPeerConnection === undefined) delete globalThis.RTCPeerConnection;
     else globalThis.RTCPeerConnection = original.RTCPeerConnection;
-    if (original.AudioContext === undefined) delete globalThis.AudioContext;
-    else globalThis.AudioContext = original.AudioContext;
     if (original.MediaStream === undefined) delete globalThis.MediaStream;
     else globalThis.MediaStream = original.MediaStream;
     FakePeerConnection.instances = [];
-    FakeAudioContext.instances = [];
+    if (original.Audio === undefined) delete globalThis.Audio; else globalThis.Audio = original.Audio;
+    if (original.document) Object.defineProperty(globalThis, 'document', original.document); else delete globalThis.document;
+    FakeAudio.blockPlayback = true;
   });
 
   FakePeerConnection.instances = [];
-  FakeAudioContext.instances = [];
+  FakeAudio.blockPlayback = true;
   globalThis.RTCPeerConnection = FakePeerConnection;
-  globalThis.AudioContext = FakeAudioContext;
   globalThis.MediaStream = FakeStream;
+  globalThis.Audio = FakeAudio;
+  globalThis.document = { body: { append() {} } };
   Object.defineProperty(globalThis, 'navigator', {
     configurable: true,
     value: { mediaDevices: { getUserMedia: async () => new FakeStream() } }
@@ -145,24 +140,35 @@ test('two admins both publish microphone tracks and play incoming voice simultan
   assert.equal(alicePeer.pc.senders[0].stream, alice.localStream);
   assert.equal(bobPeer.pc.senders[0].stream, bob.localStream);
 
-  // Deliver remote audio in both directions. Each client should route it to
-  // its own output context, not merely transmit its microphone.
+  // Deliver remote audio in both directions. Browser autoplay can reject the
+  // first play attempt; each user can retry it with the Enable speaker button.
   const aliceReceives = new FakeStream();
   const bobReceives = new FakeStream();
   alicePeer.pc.ontrack({ streams: [aliceReceives], track: aliceReceives.getAudioTracks()[0] });
   bobPeer.pc.ontrack({ streams: [bobReceives], track: bobReceives.getAudioTracks()[0] });
 
-  assert.equal(alicePeer.remoteSource.stream, aliceReceives);
-  assert.equal(alicePeer.remoteSource.connectedTo, alice.audioContext.destination);
-  assert.equal(bobPeer.remoteSource.stream, bobReceives);
-  assert.equal(bobPeer.remoteSource.connectedTo, bob.audioContext.destination);
-  assert.equal(alice.audioContext.state, 'running');
-  assert.equal(bob.audioContext.state, 'running');
+  assert.equal(alicePeer.audio.srcObject, aliceReceives);
+  assert.equal(bobPeer.audio.srcObject, bobReceives);
+  assert.equal(alicePeer.audio.muted, false);
+  assert.equal(bobPeer.audio.muted, false);
+  assert.equal(alicePeer.audio.volume, 1);
+  assert.equal(bobPeer.audio.volume, 1);
+  assert.equal(alicePeer.audio.paused, true);
+  assert.equal(bobPeer.audio.paused, true);
+
+  FakeAudio.blockPlayback = false;
+  const [aliceSpeakerEnabled, bobSpeakerEnabled] = await Promise.all([
+    alice.resumeAudioOutput(), bob.resumeAudioOutput()
+  ]);
+  assert.equal(aliceSpeakerEnabled, true);
+  assert.equal(bobSpeakerEnabled, true);
+  assert.equal(alicePeer.audio.paused, false);
+  assert.equal(bobPeer.audio.paused, false);
 
   // Muting one side must not stop that user receiving their friend's audio.
   alice.setMuted(true);
   assert.equal(alice.localStream.getAudioTracks()[0].enabled, false);
-  assert.equal(alicePeer.remoteSource.connectedTo, alice.audioContext.destination);
+  assert.equal(alicePeer.audio.paused, false);
   alice.stop({ notify: false });
   bob.stop({ notify: false });
 });

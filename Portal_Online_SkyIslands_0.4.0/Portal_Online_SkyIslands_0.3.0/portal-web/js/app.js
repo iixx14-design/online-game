@@ -2150,10 +2150,11 @@ function updateAdminVoiceUI() {
   const hud=$('#adminVoiceHud');if(!hud)return;
   const visible=currentGame?.id===ADMIN_VOICE_GAME_ID&&isPortalAdmin();hud.hidden=!visible;if(!visible)return;
   $('#adminVoiceStatus').textContent=adminVoiceStatus;
-  const enable=$('#adminVoiceEnableButton'),mute=$('#adminVoiceMuteButton'),leave=$('#adminVoiceLeaveButton');
+  const enable=$('#adminVoiceEnableButton'),mute=$('#adminVoiceMuteButton'),leave=$('#adminVoiceLeaveButton'),speaker=$('#adminVoiceSpeakerButton');
   enable.textContent=adminVoiceMicEnabled?(adminVoiceMuted?'Microphone muted':'Microphone on'):'Join voice + enable mic';
   enable.disabled=!multiplayerClient?.connected||!multiplayerRoomCode||adminVoiceMicEnabled;
   mute.textContent=adminVoiceMuted?'Unmute mic':'Mute mic';mute.disabled=!adminVoiceMicEnabled;
+  speaker.disabled=!adminVoiceChat?.active;
   leave.disabled=!adminVoiceChat?.active;
 }
 function startAdminVoiceForRoom() {
@@ -2206,6 +2207,7 @@ function wirePlayerButtons() {
   wireGameMenu();
   $('#adminVoiceEnableButton').addEventListener('click',()=>void enableAdminVoice());
   $('#adminVoiceMuteButton').addEventListener('click',toggleAdminVoiceMute);
+  $('#adminVoiceSpeakerButton').addEventListener('click',()=>void adminVoiceChat?.resumeAudioOutput());
   $('#adminVoiceLeaveButton').addEventListener('click',leaveAdminVoice);
   $('#cameraZoomIn').addEventListener('click', () => zoomCamera(-1.1));
   $('#cameraZoomOut').addEventListener('click', () => zoomCamera(1.1));
