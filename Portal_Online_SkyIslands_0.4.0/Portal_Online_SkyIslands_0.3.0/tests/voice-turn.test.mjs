@@ -4,79 +4,85 @@ import { readFile } from 'node:fs/promises';
 import { generateVoiceTurnCredentials } from '../server/voice-turn.js';
 
 const validIceServers = [
-  { urls: ['stun:stun.turnix.io:3478'] },
+  { urls: ['stun:stun.relay.metered.ca:80'] },
   {
     urls: [
-      'turn:eu.turnix.io:3478?transport=udp',
-      'turn:eu.turnix.io:3478?transport=tcp',
-      'turns:eu.turnix.io:443?transport=tcp'
+      'turn:global.relay.metered.ca:80',
+      'turn:global.relay.metered.ca:80?transport=tcp',
+      'turn:global.relay.metered.ca:443',
+      'turns:global.relay.metered.ca:443?transport=tcp'
     ],
-    username: 'ephemeral-user',
-    credential: 'ephemeral-secret'
+    username: 'portal-test-user',
+    credential: 'portal-test-password'
   }
 ];
 
-test('TURN credentials are requested server-side with short-lived room-scoped credentials', async () => {
+test('Metered ICE credentials are fetched server-side from the configured app domain', async () => {
   let request;
-  const token = 'server-only-test-token';
-  const result = await generateVoiceTurnCredentials(token, {
+  const apiKey = 'server-only-metered-test-key';
+  const result = await generateVoiceTurnCredentials('portalgame.metered.live', apiKey, {
     fetchImpl: async (url, options) => {
       request = { url, options };
-      return { ok: true, status: 200, json: async () => ({ iceServers: validIceServers, expiresAt: '2026-12-25T18:00:00.000Z' }) };
+      return { ok: true, status: 200, json: async () => validIceServers };
     }
   });
 
   assert.equal(result.ok, true);
-  assert.equal(request.url, 'https://turnix.io/api/v1/credentials/ice');
-  assert.equal(request.options.method, 'POST');
-  assert.equal(request.options.headers.Authorization, 'Bearer ' + token);
-  assert.deepEqual(JSON.parse(request.options.body), { ttl: 3600, room: 'portal-admin-voice-lounge' });
+  const requestedUrl = new URL(request.url);
+  assert.equal(requestedUrl.origin, 'https://portalgame.metered.live');
+  assert.equal(requestedUrl.pathname, '/api/v1/turn/credentials');
+  assert.equal(requestedUrl.searchParams.get('apiKey'), apiKey);
+  assert.equal(requestedUrl.searchParams.get('region'), 'europe');
+  assert.equal(request.options.method, 'GET');
+  assert.equal(request.options.headers.Accept, 'application/json');
   assert.equal(result.iceServers.length, 2);
   assert.ok(result.iceServers[1].urls.some((url) => url.startsWith('turns:')));
-  assert.equal(JSON.stringify(result).includes(token), false, 'provider API token must not be returned to the browser');
+  assert.equal(JSON.stringify(result).includes(apiKey), false, 'provider API key must not be returned to the browser');
 });
 
-test('missing TURNIX_API_TOKEN produces a clear setup response without contacting provider', async () => {
+test('missing or malformed Metered settings fail without contacting the provider', async () => {
   let called = false;
-  const result = await generateVoiceTurnCredentials('', {
-    fetchImpl: async () => { called = true; throw new Error('should not call'); }
-  });
+  const fetchImpl = async () => { called = true; throw new Error('should not call'); };
+  const missing = await generateVoiceTurnCredentials('', '', { fetchImpl });
+  const invalidDomain = await generateVoiceTurnCredentials('https://portalgame.metered.live', 'valid-test-api-key', { fetchImpl });
   assert.equal(called, false);
-  assert.equal(result.ok, false);
-  assert.equal(result.status, 503);
-  assert.match(result.error, /TURNIX_API_TOKEN/);
+  assert.equal(missing.ok, false);
+  assert.equal(missing.status, 503);
+  assert.match(missing.error, /METERED_DOMAIN.*METERED_TURN_API_KEY/);
+  assert.equal(invalidDomain.ok, false);
+  assert.equal(invalidDomain.status, 503);
 });
 
-test('provider usage cap is reported as unavailable rather than exposing provider details', async () => {
-  const result = await generateVoiceTurnCredentials('server-token-example', {
-    fetchImpl: async () => ({ ok: false, status: 429, json: async () => ({ error: 'Usage limit exceeded', used: 'private-provider-metadata' }) })
+test('Metered usage or rate limits are reported without exposing provider response details', async () => {
+  const result = await generateVoiceTurnCredentials('portalgame.metered.live', 'server-token-example', {
+    fetchImpl: async () => ({ ok: false, status: 429, json: async () => ({ error: 'secret-provider-metadata' }) })
   });
   assert.equal(result.ok, false);
   assert.equal(result.status, 503);
-  assert.match(result.error, /monthly limit/);
-  assert.equal(JSON.stringify(result).includes('private-provider-metadata'), false);
+  assert.match(result.error, /monthly relay allowance/);
+  assert.equal(JSON.stringify(result).includes('secret-provider-metadata'), false);
 });
 
-test('invalid provider responses without authenticated TURN URLs are rejected', async () => {
-  const result = await generateVoiceTurnCredentials('server-token-example', {
-    fetchImpl: async () => ({ ok: true, status: 200, json: async () => ({
-      iceServers: [{ urls: ['stun:stun.turnix.io:3478', 'javascript:alert(1)'] }]
-    }) })
+test('invalid Metered responses without authenticated TURN URLs are rejected', async () => {
+  const result = await generateVoiceTurnCredentials('portalgame.metered.live', 'server-token-example', {
+    fetchImpl: async () => ({ ok: true, status: 200, json: async () => [
+      { urls: ['stun:stun.relay.metered.ca:80', 'javascript:alert(1)'] }
+    ] })
   });
   assert.equal(result.ok, false);
   assert.equal(result.status, 502);
 });
 
-test('voice ICE endpoint is POST-only and authenticates a Portal admin before returning ICE data', async () => {
+test('the voice endpoint remains POST-only and authenticates a Portal admin before returning ICE data', async () => {
   const source = await readFile(new URL('../server/server.js', import.meta.url), 'utf8');
   const start = source.indexOf("if (pathname === '/api/voice/ice-servers')");
   assert.notEqual(start, -1);
   const end = source.indexOf("if (pathname === '/api/games'", start);
   const route = source.slice(start, end);
-  assert.match(route, /req\.method !== 'POST'/);
-  assert.match(route, /authenticateMultiplayerToken\(sessionToken\)/);
-  assert.match(route, /account\.isAdmin/);
-  assert.match(route, /\['admin', 'owner'\]/);
-  assert.match(route, /generateVoiceTurnCredentials\(process\.env\.TURNIX_API_TOKEN\)/);
-  assert.match(route, /iceServers: turn\.iceServers/);
+  assert.match(route, /req\\.method !== 'POST'/);
+  assert.match(route, /authenticateMultiplayerToken\\(sessionToken\\)/);
+  assert.match(route, /account\\.isAdmin/);
+  assert.match(route, /\\['admin', 'owner'\\]/);
+  assert.match(route, /generateVoiceTurnCredentials\\(process\\.env\\.METERED_DOMAIN, process\\.env\\.METERED_TURN_API_KEY\\)/);
+  assert.match(route, /iceServers: turn\\.iceServers/);
 });
