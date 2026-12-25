@@ -763,6 +763,8 @@ test('Admin Voice Lounge is hidden from regular users and gates WebRTC voice rel
   assert.match(app,/startAdminVoiceForRoom/);
   assert.match(multiplayer,/navigator\.mediaDevices\?\.getUserMedia/);
   assert.match(multiplayer,/addTransceiver\('audio',\{direction:'sendrecv'\}\)/);
+  assert.match(multiplayer,/const localTrack=this\.localStream\?\.getAudioTracks\?\.\(\)\[0\]/);
+  assert.match(multiplayer,/replaceTrack\(localTrack\)/);
   assert.match(hub,/ADMIN_VOICE_GAME_ID/);assert.match(hub,/relayVoiceSignal/);
   assert.match(server,/case 'voice_signal'/);assert.match(sw,/portal-online-play-1\.1\.0/);
 });

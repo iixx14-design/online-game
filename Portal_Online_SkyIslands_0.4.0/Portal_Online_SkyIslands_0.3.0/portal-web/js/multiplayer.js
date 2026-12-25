@@ -167,6 +167,8 @@ export class PortalVoiceChat {
     if(typeof RTCPeerConnection!=='function'){this.onStatus('This browser does not support WebRTC voice chat.');return;}
     const pc=new RTCPeerConnection({iceServers:[{urls:'stun:stun.l.google.com:19302'}]});
     const transceiver=pc.addTransceiver('audio',{direction:'sendrecv'});
+    const localTrack=this.localStream?.getAudioTracks?.()[0];
+    if(localTrack)void transceiver.sender.replaceTrack(localTrack).catch(()=>this.onStatus('Your microphone could not be connected to the new admin.'));
     const peer={pc,transceiver,pendingCandidates:[],state:'connecting',audio:null};this.peers.set(id,peer);
     pc.onicecandidate=(event)=>{if(event.candidate&&this.active)this.#send(id,{candidate:event.candidate.toJSON()});};
     pc.ontrack=(event)=>{

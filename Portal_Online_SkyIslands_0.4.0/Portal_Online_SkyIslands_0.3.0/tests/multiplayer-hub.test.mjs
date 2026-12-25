@@ -307,3 +307,59 @@ test('Portal Tag allows players to place linked portals', () => {
   hub.placeTagPortal(a, 'blue');
   assert.ok(a.messages.some(message => message.type === 'tag_portals' && message.portalsByPlayer));
 });
+
+
+test('Admin Voice Lounge is private and only verified admins can create, join or auto-join it', () => {
+  const hub = new RoomHub();
+  const regular = new FakePeer();
+  hub.createPublicRoom(regular, 'Player', 'admin-voice-lounge');
+  assert.match(regular.last('error').message, /signed-in Portal admins/i);
+  assert.equal(hub.getStats().rooms, 0);
+
+  const owner = new FakePeer();
+  const ownerAccount = { role: 'owner', isAdmin: true };
+  hub.createPublicRoom(owner, 'Owner', 'admin-voice-lounge', ownerAccount);
+  const roomCode = owner.last('room_created').roomCode;
+  assert.equal(hub.rooms.get(roomCode).adminOnly, true);
+  assert.equal(hub.isAdminOnlyMember(owner), true);
+  assert.deepEqual(hub.listPublicRooms('admin-voice-lounge'), []);
+
+  const outsider = new FakePeer();
+  hub.joinRoom(outsider, roomCode, 'Player', 'admin-voice-lounge');
+  assert.match(outsider.last('error').message, /signed-in Portal admins/i);
+
+  const admin = new FakePeer();
+  hub.quickJoinPublicRoom(admin, 'Moderator', 'admin-voice-lounge', { role: 'admin', isAdmin: true });
+  assert.equal(admin.last('room_joined').roomCode, roomCode);
+  assert.equal(admin.last('room_joined').players.length, 2);
+  assert.equal(owner.last('player_joined').player.isAdmin, true);
+});
+
+test('voice signalling only relays bounded connection setup between admins in the Admin Voice Lounge', () => {
+  const hub = new RoomHub();
+  const owner = new FakePeer();
+  const admin = new FakePeer();
+  const credentials = { role: 'admin', isAdmin: true };
+  hub.createPublicRoom(owner, 'Owner', 'admin-voice-lounge', credentials);
+  const roomCode = owner.last('room_created').roomCode;
+  hub.joinRoom(admin, roomCode, 'Moderator', 'admin-voice-lounge', credentials);
+
+  const ownerId = owner.last('room_created').playerId;
+  const adminId = admin.last('room_joined').playerId;
+  assert.equal(hub.relayVoiceSignal(owner, adminId, { type: 'ready' }), true);
+  assert.equal(admin.last('voice_signal').fromPlayerId, ownerId);
+  assert.deepEqual(admin.last('voice_signal').signal, { type: 'ready' });
+
+  assert.equal(hub.relayVoiceSignal(owner, adminId, {
+    description: { type: 'offer', sdp: 'v=0\\r\\no=- 1 1 IN IP4 127.0.0.1\\r\\ns=PortalVoice\\r\\nt=0 0\\r\\n' }
+  }), true);
+  assert.equal(hub.relayVoiceSignal(owner, 'bad-target', { type: 'ready' }), false);
+
+  const regularHost = new FakePeer();
+  const regularGuest = new FakePeer();
+  hub.createPublicRoom(regularHost, 'Host', 'portal-first-world', credentials);
+  hub.joinRoom(regularGuest, regularHost.last('room_created').roomCode, 'Guest', 'portal-first-world', credentials);
+  assert.equal(hub.isAdminOnlyMember(regularHost), false);
+  assert.equal(hub.relayVoiceSignal(regularHost, regularGuest.last('room_joined').playerId, { type: 'ready' }), false);
+  assert.match(regularHost.last('error').message, /only available to admins/i);
+});
