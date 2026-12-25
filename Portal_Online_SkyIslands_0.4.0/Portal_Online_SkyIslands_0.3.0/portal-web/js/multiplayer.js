@@ -84,6 +84,8 @@ export class PortalMultiplayer {
     this.#send({ type: 'chat', text });
   }
 
+  sendVoiceSignal(targetPlayerId, signal) { this.#send({ type: 'voice_signal', targetPlayerId, signal }); }
+
   async joinRoom(roomCode, name, gameId) {
     await this.connect();
     this.#send({ type: 'join', roomCode, name, gameId, accountToken: this.#readAuthToken() });
@@ -140,5 +142,103 @@ export class PortalMultiplayer {
   #stopHeartbeat() {
     if (this.heartbeatTimer) clearInterval(this.heartbeatTimer);
     this.heartbeatTimer = null;
+  }
+}
+
+
+export class PortalVoiceChat {
+  constructor({client,onStatus=()=>{},onMicState=()=>{}}={}) {
+    this.client=client;this.onStatus=onStatus;this.onMicState=onMicState;
+    this.localPlayerId='';this.players=new Map();this.peers=new Map();this.localStream=null;this.active=false;this.muted=false;
+  }
+  async start(localPlayerId,players=[]) {
+    if(!localPlayerId)throw new Error('Join the Admin Voice Lounge before starting voice.');
+    this.localPlayerId=String(localPlayerId);this.active=true;
+    for(const player of players)if(player?.playerId&&player.playerId!==this.localPlayerId){
+      this.players.set(player.playerId,player);this.addPeer(player);this.announcePeer(player.playerId);
+    }
+    this.#updateStatus();
+  }
+  addPeer(player) {
+    const id=typeof player==='string'?player:player?.playerId;
+    if(!this.active||!id||id===this.localPlayerId)return;
+    if(typeof player==='object')this.players.set(id,player);
+    if(this.peers.has(id))return;
+    if(typeof RTCPeerConnection!=='function'){this.onStatus('This browser does not support WebRTC voice chat.');return;}
+    const pc=new RTCPeerConnection({iceServers:[{urls:'stun:stun.l.google.com:19302'}]});
+    const transceiver=pc.addTransceiver('audio',{direction:'sendrecv'});
+    const peer={pc,transceiver,pendingCandidates:[],state:'connecting',audio:null};this.peers.set(id,peer);
+    pc.onicecandidate=(event)=>{if(event.candidate&&this.active)this.#send(id,{candidate:event.candidate.toJSON()});};
+    pc.ontrack=(event)=>{
+      if(!peer.audio){
+        const audio=new Audio();audio.autoplay=true;audio.playsInline=true;audio.setAttribute('aria-label','Admin voice chat audio');
+        Object.assign(audio.style,{position:'fixed',width:'1px',height:'1px',opacity:'0',pointerEvents:'none'});
+        peer.audio=audio;document.body.append(audio);
+      }
+      peer.audio.srcObject=event.streams?.[0]||new MediaStream([event.track]);
+      void peer.audio.play().catch(()=>this.onStatus('Voice is connected. Click Enable microphone once to unlock voice audio playback.'));
+    };
+    pc.onconnectionstatechange=()=>{peer.state=pc.connectionState||'connecting';this.#updateStatus();};
+    if(this.localPlayerId.localeCompare(id)<0)void this.#makeOffer(id,peer);
+    this.#updateStatus();
+  }
+  announcePeer(id){if(this.active&&id&&id!==this.localPlayerId)this.#send(id,{type:'ready'});}
+  async handleSignal(from,signal) {
+    if(!this.active||!from||from===this.localPlayerId||!signal)return;
+    if(signal.type==='left'){this.removePeer(from);return;}
+    if(signal.type==='ready'){this.addPeer(this.players.get(from)||from);return;}
+    let peer=this.peers.get(from);
+    if(!peer){this.addPeer(this.players.get(from)||from);peer=this.peers.get(from);}
+    if(!peer)return;
+    try{
+      if(signal.description){
+        await peer.pc.setRemoteDescription(signal.description);
+        for(const candidate of peer.pendingCandidates.splice(0))await peer.pc.addIceCandidate(candidate).catch(()=>{});
+        if(signal.description.type==='offer'){
+          const answer=await peer.pc.createAnswer();await peer.pc.setLocalDescription(answer);
+          this.#send(from,{description:peer.pc.localDescription?.toJSON?.()||peer.pc.localDescription});
+        }
+      }else if(signal.candidate){
+        if(peer.pc.remoteDescription)await peer.pc.addIceCandidate(signal.candidate);else peer.pendingCandidates.push(signal.candidate);
+      }
+    }catch{this.onStatus('Could not establish a voice connection. Try leaving and rejoining voice.');}
+  }
+  async enableMicrophone() {
+    if(!this.active)throw new Error('Connect to voice before enabling your microphone.');
+    for(const peer of this.peers.values())if(peer.audio)void peer.audio.play().catch(()=>{});
+    if(this.localStream)return;
+    if(!navigator.mediaDevices?.getUserMedia)throw new Error('Microphone access needs HTTPS and a browser with microphone support. Open Portal over its secure website.');
+    const stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true},video:false});
+    const track=stream.getAudioTracks()[0];
+    if(!track){stream.getTracks().forEach((item)=>item.stop());throw new Error('No microphone audio track was found.');}
+    this.localStream=stream;this.muted=false;
+    for(const peer of this.peers.values())try{await peer.transceiver.sender.replaceTrack(track);}catch{}
+    this.onMicState({enabled:true,muted:false});this.#updateStatus();
+  }
+  setMuted(muted){
+    this.muted=Boolean(muted);for(const track of this.localStream?.getAudioTracks?.()||[])track.enabled=!this.muted;
+    this.onMicState({enabled:Boolean(this.localStream),muted:this.muted});
+  }
+  removePeer(id){
+    const peer=this.peers.get(id);if(!peer)return;this.peers.delete(id);this.players.delete(id);
+    try{peer.pc.close();}catch{}if(peer.audio){peer.audio.pause();peer.audio.srcObject=null;peer.audio.remove();}this.#updateStatus();
+  }
+  stop({notify=true}={}){
+    if(notify&&this.active)for(const id of this.peers.keys())this.#send(id,{type:'left'});
+    this.active=false;
+    for(const [id,peer] of this.peers){try{peer.pc.close();}catch{}if(peer.audio){peer.audio.pause();peer.audio.srcObject=null;peer.audio.remove();}this.peers.delete(id);}
+    for(const track of this.localStream?.getTracks?.()||[])track.stop();
+    this.localStream=null;this.muted=false;this.onMicState({enabled:false,muted:false});this.onStatus('Voice disconnected. You are still in the Admin Lounge.');
+  }
+  async #makeOffer(id,peer){
+    try{const offer=await peer.pc.createOffer();await peer.pc.setLocalDescription(offer);this.#send(id,{description:peer.pc.localDescription?.toJSON?.()||peer.pc.localDescription});}
+    catch{this.onStatus('Could not start a voice connection. Try reconnecting voice.');}
+  }
+  #send(id,signal){try{if(this.client?.connected)this.client.sendVoiceSignal(id,signal);}catch{this.onStatus('The Portal voice connection was interrupted.');}}
+  #updateStatus(){
+    if(!this.active)return;const count=this.peers.size,connected=[...this.peers.values()].filter((p)=>p.state==='connected').length;
+    if(!count)this.onStatus('Waiting for other admins to join…');
+    else if(connected)this.onStatus('Connected to '+connected+' admin'+(connected===1?'':'s')+(this.localStream?'.':' · microphone is off.'));
+    else this.onStatus('Connecting to '+count+' admin'+(count===1?'':'s')+'…');
   }
 }

@@ -141,6 +141,8 @@ server.on('upgrade', (req, socket, head) => {
   peer.messageWindowAt = Date.now();
   peer.messageCount = 0;
   peer.lastHeartbeatAt = 0;
+  peer.voiceSignalWindowAt = Date.now();
+  peer.voiceSignalCount = 0;
   activePeers.add(peer);
   peer.on('message', async (raw) => {
     const now = Date.now();
@@ -168,6 +170,12 @@ server.on('upgrade', (req, socket, head) => {
             return;
           }
           peer.portalAccount = refreshed;
+          if (hub.isAdminOnlyMember(peer) && !refreshed.isAdmin) {
+            hub.disconnect(peer);
+            peer.send(JSON.stringify({ type: 'error', message: 'Your admin access was removed. You have been removed from the Admin Voice Lounge.' }));
+            peer.close(4003, 'Admin access revoked');
+            return;
+          }
         } catch {
           peer.close(1011, 'Account verification failed');
           return;
@@ -175,6 +183,14 @@ server.on('upgrade', (req, socket, head) => {
       }
       peer.send(JSON.stringify({ type: 'heartbeat_ack', serverTime: Date.now() }));
       return;
+    }
+    if (message.type === 'voice_signal') {
+      if (now - peer.voiceSignalWindowAt >= 10_000) { peer.voiceSignalWindowAt = now; peer.voiceSignalCount = 0; }
+      peer.voiceSignalCount += 1;
+      if (peer.voiceSignalCount > 240) {
+        peer.send(JSON.stringify({ type: 'error', message: 'Too many voice connection updates. Please reconnect voice in a moment.' }));
+        return;
+      }
     }
     // Limit room actions per connection. Movement has its own server-side interval.
     if (['create', 'create_public', 'join', 'quick_join_public', 'open_cache', 'build_bridge', 'place_portal', 'chat'].includes(message.type)) {
@@ -230,6 +246,13 @@ server.on('upgrade', (req, socket, head) => {
       case 'build_bridge': hub.buildBridgeBlock(peer); break;
       case 'place_portal': hub.placeTagPortal(peer, message.color); break;
       case 'chat': hub.sendChat(peer, message.text); break;
+      case 'voice_signal':
+        if (!peer.portalAccount?.isAdmin && !['admin', 'owner'].includes(peer.portalAccount?.role)) {
+          peer.send(JSON.stringify({ type: 'error', message: 'Admin access is required for voice chat.' }));
+          break;
+        }
+        hub.relayVoiceSignal(peer, message.targetPlayerId, message.signal);
+        break;
       case 'leave': hub.disconnect(peer); peer.send(JSON.stringify({ type: 'left_room' })); break;
       default: peer.send(JSON.stringify({ type: 'error', message: 'Unknown multiplayer command.' }));
     }

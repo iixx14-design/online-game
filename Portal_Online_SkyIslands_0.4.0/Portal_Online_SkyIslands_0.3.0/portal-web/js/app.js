@@ -1,7 +1,7 @@
 import { parseScene, makeDemoScene } from './scene.js';
 import { createPlayer, stepPlayer } from './player-runtime.js';
 import { PortalRenderer } from './renderer.js';
-import { PortalMultiplayer } from './multiplayer.js';
+import { PortalMultiplayer, PortalVoiceChat } from './multiplayer.js';
 import { initAvatarCreator } from './avatar-creator.js';
 import { initAvatarItemWorkshop } from './avatar-item-workshop.js';
 import { initPortalStudio, serializeStudioScene } from './studio.js';
@@ -63,6 +63,7 @@ let accountMode = 'login';
 let accountBusy = false;
 let accountRestorePromise = Promise.resolve();
 const ACCOUNT_TOKEN_KEY = 'portal.account.session';
+const ADMIN_VOICE_GAME_ID = 'admin-voice-lounge';
 const DEFAULT_AVATAR = Object.freeze({ face: 'face-classic', hair: 'hair-short', torso: 'torso-portal-tee', pants: 'pants-classic', accessory: 'accessory-none' });
 let avatarSelections = { ...DEFAULT_AVATAR };
 let avatarCatalogItems = [];
@@ -73,6 +74,11 @@ let adminFlyEnabled = false;
 let adminFlyUpPressed = false;
 let adminFlyDownPressed = false;
 let adminRoleInfo = null;
+let adminVoiceChat = null;
+let adminVoiceStatus = 'Join the lounge server to connect voice.';
+let adminVoiceMicEnabled = false;
+let adminVoiceMuted = false;
+const adminVoicePlayers = new Map();
 let adminPageReady = false;
 let adminPageWired = false;
 let activeView = 'discover';
@@ -129,6 +135,7 @@ function updateAccountButton() {
   button.title = portalAccount ? `Signed in as ${label}` : 'Sign in to Portal';
   button.setAttribute('aria-label', portalAccount ? `Portal account: ${label}` : 'Open Portal account');
   updateAdminNavigation();
+  renderCatalog();
 }
 
 function isPortalAdmin() {
@@ -489,7 +496,7 @@ async function loadCatalog() {
 
 function renderCatalog() {
   const query = $('#searchInput').value.trim().toLowerCase();
-  const filtered = catalog.filter((game) => {
+  const filtered = catalog.filter((game) => !game.adminOnly || isPortalAdmin()).filter((game) => {
     const categoryMatch = activeCategory === 'All' || game.category === activeCategory;
     const text = `${game.title} ${game.creator || ''} ${game.description || ''}`.toLowerCase();
     return categoryMatch && text.includes(query);
@@ -510,13 +517,15 @@ function renderCatalog() {
     const title = document.createElement('h3'); title.textContent = game.title;
     const description = document.createElement('p'); description.textContent = game.description || 'A Portal world.';
     const footer = document.createElement('div'); footer.className = 'game-card-footer';
-    const tag = document.createElement('span'); tag.className = 'game-tag'; tag.textContent = game.category || 'World';
+    const tag = document.createElement('span'); tag.className = 'game-tag'; tag.textContent = game.adminOnly ? 'Admin only' : (game.category || 'World');
     const actions = document.createElement('div'); actions.className = 'game-card-actions';
     const play = document.createElement('button'); play.className = 'play-card-button'; play.textContent = 'PLAY';
     play.addEventListener('click', () => playGame(game));
-    const servers = document.createElement('button'); servers.className = 'server-card-button'; servers.textContent = 'SERVERS';
-    servers.addEventListener('click', () => openServersForGame(game));
-    actions.append(play, servers);
+    if (!game.adminOnly) {
+      const servers = document.createElement('button'); servers.className = 'server-card-button'; servers.textContent = 'SERVERS';
+      servers.addEventListener('click', () => openServersForGame(game));
+      actions.append(play, servers);
+    } else actions.append(play);
     if (adminRoleInfo?.isOwner) {
       const remove = document.createElement('button'); remove.className = 'server-card-button'; remove.textContent = 'DELETE';
       remove.addEventListener('click', async () => {
@@ -537,6 +546,7 @@ function renderCatalog() {
 }
 
 async function loadGameScene(game) {
+  if (typeof game?.sceneData === 'string') return parseScene(game.sceneData);
   if (!game?.scene) throw new Error('This game has no published world file.');
   const response = await fetch(game.scene, { cache: 'no-store' });
   if (!response.ok) throw new Error(`Could not load scene (${response.status}).`);
@@ -551,7 +561,12 @@ async function playGame(game) {
   if (!game?.id) return;
   try {
     await accountRestorePromise;
-    showToast('Joining a public server…');
+    if (game.adminOnly && !isPortalAdmin()) {
+      showToast('The Admin Voice Lounge is restricted to signed-in Portal admins.');
+      if (!portalAccount) openAccountDialog();
+      return;
+    }
+    showToast(game.adminOnly ? 'Joining the Admin Lounge…' : 'Joining a public server…');
     const scene = await loadGameScene(game);
     disconnectMultiplayer(false);
     startGame(scene, game.title, game.creator || 'Portal creator', game.id, game.mode || '');
@@ -568,6 +583,10 @@ async function playGame(game) {
 }
 
 async function openCatalogGame(game) {
+  if (game?.adminOnly) {
+    if (!isPortalAdmin()) { showToast('The Admin Voice Lounge is restricted to signed-in Portal admins.'); return; }
+    return playGame(game);
+  }
   try {
     showToast('Loading world…');
     const scene = await loadGameScene(game);
@@ -675,7 +694,7 @@ function startGame(scene, title = 'Imported Portal world', creator = 'Local file
   currentSpawnIndex = 0;
   currentPlayer = createPlayer(scene, currentSpawnIndex);
   currentPlayer.avatar = { ...avatarSelections };
-  currentGame = { title, creator, id: gameId, mode, studioPlaytest: Boolean(options.studioPlaytest) };
+  currentGame = { title, creator, id: gameId, mode, adminOnly: gameId === ADMIN_VOICE_GAME_ID, studioPlaytest: Boolean(options.studioPlaytest) };
   renderer.setCameraMode(mode === 'portal-tag');
   gamePaused = false;
   attachGameScripts(scene);
@@ -689,6 +708,7 @@ function startGame(scene, title = 'Imported Portal world', creator = 'Local file
   adminFlyUpPressed = false;
   adminFlyDownPressed = false;
   updateAdminNavigation();
+  updateAdminVoiceUI();
   skyGameState = null; skyLocalAlive = true; skyBlocks = 0;
   $('#skyModeHud').hidden = !['sky-islands', 'portal-tag'].includes(mode);
   renderSkyHud();
@@ -885,6 +905,7 @@ function openAvatarPage() {
 }
 
 async function openServersForGame(game) {
+  if (game?.adminOnly) { showToast('The Admin Voice Lounge auto-joins admins and is not listed in public servers.'); return; }
   selectedServerGame = game;
   $('#serversPageTitle').textContent = game.title + ' servers';
   $('#serversPageDescription').textContent = 'Join an open ' + game.title + ' server or create a new public server.';
@@ -1701,6 +1722,8 @@ function setFriendsStatus(message) {
 function handleNetworkStatus(status) {
   setFriendsStatus(status);
   if (status === 'Connection lost' || status === 'Connection error') {
+    adminVoiceChat?.stop({ notify: false }); adminVoiceChat = null; adminVoicePlayers.clear();
+    adminVoiceMicEnabled = false; adminVoiceMuted = false; adminVoiceStatus = 'Voice disconnected because the Portal server connection was lost.'; updateAdminVoiceUI();
     multiplayerRoomCode = '';
     multiplayerPlayerId = '';
     remotePlayers.clear();
@@ -1886,6 +1909,7 @@ function updateRoomDisplay() {
 }
 
 function handleMultiplayerMessage(message) {
+  if (message.type === 'voice_signal') { void adminVoiceChat?.handleSignal(message.fromPlayerId, message.signal); return; }
   if (message.type === 'chat_message') {
     appendGameChatMessage(message.message);
     return;
@@ -1907,8 +1931,9 @@ function handleMultiplayerMessage(message) {
       currentPlayer.avatar = { ...avatarSelections };
     }
     multiplayerPlayerId = message.playerId;
-    remotePlayers.clear();
+    remotePlayers.clear(); adminVoicePlayers.clear();
     for (const player of message.players || []) {
+      if (player.playerId && player.playerId !== multiplayerPlayerId) adminVoicePlayers.set(player.playerId, player);
       if (player.playerId !== multiplayerPlayerId && hasRenderablePlayerState(player)) {
         remotePlayers.set(player.playerId, {
           ...player, state: player.state, renderPosition: [...player.state.position], renderYaw: player.state.yaw ?? 0
@@ -1921,12 +1946,13 @@ function handleMultiplayerMessage(message) {
     if (Array.isArray(message.chatHistory)) gameChatMessages.splice(0, gameChatMessages.length, ...message.chatHistory.slice(-40));
     else gameChatMessages.length = 0;
     renderGameChatHistory();
-    updateRoomDisplay();
-    setFriendsStatus(message.type === 'room_created' ? 'Room created! Share the invite link with your friend.' : 'Joined the room! You can see each other in the game.');
+    updateRoomDisplay(); startAdminVoiceForRoom([...adminVoicePlayers.values()]);
+    setFriendsStatus(currentGame?.id === ADMIN_VOICE_GAME_ID ? 'Joined the private Admin Lounge. Enable your microphone to speak.' : (message.type === 'room_created' ? 'Room created! Share the invite link with your friend.' : 'Joined the room! You can see each other in the game.'));
     showToast(message.type === 'room_created' ? `Room ${multiplayerRoomCode} created.` : `Joined room ${multiplayerRoomCode}.`);
     return;
   }
   if (message.type === 'player_joined') {
+    if (message.player?.playerId) { adminVoicePlayers.set(message.player.playerId,message.player); adminVoiceChat?.addPeer(message.player); adminVoiceChat?.announcePeer(message.player.playerId); }
     if (message.player?.playerId && hasRenderablePlayerState(message.player)) remotePlayers.set(message.player.playerId, {
       ...message.player, state: message.player.state,
       renderPosition: [...message.player.state.position], renderYaw: message.player.state.yaw ?? 0
@@ -2003,17 +2029,22 @@ function handleMultiplayerMessage(message) {
     return;
   }
   if (message.type === 'player_left') {
+    adminVoicePlayers.delete(message.playerId); adminVoiceChat?.removePeer(message.playerId);
     remotePlayers.delete(message.playerId);
     renderRoomPlayers(); updateRoomDisplay();
     showToast('A player left the room.');
   }
   if (message.type === 'left_room') {
+    adminVoiceChat?.stop({ notify: false }); adminVoiceChat = null; adminVoicePlayers.clear(); adminVoiceMicEnabled = false; adminVoiceMuted = false;
+    adminVoiceStatus = 'You left the lounge server.'; updateAdminVoiceUI();
     multiplayerRoomCode = ''; multiplayerPlayerId = ''; remotePlayers.clear();
     updateRoomDisplay();
   }
 }
 
 function disconnectMultiplayer(showStatus = true) {
+  adminVoiceChat?.stop({ notify: false }); adminVoiceChat = null; adminVoicePlayers.clear(); adminVoiceMicEnabled = false; adminVoiceMuted = false;
+  adminVoiceStatus = 'Join the lounge server to connect voice.'; updateAdminVoiceUI();
   if (multiplayerClient) multiplayerClient.leave();
   if (currentScene && currentGame?.mode === 'sky-islands') {
     currentScene.entities = currentScene.entities.filter((entity) => !entity.portalBlockId);
@@ -2115,8 +2146,47 @@ function wireFriends() {
   window.addEventListener('beforeunload', () => multiplayerClient?.leave());
 }
 
+function updateAdminVoiceUI() {
+  const hud=$('#adminVoiceHud');if(!hud)return;
+  const visible=currentGame?.id===ADMIN_VOICE_GAME_ID&&isPortalAdmin();hud.hidden=!visible;if(!visible)return;
+  $('#adminVoiceStatus').textContent=adminVoiceStatus;
+  const enable=$('#adminVoiceEnableButton'),mute=$('#adminVoiceMuteButton'),leave=$('#adminVoiceLeaveButton');
+  enable.textContent=adminVoiceMicEnabled?(adminVoiceMuted?'Microphone muted':'Microphone on'):'Enable microphone';
+  enable.disabled=!adminVoiceChat?.active||adminVoiceMicEnabled;
+  mute.textContent=adminVoiceMuted?'Unmute mic':'Mute mic';mute.disabled=!adminVoiceMicEnabled;
+  leave.disabled=!adminVoiceChat?.active;
+}
+function startAdminVoiceForRoom(players=[]) {
+  if(currentGame?.id!==ADMIN_VOICE_GAME_ID||!isPortalAdmin()||!multiplayerClient?.connected||!multiplayerRoomCode||!multiplayerPlayerId){updateAdminVoiceUI();return;}
+  if(!adminVoiceChat)adminVoiceChat=new PortalVoiceChat({
+    client:multiplayerClient,
+    onStatus:(status)=>{adminVoiceStatus=status;updateAdminVoiceUI();},
+    onMicState:({enabled,muted})=>{adminVoiceMicEnabled=Boolean(enabled);adminVoiceMuted=Boolean(muted);updateAdminVoiceUI();}
+  });
+  void adminVoiceChat.start(multiplayerPlayerId,players);
+  adminVoiceStatus='Voice connecting. Your microphone stays off until you enable it.';updateAdminVoiceUI();
+}
+async function enableAdminVoice() {
+  if(!isPortalAdmin()||currentGame?.id!==ADMIN_VOICE_GAME_ID)return;
+  if(!multiplayerClient?.connected||!multiplayerRoomCode){adminVoiceStatus='Connect to the Admin Lounge server before enabling voice.';updateAdminVoiceUI();return;}
+  try{startAdminVoiceForRoom([...adminVoicePlayers.values()]);await adminVoiceChat.enableMicrophone();showToast('Microphone enabled for Admin Lounge voice chat.');}
+  catch(error){adminVoiceStatus=error?.message||'Could not enable your microphone.';}
+  updateAdminVoiceUI();
+}
+function toggleAdminVoiceMute() {
+  if(!adminVoiceChat||!adminVoiceMicEnabled)return;
+  adminVoiceChat.setMuted(!adminVoiceMuted);
+  adminVoiceStatus=adminVoiceMuted?'Microphone muted. You can still hear other admins.':'Microphone on.';updateAdminVoiceUI();
+}
+function leaveAdminVoice() {
+  if(!adminVoiceChat?.active)return;
+  adminVoiceChat.stop({notify:true});adminVoiceStatus='Voice disconnected. You are still in the Admin Lounge.';updateAdminVoiceUI();
+}
 function wirePlayerButtons() {
   wireGameMenu();
+  $('#adminVoiceEnableButton').addEventListener('click',()=>void enableAdminVoice());
+  $('#adminVoiceMuteButton').addEventListener('click',toggleAdminVoiceMute);
+  $('#adminVoiceLeaveButton').addEventListener('click',leaveAdminVoice);
   $('#cameraZoomIn').addEventListener('click', () => zoomCamera(-1.1));
   $('#cameraZoomOut').addEventListener('click', () => zoomCamera(1.1));
   $('#openCacheButton').addEventListener('click', () => {

@@ -8,6 +8,7 @@ const STATE_INTERVAL_MS = 40;
 const WORLD_LIMIT = 5000;
 const SKY_GAME_ID = 'sky-islands-survival';
 const PORTAL_TAG_GAME_ID = 'portal-tag';
+const ADMIN_VOICE_GAME_ID = 'admin-voice-lounge';
 const TAG_ROUND_MS = 150_000;
 const TAG_TOUCH_DISTANCE = 2.35;
 const TAG_COOLDOWN_MS = 1100;
@@ -102,6 +103,26 @@ function cleanChatText(value) {
   return value.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, MAX_CHAT_LENGTH);
 }
 function distanceXZ(a, b) { return Math.hypot(a[0] - b[0], a[2] - b[2]); }
+function isPortalAdminAccount(account) { return Boolean(account?.isAdmin || account?.role === 'admin' || account?.role === 'owner'); }
+function cleanVoiceSignal(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  if (value.type === 'ready' || value.type === 'left') return { type: value.type };
+  if (value.description && typeof value.description === 'object') {
+    const { type, sdp } = value.description;
+    if (!['offer', 'answer'].includes(type) || typeof sdp !== 'string' || sdp.length < 20 || sdp.length > 6000) return null;
+    return { description: { type, sdp } };
+  }
+  if (value.candidate && typeof value.candidate === 'object') {
+    const c = value.candidate;
+    if (typeof c.candidate !== 'string' || c.candidate.length < 4 || c.candidate.length > 2048) return null;
+    const sdpMid = c.sdpMid == null ? null : String(c.sdpMid).slice(0,128);
+    const sdpMLineIndex = c.sdpMLineIndex == null ? null : Number(c.sdpMLineIndex);
+    const usernameFragment = c.usernameFragment == null ? null : String(c.usernameFragment).slice(0,128);
+    if (sdpMLineIndex !== null && (!Number.isInteger(sdpMLineIndex) || sdpMLineIndex < 0 || sdpMLineIndex > 64)) return null;
+    return { candidate: { candidate: c.candidate, sdpMid, sdpMLineIndex, usernameFragment } };
+  }
+  return null;
+}
 
 function playerView(player) {
   return {
@@ -151,13 +172,14 @@ export class RoomHub {
     if (this.rooms.size >= this.maxRooms) return this.#error(socket, 'The Portal room service is full. Try again later.');
     const gameId = safeGameId(rawGameId);
     if (!gameId) return this.#error(socket, 'Choose a game from the Portal catalogue first.');
+    if (gameId === ADMIN_VOICE_GAME_ID && !isPortalAdminAccount(portalAccount)) return this.#error(socket, 'The Admin Voice Lounge is restricted to signed-in Portal admins.');
     if (this.membership.has(socket)) this.disconnect(socket);
 
     let roomCode = makeRoomCode();
     while (this.rooms.has(roomCode)) roomCode = makeRoomCode();
     const now = this.now();
     const room = {
-      roomCode, gameId, createdAt: now, isPublic: Boolean(isPublic), chat: [], players: new Map(), nextSpawnIndex: 0,
+      roomCode, gameId, createdAt: now, isPublic: Boolean(isPublic), adminOnly: gameId === ADMIN_VOICE_GAME_ID, chat: [], players: new Map(), nextSpawnIndex: 0,
       sky: gameId === SKY_GAME_ID ? newSkyState(now) : null,
       tag: gameId === PORTAL_TAG_GAME_ID ? { mode: 'portal-tag', phase: 'waiting', taggedPlayerId: null, taggedPlayerName: null, startedAt: null, endsAt: null, lastTagAt: 0, tagCount: 0, portalsByPlayer: {}, portalCooldowns: new Map() } : null
     };
@@ -180,10 +202,12 @@ export class RoomHub {
   quickJoinPublicRoom(socket, rawName, rawGameId, portalAccount = null) {
     const gameId = safeGameId(rawGameId);
     if (!gameId) return this.#error(socket, 'Choose a game from the Portal catalogue first.');
+    if (gameId === ADMIN_VOICE_GAME_ID && !isPortalAdminAccount(portalAccount)) return this.#error(socket, 'The Admin Voice Lounge is restricted to signed-in Portal admins.');
     if (this.membership.has(socket)) this.disconnect(socket);
 
     const availableRoom = [...this.rooms.values()]
       .filter((room) => room.isPublic && room.gameId === gameId)
+      .filter((room) => room.adminOnly === (gameId === ADMIN_VOICE_GAME_ID))
       .filter((room) => !room.sky || room.sky.phase === 'waiting' || room.sky.phase === 'countdown')
       .filter((room) => room.players.size < (room.sky ? Math.min(this.maxPlayers, 4) : this.maxPlayers))
       .sort((a, b) => b.players.size - a.players.size || a.createdAt - b.createdAt)[0];
@@ -195,7 +219,7 @@ export class RoomHub {
   listPublicRooms(gameId = '') {
     const wantedGame = safeGameId(gameId);
     return [...this.rooms.values()]
-      .filter((room) => room.isPublic && (!wantedGame || room.gameId === wantedGame))
+      .filter((room) => room.isPublic && !room.adminOnly && (!wantedGame || room.gameId === wantedGame))
       .filter((room) => !room.sky || room.sky.phase === 'waiting' || room.sky.phase === 'countdown')
       .filter((room) => room.players.size < (room.sky ? Math.min(this.maxPlayers, 4) : this.maxPlayers))
       .sort((a, b) => a.createdAt - b.createdAt)
@@ -244,6 +268,26 @@ export class RoomHub {
     return true;
   }
 
+  isAdminOnlyMember(socket) {
+    const member = this.membership.get(socket);
+    return Boolean(member && this.rooms.get(member.roomCode)?.adminOnly);
+  }
+
+  relayVoiceSignal(socket, rawTargetPlayerId, rawSignal) {
+    const context = this.#getMember(socket);
+    if (!context) return false;
+    const { room, player } = context;
+    if (!room.adminOnly || room.gameId !== ADMIN_VOICE_GAME_ID || !player.isAdmin) return this.#error(socket, 'Voice chat is only available to admins inside the Admin Voice Lounge.');
+    const targetId = String(rawTargetPlayerId ?? '');
+    if (!/^[a-f0-9]{16}$/i.test(targetId) || targetId === player.playerId) return this.#error(socket, 'That voice chat participant is invalid.');
+    const target = room.players.get(targetId);
+    if (!target || !target.isAdmin) return this.#error(socket, 'That admin is no longer in this lounge.');
+    const signal = cleanVoiceSignal(rawSignal);
+    if (!signal) return this.#error(socket, 'The voice connection message was invalid.');
+    this.#send(target.socket, { type: 'voice_signal', fromPlayerId: player.playerId, signal });
+    return true;
+  }
+
   joinRoom(socket, rawRoomCode, rawName, rawGameId, portalAccount = null) {
     if (this.membership.has(socket)) this.disconnect(socket);
     const roomCode = String(rawRoomCode ?? '').trim().toUpperCase();
@@ -251,6 +295,7 @@ export class RoomHub {
     if (!room) return this.#error(socket, 'That room code was not found. Ask your friend for a fresh invite.');
     const gameId = safeGameId(rawGameId);
     if (!gameId || room.gameId !== gameId) return this.#error(socket, 'Open the same game as the room creator.');
+    if ((room.adminOnly || gameId === ADMIN_VOICE_GAME_ID) && !isPortalAdminAccount(portalAccount)) return this.#error(socket, 'The Admin Voice Lounge is restricted to signed-in Portal admins.');
     const roomCapacity = room.sky ? Math.min(this.maxPlayers, 4) : this.maxPlayers;
     if (room.players.size >= roomCapacity) return this.#error(socket, 'That room is full.');
     if (room.sky && room.sky.phase !== 'waiting' && room.sky.phase !== 'countdown') {

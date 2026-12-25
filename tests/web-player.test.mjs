@@ -1,0 +1,746 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { parseScene, makeDemoScene, formatBytesBalance } from '../portal-web/js/scene.js';
+import { createPlayer, stepPlayer } from '../portal-web/js/player-runtime.js';
+import { PortalRenderer, transformPortalPoint } from '../portal-web/js/renderer.js';
+
+const demo = makeDemoScene();
+const baseScene = (extra = '') => parseScene(`CODEPILOT_SCENE 2
+${extra.trim() ? 3 : 2}
+1 1 "Spawn" 0 0 0 0 0 0 1 1 1
+2 1 "Baseplate" 0 -0.5 0 0 0 0 64 1 64
+${extra}TERRAIN 0 17 17 2
+${Array.from({ length: 17 }, () => Array(17).fill('0').join(' ')).join('\n')}
+`);
+
+test('loads the sample Portal scene with its objects and terrain block', async () => {
+  const text = await readFile(new URL('../portal-web/games/first-world.cpworld', import.meta.url), 'utf8');
+  const scene = parseScene(text);
+  assert.equal(scene.entities.length, 8);
+  assert.equal(scene.entities[0].name, 'Spawn');
+  assert.equal(scene.terrain.width, 17);
+  assert.equal(scene.terrain.enabled, false);
+});
+
+test('rejects invalid scene headers and truncated transforms', () => {
+  assert.throws(() => parseScene('NOT_A_SCENE'), /not a Portal-compatible/);
+  assert.throws(() => parseScene('CODEPILOT_SCENE 2\n1\n1 1 "Broken" 0'), /Scene ended/);
+});
+
+test('parses quoted object names with spaces and escaped quotes', () => {
+  const scene = parseScene('CODEPILOT_SCENE 1\n1\n1 1 "A \\\"quoted\\\" part" 0 0 0 0 0 0 1 1 1');
+  assert.equal(scene.entities[0].name, 'A "quoted" part');
+});
+
+test('player moves forward and lands after jumping', () => {
+  const scene = baseScene();
+  let player = createPlayer(scene);
+  const startZ = player.position[2];
+  for (let i = 0; i < 20; i++) player = stepPlayer(scene, player, { moveZ: 1 }, 1 / 60);
+  assert.ok(player.position[2] < startZ - 0.5, 'forward input should move toward negative Z');
+  player = stepPlayer(scene, player, { jump: true }, 1 / 60);
+  assert.ok(player.position[1] > 0.9, 'jump should lift the player');
+  for (let i = 0; i < 100; i++) player = stepPlayer(scene, player, {}, 1 / 60);
+  assert.equal(player.grounded, true);
+  assert.ok(Math.abs(player.position[1] - 0.9) < 0.02);
+});
+
+
+test('camera-relative movement follows the rotated camera direction', () => {
+  const scene = baseScene();
+  let player = createPlayer(scene);
+  player = { ...player, yaw: Math.PI / 2, facingYaw: 0 };
+  const start = [...player.position];
+  for (let i = 0; i < 30; i++) player = stepPlayer(scene, player, { moveZ: 1 }, 1 / 60);
+  assert.ok(player.position[0] > start[0] + 1, 'forward should move along the camera direction after orbiting');
+  assert.ok(Math.abs(player.position[2] - start[2]) < 0.2, 'forward should not keep moving along the old world axis');
+  assert.ok(Math.abs(player.facingYaw - Math.PI / 2) < 0.2, 'avatar should turn to face its travel direction');
+});
+
+test('portal camera transform maps a view through its linked endpoint with a half-turn', () => {
+  const mapped=transformPortalPoint([12,4,8],{x:10,y:2,z:5,yaw:0},{x:-4,y:3,z:8,yaw:0});
+  assert.ok(Math.abs(mapped[0]+6)<1e-9);
+  assert.ok(Math.abs(mapped[1]-5)<1e-9);
+  assert.ok(Math.abs(mapped[2]-5)<1e-9);
+});
+
+test('Portal Tag surfaces carry paired endpoints and use texture-backed world views', async () => {
+  const app=await readFile(new URL('../portal-web/js/app.js',import.meta.url),'utf8');
+  const renderer=await readFile(new URL('../portal-web/js/renderer.js',import.meta.url),'utf8');
+  assert.match(app,/portalId:String\(playerId\)\+':'\+color/);
+  assert.match(app,/portalTarget:destination\?/);
+  assert.match(renderer,/framebufferTexture2D/);
+  assert.match(renderer,/renderScenePass\(/);
+  assert.match(renderer,/drawPortalSurface\(/);
+});
+
+test('remote avatar animation measures movement from a stable position snapshot', () => {
+  const renderer = Object.create(PortalRenderer.prototype);
+  renderer.avatarMotion = new Map();
+  const smoothedPosition = [0, 0.9, 0];
+  const player = { position: smoothedPosition, grounded: true };
+  renderer.avatarMotionFor('remote:friend', player, 1 / 60);
+
+  smoothedPosition[0] = 0.5;
+  const motion = renderer.avatarMotionFor('remote:friend', player, 1 / 60);
+  assert.ok(motion.walk > 0, 'moving remote avatar should enter its walk animation');
+  assert.deepEqual(motion.position, [0.5, 0.9, 0]);
+});
+
+test('a scene without terrain has no invisible world-wide floor', () => {
+  const scene = parseScene(`CODEPILOT_SCENE 2\n1\n1 1 "Spawn" 0 0 0 0 0 0 1 1 1\nTERRAIN 0 17 17 2\n${Array.from({ length: 17 }, () => Array(17).fill('0').join(' ')).join('\n')}\n`);
+  let player = createPlayer(scene);
+  for (let i = 0; i < 90; i++) player = stepPlayer(scene, player, {}, 1 / 60);
+  assert.ok(player.position[1] < -12, `player should fall below the multiplayer elimination height, got y=${player.position[1]}`);
+});
+
+test('Sky Islands Survival has reachable stepping stones between the outer and core islands', async () => {
+  const text = await readFile(new URL('../portal-web/games/sky-islands-survival.cpworld', import.meta.url), 'utf8');
+  const scene = parseScene(text);
+  const bridges = scene.entities.filter((entity) => entity.name.startsWith('Cloud Bridge'));
+  assert.equal(bridges.length, 4);
+  assert.ok(bridges.every((bridge) => Math.max(bridge.scale[0], bridge.scale[2]) >= 6));
+});
+
+
+test('the west island spawn can jump onto its first cloud stepping stone', async () => {
+  const text = await readFile(new URL('../portal-web/games/sky-islands-survival.cpworld', import.meta.url), 'utf8');
+  const scene = parseScene(text);
+  let player = createPlayer(scene, 0);
+  for (let i = 0; i < 60; i++) player = stepPlayer(scene, player, { moveZ: 1 }, 1 / 60);
+  assert.ok(player.position[0] < -12.2, 'player should reach the west island edge');
+  player = stepPlayer(scene, player, { moveZ: 1, jump: true }, 1 / 60);
+  for (let i = 0; i < 75; i++) player = stepPlayer(scene, player, { moveZ: 1 }, 1 / 60);
+  assert.ok(player.position[0] > -10.7, `player should cross onto the cloud step, got x=${player.position[0]}`);
+  assert.ok(player.position[1] > 0.7, 'player should be standing on or above the raised bridge step');
+});
+
+test('wall collision prevents moving through a solid block', () => {
+  const scene = baseScene('3 1 "Wall" 0 2 -5 0 0 0 6 4 1\n');
+  let player = createPlayer(scene);
+  for (let i = 0; i < 120; i++) player = stepPlayer(scene, player, { moveZ: 1 }, 1 / 60);
+  assert.ok(player.position[2] > -4.2, `player should stop before wall, got z=${player.position[2]}`);
+});
+
+test('spawning inside geometry recovers to a free nearby position', () => {
+  const scene = baseScene('3 1 "Spawn blocker" 0 0.9 0 0 0 0 3 3 3\n');
+  const player = createPlayer(scene);
+  assert.ok(Math.hypot(player.position[0], player.position[2]) > 0.1, 'spawn recovery should move away from the blocking object');
+});
+
+test('Byte denominations switch only at the specified wallet thresholds', () => {
+  assert.equal(formatBytesBalance(999), '999 B');
+  assert.equal(formatBytesBalance(1000), '1 kB');
+  assert.equal(formatBytesBalance(25000), '25 kB');
+  assert.equal(formatBytesBalance(1000000), '1 MB');
+  assert.equal(formatBytesBalance(1000000000), '1 GB');
+  assert.equal(formatBytesBalance(1000000000000), '1 TB');
+});
+
+test('friend room players receive separate spawn slots', () => {
+  const scene = baseScene();
+  const first = createPlayer(scene, 0);
+  const second = createPlayer(scene, 1);
+  assert.ok(Math.abs(second.position[0] - first.position[0]) >= 1.9, 'the second player should not spawn directly on top of the host');
+});
+
+test('Sky Islands Survival scene has four indexed spawn markers and cache pickups', async () => {
+  const text = await readFile(new URL('../portal-web/games/sky-islands-survival.cpworld', import.meta.url), 'utf8');
+  const scene = parseScene(text);
+  assert.equal(scene.entities.filter((entity) => /^Spawn [1-4]$/.test(entity.name)).length, 4);
+  assert.equal(scene.entities.filter((entity) => entity.name.startsWith('Treasure Cache')).length, 4);
+  assert.ok(scene.entities.some((entity) => entity.name === 'Core Island'));
+  const secondPlayer = createPlayer(scene, 1);
+  assert.ok(secondPlayer.position[0] > 15, 'second player should start on the east island');
+  assert.ok(secondPlayer.yaw < -1, 'east island spawn should face toward the middle');
+});
+
+test('Sky Islands catalog entry points to its scene and declares the game mode', async () => {
+  const catalog = JSON.parse(await readFile(new URL('../portal-web/games/catalog.json', import.meta.url), 'utf8'));
+  const game = catalog.games.find((entry) => entry.id === 'sky-islands-survival');
+  assert.ok(game);
+  assert.equal(game.mode, 'sky-islands');
+  assert.equal(game.scene, './games/sky-islands-survival.cpworld');
+});
+
+test('Render Portal Player exposes browser account registration and sign-in', async () => {
+  const html = await readFile(new URL('../portal-web/index.html', import.meta.url), 'utf8');
+  const app = await readFile(new URL('../portal-web/js/app.js', import.meta.url), 'utf8');
+  const css = await readFile(new URL('../portal-web/css/portal.css', import.meta.url), 'utf8');
+
+  assert.match(html, /id="accountModal"/);
+  assert.match(html, /id="accountForm"/);
+  assert.match(html, /id="accountUsername"/);
+  assert.match(app, /fetch\(registering \? '\/api\/accounts\/register' : '\/api\/accounts\/login'/);
+  assert.match(app, /fetch\('\/api\/accounts\/me'/);
+  assert.match(app, /fetch\('\/api\/accounts\/logout'/);
+  assert.match(app, /localStorage\.setItem\(ACCOUNT_TOKEN_KEY/);
+  assert.match(css, /\.account-card/);
+  assert.match(css, /\.account-status\.error/);
+});
+
+test('Render Portal Player keeps its touch controls and mobile account layout', async () => {
+  const html = await readFile(new URL('../portal-web/index.html', import.meta.url), 'utf8');
+  const css = await readFile(new URL('../portal-web/css/portal.css', import.meta.url), 'utf8');
+
+  assert.match(html, /id="touchControls"/);
+  assert.match(html, /id="joystickZone"/);
+  assert.match(html, /id="jumpButton"/);
+  assert.match(html, /class="mobile-nav"/);
+  assert.match(css, /@media \(max-width: 640px\)/);
+  assert.match(css, /\.account-modal/);
+  assert.match(css, /\.touch-controls \{ display:block;/);
+  assert.match(css, /env\(safe-area-inset-bottom\)/);
+});
+
+test('Portal PWA cache is versioned for the account and mobile player update', async () => {
+  const sw = await readFile(new URL('../portal-web/service-worker.js', import.meta.url), 'utf8');
+  assert.match(sw, /portal-online-play-1\.0\.9/);
+});
+
+
+test('Portal character creator exposes separate starter slots and account-backed profile saving', async () => {
+  const html = await readFile(new URL('../portal-web/index.html', import.meta.url), 'utf8');
+  const app = await readFile(new URL('../portal-web/js/app.js', import.meta.url), 'utf8');
+  const creator = await readFile(new URL('../portal-web/js/avatar-creator.js', import.meta.url), 'utf8');
+  const accounts = await readFile(new URL('../server/accounts.js', import.meta.url), 'utf8');
+  const server = await readFile(new URL('../server/server.js', import.meta.url), 'utf8');
+  const hub = await readFile(new URL('../server/room-hub.js', import.meta.url), 'utf8');
+  const renderer = await readFile(new URL('../portal-web/js/renderer.js', import.meta.url), 'utf8');
+
+  assert.match(html, /id="avatarView"/);
+  assert.match(html, /id="editCharacterButton"/);
+  for (const slot of ['face', 'hair', 'torso', 'pants', 'accessory']) {
+    assert.match(creator, new RegExp(slot));
+  }
+  assert.match(creator, /fetch\('\/api\/avatars\/me'/);
+  assert.match(creator, /method: 'PUT'/);
+  assert.match(accounts, /CREATE TABLE IF NOT EXISTS portal_avatars/);
+  assert.match(accounts, /pathname === '\/api\/avatars\/me'/);
+  assert.match(accounts, /item\.unlockedByDefault/);
+  assert.match(server, /pathname\.startsWith\('\/api\/avatars\/'\)/);
+  assert.match(app, /avatar: avatarSelections/);
+  assert.match(hub, /avatar: safeAvatar\(value\.avatar\)/);
+  assert.match(renderer, /player\.avatar/);
+});
+
+test('avatar creator and controls include compact mobile layouts', async () => {
+  const css = await readFile(new URL('../portal-web/css/portal.css', import.meta.url), 'utf8');
+  assert.match(css, /\.avatar-modal/);
+  assert.match(css, /\.avatar-builder-layout \{ grid-template-columns:1fr;/);
+  assert.match(css, /\.avatar-slot-tabs/);
+});
+
+test('Portal item options create a real visual thumbnail for every clothing and face item', async () => {
+  const creator = await readFile(new URL('../portal-web/js/avatar-creator.js', import.meta.url), 'utf8');
+  assert.match(creator, /function itemArtwork\(item\)/);
+  assert.match(creator, /createElementNS\(SVG_NS/);
+  assert.match(creator, /button\.append\(itemArtwork\(item\)\)/);
+  assert.match(creator, /Preview only/);
+  assert.match(creator, /function isSaveable\(\)/);
+  assert.match(creator, /button\.disabled = busy/);
+});
+
+test('Portal Tag is locked to first-person, while every other game can zoom from third-person into first-person', async () => {
+  const renderer = await readFile(new URL('../portal-web/js/renderer.js', import.meta.url), 'utf8');
+  const app = await readFile(new URL('../portal-web/js/app.js', import.meta.url), 'utf8');
+  const html = await readFile(new URL('../portal-web/index.html', import.meta.url), 'utf8');
+  assert.ok(renderer.includes('const forcedFirstPerson = options.firstPerson === true || this.forceFirstPerson;'));
+  assert.ok(renderer.includes('const firstPerson = forcedFirstPerson || this.cameraDistance <= FIRST_PERSON_ZOOM_DISTANCE;'));
+  assert.ok(renderer.includes('const MIN_CAMERA_DISTANCE = 0.55;'));
+  assert.ok(renderer.includes('const FIRST_PERSON_ZOOM_DISTANCE = 0.9;'));
+  assert.ok(renderer.includes('showLocalAvatar:!firstPerson'));
+  assert.ok(renderer.includes('if(firstPerson){'));
+  assert.ok(renderer.includes('if (!forcedFirstPerson) {'));
+  assert.ok(renderer.includes('if (this.forceFirstPerson) {'));
+  assert.ok(renderer.includes('setCameraMode(firstPerson)'));
+  assert.ok(app.includes("firstPerson: currentGame?.mode === 'portal-tag'"));
+  assert.ok(app.includes('zoom all the way into first-person'));
+  assert.ok(app.includes('lastPinchDistance - distance'));
+  assert.ok(html.includes('id="cameraZoomIn"'));
+  assert.ok(html.includes('id="cameraZoomOut"'));
+  assert.ok(html.includes('SWIPE RIGHT SIDE TO LOOK'));
+});
+
+
+test('avatar editor preview uses the same interactive WebGL renderer as the live game', async () => {
+  const html = await readFile(new URL('../portal-web/index.html', import.meta.url), 'utf8');
+  const creator = await readFile(new URL('../portal-web/js/avatar-creator.js', import.meta.url), 'utf8');
+  const renderer = await readFile(new URL('../portal-web/js/renderer.js', import.meta.url), 'utf8');
+  const css = await readFile(new URL('../portal-web/css/portal.css', import.meta.url), 'utf8');
+  assert.match(html, /id="avatarPreviewCanvas"/);
+  assert.match(creator, /new PortalRenderer\(previewCanvas\)/);
+  assert.match(creator, /renderAvatarPreview\(selections, previewYaw, dt\)/);
+  assert.match(creator, /pointermove/);
+  assert.match(renderer, /renderAvatarPreview\(avatar, yaw = 0, dt = 1 \/ 60\)/);
+  assert.match(css, /avatar-preview-canvas/);
+  assert.match(html, /DRAG TO ROTATE/);
+});
+
+
+test('camera look is fast and responsive on mouse and touch', async () => {
+  const app = await readFile(new URL('../portal-web/js/app.js', import.meta.url), 'utf8');
+  const runtime = await readFile(new URL('../portal-web/js/player-runtime.js', import.meta.url), 'utf8');
+  const renderer = await readFile(new URL('../portal-web/js/renderer.js', import.meta.url), 'utf8');
+  assert.ok(app.includes('input.lookX += dx * .40;'));
+  assert.ok(app.includes('input.lookY += dy * .40;'));
+  assert.ok(runtime.includes('* 0.020;'));
+  assert.ok(runtime.includes('* 0.015, -0.75, 1.15)'));
+  assert.ok(renderer.includes('Math.exp(-55*delta)'));
+  assert.ok(renderer.includes('options.smoothTime??.035'));
+});
+
+
+test('Portal Tag locks only the desktop mouse and shows a white centre crosshair until unlocked', async () => {
+  const app = await readFile(new URL('../portal-web/js/app.js', import.meta.url), 'utf8');
+  const html = await readFile(new URL('../portal-web/index.html', import.meta.url), 'utf8');
+  const css = await readFile(new URL('../portal-web/css/portal.css', import.meta.url), 'utf8');
+  assert.match(app, /currentGame\?\.mode !== 'portal-tag'/);
+  assert.match(app, /canvas\.requestPointerLock\(\)/);
+  assert.match(app, /document\.pointerLockElement === canvas/);
+  assert.match(app, /document\.addEventListener\('pointerlockchange'/);
+  assert.match(app, /document\.addEventListener\('mousemove'/);
+  assert.match(app, /event\.movementX/);
+  assert.match(app, /document\.exitPointerLock\?\.\(\)/);
+  assert.match(app, /event\.code === 'Escape'/);
+  assert.match(html, /id="cameraCrosshair"[^>]*hidden/);
+  assert.match(css, /\.camera-crosshair/);
+  assert.match(css, /\.game-stage\.camera-pointer-locked/);
+  assert.match(app, /matchMedia\('\(hover: hover\) and \(pointer: fine\)'\)/);
+});
+
+
+test('other games lock the mouse and show the centre dot at first-person zoom, releasing when zoomed back out', async () => {
+  const app = await readFile(new URL('../portal-web/js/app.js', import.meta.url), 'utf8');
+  const renderer = await readFile(new URL('../portal-web/js/renderer.js', import.meta.url), 'utf8');
+  const html = await readFile(new URL('../portal-web/index.html', import.meta.url), 'utf8');
+  const css = await readFile(new URL('../portal-web/css/portal.css', import.meta.url), 'utf8');
+  assert.match(renderer, /isZoomedFirstPerson\(\)/);
+  assert.match(app, /function isNonPortalFirstPerson\(\)/);
+  assert.match(app, /function syncZoomMouseLock\(\)/);
+  assert.match(app, /if \(isNonPortalFirstPerson\(\)\)/);
+  assert.match(app, /else if \(document\.pointerLockElement === canvas\)/);
+  assert.match(app, /zoomCamera\(event\.deltaY \* \.012\)/);
+  assert.match(app, /zoomCamera\(-1\.1\)/);
+  assert.match(app, /zoomCamera\(1\.1\)/);
+  assert.match(app, /currentGame\.mode !== 'portal-tag' && !isNonPortalFirstPerson\(\)/);
+  assert.match(app, /event\.movementX/);
+  assert.match(html, /id="cameraCrosshair"[^>]*hidden/);
+  assert.match(css, /\.camera-crosshair/);
+  assert.match(css, /\.game-stage\.camera-pointer-locked/);
+});
+
+test('camera reset restores default follow distance and first-person FOV', async () => {
+  const renderer = await readFile(new URL('../portal-web/js/renderer.js', import.meta.url), 'utf8');
+  assert.match(renderer, /resetCamera\(\)[\s\S]*?cameraAngles = null/);
+  assert.match(renderer, /fieldOfView = 76/);
+});
+
+test('Portal player avatar uses fifteen distinct blocky R15-style body parts', async () => {
+  const renderer = await readFile(new URL('../portal-web/js/renderer.js', import.meta.url), 'utf8');
+  assert.match(renderer, /R15 silhouette: head, neck, two torso sections/);
+  assert.ok(renderer.includes('headPart([0,.785,.005],[.50,.50,.50],skin'));
+  assert.match(renderer, /part\(\[0,\.305,0\],\[\.57,\.39,\.335\],shirt/);
+  assert.match(renderer, /const shoulder = \[side\*\.31,\.315,0\]/);
+  assert.match(renderer, /const hip = \[side\*\.135,-\.145,0\]/);
+  assert.match(renderer, /const segment = \(anchor,length,angle,width,depth,paint\)/);
+  assert.doesNotMatch(renderer, /function capsuleData\(\)/);
+  assert.doesNotMatch(renderer, /this\.capsule/);
+});
+
+test('Portal mobile install is configured as a home-screen app on iOS and Android', async () => {
+  const html = await readFile(new URL('../portal-web/index.html', import.meta.url), 'utf8');
+  const app = await readFile(new URL('../portal-web/js/app.js', import.meta.url), 'utf8');
+  const css = await readFile(new URL('../portal-web/css/portal.css', import.meta.url), 'utf8');
+  const manifest = JSON.parse(await readFile(new URL('../portal-web/manifest.webmanifest', import.meta.url), 'utf8'));
+  const sw = await readFile(new URL('../portal-web/service-worker.js', import.meta.url), 'utf8');
+
+  assert.match(html, /apple-mobile-web-app-capable/);
+  assert.match(html, /apple-mobile-web-app-title/);
+  assert.match(app, /beforeinstallprompt/);
+  assert.match(app, /In Safari, tap Share, then choose Add to Home Screen/);
+  assert.match(app, /appinstalled/);
+  assert.equal(manifest.display, 'standalone');
+  assert.ok(manifest.display_override.includes('standalone'));
+  assert.match(css, /\.player-toolbar \{ height:54px;/);
+  assert.match(css, /\.jump-button \{ width:68px;/);
+  assert.match(sw, /portal-online-play-1\.0\.9/);
+});
+
+test('Portal logo uses a deep navy pixel frame and a purple pixel swirl', async () => {
+  const html = await readFile(new URL('../portal-web/index.html', import.meta.url), 'utf8');
+  const icon = await readFile(new URL('../portal-web/icons/portal.svg', import.meta.url), 'utf8');
+  const manifest = JSON.parse(await readFile(new URL('../portal-web/manifest.webmanifest', import.meta.url), 'utf8'));
+  const sw = await readFile(new URL('../portal-web/service-worker.js', import.meta.url), 'utf8');
+
+  assert.ok(html.includes('<span class="brand-mark" aria-hidden="true"><img src="./icons/portal.svg" alt=""></span>'));
+  assert.ok(icon.includes('fill="#020617"'));
+  assert.ok(icon.includes('stroke="#0b1740"'));
+  assert.ok(icon.includes('fill="#05091d"'));
+  assert.ok(icon.includes('id="portalPixels"'));
+  assert.ok(icon.includes('stroke="#7c20d5"'));
+  assert.ok(icon.includes('stroke="#c04bff"'));
+  assert.ok(icon.includes('shape-rendering="crispEdges"'));
+  assert.equal(manifest.icons[0].src, './icons/portal.svg');
+  assert.ok(sw.includes('portal-online-play-1.0.9'));
+});
+
+
+test('Portal home hero uses the shared pixel Nether portal logo', async () => {
+  const html = await readFile(new URL('../portal-web/index.html', import.meta.url), 'utf8');
+  const css = await readFile(new URL('../portal-web/css/portal.css', import.meta.url), 'utf8');
+  const sw = await readFile(new URL('../portal-web/service-worker.js', import.meta.url), 'utf8');
+
+  assert.ok(html.includes('<img class="hero-portal-logo" src="./icons/portal.svg"'));
+  assert.ok(!html.includes('portal-ring'));
+  assert.ok(!html.includes('orb-one'));
+  assert.ok(css.includes('.hero-portal-logo'));
+  assert.ok(css.includes('background:rgba(95,25,180,.2)'));
+  assert.ok(!css.includes('border-color: rgba(75,211,234,.5)'));
+  assert.ok(css.includes('background:#55119c'));
+  assert.ok(sw.includes('portal-online-play-1.0.9'));
+});
+
+
+test('Portal has standalone Avatar and Friends pages and removes the About page', async () => {
+  const html = await readFile(new URL('../portal-web/index.html', import.meta.url), 'utf8');
+  const app = await readFile(new URL('../portal-web/js/app.js', import.meta.url), 'utf8');
+  const avatar = await readFile(new URL('../portal-web/js/avatar-creator.js', import.meta.url), 'utf8');
+
+  assert.ok(html.includes('id="avatarView"'));
+  assert.ok(html.includes('id="friendsView"'));
+  assert.ok(html.includes('data-view="avatar"'));
+  assert.ok(html.includes('data-view="friends"'));
+  assert.ok(!html.includes('data-view="about"'));
+  assert.ok(!html.includes('aboutSection'));
+  assert.ok(!html.includes('avatarModal'));
+  assert.ok(app.includes('function openAvatarPage()'));
+  assert.ok(app.includes('function loadSocialData()'));
+  assert.ok(app.includes('/api/social/requests'));
+  assert.ok(avatar.includes("const modal = $('#avatarView')"));
+});
+
+test('Portal public server browser and Roblox-style in-game menu expose their actions', async () => {
+  const html = await readFile(new URL('../portal-web/index.html', import.meta.url), 'utf8');
+  const app = await readFile(new URL('../portal-web/js/app.js', import.meta.url), 'utf8');
+  const multiplayer = await readFile(new URL('../portal-web/js/multiplayer.js', import.meta.url), 'utf8');
+  const hub = await readFile(new URL('../server/room-hub.js', import.meta.url), 'utf8');
+  const server = await readFile(new URL('../server/server.js', import.meta.url), 'utf8');
+  const css = await readFile(new URL('../portal-web/css/portal.css', import.meta.url), 'utf8');
+  const sw = await readFile(new URL('../portal-web/service-worker.js', import.meta.url), 'utf8');
+
+  for (const id of ['serversView','serverList','createPublicServerButton','gameMenuButton','gameMenuOverlay','gamePlayerList','gameChatForm','resetCharacterButton','leaveExperienceButton']) {
+    assert.ok(html.includes('id="' + id + '"'), 'missing ' + id);
+  }
+  assert.ok(app.includes('openServersForGame'));
+  assert.ok(app.includes('function renderGamePlayerList()'));
+  assert.ok(app.includes('function sendGameChatMessage(event)'));
+  assert.ok(app.includes('wireSocial();'));
+  assert.ok(multiplayer.includes('createPublicRoom(name, gameId)'));
+  assert.ok(multiplayer.includes('sendChat(text)'));
+  assert.ok(hub.includes('listPublicRooms(gameId'));
+  assert.ok(hub.includes('sendChat(socket, rawText)'));
+  assert.ok(server.includes("pathname === '/api/servers'"));
+  assert.ok(css.includes('.game-menu-overlay'));
+  assert.ok(css.includes('.social-columns'));
+  assert.ok(sw.includes('portal-online-play-1.0.9'));
+});
+
+test('Portal account service creates persistent friend request and friendship tables', async () => {
+  const accounts = await readFile(new URL('../server/accounts.js', import.meta.url), 'utf8');
+  assert.ok(accounts.includes('CREATE TABLE IF NOT EXISTS portal_friend_requests'));
+  assert.ok(accounts.includes('CREATE TABLE IF NOT EXISTS portal_friends'));
+  assert.ok(accounts.includes("pathname === '/api/social/friends'"));
+  assert.ok(accounts.includes('portal_friend_requests'));
+  assert.ok(accounts.includes('portal_friends'));
+});
+
+
+test('In-game toolbar uses one menu button instead of the old back, Friends and duplicate reset buttons', async () => {
+  const html = await readFile(new URL('../portal-web/index.html', import.meta.url), 'utf8');
+  const app = await readFile(new URL('../portal-web/js/app.js', import.meta.url), 'utf8');
+  const css = await readFile(new URL('../portal-web/css/portal.css', import.meta.url), 'utf8');
+
+  assert.equal((html.match(/id="gameMenuButton"/g) || []).length, 1);
+  assert.match(html, /id="gameMenuButton"[^>]*>☰/);
+  assert.doesNotMatch(html, /id="backButton"|id="friendsButton"|id="resetButton"/);
+  assert.ok(html.includes('id="invitePlayersButton"'));
+  assert.ok(html.includes('id="resetCharacterButton"'));
+  assert.ok(html.includes('id="leaveExperienceButton"'));
+  assert.ok(app.includes("$('#invitePlayersButton').addEventListener('click'"));
+  assert.ok(app.includes("$('#gameMenuButton').addEventListener('click'"));
+  assert.ok(!app.includes("$('#backButton')"));
+  assert.ok(!app.includes("$('#friendsButton')"));
+  assert.ok(!app.includes("$('#resetButton')"));
+  assert.ok(css.includes('.game-menu-button'));
+  assert.ok(css.includes('.game-menu-invite'));
+});
+
+
+test('Portal in-game Chat is a separate toolbar action and opens its own mobile-friendly panel', async () => {
+  const html = await readFile(new URL('../portal-web/index.html', import.meta.url), 'utf8');
+  const app = await readFile(new URL('../portal-web/js/app.js', import.meta.url), 'utf8');
+  const css = await readFile(new URL('../portal-web/css/portal.css', import.meta.url), 'utf8');
+  const sw = await readFile(new URL('../portal-web/service-worker.js', import.meta.url), 'utf8');
+
+  const toolbar = html.slice(html.indexOf('<div class="player-toolbar">'), html.indexOf('<section class="game-stage"'));
+  assert.ok(toolbar.indexOf('id="gameMenuButton"') < toolbar.indexOf('id="gameChatButton"'));
+  assert.ok(toolbar.indexOf('id="gameChatButton"') < toolbar.indexOf('id="playingGameTitle"'));
+  assert.match(html, /id="gameChatOverlay"/);
+  assert.match(html, /id="gameChatPanel"/);
+  assert.doesNotMatch(html, /data-game-menu-tab|id="gameChatPanel"[^>]*hidden/);
+  assert.ok(html.indexOf('id="gameChatOverlay"') > html.indexOf('id="gameMenuOverlay"'));
+  assert.ok(app.includes("$('#gameChatButton').addEventListener('click', openGameChat)"));
+  assert.ok(app.includes("$('#closeGameChatButton').addEventListener('click', closeGameChat)"));
+  assert.ok(app.includes("$('#gameChatOverlay').addEventListener('click'"));
+  assert.ok(app.includes("function openGameChat()"));
+  assert.ok(app.includes("function closeGameChat()"));
+  assert.ok(app.includes("if (!$('#gameChatOverlay').hidden) closeGameChat()"));
+  assert.ok(css.includes('.player-toolbar-nav'));
+  assert.ok(css.includes('.game-chat-card'));
+  assert.ok(css.includes('height:48px;min-width:0;font-size:16px'));
+  assert.ok(css.includes('env(safe-area-inset-bottom)'));
+  assert.match(sw, /portal-online-play-1\.0\.9/);
+});
+
+
+test('Portal Play uses public matchmaking and signed-in Portal usernames for multiplayer identity', async () => {
+  const app = await readFile(new URL('../portal-web/js/app.js', import.meta.url), 'utf8');
+  const multiplayer = await readFile(new URL('../portal-web/js/multiplayer.js', import.meta.url), 'utf8');
+  const hub = await readFile(new URL('../server/room-hub.js', import.meta.url), 'utf8');
+  const server = await readFile(new URL('../server/server.js', import.meta.url), 'utf8');
+  const accounts = await readFile(new URL('../server/accounts.js', import.meta.url), 'utf8');
+
+  assert.match(app, /play\.addEventListener\('click', \(\) => playGame\(game\)\)/);
+  assert.match(app, /function getPlayerDisplayName\(\)[\s\S]*?portalAccount\?\.username/);
+  assert.match(app, /getAuthToken: \(\) => portalAccountToken/);
+  assert.match(app, /quickJoinPublicRoom\(getPlayerDisplayName\(\), game\.id\)/);
+  assert.match(multiplayer, /type: 'quick_join_public'/);
+  assert.match(multiplayer, /accountToken: this\.#readAuthToken\(\)/);
+  assert.match(hub, /quickJoinPublicRoom\(socket, rawName, rawGameId, portalAccount = null\)/);
+  assert.match(server, /case 'quick_join_public': hub\.quickJoinPublicRoom\(peer, playerName, message\.gameId, peer\.portalAccount\)/);
+  assert.match(server, /authenticateMultiplayerToken\(accountToken\)/);
+  assert.match(accounts, /export async function authenticateMultiplayerToken\(token\)/);
+});
+
+
+test('Portal multiplayer prevents guests from claiming a registered account username', async () => {
+  const accounts = await readFile(new URL('../server/accounts.js', import.meta.url), 'utf8');
+  const server = await readFile(new URL('../server/server.js', import.meta.url), 'utf8');
+
+  assert.match(accounts, /export async function isRegisteredPortalUsername\(value\)/);
+  assert.match(accounts, /username_normalized=\$1 LIMIT 1/);
+  assert.match(server, /isRegisteredPortalUsername\(playerName\)/);
+  assert.match(server, /That name belongs to a Portal account/);
+});
+
+
+test('Portal admin controls work on touchscreens and the mobile navigation fits narrow screens', async () => {
+  const html = await readFile(new URL('../portal-web/index.html', import.meta.url), 'utf8');
+  const app = await readFile(new URL('../portal-web/js/app.js', import.meta.url), 'utf8');
+  const css = await readFile(new URL('../portal-web/css/portal.css', import.meta.url), 'utf8');
+  const sw = await readFile(new URL('../portal-web/service-worker.js', import.meta.url), 'utf8');
+
+  assert.match(html, /id="adminFlyTouchControls"/);
+  assert.match(html, /id="adminFlyUpButton"/);
+  assert.match(html, /id="adminFlyDownButton"/);
+  assert.match(app, /pointerdown/);
+  assert.match(app, /adminFlyUpPressed/);
+  assert.match(app, /adminFlyDownPressed/);
+  assert.match(app, /adminFlyTouchControls/);
+  assert.match(css, /\.admin-fly-touch-controls\[hidden\]/);
+  assert.match(css, /grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
+  assert.match(css, /\.mobile-nav-item \{ flex:1 1 0; min-width:0/);
+  assert.match(sw, /portal-online-play-1\.0\.9/);
+});
+
+
+test('Portal renderer builds a detailed R15 avatar with distinct face, hair, outfit and accessory styles', async () => {
+  const renderer = await readFile(new URL('../portal-web/js/renderer.js', import.meta.url), 'utf8');
+  const hub = await readFile(new URL('../server/room-hub.js', import.meta.url), 'utf8');
+  for (const piece of ['Neck','Head','Upper torso','Lower torso','Block palm','R15 legs']) {
+    assert.ok(renderer.includes(piece), 'missing R15 model component: ' + piece);
+  }
+  for (const style of ['hair-spiky','hair-curly','face-cool','face-sleepy','torso-hoodie','torso-bomber','pants-cargo','pants-track','accessory-headphones','accessory-halo']) {
+    assert.ok(renderer.includes(style), 'missing avatar style: ' + style);
+  }
+  assert.match(hub, /'face-cool'.*'face-sleepy'/);
+  assert.match(hub, /'hair-spiky'.*'hair-curly'/);
+  assert.match(hub, /'torso-hoodie'.*'torso-bomber'/);
+  assert.match(hub, /'pants-cargo'.*'pants-track'/);
+  assert.match(hub, /'accessory-cap'.*'accessory-headphones'.*'accessory-halo'/);
+});
+
+
+test('Portal avatars smoothly transition between idle, walking, jumping, flying and landing poses', async () => {
+  const renderer = await readFile(new URL('../portal-web/js/renderer.js', import.meta.url), 'utf8');
+  const css = await readFile(new URL('../portal-web/css/portal.css', import.meta.url), 'utf8');
+  const sw = await readFile(new URL('../portal-web/service-worker.js', import.meta.url), 'utf8');
+
+  assert.match(renderer, /avatarMotionFor\(key, player, dt\)/);
+  assert.match(renderer, /walkTarget/);
+  assert.match(renderer, /motion\.walk \+=/);
+  assert.match(renderer, /motion\.air \+=/);
+  assert.match(renderer, /motion\.landing/);
+  assert.match(renderer, /raisedAngle/);
+  assert.match(renderer, /kneeBend/);
+  assert.match(renderer, /this\.avatarMotion\?\.clear\(\)/);
+  assert.match(css, /portalAvatarPreviewIdle/);
+  assert.match(css, /portalAvatarLeftArm/);
+  assert.match(css, /prefers-reduced-motion/);
+  assert.match(sw, /portal-online-play-1\.0\.9/);
+});
+
+
+test('Portal avatar uses a smooth spherical R15-style head and curved face details', async () => {
+  const renderer = await readFile(new URL('../portal-web/js/renderer.js', import.meta.url), 'utf8');
+  const css = await readFile(new URL('../portal-web/css/portal.css', import.meta.url), 'utf8');
+  const sw = await readFile(new URL('../portal-web/service-worker.js', import.meta.url), 'utf8');
+
+  assert.ok(renderer.includes('function roundedCubeData(radius = 0.075, subdivisions = 5)'));
+  assert.ok(renderer.includes('function sphereData('));
+  assert.ok(renderer.includes('function hairCapData('));
+  assert.ok(renderer.includes('function hairSpikeData('));
+  assert.ok(renderer.includes('avatarPart=createMesh(gl,roundedCubeData(.075,9))'));
+  assert.ok(renderer.includes('drawPart(this.avatarSphere,offset,size,paint,rotationX,rotationZ)'));
+  assert.ok(renderer.includes('avatarHairCap=createMesh(gl,hairCapData())'));
+  assert.ok(renderer.includes('avatarHairSpike=createMesh(gl,hairSpikeData())'));
+  assert.ok(renderer.includes('avatarHairLock=createMesh(gl,hairLockData())'));
+  assert.ok(renderer.includes('headPart([0,.785,.005],[.50,.50,.50],skin'));
+  assert.ok(renderer.includes('Face details follow the spherical surface'));
+  assert.ok(renderer.includes('Hairline follows the forehead and temples; broad swept locks create a proper fringe'));
+  assert.ok(css.includes('The avatar editor uses the real in-game renderer'));
+  assert.ok(sw.includes('portal-online-play-1.0.9'));
+});
+
+
+test('avatar head is spherical while hair styles use fitted strands around a shared scalp', async () => {
+  const renderer = await readFile(new URL('../portal-web/js/renderer.js', import.meta.url), 'utf8');
+  assert.ok(renderer.includes('drawPart(this.avatarSphere,offset,size,paint,rotationX,rotationZ)'));
+  assert.ok(renderer.includes('headPart([0,.785,.005],[.50,.50,.50],skin'));
+  assert.ok(renderer.includes('hairCap([0,1.015,-.012],[.515,.30,.49],hair)'));
+  assert.ok(renderer.includes('const hairSphere = (offset,size,rotationZ=0)'));
+  assert.ok(renderer.includes('spherePart(offset,size,hair,headTilt,rotationZ)'));
+  assert.ok(renderer.includes('hairLock([-.085,.935,.235],[.35,.235,.14],-.15)'));
+  assert.ok(renderer.includes('function hairLockData(radialSegments = 12)'));
+  assert.ok(renderer.includes('hairSpike([-.035,1.17,-.02]'));
+  assert.ok(renderer.includes('hairSphere([0,1.095,.285],[.245,.12,.14])'));
+  assert.match(renderer, /Short textured bangs: wide overlapping locks, not bead-like side pieces/);
+  assert.match(renderer, /Hairline follows the forehead and temples; broad swept locks create a proper fringe/);
+  assert.match(renderer, /Five tiny rounded marks form a restrained U-shaped smile/);
+  assert.ok(renderer.includes('renderAvatarPreview(avatar, yaw = 0, dt = 1 / 60)'));
+});
+
+test('Portal halo accessory is a single circular 3D ring with no crossbars', async () => {
+  const renderer = await readFile(new URL('../portal-web/js/renderer.js', import.meta.url), 'utf8');
+  assert.match(renderer, /function haloRingData\(ringSegments = 40, tubeSegments = 12\)/);
+  assert.match(renderer, /this\.avatarHaloRing=createMesh\(gl,haloRingData\(\)\)/);
+  assert.match(renderer, /accessoryStyle === 'halo'[\s\S]*?this\.avatarHaloRing/);
+  assert.ok(renderer.includes('[.68,.45,.60]'));
+  assert.ok(renderer.includes('[0,1.375,0]'));
+  assert.doesNotMatch(renderer, /part\(\[0,1\.11,0\],\[\.45,\.022,\.04\]/);
+});
+
+test('Portal head is a true round sphere and facial details follow its curved surface', async () => {
+  const renderer = await readFile(new URL('../portal-web/js/renderer.js', import.meta.url), 'utf8');
+  assert.ok(renderer.includes('drawPart(this.avatarSphere,offset,size,paint,rotationX,rotationZ)'));
+  assert.ok(renderer.includes('headPart([0,.785,.005],[.50,.50,.50],skin,headTilt)'));
+  assert.ok(renderer.includes('const faceZ = (x, y, lift = .004) => {'));
+  assert.ok(renderer.includes('const headRadius = .25;'));
+  assert.ok(renderer.includes('spherePart([point[0],point[1],faceZ(point[0],point[1],.004)]'));
+
+  assert.doesNotMatch(renderer, /this\.avatarHead/);
+});
+
+
+test('Portal short fringe strands overlap the scalp instead of floating in front of the face', async () => {
+  const renderer = await readFile(new URL('../portal-web/js/renderer.js', import.meta.url), 'utf8');
+  assert.ok(renderer.includes('hairLock([-.085,.935,.235],[.35,.235,.14],-.15)'));
+  assert.ok(renderer.includes('hairLock([.105,.925,.240],[.29,.215,.14],.16)'));
+  assert.ok(renderer.includes('hairLock([.015,.965,.232],[.20,.16,.13],.02)'));
+});
+
+ 
+test('Portal browser scripts contain no stale eyeZ references', async () => {
+  const scriptPaths = [
+    '../portal-web/js/app.js',
+    '../portal-web/js/renderer.js',
+    '../portal-web/js/player-runtime.js',
+    '../portal-web/js/multiplayer.js',
+    '../portal-web/js/avatar-creator.js',
+    '../portal-web/js/avatar-item-workshop.js'
+  ];
+  for (const scriptPath of scriptPaths) {
+    const source = await readFile(new URL(scriptPath, import.meta.url), 'utf8');
+    assert.doesNotMatch(source, /\\beyeZ\\b/, `stale eyeZ reference in ${scriptPath}`);
+  }
+});
+
+
+test('Portal desktop Studio nav is not shown in touch navigation', async () => {
+  const html = await readFile(new URL('../portal-web/index.html', import.meta.url), 'utf8');
+  const css = await readFile(new URL('../portal-web/css/portal.css', import.meta.url), 'utf8');
+  const mobileNav = html.slice(html.indexOf('<nav class="mobile-nav"'));
+  assert.match(html, /id="studioNavButton" data-view="studio"/);
+  assert.doesNotMatch(mobileNav, /data-view="studio"/);
+  assert.match(css, /#studioNavButton\s*\{\s*display:none!important;/);
+  assert.match(css, /pointer:coarse/);
+});
+
+
+test('approved community games appear for everyone and load their saved Portal scene', async () => {
+  const app = await readFile(new URL('../portal-web/js/app.js', import.meta.url), 'utf8');
+  const server = await readFile(new URL('../server/accounts.js', import.meta.url), 'utf8');
+  const dispatcher = await readFile(new URL('../server/server.js', import.meta.url), 'utf8');
+  assert.match(app, /fetch\('\/api\/games', \{ cache: 'no-store' \}\)/);
+  assert.match(app, /game\.published === true/);
+  assert.match(app, /window\.setInterval\(\(\) => \{\s*if \(activeView === 'discover' && playerView\.hidden\) void refreshPublishedCatalog\(\);\s*\}, 30_000\)/);
+  assert.match(app, /serializeStudioScene\(payload\.project/);
+  assert.match(server, /WHERE r\.status='approved'/);
+  assert.match(server, /published_' \+ row\.id\.replace/);
+  assert.match(server, /WHERE id=\$1 AND status='approved'/);
+  assert.match(server, /Approved and published!/);
+  assert.match(dispatcher, /pathname === '\/api\/games' \|\| pathname\.startsWith\('\/api\/games\/'\)/);
+});
+
+test('Play joins public matchmaking and manual Servers only offers selection or server creation', async () => {
+  const app = await readFile(new URL('../portal-web/js/app.js', import.meta.url), 'utf8');
+  const html = await readFile(new URL('../portal-web/index.html', import.meta.url), 'utf8');
+  assert.match(app, /play\.addEventListener\('click', \(\) => playGame\(game\)\)/);
+  assert.match(app, /multiplayerClient\.quickJoinPublicRoom\(getPlayerDisplayName\(\), game\.id\)/);
+  assert.match(app, /function joinPublicServer\(roomCode\)/);
+  assert.doesNotMatch(html, /id="quickJoinServerButton"/);
+  assert.doesNotMatch(app, /quickJoinServerButton/);
+});
+
+test('Studio sends its edited world directly to the publishing review queue', async () => {
+  const html = await readFile(new URL('../portal-web/index.html', import.meta.url), 'utf8');
+  const app = await readFile(new URL('../portal-web/js/app.js', import.meta.url), 'utf8');
+  const studio = await readFile(new URL('../portal-web/js/studio.js', import.meta.url), 'utf8');
+  assert.match(html, /id="studioProjectDescription"/);
+  assert.match(html, /id="studioPublishRequestButton"/);
+  assert.match(app, /onRequestPublish: async \(scene, title, description\)/);
+  assert.match(app, /creatorApi\('\/api\/creator\/publish-requests'/);
+  assert.match(studio, /onRequestPublish\(sceneCopy, safeName\(nameField\.value\), descriptionField\.value\.trim\(\)\)/);
+});
+
+
+test('Portal Tag blue and orange portal placement controls remain visible and tappable on mobile', async () => {
+  const html = await readFile(new URL('../portal-web/index.html', import.meta.url), 'utf8');
+  const app = await readFile(new URL('../portal-web/js/app.js', import.meta.url), 'utf8');
+  const css = await readFile(new URL('../portal-web/css/portal.css', import.meta.url), 'utf8');
+  const sw = await readFile(new URL('../portal-web/service-worker.js', import.meta.url), 'utf8');
+
+  assert.match(html, /id="placeBluePortalButton"[^>]*>BLUE PORTAL/);
+  assert.match(html, /id="placeOrangePortalButton"[^>]*>ORANGE PORTAL/);
+  assert.match(app, /placeBluePortalButton'\)\.hidden = false/);
+  assert.match(app, /placeOrangePortalButton'\)\.hidden = false/);
+  assert.match(app, /placeTagPortal\('blue'\)/);
+  assert.match(app, /placeTagPortal\('orange'\)/);
+  assert.match(app, /tap BLUE PORTAL or ORANGE PORTAL/);
+  assert.match(css, /\.sky-mode-hud:has\(#placeBluePortalButton:not\(\[hidden\]\)\) \.sky-actions/);
+  assert.match(css, /#placeBluePortalButton,#placeOrangePortalButton \{\s*min-height:48px/);
+  assert.doesNotMatch(css, /\.sky-mode-hud:has\(#openCacheButton\[hidden\]\) \.sky-actions \{ display:none/);
+  assert.match(sw, /portal-online-play-1\.0\.9/);
+});
