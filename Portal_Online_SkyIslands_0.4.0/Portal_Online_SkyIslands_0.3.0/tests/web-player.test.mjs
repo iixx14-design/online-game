@@ -670,8 +670,11 @@ test('Portal avatars use smoother anatomy, layered facial features and realistic
   assert.match(renderer, /A soft nose bridge and tip/);
   assert.match(renderer, /Ears are part of the head silhouette/);
   assert.match(renderer, /Raised toe panel, tongue and a small lace bar/);
+  assert.match(sw, /portal-online-play-1\.1\.6/);
   assert.match(sw, /portal-online-play-1\.1\.5/);
   assert.match(sw, /portal-online-play-1\.1\.4/);
+  assert.match(renderer, /const eyeOpen = Math.max\(\.12,1 - blinkAmount \* \.94\)/);
+  assert.match(renderer, /const breathing = Math.sin\(motion.time \* 2\.15\)/);
 });
 
 test('Portal short fringe strands overlap the scalp instead of floating in front of the face', async () => {
