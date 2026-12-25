@@ -890,7 +890,7 @@ export class PortalRenderer {
     // R15 silhouette: head, neck, two torso sections, upper/lower arms, hands and legs.
     // Proportions follow the familiar Roblox R15 block rig: smaller square head,
     // broad upper/lower torso, separated upper/lower arms and legs, and feet.
-    spherePart([0,.535,0],[.15,.17,.145],skin,0,0,'skin');     // Soft neck transition
+    spherePart([0,.535,0],[.15,.17,.145],skin,0,0,'skin');     // Neck: soft rounded transition
     headPart([0,.785,.005],[.50,.50,.50],skin,headTilt);       // Head: high-resolution shared UV sphere
     // Ears are part of the head silhouette, not floating accessories.
     for (const side of [-1,1]) {
