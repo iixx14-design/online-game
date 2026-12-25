@@ -60,3 +60,36 @@ test('every character slot has multiple free starter choices', () => {
     assert.ok(freeItems.length >= 2, 'expected at least two free starter choices for ' + category);
   }
 });
+
+
+const accountServer = await readFile(new URL('../server/accounts.js', import.meta.url), 'utf8');
+const workshop = await readFile(new URL('../portal-web/js/avatar-item-workshop.js', import.meta.url), 'utf8');
+const avatarRenderer = await readFile(new URL('../portal-web/js/renderer.js', import.meta.url), 'utf8');
+const avatarShop = await readFile(new URL('../portal-web/js/avatar-creator.js', import.meta.url), 'utf8');
+const creatorPage = await readFile(new URL('../portal-web/index.html', import.meta.url), 'utf8');
+
+test('creator avatar items have private drafts, moderated publishing and reserved review fees', () => {
+  assert.match(accountServer,/CREATE TABLE IF NOT EXISTS portal_avatar_item_submissions/);
+  assert.match(accountServer,/\/api\/creator\/avatar-items/);
+  assert.match(accountServer,/\/api\/creator\/moderation\/avatar-items/);
+  assert.match(accountServer,/fee_state === 'reserved'/);
+  assert.match(accountServer,/avatar_item_refund/);
+  assert.match(accountServer,/status='approved'/);
+});
+
+test('approved community avatar items appear in the shop and can be bought for their creator', () => {
+  assert.match(accountServer,/\/api\/avatars\/catalog/);
+  assert.match(accountServer,/account_id AS "creatorAccountId"/);
+  assert.match(accountServer,/const \{ developerAmount, platformAmount \} = calculateByteSplit\(item\.priceBytes\)/);
+  assert.match(avatarShop,/fetch\('\/api\/avatars\/catalog'/);
+});
+
+test('community item IDs carry safe styles and colours into the live R15 renderer', () => {
+  assert.match(workshop,/const STYLES = Object\.freeze/);
+  assert.match(workshop,/renderAvatarPreview/);
+  assert.match(avatarRenderer,/ugc_\(face\|hair\|torso\|pants\|accessory\)/);
+  assert.match(avatarRenderer,/const customParts =/);
+  assert.match(creatorPage,/id="avatarItemPreviewCanvas"/);
+  assert.match(creatorPage,/id="myAvatarItems"/);
+  assert.match(creatorPage,/id="avatarItemModerationQueue"/);
+});

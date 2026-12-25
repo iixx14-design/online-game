@@ -733,6 +733,22 @@ export class PortalRenderer {
     const torsoId = avatar.torso || 'torso-portal-tee';
     const pantsId = avatar.pants || 'pants-classic';
     const accessory = avatar.accessory || 'accessory-none';
+    const decodeCustomItem = id => {
+      const match = typeof id === 'string'
+        ? id.match(/^ugc_(face|hair|torso|pants|accessory)_([a-z]+)_([0-9a-f]{6})_([0-9a-f]{6})_[0-9a-f]{8}$/i)
+        : null;
+      return match ? { category:match[1].toLowerCase(),style:match[2].toLowerCase(),color:'#'+match[3],secondaryColor:'#'+match[4] } : null;
+    };
+    const customParts = {
+      face:decodeCustomItem(faceId), hair:decodeCustomItem(hairId),
+      torso:decodeCustomItem(torsoId), pants:decodeCustomItem(pantsId),
+      accessory:decodeCustomItem(accessory)
+    };
+    const faceStyle = customParts.face?.style || ({'face-classic':'smile','face-wink':'wink','face-cool':'cool','face-sleepy':'sleepy'}[faceId] || 'smile');
+    const hairStyle = customParts.hair?.style || ({'hair-short':'short','hair-swept':'swept','hair-swept-starter':'swept','hair-spiky':'spiky','hair-curly':'curly'}[hairId] || 'short');
+    const torsoStyle = customParts.torso?.style || ({'torso-portal-tee':'tee','torso-sky-tee':'tee','torso-hoodie':'hoodie','torso-bomber':'bomber'}[torsoId] || 'tee');
+    const pantsStyle = customParts.pants?.style || ({'pants-classic':'classic','pants-olive-starter':'classic','pants-cargo':'cargo','pants-track':'track'}[pantsId] || 'classic');
+    const accessoryStyle = customParts.accessory?.style || ({'accessory-cap':'cap','accessory-headphones':'headphones','accessory-halo':'halo','accessory-headband':'headband'}[accessory] || 'none');
     const color = (hex, fallback = [.5,.5,.5,1]) => {
       if (!/^#[0-9a-f]{6}$/i.test(String(hex || ''))) return fallback;
       return [1,3,5].map(offset => parseInt(hex.slice(offset,offset+2),16) / 255).concat(1);
@@ -754,15 +770,17 @@ export class PortalRenderer {
       'torso-bomber':'#72F4FF','torso-sky-tee':'#B1F4F4',
       'pants-cargo':'#8D9A73','pants-track':'#B9AAFF'
     };
-    const skin = color(faceId === 'face-sleepy' ? '#E5B58E' : '#D9A780');
-    const hair = color(hairColors[hairId] || '#30263B');
-    const shirt = color(shirtColors[torsoId] || '#735BEE');
-    const pants = color(pantColors[pantsId] || '#29344D');
-    const accent = color(accentColors[torsoId] || accentColors[pantsId] || '#5ADCEB');
+    const skin = color(customParts.face?.color || (faceStyle === 'sleepy' ? '#E5B58E' : '#D9A780'));
+    const hair = color(customParts.hair?.color || hairColors[hairId] || '#30263B');
+    const shirt = color(customParts.torso?.color || shirtColors[torsoId] || '#735BEE');
+    const pants = color(customParts.pants?.color || pantColors[pantsId] || '#29344D');
+    const accent = color(customParts.torso?.secondaryColor || customParts.pants?.secondaryColor || accentColors[torsoId] || accentColors[pantsId] || '#5ADCEB');
+    const accessoryPaint = color(customParts.accessory?.color || '#5ADCEB');
+    const accessoryAccent = color(customParts.accessory?.secondaryColor || '#25213A');
     const skinShadow = [.65,.40,.29,1];
     const dark = [.055,.065,.09,1];
     const white = [.98,.98,1,1];
-    const longSleeves = torsoId === 'torso-hoodie' || torsoId === 'torso-bomber';
+    const longSleeves = torsoStyle === 'hoodie' || torsoStyle === 'bomber';
 
     const rotate = (x,z) => [
       x * Math.cos(yaw) + z * Math.sin(yaw),
@@ -854,12 +872,12 @@ export class PortalRenderer {
     }
 
     // The clothing is deliberately clean: broad fabric panels first, small accents second.
-    if (torsoId === 'torso-hoodie') {
+    if (torsoStyle === 'hoodie') {
       part([0,.12,.171],[.28,.085,.025],accent);
       part([-.045,.315,.174],[.018,.14,.018],accent);
       part([.045,.315,.174],[.018,.14,.018],accent);
       part([0,.43,.17],[.24,.055,.025],shirt);
-    } else if (torsoId === 'torso-bomber') {
+    } else if (torsoStyle === 'bomber') {
       part([0,.305,.178],[.018,.32,.022],accent);
       part([-.20,.39,.16],[.055,.065,.025],accent);
       part([.20,.39,.16],[.055,.065,.025],accent);
@@ -869,12 +887,12 @@ export class PortalRenderer {
       part([-.19,.34,.173],[.055,.065,.018],accent);
       part([-.19,.34,.185],[.02,.04,.01],dark);
     }
-    if (pantsId === 'pants-cargo') {
+    if (pantsStyle === 'cargo') {
       part([-.155,-.34,.126],[.09,.12,.022],accent);
       part([.155,-.34,.126],[.09,.12,.022],accent);
       part([-.155,-.34,.14],[.065,.02,.012],dark);
       part([.155,-.34,.14],[.065,.02,.012],dark);
-    } else if (pantsId === 'pants-track') {
+    } else if (pantsStyle === 'track') {
       part([-.18,-.34,.13],[.022,.35,.018],accent);
       part([.18,-.34,.13],[.022,.35,.018],accent);
     }
@@ -886,18 +904,18 @@ export class PortalRenderer {
       spike(offset,size,hair,headTilt+rotationX,rotationZ);
     hairCap([0,1.015,-.012],[.515,.30,.49],hair);
 
-    if (hairId === 'hair-swept' || hairId === 'hair-swept-starter') {
+    if (hairStyle === 'swept') {
       // A single thick diagonal fringe, with a second lock layered over its tip.
       hairLock([-.035,.925,.285],[.43,.245,.12],-.20);
       hairLock([.105,.895,.300],[.24,.19,.105],.22);
       hairSphere([-.205,.925,.025],[.085,.17,.12],-.12);
-    } else if (hairId === 'hair-spiky') {
+    } else if (hairStyle === 'spiky') {
       hairSphere([0,.985,.282],[.33,.10,.12]);
       hairSpike([-.145,1.145,-.025],[.13,.235,.13],-.08,-.28);
       hairSpike([-.035,1.17,-.02],[.13,.27,.13],-.05,-.08);
       hairSpike([.075,1.16,-.02],[.13,.25,.13],.03,.10);
       hairSpike([.17,1.13,-.025],[.12,.205,.12],.08,.26);
-    } else if (hairId === 'hair-curly') {
+    } else if (hairStyle === 'curly') {
       // Curls cluster on the crown and wrap forward as one continuous hairstyle.
       for (const curl of [
         [-.205,1.12,-.02],[-.145,1.17,-.015],[-.055,1.185,-.02],
@@ -921,14 +939,14 @@ export class PortalRenderer {
       return .005 + surface + lift;
     };
     const eyeY = .805;
-    if (faceId === 'face-cool') {
+    if (faceStyle === 'cool') {
       part([-.105,.805,faceZ(-.105,.805,.012)],[.15,.064,.024],dark);
       part([.105,.805,faceZ(.105,.805,.012)],[.15,.064,.024],dark);
       part([0,.805,faceZ(0,.805,.02)],[.035,.015,.012],accent);
-    } else if (faceId === 'face-sleepy') {
+    } else if (faceStyle === 'sleepy') {
       part([-.105,.805,faceZ(-.105,.805,.008)],[.074,.014,.02],dark);
       part([.105,.805,faceZ(.105,.805,.008)],[.074,.014,.02],dark);
-    } else if (faceId === 'face-wink') {
+    } else if (faceStyle === 'wink') {
       spherePart([-.105,eyeY,faceZ(-.105,eyeY,.004)],[.042,.055,.018],dark);
       part([.105,eyeY,faceZ(.105,eyeY,.008)],[.075,.012,.02],dark);
     } else {
@@ -943,27 +961,27 @@ export class PortalRenderer {
     }
 
     // Accessories are mounted above the fitted hair rather than through the skull.
-    if (accessory === 'accessory-headband') {
-      part([0,1.075,-.01],[.535,.035,.49],accent,headTilt);
-      part([0,1.075,.235],[.535,.035,.018],accent,headTilt);
-    } else if (accessory === 'accessory-cap') {
-      hairCap([0,1.055,-.012],[.575,.34,.545],accent);
-      part([0,1.005,.265],[.49,.035,.20],dark,headTilt);
-      part([0,.990,.275],[.28,.014,.06],accent,headTilt);
-    } else if (accessory === 'accessory-headphones') {
+    if (accessoryStyle === 'headband') {
+      part([0,1.075,-.01],[.535,.035,.49],accessoryPaint,headTilt);
+      part([0,1.075,.235],[.535,.035,.018],accessoryAccent,headTilt);
+    } else if (accessoryStyle === 'cap') {
+      hairCap([0,1.055,-.012],[.575,.34,.545],accessoryPaint);
+      part([0,1.005,.265],[.49,.035,.20],accessoryAccent,headTilt);
+      part([0,.990,.275],[.28,.014,.06],accessoryPaint,headTilt);
+    } else if (accessoryStyle === 'headphones') {
       part([-.255,.78,0],[.062,.22,.23],dark);
       part([.255,.78,0],[.062,.22,.23],dark);
-      spherePart([-.265,.78,.014],[.072,.14,.17],accent);
-      spherePart([.265,.78,.014],[.072,.14,.17],accent);
-      part([0,1.025,-.012],[.39,.035,.15],dark);
-    } else if (accessory === 'accessory-halo') {
+      spherePart([-.265,.78,.014],[.072,.14,.17],accessoryPaint);
+      spherePart([.265,.78,.014],[.072,.14,.17],accessoryPaint);
+      part([0,1.025,-.012],[.39,.035,.15],accessoryAccent);
+    } else if (accessoryStyle === 'halo') {
       // One continuous horizontal ring floating above every hairstyle.
       // No crossbars, spokes, or angular extensions.
       drawPart(
         this.avatarHaloRing || this.avatarSphere || this.avatarPart || this.cube,
         [0,1.375,0],
         [.68,.45,.60],
-        accent
+        accessoryPaint
       );
     }
 

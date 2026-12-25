@@ -97,7 +97,7 @@
       <div>
         <p class="eyebrow">PORTAL CREATOR HUB</p>
         <h1>Creator dashboard</h1>
-        <p class="page-description">Manage your Bytes wallet, buy avatar items and request a review before your game is published.</p>
+        <p class="page-description">Manage Bytes, create avatar items for the community shop, and publish games after review.</p>
       </div>
       <button class="button button-quiet" id="refreshCreatorButton" type="button">Refresh</button>
     </div>
@@ -141,6 +141,67 @@
           <div id="myPublishRequests"><p class="creator-muted">Sign in to view your requests.</p></div>
         </div>
       </article>
+    </section>
+
+    <section class="creator-panel avatar-item-workshop" aria-labelledby="avatarItemWorkshopTitle">
+      <div class="avatar-item-workshop-heading">
+        <div>
+          <p class="eyebrow">COMMUNITY AVATAR MARKETPLACE</p>
+          <h2 id="avatarItemWorkshopTitle">Avatar item workshop</h2>
+          <p class="creator-muted">Design your own face, hairstyle, outfit, trousers or accessory. Preview it on a live R15 character, save a private draft, then submit it for review.</p>
+        </div>
+        <span class="avatar-workshop-mark">✦</span>
+      </div>
+      <div class="avatar-item-workshop-layout">
+        <div class="avatar-item-maker-preview">
+          <div class="avatar-item-maker-preview-heading"><strong>Live character preview</strong><span>DRAG TO ROTATE</span></div>
+          <canvas id="avatarItemPreviewCanvas" aria-label="Live 3D R15 character preview of your avatar item" role="img"></canvas>
+          <p class="creator-muted">Only the part you are creating changes on the character.</p>
+        </div>
+        <div class="avatar-item-maker">
+          <h3 id="avatarItemEditorTitle">Create an avatar item</h3>
+          <label for="avatarItemName">Item name</label>
+          <input id="avatarItemName" maxlength="48" minlength="3" placeholder="My awesome hair" autocomplete="off">
+          <label for="avatarItemDescription">Description <span>Optional · 240 characters</span></label>
+          <textarea id="avatarItemDescription" rows="2" maxlength="240" placeholder="What makes your item special?"></textarea>
+          <div class="avatar-item-maker-fields">
+            <label for="avatarItemCategory">Part</label>
+            <select id="avatarItemCategory">
+              <option value="face">Face</option>
+              <option value="hair" selected>Hair</option>
+              <option value="torso">Torso / shirt</option>
+              <option value="pants">Pants</option>
+              <option value="accessory">Accessory</option>
+            </select>
+            <label for="avatarItemStyle">Shape / style</label>
+            <select id="avatarItemStyle"></select>
+          </div>
+          <div class="avatar-item-colour-fields">
+            <label for="avatarItemColor">Main colour<input id="avatarItemColor" type="color" value="#49352E"></label>
+            <label for="avatarItemSecondaryColor">Detail colour<input id="avatarItemSecondaryColor" type="color" value="#B1F4F4"></label>
+          </div>
+          <label for="avatarItemPrice">Shop price <span>Bytes</span></label>
+          <input id="avatarItemPrice" type="number" min="1" max="1000000" step="1" value="100">
+          <p class="avatar-item-fee" id="avatarItemFee">Review fee: 10 Bytes. Drafts and previews are free.</p>
+          <div class="avatar-item-maker-actions">
+            <button class="button button-secondary" id="avatarItemResetButton" type="button">New item</button>
+            <button class="button button-secondary" id="avatarItemSaveDraftButton" type="button">Save draft</button>
+            <button class="button button-primary" id="avatarItemSubmitButton" type="button" disabled>Submit for review</button>
+          </div>
+          <p class="avatar-status" id="avatarItemStatus" role="status" aria-live="polite">Ready to create.</p>
+        </div>
+      </div>
+      <div class="avatar-item-workshop-library">
+        <div><h3>Your avatar items</h3><p class="creator-muted">Drafts are private. Approved items appear in the Avatar shop, and you earn 80% of each Bytes purchase.</p></div>
+        <div id="myAvatarItems"><p class="creator-muted">Sign in to view your items.</p></div>
+      </div>
+    </section>
+
+    <section class="creator-panel moderation-panel" id="creatorAvatarModerationPanel" hidden>
+      <p class="eyebrow">AVATAR ITEM REVIEW</p>
+      <h2>Community avatar submissions</h2>
+      <p class="creator-muted">Review submitted items before they enter the public Avatar shop. Rejected submissions automatically receive their reserved review fee back.</p>
+      <div id="avatarItemModerationQueue"><p class="creator-muted">No avatar items are waiting for review.</p></div>
     </section>
 
     <section class="creator-panel moderation-panel" id="creatorModerationPanel" hidden>
@@ -506,7 +567,7 @@
           <div class="avatar-option-grid" id="avatarOptionGrid" aria-live="polite"></div>
         </div>
       </div>
-      <p class="avatar-marketplace-note">Preview any item for free. Buy locked items with Bytes, then equip and save them to your Portal account. Custom avatar uploads are not active yet.</p>
+      <p class="avatar-marketplace-note">Preview community items for free, then buy and equip the ones you like. Make your own avatar items in the Creator Hub and submit them for approval.</p>
       <p class="avatar-status" id="avatarStatus" role="status" aria-live="polite"></p>
       <button class="button button-primary avatar-save-button" id="saveCharacterButton" type="button">Save character</button>
     </section>

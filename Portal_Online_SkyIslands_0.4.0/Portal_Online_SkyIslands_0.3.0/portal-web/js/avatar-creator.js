@@ -202,9 +202,9 @@ export function initAvatarCreator({ getToken, onAvatarChanged = () => {}, onByte
     saveButton.textContent = busy ? 'Saving…' : valid ? 'Save character' : 'Preview only · Locked item selected';
   }
 
-  async function ensureCatalog() {
-    if (catalog) return catalog;
-    const response = await fetch('./avatar-items.json', { cache: 'no-cache' });
+  async function ensureCatalog(force = false) {
+    if (catalog && !force) return catalog;
+    const response = await fetch('/api/avatars/catalog', { cache: 'no-store' });
     if (!response.ok) throw new Error('The character item catalogue could not be loaded.');
     const data = await response.json();
     if (!Array.isArray(data.categories) || !Array.isArray(data.items)) throw new Error('The character item catalogue is invalid.');
@@ -230,7 +230,7 @@ export function initAvatarCreator({ getToken, onAvatarChanged = () => {}, onByte
     });
     const data = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(data.error || 'Could not load your character.');
-    await ensureCatalog();
+    await ensureCatalog(true);
     const walletResponse = await fetch('/api/bytes/wallet', {
       headers: { Authorization: `Bearer ${getToken()}` },
       cache: 'no-store'
@@ -290,6 +290,7 @@ export function initAvatarCreator({ getToken, onAvatarChanged = () => {}, onByte
       const price = document.createElement('small');
       price.textContent = item.unlockedByDefault ? 'Starter item · Free'
         : unlocked ? 'Owned · No extra charge' : `${item.priceBytes} Bytes`;
+      if (item.creator) price.textContent += ` · by ${item.creator}`;
       details.append(name, price);
       button.append(details);
       button.addEventListener('click', () => {
@@ -372,8 +373,8 @@ export function initAvatarCreator({ getToken, onAvatarChanged = () => {}, onByte
     startPreview();
     setStatus('Loading your character creator…');
     try {
-      await ensureCatalog();
       if (refreshProfile) await refresh();
+      else await ensureCatalog(true);
       renderTabs();
       renderOptions();
       renderPreview();

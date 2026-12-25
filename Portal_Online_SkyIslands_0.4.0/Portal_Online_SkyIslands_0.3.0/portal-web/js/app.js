@@ -3,6 +3,7 @@ import { createPlayer, stepPlayer } from './player-runtime.js';
 import { PortalRenderer } from './renderer.js';
 import { PortalMultiplayer } from './multiplayer.js';
 import { initAvatarCreator } from './avatar-creator.js';
+import { initAvatarItemWorkshop } from './avatar-item-workshop.js';
 import { initPortalStudio, serializeStudioScene } from './studio.js';
 import { PortalScriptRuntime } from './script-runtime.js';
 
@@ -65,6 +66,7 @@ const ACCOUNT_TOKEN_KEY = 'portal.account.session';
 const DEFAULT_AVATAR = Object.freeze({ face: 'face-classic', hair: 'hair-short', torso: 'torso-portal-tee', pants: 'pants-classic', accessory: 'accessory-none' });
 let avatarSelections = { ...DEFAULT_AVATAR };
 let avatarCreator = null;
+let avatarItemWorkshop = null;
 let studioEditor = null;
 let adminFlyEnabled = false;
 let adminFlyUpPressed = false;
@@ -390,6 +392,10 @@ function wireAccount() {
     onBytesChanged: () => {
       if (!$('#creatorView').hidden) void loadCreatorDashboard();
     }
+  });
+  avatarItemWorkshop = initAvatarItemWorkshop({
+    getToken: () => portalAccountToken,
+    onChanged: () => { if (!$('#creatorView').hidden) void loadCreatorDashboard(); }
   });
   $('#editCharacterButton').addEventListener('click', () => {
     closeAccountDialog();
@@ -1517,7 +1523,10 @@ function setView(view) {
   studioEditor?.setVisible(view === 'studio');
   if (view === 'avatar') void avatarCreator?.open();
   if (view === 'friends') void loadSocialData();
-  if (view === 'creator') void loadCreatorDashboard();
+  if (view === 'creator') {
+    void loadCreatorDashboard();
+    void avatarItemWorkshop?.refresh();
+  }
   if (view === 'admin') void loadAdminPanel();
   if (browse) renderCatalog();
 }
@@ -1525,7 +1534,10 @@ function setView(view) {
 function wireNavigation() {
   document.querySelectorAll('[data-view]').forEach((button) => button.addEventListener('click', () => setView(button.dataset.view)));
   wireAdminGameControls();
-  $('#refreshCreatorButton').addEventListener('click', () => void loadCreatorDashboard());
+  $('#refreshCreatorButton').addEventListener('click', () => {
+    void loadCreatorDashboard();
+    void avatarItemWorkshop?.refresh();
+  });
   window.addEventListener('keydown', (event) => {
     if (event.code === 'KeyF' && !playerView.hidden
       && isPortalAdmin()

@@ -65,6 +65,33 @@ export async function initializeAccounts() {
       selections JSONB NOT NULL,
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
+    CREATE TABLE IF NOT EXISTS portal_avatar_item_submissions (
+      id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+      item_id VARCHAR(80) NOT NULL UNIQUE,
+      account_id UUID NOT NULL REFERENCES portal_accounts(id) ON DELETE CASCADE,
+      name VARCHAR(48) NOT NULL,
+      description VARCHAR(240) NOT NULL DEFAULT '',
+      category VARCHAR(16) NOT NULL CHECK (category IN ('face','hair','torso','pants','accessory')),
+      style VARCHAR(20) NOT NULL,
+      color CHAR(7) NOT NULL,
+      secondary_color CHAR(7) NOT NULL,
+      price_bytes BIGINT NOT NULL CHECK (price_bytes BETWEEN 1 AND 1000000),
+      status VARCHAR(12) NOT NULL DEFAULT 'draft'
+        CHECK (status IN ('draft','pending','approved','rejected')),
+      fee_bytes INTEGER NOT NULL DEFAULT 0 CHECK (fee_bytes >= 0),
+      fee_state VARCHAR(12) NOT NULL DEFAULT 'none'
+        CHECK (fee_state IN ('none','reserved','captured','refunded')),
+      moderator_note VARCHAR(500) NOT NULL DEFAULT '',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      submitted_at TIMESTAMPTZ,
+      reviewed_at TIMESTAMPTZ,
+      reviewed_by UUID REFERENCES portal_accounts(id) ON DELETE SET NULL
+    );
+    CREATE INDEX IF NOT EXISTS portal_avatar_items_creator_idx
+      ON portal_avatar_item_submissions(account_id, updated_at DESC);
+    CREATE INDEX IF NOT EXISTS portal_avatar_items_queue_idx
+      ON portal_avatar_item_submissions(status, submitted_at ASC);
     CREATE TABLE IF NOT EXISTS portal_friend_requests (
       id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
       sender_id UUID NOT NULL REFERENCES portal_accounts(id) ON DELETE CASCADE,
@@ -465,6 +492,81 @@ async function readAvatarCatalog() {
   return avatarCatalogPromise;
 }
 
+const AVATAR_ITEM_STYLES = Object.freeze({
+  face: ['smile','wink','cool','sleepy'],
+  hair: ['short','swept','spiky','curly'],
+  torso: ['tee','hoodie','bomber'],
+  pants: ['classic','cargo','track'],
+  accessory: ['cap','headphones','halo','headband']
+});
+
+function avatarItemId(category, style, color, secondaryColor, suffix) {
+  return `ugc_${category}_${style}_${color.slice(1).toLowerCase()}_${secondaryColor.slice(1).toLowerCase()}_${suffix}`;
+}
+
+function validateAvatarItemDraft(body) {
+  const name = typeof body.name === 'string' ? body.name.trim() : '';
+  const description = typeof body.description === 'string' ? body.description.trim() : '';
+  const category = typeof body.category === 'string' ? body.category : '';
+  const style = typeof body.style === 'string' ? body.style : '';
+  const color = typeof body.color === 'string' ? body.color : '';
+  const secondaryColor = typeof body.secondaryColor === 'string' ? body.secondaryColor : '';
+  const priceBytes = Number(body.priceBytes);
+  if (name.length < 3 || name.length > 48) throw Object.assign(new Error('Item name must be between 3 and 48 characters.'), { status: 400 });
+  if (description.length > 240) throw Object.assign(new Error('Description cannot exceed 240 characters.'), { status: 400 });
+  if (!Object.hasOwn(AVATAR_ITEM_STYLES, category) || !AVATAR_ITEM_STYLES[category].includes(style)) {
+    throw Object.assign(new Error('Choose a supported avatar item category and style.'), { status: 400 });
+  }
+  if (!/^#[0-9a-f]{6}$/i.test(color) || !/^#[0-9a-f]{6}$/i.test(secondaryColor)) {
+    throw Object.assign(new Error('Choose valid colours for your item.'), { status: 400 });
+  }
+  if (!Number.isSafeInteger(priceBytes) || priceBytes < 1 || priceBytes > 1000000) {
+    throw Object.assign(new Error('Set a listing price between 1 and 1,000,000 Bytes.'), { status: 400 });
+  }
+  return { name, description, category, style, color: color.toUpperCase(), secondaryColor: secondaryColor.toUpperCase(), priceBytes };
+}
+
+async function readApprovedAvatarItems(db) {
+  const result = await db.query(
+    `SELECT r.item_id AS id, r.name, r.description, r.category, r.style,
+            r.color, r.secondary_color AS "secondaryColor",
+            r.price_bytes AS "priceBytes", a.username AS creator
+     FROM portal_avatar_item_submissions r
+     JOIN portal_accounts a ON a.id=r.account_id
+     WHERE r.status='approved'
+     ORDER BY r.reviewed_at DESC NULLS LAST, r.submitted_at DESC
+     LIMIT 500`
+  );
+  return result.rows.map((row) => ({
+    ...row,
+    priceBytes: Number(row.priceBytes),
+    rarity: 'Uncommon',
+    unlockedByDefault: false,
+    creatorMade: true
+  }));
+}
+
+function avatarItemSubmissionRow(row) {
+  return {
+    id: row.id,
+    itemId: row.item_id,
+    name: row.name,
+    description: row.description,
+    category: row.category,
+    style: row.style,
+    color: row.color,
+    secondaryColor: row.secondary_color,
+    priceBytes: Number(row.price_bytes),
+    status: row.status,
+    feeBytes: Number(row.fee_bytes || 0),
+    feeState: row.fee_state,
+    moderatorNote: row.moderator_note || '',
+    submittedAt: row.submitted_at,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at
+  };
+}
+
 function configuredOwnerUsername() {
   return String(process.env.PORTAL_OWNER_USERNAME || 'TheGlitchLord').trim().toLowerCase();
 }
@@ -548,6 +650,13 @@ export async function handleAccountRequest(req, res, pathname) {
       send(res, 503, { error: 'Accounts are not available yet: the persistent database is not configured.' });
       return true;
     }
+    if (pathname === '/api/avatars/catalog' && req.method === 'GET') {
+      const baseCatalog = await readAvatarCatalog();
+      const creatorItems = await readApprovedAvatarItems(db);
+      send(res, 200, { ...baseCatalog, items: [...baseCatalog.items, ...creatorItems] });
+      return true;
+    }
+
     if (pathname === '/api/games' && req.method === 'GET') {
       const result = await db.query(
         `SELECT r.id, r.title, r.description, a.username AS creator
@@ -831,22 +940,37 @@ export async function handleAccountRequest(req, res, pathname) {
 
       const catalog = await readAvatarCatalog();
       const itemId = avatarPurchaseMatch[1];
-      const item = catalog.items.find((entry) => entry.id === itemId);
-      if (!item || item.unlockedByDefault || !Number.isSafeInteger(item.priceBytes) || item.priceBytes < 1) {
+      let item = catalog.items.find((entry) => entry.id === itemId);
+      let developerId = null;
+      if (!item) {
+        const custom = await db.query(
+          `SELECT item_id AS id, name, description, category, style, color,
+                  secondary_color AS "secondaryColor", price_bytes AS "priceBytes",
+                  account_id AS "creatorAccountId"
+           FROM portal_avatar_item_submissions
+           WHERE item_id=$1 AND status='approved' LIMIT 1`,
+          [itemId]
+        );
+        const row = custom.rows[0];
+        if (row) {
+          item = { ...row, priceBytes: Number(row.priceBytes), unlockedByDefault: false, creatorMade: true };
+          developerId = row.creatorAccountId;
+        }
+      }
+      if (!item || item.unlockedByDefault || !Number.isSafeInteger(Number(item.priceBytes)) || Number(item.priceBytes) < 1) {
         send(res, 404, { error: 'That paid avatar item is not available in the Portal Store.' });
         return true;
       }
+      item.priceBytes = Number(item.priceBytes);
 
-      const store = await db.query(
-        "SELECT account_id FROM portal_system_accounts WHERE system_key='portal-avatar-store'"
-      );
-      const developerId = store.rows[0]?.account_id;
+      if (!developerId) {
+        const store = await db.query(
+          "SELECT account_id FROM portal_system_accounts WHERE system_key='portal-avatar-store'"
+        );
+        developerId = store.rows[0]?.account_id;
+      }
       if (!developerId) {
         send(res, 503, { error: 'The Portal Store wallet is not ready yet. Please try again.' });
-        return true;
-      }
-      if (developerId === buyerId) {
-        send(res, 400, { error: 'The Portal Store account cannot purchase its own items.' });
         return true;
       }
 
@@ -1007,6 +1131,250 @@ export async function handleAccountRequest(req, res, pathname) {
         [accountId, title, description, projectText]
       );
       send(res, 201, { request: result.rows[0], message: 'Your game is queued for Portal review. It is not public yet.' });
+      return true;
+    }
+
+    if (pathname === '/api/creator/avatar-items' && req.method === 'GET') {
+      const accountId = await authenticatedAccountId(db, req);
+      if (!accountId) { send(res, 401, { error: 'Sign in to manage your avatar items.' }); return true; }
+      const result = await db.query(
+        `SELECT id,item_id,name,description,category,style,color,secondary_color,
+                price_bytes,status,fee_bytes,fee_state,moderator_note,submitted_at,created_at,updated_at
+         FROM portal_avatar_item_submissions
+         WHERE account_id=$1 ORDER BY updated_at DESC LIMIT 100`,
+        [accountId]
+      );
+      send(res, 200, { items: result.rows.map(avatarItemSubmissionRow) });
+      return true;
+    }
+
+    if (pathname === '/api/creator/avatar-items' && req.method === 'POST') {
+      const accountId = await authenticatedAccountId(db, req);
+      if (!accountId) { send(res, 401, { error: 'Sign in before saving an avatar item.' }); return true; }
+      const body = await readJson(req, 16000);
+      const item = validateAvatarItemDraft(body);
+      const draftId = typeof body.id === 'string' && /^[0-9a-f-]{36}$/i.test(body.id) ? body.id : '';
+      if (draftId) {
+        const existing = await db.query(
+          'SELECT item_id FROM portal_avatar_item_submissions WHERE id=$1 AND account_id=$2 AND status IN (\'draft\',\'rejected\')',
+          [draftId,accountId]
+        );
+        if (!existing.rowCount) { send(res, 404, { error: 'That draft is unavailable or has already been submitted.' }); return true; }
+        const suffix = String(existing.rows[0].item_id).split('_').at(-1);
+        const itemId = avatarItemId(item.category,item.style,item.color,item.secondaryColor,/^[a-f0-9]{8}$/i.test(suffix) ? suffix : randomBytes(4).toString('hex'));
+        const result = await db.query(
+          `UPDATE portal_avatar_item_submissions
+           SET item_id=$3,name=$4,description=$5,category=$6,style=$7,color=$8,
+               secondary_color=$9,price_bytes=$10,status='draft',fee_bytes=0,
+               fee_state='none',moderator_note='',submitted_at=NULL,reviewed_at=NULL,
+               reviewed_by=NULL,updated_at=NOW()
+           WHERE id=$1 AND account_id=$2 AND status IN ('draft','rejected')
+           RETURNING id,item_id,name,description,category,style,color,secondary_color,
+                     price_bytes,status,fee_bytes,fee_state,moderator_note,submitted_at,created_at,updated_at`,
+          [draftId,accountId,itemId,item.name,item.description,item.category,item.style,item.color,item.secondaryColor,item.priceBytes]
+        );
+        if (!result.rowCount) { send(res, 404, { error: 'That draft is unavailable or has already been submitted.' }); return true; }
+        send(res, 200, { item: avatarItemSubmissionRow(result.rows[0]) });
+        return true;
+      }
+
+      const itemId = avatarItemId(item.category,item.style,item.color,item.secondaryColor,randomBytes(4).toString('hex'));
+      const result = await db.query(
+        `INSERT INTO portal_avatar_item_submissions
+           (item_id,account_id,name,description,category,style,color,secondary_color,price_bytes,status)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'draft')
+         RETURNING id,item_id,name,description,category,style,color,secondary_color,
+                   price_bytes,status,fee_bytes,fee_state,moderator_note,submitted_at,created_at,updated_at`,
+        [itemId,accountId,item.name,item.description,item.category,item.style,item.color,item.secondaryColor,item.priceBytes]
+      );
+      send(res, 201, { item: avatarItemSubmissionRow(result.rows[0]), message: 'Draft saved. It is private until you submit it for review.' });
+      return true;
+    }
+
+    const avatarItemSubmit = pathname.match(/^\/api\/creator\/avatar-items\/([0-9a-f-]{36})\/submit$/i);
+    if (avatarItemSubmit && req.method === 'POST') {
+      const accountId = await authenticatedAccountId(db, req);
+      if (!accountId) { send(res, 401, { error: 'Sign in before submitting an avatar item.' }); return true; }
+      if (rateLimited(req, 'avatar_item_submit')) { send(res, 429, { error: 'Too many avatar submissions. Try again later.' }); return true; }
+      const itemUuid = avatarItemSubmit[1];
+      const client = await db.connect();
+      try {
+        await client.query('BEGIN');
+        const found = await client.query(
+          'SELECT * FROM portal_avatar_item_submissions WHERE id=$1 AND account_id=$2 AND status=\'draft\' FOR UPDATE',
+          [itemUuid,accountId]
+        );
+        const draft = found.rows[0];
+        if (!draft) {
+          await client.query('ROLLBACK');
+          send(res, 404, { error: 'Save this avatar item as a draft before submitting it.' });
+          return true;
+        }
+        const catalog = await readAvatarCatalog();
+        const fee = Number(catalog.uploadPolicy?.feesByCategory?.[draft.category]);
+        if (!Number.isSafeInteger(fee) || fee < 0) throw new Error('The avatar item submission fee is not configured.');
+        const submitActor = await getAdminActor(client, req);
+        const ownerFree = submitActor?.role === 'owner';
+        let balanceAfter = null;
+        if (!ownerFree && fee > 0) {
+          await ensureBytesWallet(client,accountId);
+          const wallet = await client.query(
+            'SELECT balance FROM portal_bytes_wallets WHERE account_id=$1 FOR UPDATE',
+            [accountId]
+          );
+          if (Number(wallet.rows[0]?.balance || 0) < fee) {
+            await client.query('ROLLBACK');
+            send(res, 402, { error: `Submitting a ${draft.category} item costs ${fee} Bytes. You do not have enough.` });
+            return true;
+          }
+          const debit = await client.query(
+            'UPDATE portal_bytes_wallets SET balance=balance-$2,updated_at=NOW() WHERE account_id=$1 RETURNING balance',
+            [accountId,fee]
+          );
+          balanceAfter = Number(debit.rows[0].balance);
+          await client.query(
+            `INSERT INTO portal_bytes_ledger (account_id,amount,balance_after,entry_type,description)
+             VALUES ($1,$2,$3,'avatar_item_fee',$4)`,
+            [accountId,-fee,balanceAfter,`Reserved ${fee} Bytes to review ${draft.name}`]
+          );
+        }
+        const updated = await client.query(
+          `UPDATE portal_avatar_item_submissions
+           SET status='pending',fee_bytes=$2,fee_state=$3,submitted_at=NOW(),
+               moderator_note='',updated_at=NOW()
+           WHERE id=$1
+           RETURNING id,item_id,name,description,category,style,color,secondary_color,
+                     price_bytes,status,fee_bytes,fee_state,moderator_note,submitted_at,created_at,updated_at`,
+          [itemUuid,ownerFree ? 0 : fee,ownerFree || fee === 0 ? 'captured' : 'reserved']
+        );
+        await client.query('COMMIT');
+        send(res, 200, { item: avatarItemSubmissionRow(updated.rows[0]), balance: balanceAfter, fee: ownerFree ? 0 : fee, message: 'Avatar item submitted for review. It will not appear in the shop until approved.' });
+      } catch (error) {
+        await client.query('ROLLBACK').catch(() => {});
+        throw error;
+      } finally {
+        client.release();
+      }
+      return true;
+    }
+
+    const avatarItemDelete = pathname.match(/^\/api\/creator\/avatar-items\/([0-9a-f-]{36})$/i);
+    if (avatarItemDelete && req.method === 'DELETE') {
+      const accountId = await authenticatedAccountId(db, req);
+      if (!accountId) { send(res, 401, { error: 'Sign in to remove an avatar draft.' }); return true; }
+      const client = await db.connect();
+      try {
+        await client.query('BEGIN');
+        const found = await client.query(
+          'SELECT * FROM portal_avatar_item_submissions WHERE id=$1 AND account_id=$2 FOR UPDATE',
+          [avatarItemDelete[1],accountId]
+        );
+        const row = found.rows[0];
+        if (!row || !['draft','rejected','pending'].includes(row.status)) {
+          await client.query('ROLLBACK');
+          send(res, 404, { error: 'Only drafts or requests still waiting for review can be removed.' });
+          return true;
+        }
+        let refunded = 0;
+        if (row.status === 'pending' && row.fee_state === 'reserved' && Number(row.fee_bytes) > 0) {
+          await ensureBytesWallet(client,accountId);
+          const credit = await client.query(
+            'UPDATE portal_bytes_wallets SET balance=balance+$2,updated_at=NOW() WHERE account_id=$1 RETURNING balance',
+            [accountId,Number(row.fee_bytes)]
+          );
+          refunded = Number(row.fee_bytes);
+          await client.query(
+            `INSERT INTO portal_bytes_ledger (account_id,amount,balance_after,entry_type,description)
+             VALUES ($1,$2,$3,'avatar_item_refund',$4)`,
+            [accountId,refunded,Number(credit.rows[0].balance),`Released review fee for ${row.name}`]
+          );
+        }
+        await client.query('DELETE FROM portal_avatar_item_submissions WHERE id=$1',[row.id]);
+        await client.query('COMMIT');
+        send(res,200,{deleted:true,refunded});
+      } catch(error) {
+        await client.query('ROLLBACK').catch(()=>{});
+        throw error;
+      } finally {
+        client.release();
+      }
+      return true;
+    }
+
+    if (pathname === '/api/creator/moderation/avatar-items' && req.method === 'GET') {
+      const moderator = await getAdminActor(db,req);
+      if (!moderator) { send(res,403,{error:'Moderator access is required to review avatar items.'}); return true; }
+      const result = await db.query(
+        `SELECT r.id,r.item_id AS "itemId",r.name,r.description,r.category,r.style,r.color,
+                r.secondary_color AS "secondaryColor",r.price_bytes AS "priceBytes",
+                r.fee_bytes AS "feeBytes",a.username AS creator,r.submitted_at AS "submittedAt"
+         FROM portal_avatar_item_submissions r
+         JOIN portal_accounts a ON a.id=r.account_id
+         WHERE r.status='pending' ORDER BY r.submitted_at ASC LIMIT 100`
+      );
+      send(res,200,{items:result.rows.map(row=>({...row,priceBytes:Number(row.priceBytes),feeBytes:Number(row.feeBytes)}))});
+      return true;
+    }
+
+    const avatarItemReview = pathname.match(/^\/api\/creator\/moderation\/avatar-items\/([0-9a-f-]{36})\/(approve|reject)$/i);
+    if (avatarItemReview && req.method === 'POST') {
+      const moderator = await getAdminActor(db,req);
+      if (!moderator) { send(res,403,{error:'Moderator access is required to review avatar items.'}); return true; }
+      const noteBody = await readJson(req);
+      const note = typeof noteBody.note === 'string' ? noteBody.note.trim().slice(0,500) : '';
+      const action = avatarItemReview[2].toLowerCase();
+      if (action === 'reject' && !note) { send(res,400,{error:'Add a short reason before rejecting an avatar item.'}); return true; }
+      const client = await db.connect();
+      try {
+        await client.query('BEGIN');
+        const found = await client.query(
+          'SELECT * FROM portal_avatar_item_submissions WHERE id=$1 AND status=\'pending\' FOR UPDATE',
+          [avatarItemReview[1]]
+        );
+        const row = found.rows[0];
+        if (!row) {
+          await client.query('ROLLBACK');
+          send(res,404,{error:'That pending avatar item was not found.'});
+          return true;
+        }
+        let refunded = 0;
+        if (action === 'reject' && row.fee_state === 'reserved' && Number(row.fee_bytes) > 0) {
+          await ensureBytesWallet(client,row.account_id);
+          const credit = await client.query(
+            'UPDATE portal_bytes_wallets SET balance=balance+$2,updated_at=NOW() WHERE account_id=$1 RETURNING balance',
+            [row.account_id,Number(row.fee_bytes)]
+          );
+          refunded = Number(row.fee_bytes);
+          await client.query(
+            `INSERT INTO portal_bytes_ledger (account_id,amount,balance_after,entry_type,description)
+             VALUES ($1,$2,$3,'avatar_item_refund',$4)`,
+            [row.account_id,refunded,Number(credit.rows[0].balance),`Refunded review fee for rejected item ${row.name}`]
+          );
+        }
+        const newStatus = action === 'approve' ? 'approved' : 'rejected';
+        const updated = await client.query(
+          `UPDATE portal_avatar_item_submissions
+           SET status=$2,fee_state=$3,moderator_note=$4,reviewed_at=NOW(),
+               reviewed_by=$5,updated_at=NOW()
+           WHERE id=$1
+           RETURNING id,item_id,name,status,moderator_note,reviewed_at`,
+          [row.id,newStatus,action === 'approve' ? (row.fee_state === 'reserved' ? 'captured' : row.fee_state) : (row.fee_state === 'reserved' ? 'refunded' : row.fee_state),note,moderator.id]
+        );
+        if (action === 'approve') {
+          await client.query(
+            'INSERT INTO portal_avatar_inventory (account_id,item_id,transaction_id) VALUES ($1,$2,NULL) ON CONFLICT (account_id,item_id) DO NOTHING',
+            [row.account_id,row.item_id]
+          );
+        }
+        await recordAdminAction(client,moderator,row.account_id,'avatar_item_'+action,{itemId:row.item_id,name:row.name,refunded});
+        await client.query('COMMIT');
+        send(res,200,{item:updated.rows[0],refunded,message:action === 'approve' ? 'Approved. The creator item is now in the Avatar shop.' : 'Rejected. The reserved submission fee has been refunded.'});
+      } catch(error) {
+        await client.query('ROLLBACK').catch(()=>{});
+        throw error;
+      } finally {
+        client.release();
+      }
       return true;
     }
 
@@ -1251,7 +1619,8 @@ export async function handleAccountRequest(req, res, pathname) {
           send(res, 400, { error: 'Send a character selection for each body part.' });
           return true;
         }
-        const catalog = await readAvatarCatalog();
+        const baseCatalog = await readAvatarCatalog();
+        const catalog = { ...baseCatalog, items: [...baseCatalog.items, ...(await readApprovedAvatarItems(db))] };
         const inventory = await db.query(
           'SELECT item_id FROM portal_avatar_inventory WHERE account_id=$1',
           [accountId]
