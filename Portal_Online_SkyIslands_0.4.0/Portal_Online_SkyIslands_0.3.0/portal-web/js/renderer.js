@@ -898,7 +898,7 @@ export class PortalRenderer {
       part([-.20,.39,.16],[.055,.065,.025],accent);
       part([.20,.39,.16],[.055,.065,.025],accent);
       part([0,.12,.17],[.29,.025,.02],accent);
-    } else {
+    } else if (!hasCustomGeometry('torso')) {
       // Tiny chest badge; no scattered decorative blocks.
       part([-.19,.34,.173],[.055,.065,.018],accent);
       part([-.19,.34,.185],[.02,.04,.01],dark);

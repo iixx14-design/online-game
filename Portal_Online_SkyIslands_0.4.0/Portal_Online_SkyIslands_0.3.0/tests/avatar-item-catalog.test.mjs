@@ -142,5 +142,6 @@ test('custom geometry replaces the matching built-in avatar styling rather than 
   assert.match(rendererSource,/if \(!hasCustomGeometry\('face'\)\)/);
   assert.match(rendererSource,/!hasCustomGeometry\('accessory'\)/);
   assert.match(rendererSource,/!hasCustomGeometry\('torso'\)/);
+  assert.match(rendererSource,/else if \(!hasCustomGeometry\('torso'\)\)/);
   assert.match(rendererSource,/!hasCustomGeometry\('pants'\)/);
 });
