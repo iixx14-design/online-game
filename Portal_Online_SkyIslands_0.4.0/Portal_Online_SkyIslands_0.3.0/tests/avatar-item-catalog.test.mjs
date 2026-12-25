@@ -136,14 +136,17 @@ test('avatar workshop supports touch-friendly move and rotate modes without a Sh
   assert.match(serviceWorkerSource,/portal-online-play-1\.0\.8/);
 });
 
-test('custom geometry replaces the matching built-in avatar styling rather than stacking on top', () => {
-  assert.match(rendererSource,/const hasCustomGeometry = category =>/);
-  assert.match(rendererSource,/if \(!hasCustomGeometry\('hair'\)\)/);
-  assert.match(rendererSource,/if \(!hasCustomGeometry\('face'\)\)/);
-  assert.match(rendererSource,/!hasCustomGeometry\('accessory'\)/);
-  assert.match(rendererSource,/!hasCustomGeometry\('torso'\)/);
-  assert.match(rendererSource,/else if \(!hasCustomGeometry\('torso'\)\)/);
-  assert.match(rendererSource,/!hasCustomGeometry\('pants'\)/);
+test('custom geometry is additive and preserves the complete built-in R15 character', () => {
+  assert.doesNotMatch(rendererSource,/hasCustomGeometry/);
+  assert.match(rendererSource,/hairCap\(\[0,1\.015,-\.012\]/);
+  assert.match(rendererSource,/const eyeY = \.805/);
+  assert.match(rendererSource,/Accessories are mounted above the fitted hair/);
+  assert.match(rendererSource,/Creator-made geometry is additive/);
+  assert.match(rendererSource,/drawCustomGeometry\('face'/);
+  assert.match(rendererSource,/drawCustomGeometry\('hair'/);
+  assert.match(rendererSource,/drawCustomGeometry\('torso'/);
+  assert.match(rendererSource,/drawCustomGeometry\('pants'/);
+  assert.match(rendererSource,/drawCustomGeometry\('accessory'/);
 });
 
 

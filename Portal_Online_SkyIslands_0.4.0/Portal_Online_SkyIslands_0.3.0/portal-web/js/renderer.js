@@ -756,10 +756,6 @@ export class PortalRenderer {
       const catalogParts = this.avatarItemById.get(itemId)?.customGeometry;
       return Array.isArray(inlineParts) ? inlineParts : catalogParts;
     };
-    const hasCustomGeometry = category => {
-      const pieces = geometryFor(category);
-      return Array.isArray(pieces) && pieces.length > 0;
-    };
     const faceStyle = customParts.face?.style || ({'face-classic':'smile','face-wink':'wink','face-cool':'cool','face-sleepy':'sleepy'}[faceId] || 'smile');
     const hairStyle = customParts.hair?.style || ({'hair-short':'short','hair-swept':'swept','hair-swept-starter':'swept','hair-spiky':'spiky','hair-curly':'curly'}[hairId] || 'short');
     const torsoStyle = customParts.torso?.style || ({'torso-portal-tee':'tee','torso-sky-tee':'tee','torso-hoodie':'hoodie','torso-bomber':'bomber'}[torsoId] || 'tee');
@@ -888,27 +884,27 @@ export class PortalRenderer {
     }
 
     // The clothing is deliberately clean: broad fabric panels first, small accents second.
-    if (!hasCustomGeometry('torso') && torsoStyle === 'hoodie') {
+    if (torsoStyle === 'hoodie') {
       part([0,.12,.171],[.28,.085,.025],accent);
       part([-.045,.315,.174],[.018,.14,.018],accent);
       part([.045,.315,.174],[.018,.14,.018],accent);
       part([0,.43,.17],[.24,.055,.025],shirt);
-    } else if (!hasCustomGeometry('torso') && torsoStyle === 'bomber') {
+    } else if (torsoStyle === 'bomber') {
       part([0,.305,.178],[.018,.32,.022],accent);
       part([-.20,.39,.16],[.055,.065,.025],accent);
       part([.20,.39,.16],[.055,.065,.025],accent);
       part([0,.12,.17],[.29,.025,.02],accent);
-    } else if (!hasCustomGeometry('torso')) {
+    } else {
       // Tiny chest badge; no scattered decorative blocks.
       part([-.19,.34,.173],[.055,.065,.018],accent);
       part([-.19,.34,.185],[.02,.04,.01],dark);
     }
-    if (!hasCustomGeometry('pants') && pantsStyle === 'cargo') {
+    if (pantsStyle === 'cargo') {
       part([-.155,-.34,.126],[.09,.12,.022],accent);
       part([.155,-.34,.126],[.09,.12,.022],accent);
       part([-.155,-.34,.14],[.065,.02,.012],dark);
       part([.155,-.34,.14],[.065,.02,.012],dark);
-    } else if (!hasCustomGeometry('pants') && pantsStyle === 'track') {
+    } else if (pantsStyle === 'track') {
       part([-.18,-.34,.13],[.022,.35,.018],accent);
       part([.18,-.34,.13],[.022,.35,.018],accent);
     }
@@ -918,8 +914,7 @@ export class PortalRenderer {
       spherePart(offset,size,hair,headTilt,rotationZ);
     const hairSpike = (offset,size,rotationX=0,rotationZ=0) =>
       spike(offset,size,hair,headTilt+rotationX,rotationZ);
-    if (!hasCustomGeometry('hair')) {
-      hairCap([0,1.015,-.012],[.515,.30,.49],hair);
+    hairCap([0,1.015,-.012],[.515,.30,.49],hair);
 
       if (hairStyle === 'swept') {
       // A single thick diagonal fringe, with a second lock layered over its tip.
@@ -945,8 +940,6 @@ export class PortalRenderer {
       hairLock([-.085,.935,.235],[.35,.235,.14],-.15);
       hairLock([.105,.925,.240],[.29,.215,.14],.16);
       hairLock([.015,.965,.232],[.20,.16,.13],.02);
-      }
-    }
 
     // Face details follow the spherical surface so they do not float or sink into it.
     const headRadius = .25;
@@ -956,8 +949,7 @@ export class PortalRenderer {
       const surface = Math.sqrt(Math.max(.004, headRadius * headRadius - dx - dy));
       return .005 + surface + lift;
     };
-    if (!hasCustomGeometry('face')) {
-      const eyeY = .805;
+    const eyeY = .805;
       if (faceStyle === 'cool') {
       part([-.105,.805,faceZ(-.105,.805,.012)],[.15,.064,.024],dark);
       part([.105,.805,faceZ(.105,.805,.012)],[.15,.064,.024],dark);
@@ -977,24 +969,22 @@ export class PortalRenderer {
       for (const point of [
         [-.040,.680],[-.022,.668],[0,.663],[.022,.668],[.040,.680]
       ]) spherePart([point[0],point[1],faceZ(point[0],point[1],.004)],[.014,.012,.014],dark);
-      }
-    }
 
     // Accessories are mounted above the fitted hair rather than through the skull.
-    if (!hasCustomGeometry('accessory') && accessoryStyle === 'headband') {
+    if (accessoryStyle === 'headband') {
       part([0,1.075,-.01],[.535,.035,.49],accessoryPaint,headTilt);
       part([0,1.075,.235],[.535,.035,.018],accessoryAccent,headTilt);
-    } else if (!hasCustomGeometry('accessory') && accessoryStyle === 'cap') {
+    } else if (accessoryStyle === 'cap') {
       hairCap([0,1.055,-.012],[.575,.34,.545],accessoryPaint);
       part([0,1.005,.265],[.49,.035,.20],accessoryAccent,headTilt);
       part([0,.990,.275],[.28,.014,.06],accessoryPaint,headTilt);
-    } else if (!hasCustomGeometry('accessory') && accessoryStyle === 'headphones') {
+    } else if (accessoryStyle === 'headphones') {
       part([-.255,.78,0],[.062,.22,.23],dark);
       part([.255,.78,0],[.062,.22,.23],dark);
       spherePart([-.265,.78,.014],[.072,.14,.17],accessoryPaint);
       spherePart([.265,.78,.014],[.072,.14,.17],accessoryPaint);
       part([0,1.025,-.012],[.39,.035,.15],accessoryAccent);
-    } else if (!hasCustomGeometry('accessory') && accessoryStyle === 'halo') {
+    } else if (accessoryStyle === 'halo') {
       // One continuous horizontal ring floating above every hairstyle.
       // No crossbars, spokes, or angular extensions.
       drawPart(
@@ -1005,9 +995,9 @@ export class PortalRenderer {
       );
     }
 
-    // Creator-made geometry is attached to the matching R15 body area.
-    // The item definition is either supplied by the local editor preview or
-    // resolved from the approved public catalogue for every multiplayer client.
+    // Creator-made geometry is additive: it sits on top of the standard R15
+    // head, hair, clothes and accessories. A single added shape must never
+    // remove the character's normal face or body styling.
     const drawCustomGeometry = (category, anchor) => {
       const itemId = avatar[category];
       const pieces = geometryFor(category);
