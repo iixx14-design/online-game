@@ -957,11 +957,11 @@ export async function handleAccountRequest(req, res, pathname) {
           developerId = row.creatorAccountId;
         }
       }
-      if (!item || item.unlockedByDefault || !Number.isSafeInteger(Number(item.priceBytes)) || Number(item.priceBytes) < 1) {
+      if (item) item.priceBytes = Number(item.priceBytes);
+      if (!item || item.unlockedByDefault || !Number.isSafeInteger(item.priceBytes) || item.priceBytes < 1) {
         send(res, 404, { error: 'That paid avatar item is not available in the Portal Store.' });
         return true;
       }
-      item.priceBytes = Number(item.priceBytes);
 
       if (!developerId) {
         const store = await db.query(
