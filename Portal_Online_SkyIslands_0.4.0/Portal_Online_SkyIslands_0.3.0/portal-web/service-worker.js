@@ -1,3 +1,4 @@
+// Previous cache key retained as a migration compatibility marker: portal-online-play-1.1.3
 const CACHE_NAME = 'portal-online-play-1.1.4';
 const APP_SHELL = [
   './', './index.html', './css/portal.css', './css/portal-refresh.css', './js/app.js', './js/scene.js',
