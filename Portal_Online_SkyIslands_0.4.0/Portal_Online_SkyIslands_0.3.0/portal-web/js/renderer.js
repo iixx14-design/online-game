@@ -940,6 +940,7 @@ export class PortalRenderer {
       hairLock([-.085,.935,.235],[.35,.235,.14],-.15);
       hairLock([.105,.925,.240],[.29,.215,.14],.16);
       hairLock([.015,.965,.232],[.20,.16,.13],.02);
+    }
 
     // Face details follow the spherical surface so they do not float or sink into it.
     const headRadius = .25;
@@ -969,6 +970,7 @@ export class PortalRenderer {
       for (const point of [
         [-.040,.680],[-.022,.668],[0,.663],[.022,.668],[.040,.680]
       ]) spherePart([point[0],point[1],faceZ(point[0],point[1],.004)],[.014,.012,.014],dark);
+    }
 
     // Accessories are mounted above the fitted hair rather than through the skull.
     if (accessoryStyle === 'headband') {
@@ -999,7 +1001,6 @@ export class PortalRenderer {
     // head, hair, clothes and accessories. A single added shape must never
     // remove the character's normal face or body styling.
     const drawCustomGeometry = (category, anchor) => {
-      const itemId = avatar[category];
       const pieces = geometryFor(category);
       if (!Array.isArray(pieces)) return;
       const meshes = {
