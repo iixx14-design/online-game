@@ -40,7 +40,8 @@ export function initAvatarItemWorkshop({ getToken, onChanged = () => {} }) {
   let ownItems = [];
   let customGeometry = [];
   let selectedPartId = '';
-  let dragMode = 'rotate';
+  let dragMode = 'orbit';
+  let editMode = 'orbit';
   let lastPointerY = 0;
   const MAX_PIECES = 24;
   const SHAPE_LABELS = { box:'Box', sphere:'Sphere', cylinder:'Cylinder', wedge:'Wedge' };
@@ -129,6 +130,7 @@ export function initAvatarItemWorkshop({ getToken, onChanged = () => {} }) {
       button.addEventListener('click',() => {
         selectedPartId = part.id;
         renderGeometryEditor();
+        if (editMode === 'orbit') setEditMode('move');
       });
       list.append(button);
     }
@@ -181,19 +183,38 @@ export function initAvatarItemWorkshop({ getToken, onChanged = () => {} }) {
     customGeometry.push(part);
     selectedPartId = part.id;
     renderGeometryEditor();
+    setEditMode('move');
     renderPreview();
-    setStatus(SHAPE_LABELS[type] + ' added. Select it to change its position, rotation, size, colour and material.','success');
+    setStatus(SHAPE_LABELS[type] + ' added. Drag to position it, or use the controls to edit its exact transform.','success');
   }
 
-  function updatePartVector(field,index,value) {
+  function updatePartVector(field,index,value,refreshControls = true) {
     const part = selectedPart();
     if (!part) return;
     const limits = field === 'position' ? [-.75,.75] : field === 'rotation' ? [-180,180] : [.025,.75];
     const parsed = Number(value);
     if (!Number.isFinite(parsed)) return;
     part[field][index] = Math.max(limits[0],Math.min(limits[1],parsed));
-    renderGeometryEditor();
+    if (refreshControls) renderGeometryEditor();
     renderPreview();
+  }
+
+  function setEditMode(mode) {
+    if (!['orbit','move','rotate'].includes(mode)) return;
+    editMode = mode;
+    dragMode = mode;
+    document.querySelectorAll('[data-avatar-edit-mode]').forEach((button) => {
+      const active = button.dataset.avatarEditMode === mode;
+      button.classList.toggle('selected',active);
+      button.setAttribute('aria-pressed',String(active));
+    });
+    const hints = {
+      orbit:'Drag to rotate the character. Select Move or Rotate to edit the selected shape.',
+      move:'Drag on the preview to move the selected shape horizontally and vertically. Use Z position for depth.',
+      rotate:'Drag on the preview to rotate the selected shape. Use exact controls for all three axes.'
+    };
+    const hint = $('#avatarItemPreviewHint');
+    if (hint) hint.textContent = hints[mode];
   }
 
   function drawPreviewFrame(now) {
@@ -304,6 +325,7 @@ export function initAvatarItemWorkshop({ getToken, onChanged = () => {} }) {
     style.value = 'swept';
     customGeometry = [];
     selectedPartId = '';
+    setEditMode('orbit');
     renderGeometryEditor();
     $('#avatarItemColor').value = '#49352E';
     $('#avatarItemSecondaryColor').value = '#B1F4F4';
@@ -574,7 +596,15 @@ export function initAvatarItemWorkshop({ getToken, onChanged = () => {} }) {
     ['scale',['avatarPartSizeX','avatarPartSizeY','avatarPartSizeZ']]
   ];
   for (const [field,ids] of vectors) {
-    ids.forEach((id,index) => $('#'+id).addEventListener('change',(event) => updatePartVector(field,index,event.target.value)));
+    ids.forEach((id,index) => {
+      const input = $('#'+id);
+      input.addEventListener('input',(event) => {
+        updatePartVector(field,index,event.target.value,false);
+        const part = selectedPart();
+        if (part && Number.isFinite(part[field][index])) event.target.value = String(part[field][index]);
+      });
+      input.addEventListener('change',() => renderGeometryEditor());
+    });
   }
   $('#avatarPartColor').addEventListener('input',(event) => {
     const part = selectedPart();
@@ -599,6 +629,14 @@ export function initAvatarItemWorkshop({ getToken, onChanged = () => {} }) {
     renderGeometryEditor();
     renderPreview();
   });
+  document.querySelectorAll('[data-avatar-edit-mode]').forEach((button) => {
+    button.addEventListener('click',() => setEditMode(button.dataset.avatarEditMode));
+  });
+  $('#avatarItemResetViewButton')?.addEventListener('click',() => {
+    yaw = -.18;
+    setEditMode('orbit');
+    renderPreview();
+  });
   saveButton.addEventListener('click',() => void saveDraft());
   submitButton.addEventListener('click',async () => {
     if (!activeDraftId) {
@@ -615,8 +653,9 @@ export function initAvatarItemWorkshop({ getToken, onChanged = () => {} }) {
   category.addEventListener('change',() => { updateStyles(); });
   style.addEventListener('change',renderPreview);
   canvas?.addEventListener('pointerdown',event => {
+    if (event.button !== undefined && event.button !== 0) return;
     dragging = true;
-    dragMode = event.shiftKey && selectedPart() ? 'move' : 'rotate';
+    dragMode = editMode;
     lastPointerX = event.clientX;
     lastPointerY = event.clientY;
     canvas.setPointerCapture?.(event.pointerId);
@@ -628,14 +667,16 @@ export function initAvatarItemWorkshop({ getToken, onChanged = () => {} }) {
     const dy = event.clientY - lastPointerY;
     lastPointerX = event.clientX;
     lastPointerY = event.clientY;
-    if (dragMode === 'move') {
-      const part = selectedPart();
-      if (part) {
-        part.position[0] = Math.max(-.75,Math.min(.75,part.position[0] + dx*.004));
-        part.position[1] = Math.max(-.75,Math.min(.75,part.position[1] - dy*.004));
-        renderGeometryEditor();
-      }
-    } else {
+    const part = selectedPart();
+    if (dragMode === 'move' && part) {
+      part.position[0] = Math.max(-.75,Math.min(.75,part.position[0] + dx*.004));
+      part.position[1] = Math.max(-.75,Math.min(.75,part.position[1] - dy*.004));
+      renderGeometryEditor();
+    } else if (dragMode === 'rotate' && part) {
+      part.rotation[1] = Math.max(-180,Math.min(180,part.rotation[1] + dx*.7));
+      part.rotation[0] = Math.max(-180,Math.min(180,part.rotation[0] + dy*.7));
+      renderGeometryEditor();
+    } else if (dragMode === 'orbit') {
       yaw += dx * .012;
     }
   });

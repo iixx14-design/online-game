@@ -123,3 +123,24 @@ test('the 3D workshop edits individual model pieces and persists their transform
   assert.match(rendererSource,/this\.avatarItemById\.get\(itemId\)/);
   assert.match(serviceWorkerSource,/portal-online-play-1\.0\.6/);
 });
+
+
+test('avatar workshop supports touch-friendly move and rotate modes without a Shift-key dependency', () => {
+  assert.match(creatorPage,/data-avatar-edit-mode="move"/);
+  assert.match(creatorPage,/data-avatar-edit-mode="rotate"/);
+  assert.match(creatorPage,/id="avatarItemResetViewButton"/);
+  assert.match(workshop,/function setEditMode\(mode\)/);
+  assert.match(workshop,/dragMode = editMode/);
+  assert.match(workshop,/part\.rotation\[1\].*dx/);
+  assert.match(workshop,/pointerdown/);
+  assert.match(serviceWorkerSource,/portal-online-play-1\.0\.7/);
+});
+
+test('custom geometry replaces the matching built-in avatar styling rather than stacking on top', () => {
+  assert.match(rendererSource,/const hasCustomGeometry = category =>/);
+  assert.match(rendererSource,/if \(!hasCustomGeometry\('hair'\)\)/);
+  assert.match(rendererSource,/if \(!hasCustomGeometry\('face'\)\)/);
+  assert.match(rendererSource,/!hasCustomGeometry\('accessory'\)/);
+  assert.match(rendererSource,/!hasCustomGeometry\('torso'\)/);
+  assert.match(rendererSource,/!hasCustomGeometry\('pants'\)/);
+});

@@ -1441,7 +1441,7 @@ code { color:#c8baff; }
 .avatar-item-maker-preview { min-width:0;padding:13px;border:1px solid rgba(190,202,235,.13);border-radius:15px;background:#101522; }
 .avatar-item-maker-preview-heading { display:flex;justify-content:space-between;gap:8px;margin-bottom:8px;color:#e8eaff;font-size:11px; }
 .avatar-item-maker-preview-heading span { color:#8d9ab4;font-size:8px;letter-spacing:.1em; }
-#avatarItemPreviewCanvas { display:block;width:100%;height:280px;border-radius:11px;background:radial-gradient(circle at 50% 33%,rgba(119,100,219,.28),transparent 58%),linear-gradient(145deg,#222b43,#101522);touch-action:pan-y;cursor:grab; }
+#avatarItemPreviewCanvas { display:block;width:100%;height:280px;border-radius:11px;background:radial-gradient(circle at 50% 33%,rgba(119,100,219,.28),transparent 58%),linear-gradient(145deg,#222b43,#101522);touch-action:none;cursor:grab; }
 #avatarItemPreviewCanvas.is-dragging { cursor:grabbing; }
 .avatar-item-maker-preview>.creator-muted { margin:8px 0 0;font-size:10px; }
 .avatar-item-maker { display:grid;gap:8px;min-width:0; }
@@ -1536,4 +1536,16 @@ code { color:#c8baff; }
   .avatar-geometry-part-row small { grid-column:2; }
   .avatar-geometry-axis-grid { gap:4px; }
   .avatar-geometry-axis-grid input { padding:7px 3px!important;font-size:11px!important; }
+}
+
+
+/* Direct-manipulation controls for the avatar workshop */
+.avatar-preview-tools { display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin-top:8px; }
+.avatar-preview-tools button { min-width:0;min-height:34px;padding:5px 4px;border:1px solid rgba(190,202,235,.16);border-radius:8px;background:#151d2d;color:#b9c5dc;font:inherit;font-size:9px;font-weight:800;cursor:pointer; }
+.avatar-preview-tools button.selected { border-color:#a58bff;background:rgba(126,99,220,.22);color:#fff;box-shadow:inset 0 0 0 1px rgba(165,139,255,.12); }
+.avatar-preview-tools button:focus-visible { outline:2px solid #a58bff;outline-offset:2px; }
+.avatar-piece-hint { margin:0;color:#9aa7c0;font-size:9px;line-height:1.45; }
+@media (max-width:640px) {
+  .avatar-preview-tools { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .avatar-preview-tools button { min-height:40px;font-size:11px; }
 }
