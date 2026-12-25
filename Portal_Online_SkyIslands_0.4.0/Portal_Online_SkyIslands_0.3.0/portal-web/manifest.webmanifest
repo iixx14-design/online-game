@@ -4,8 +4,8 @@
   "description": "Discover and play Portal worlds.",
   "start_url": "./index.html",
   "display": "standalone",
-  "background_color": "#10131e",
-  "theme_color": "#10131e",
+  "background_color": "#090c17",
+  "theme_color": "#090c17",
   "orientation": "any",
   "icons": [
     {
