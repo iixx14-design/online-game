@@ -1549,3 +1549,70 @@ code { color:#c8baff; }
   .avatar-preview-tools { grid-template-columns:repeat(2,minmax(0,1fr)); }
   .avatar-preview-tools button { min-height:40px;font-size:11px; }
 }
+
+
+/* Calm, beginner-first avatar workshop layout */
+.avatar-item-workshop-heading .creator-muted { max-width:760px;font-size:14px;line-height:1.55; }
+.avatar-item-workshop-layout { grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:22px; }
+.avatar-item-maker-preview { position:sticky;top:18px;padding:16px; }
+.avatar-item-maker-preview-heading { font-size:14px;align-items:center; }
+.avatar-item-maker-preview-heading span { font-size:10px; }
+#avatarItemPreviewCanvas { height:390px; }
+.avatar-item-maker-preview>.creator-muted { font-size:12px;line-height:1.5; }
+.avatar-item-maker { gap:12px; }
+.avatar-item-maker h3 { font-size:20px; }
+.avatar-item-maker label { font-size:13px;gap:7px; }
+.avatar-item-maker label span { font-size:11px; }
+.avatar-item-maker input:not([type=color]),.avatar-item-maker textarea,.avatar-item-maker select { font-size:14px;padding:12px 13px; }
+.avatar-item-maker-fields { grid-template-columns:1fr 1fr;gap:12px; }
+.avatar-item-fee { font-size:12px;line-height:1.55; }
+.avatar-item-maker-actions .button { min-height:44px;font-size:12px; }
+.avatar-geometry-editor { padding:16px;display:grid;gap:14px; }
+.avatar-geometry-heading h4 { font-size:18px; }
+.avatar-geometry-heading p { font-size:12px;line-height:1.5; }
+.avatar-geometry-heading>span { font-size:12px;padding:7px 10px; }
+.avatar-geometry-add-tools { gap:9px;margin:0; }
+.avatar-geometry-add { min-height:78px;gap:7px;font-size:12px;border-radius:12px; }
+.geometry-icon { width:32px;height:30px;font-size:24px; }
+.avatar-geometry-workspace { grid-template-columns:minmax(125px,.68fr) minmax(0,1.32fr);gap:12px; }
+.avatar-geometry-parts-panel,.avatar-geometry-properties { padding:12px; }
+.avatar-geometry-subheading strong { font-size:13px; }
+.avatar-geometry-subheading span { font-size:11px;line-height:1.4; }
+.avatar-geometry-parts-list { gap:7px;max-height:300px; }
+.avatar-geometry-part-row { min-height:42px;padding:8px;grid-template-columns:25px minmax(0,1fr);font-size:12px; }
+.avatar-geometry-part-row small { grid-column:2;font-size:10px; }
+.avatar-geometry-part-symbol { font-size:17px; }
+.avatar-geometry-properties { gap:12px; }
+.avatar-quick-controls { display:grid;gap:13px; }
+.avatar-quick-controls label { display:grid;gap:7px;color:#e0e6f4;font-size:13px;font-weight:750; }
+.avatar-quick-controls input[type=range] { width:100%;height:28px;accent-color:#a58bff;cursor:pointer; }
+.avatar-quick-controls input:disabled { opacity:.42;cursor:not-allowed; }
+.avatar-geometry-finish-grid { grid-template-columns:1fr;gap:6px; }
+.avatar-geometry-finish-grid label { font-size:12px; }
+.avatar-geometry-finish-grid input[type=color] { height:48px; }
+.avatar-advanced-controls { border:1px solid rgba(190,202,235,.14);border-radius:10px;padding:10px 12px;background:rgba(7,12,22,.34); }
+.avatar-advanced-controls summary { color:#cbd5eb;font-size:12px;font-weight:800;cursor:pointer;line-height:1.5; }
+.avatar-advanced-controls[open] { display:grid;gap:13px; }
+.avatar-advanced-controls .avatar-geometry-axis-grid label { font-size:11px; }
+.avatar-advanced-controls .avatar-geometry-axis-grid input { font-size:12px!important;padding:9px 7px!important; }
+.avatar-material-field { display:grid;gap:6px;color:#aab6d1;font-size:12px;font-weight:750; }
+.avatar-geometry-piece-actions { gap:8px; }
+.avatar-geometry-piece-actions .button { min-height:38px;flex:1;padding:0 10px;font-size:11px; }
+.avatar-preview-tools { gap:7px; }
+.avatar-preview-tools button { min-height:42px;font-size:12px;padding:8px; }
+.avatar-piece-hint { font-size:11px;line-height:1.5; }
+@media (max-width:900px) {
+  .avatar-item-workshop-layout { grid-template-columns:1fr; }
+  .avatar-item-maker-preview { position:static; }
+  #avatarItemPreviewCanvas { height:340px; }
+}
+@media (max-width:640px) {
+  .avatar-item-workshop-heading .creator-muted { font-size:13px; }
+  #avatarItemPreviewCanvas { height:300px; }
+  .avatar-item-maker-fields { grid-template-columns:1fr; }
+  .avatar-geometry-workspace { grid-template-columns:1fr; }
+  .avatar-geometry-parts-list { grid-template-columns:repeat(2,minmax(0,1fr));max-height:220px; }
+  .avatar-geometry-part-row { grid-template-columns:22px minmax(0,1fr);font-size:11px; }
+  .avatar-geometry-part-row small { grid-column:2; }
+  .avatar-quick-controls label { font-size:14px; }
+}

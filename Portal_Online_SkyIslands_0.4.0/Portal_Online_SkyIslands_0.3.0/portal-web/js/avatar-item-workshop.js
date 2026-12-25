@@ -149,6 +149,14 @@ export function initAvatarItemWorkshop({ getToken, onChanged = () => {} }) {
         if (part) input.value = String(part[field][index]);
       });
     }
+    for (const [id,index] of [['avatarQuickX',0],['avatarQuickY',1],['avatarQuickZ',2]]) {
+      const input = $('#'+id);
+      input.disabled = !part;
+      if (part) input.value = String(part.position[index]);
+    }
+    const sizeInput = $('#avatarQuickSize');
+    sizeInput.disabled = !part;
+    if (part) sizeInput.value = String(Math.max(...part.scale));
     $('#avatarPartColor').disabled = !part;
     $('#avatarPartMaterial').disabled = !part;
     $('#avatarPartDeleteButton').disabled = !part;
@@ -606,6 +614,21 @@ export function initAvatarItemWorkshop({ getToken, onChanged = () => {} }) {
       input.addEventListener('change',() => renderGeometryEditor());
     });
   }
+  for (const [id,index] of [['avatarQuickX',0],['avatarQuickY',1],['avatarQuickZ',2]]) {
+    $('#'+id).addEventListener('input',(event) => {
+      updatePartVector('position',index,event.target.value,false);
+      const exactInput = $('#'+['avatarPartPosX','avatarPartPosY','avatarPartPosZ'][index]);
+      exactInput.value = event.target.value;
+    });
+  }
+  $('#avatarQuickSize').addEventListener('input',(event) => {
+    const part = selectedPart();
+    if (!part) return;
+    const size = Math.max(.025,Math.min(.75,Number(event.target.value)||.2));
+    part.scale = [size,size,size];
+    for (const id of ['avatarPartSizeX','avatarPartSizeY','avatarPartSizeZ']) $('#'+id).value = String(size);
+    renderPreview();
+  });
   $('#avatarPartColor').addEventListener('input',(event) => {
     const part = selectedPart();
     if (part) { part.color = event.target.value.toUpperCase(); renderPreview(); }

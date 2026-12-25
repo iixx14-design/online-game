@@ -148,13 +148,13 @@
         <div>
           <p class="eyebrow">COMMUNITY AVATAR MARKETPLACE</p>
           <h2 id="avatarItemWorkshopTitle">Avatar item workshop</h2>
-          <p class="creator-muted">Build original avatar items from 3D shapes. Position, rotate, resize and recolour every piece, then preview your model on a live R15 character before submitting it for review.</p>
+          <p class="creator-muted">Make one part of an avatar at a time. Add a shape, drag it into place on the preview, choose a colour, then save.</p>
         </div>
         <span class="avatar-workshop-mark">✦</span>
       </div>
       <div class="avatar-item-workshop-layout">
         <div class="avatar-item-maker-preview">
-          <div class="avatar-item-maker-preview-heading"><strong>Live R15 preview</strong><span>LIVE MODEL VIEW</span></div>
+          <div class="avatar-item-maker-preview-heading"><strong>Your character preview</strong><span>DRAG TO EDIT</span></div>
           <canvas id="avatarItemPreviewCanvas" aria-label="Live 3D R15 character preview of your avatar item" role="img"></canvas>
           <div class="avatar-preview-tools" role="toolbar" aria-label="Preview editing mode">
             <button type="button" data-avatar-edit-mode="orbit" class="selected" aria-pressed="true">Orbit</button>
@@ -162,7 +162,7 @@
             <button type="button" data-avatar-edit-mode="rotate" aria-pressed="false">Rotate piece</button>
             <button type="button" id="avatarItemResetViewButton">Reset view</button>
           </div>
-          <p class="creator-muted" id="avatarItemPreviewHint">Drag to rotate the character. Select Move or Rotate to edit the selected shape.</p>
+          <p class="creator-muted" id="avatarItemPreviewHint">Choose Move piece, then drag the shape on your character. Choose Orbit to turn the character.</p>
         </div>
         <div class="avatar-item-maker">
           <h3 id="avatarItemEditorTitle">Create an avatar item</h3>
@@ -179,15 +179,15 @@
               <option value="pants">Pants</option>
               <option value="accessory">Accessory</option>
             </select>
-            <label for="avatarItemStyle">Base look</label>
+            <label for="avatarItemStyle">Starter style</label>
             <select id="avatarItemStyle"></select>
           </div>
           <section class="avatar-geometry-editor" aria-labelledby="avatarGeometryTitle">
             <div class="avatar-geometry-heading">
-              <div><h4 id="avatarGeometryTitle">3D model builder</h4><p>Add up to 24 separate shapes to make your own design.</p></div>
+              <div><h4 id="avatarGeometryTitle">Build your model</h4><p>1. Add a shape. 2. Move it on the preview. 3. Pick a colour.</p></div>
               <span id="avatarGeometryCount">0 / 24</span>
             </div>
-            <div class="avatar-geometry-add-tools" aria-label="Add 3D shape">
+            <div class="avatar-geometry-add-tools" aria-label="Add a shape">
               <button type="button" class="avatar-geometry-add" data-add-shape="box"><span class="geometry-icon geometry-box">▰</span>Box</button>
               <button type="button" class="avatar-geometry-add" data-add-shape="sphere"><span class="geometry-icon geometry-sphere">●</span>Sphere</button>
               <button type="button" class="avatar-geometry-add" data-add-shape="cylinder"><span class="geometry-icon geometry-cylinder">▤</span>Cylinder</button>
@@ -195,39 +195,47 @@
             </div>
             <div class="avatar-geometry-workspace">
               <div class="avatar-geometry-parts-panel">
-                <div class="avatar-geometry-subheading"><strong>Model pieces</strong><span>Tap a piece to edit it</span></div>
-                <div id="avatarItemPartsList" class="avatar-geometry-parts-list" aria-label="3D model pieces"><p class="creator-muted">Add a shape to start modelling.</p></div>
+                <div class="avatar-geometry-subheading"><strong>Your shapes</strong><span>Tap one to select it</span></div>
+                <div id="avatarItemPartsList" class="avatar-geometry-parts-list" aria-label="Your model shapes"><p class="creator-muted">No shapes yet. Add one above.</p></div>
               </div>
-              <div class="avatar-geometry-properties" id="avatarItemPartProperties" aria-label="Selected shape properties">
-                <div class="avatar-geometry-subheading"><strong>Piece properties</strong><span id="avatarSelectedPieceName">No piece selected</span></div>
-                <p class="creator-muted avatar-piece-hint">Choose Move piece or Rotate piece, then drag directly on the preview. Exact X, Y and Z values are below.</p>
-                <div class="avatar-geometry-transform-group">
-                  <strong>Position</strong>
-                  <div class="avatar-geometry-axis-grid">
-                    <label>X<input id="avatarPartPosX" type="number" min="-0.75" max="0.75" step="0.01" value="0" disabled></label>
-                    <label>Y<input id="avatarPartPosY" type="number" min="-0.75" max="0.75" step="0.01" value="0" disabled></label>
-                    <label>Z<input id="avatarPartPosZ" type="number" min="-0.75" max="0.75" step="0.01" value="0" disabled></label>
-                  </div>
-                </div>
-                <div class="avatar-geometry-transform-group">
-                  <strong>Rotation <span>degrees</span></strong>
-                  <div class="avatar-geometry-axis-grid">
-                    <label>X<input id="avatarPartRotX" type="number" min="-180" max="180" step="1" value="0" disabled></label>
-                    <label>Y<input id="avatarPartRotY" type="number" min="-180" max="180" step="1" value="0" disabled></label>
-                    <label>Z<input id="avatarPartRotZ" type="number" min="-180" max="180" step="1" value="0" disabled></label>
-                  </div>
-                </div>
-                <div class="avatar-geometry-transform-group">
-                  <strong>Size</strong>
-                  <div class="avatar-geometry-axis-grid">
-                    <label>X<input id="avatarPartSizeX" type="number" min="0.025" max="0.75" step="0.01" value="0.2" disabled></label>
-                    <label>Y<input id="avatarPartSizeY" type="number" min="0.025" max="0.75" step="0.01" value="0.2" disabled></label>
-                    <label>Z<input id="avatarPartSizeZ" type="number" min="0.025" max="0.75" step="0.01" value="0.2" disabled></label>
-                  </div>
+              <div class="avatar-geometry-properties" id="avatarItemPartProperties" aria-label="Selected shape controls">
+                <div class="avatar-geometry-subheading"><strong id="avatarSelectedPieceName">No shape selected</strong><span>Changes appear on the character straight away.</span></div>
+                <div class="avatar-quick-controls">
+                  <label for="avatarQuickX">Left / right <input id="avatarQuickX" type="range" min="-0.75" max="0.75" step="0.01" value="0" disabled></label>
+                  <label for="avatarQuickY">Up / down <input id="avatarQuickY" type="range" min="-0.75" max="0.75" step="0.01" value="0" disabled></label>
+                  <label for="avatarQuickZ">Forward / back <input id="avatarQuickZ" type="range" min="-0.75" max="0.75" step="0.01" value="0" disabled></label>
+                  <label for="avatarQuickSize">Overall size <input id="avatarQuickSize" type="range" min="0.025" max="0.75" step="0.005" value="0.2" disabled></label>
                 </div>
                 <div class="avatar-geometry-finish-grid">
-                  <label for="avatarPartColor">Piece colour<input id="avatarPartColor" type="color" value="#49352E" disabled></label>
-                  <label for="avatarPartMaterial">Material
+                  <label for="avatarPartColor">Shape colour<input id="avatarPartColor" type="color" value="#49352E" disabled></label>
+                </div>
+                <details class="avatar-advanced-controls">
+                  <summary>Advanced controls (exact values and materials)</summary>
+                  <div class="avatar-geometry-transform-group">
+                    <strong>Position</strong>
+                    <div class="avatar-geometry-axis-grid">
+                      <label>X<input id="avatarPartPosX" type="number" min="-0.75" max="0.75" step="0.01" value="0" disabled></label>
+                      <label>Y<input id="avatarPartPosY" type="number" min="-0.75" max="0.75" step="0.01" value="0" disabled></label>
+                      <label>Z<input id="avatarPartPosZ" type="number" min="-0.75" max="0.75" step="0.01" value="0" disabled></label>
+                    </div>
+                  </div>
+                  <div class="avatar-geometry-transform-group">
+                    <strong>Rotation <span>degrees</span></strong>
+                    <div class="avatar-geometry-axis-grid">
+                      <label>X<input id="avatarPartRotX" type="number" min="-180" max="180" step="1" value="0" disabled></label>
+                      <label>Y<input id="avatarPartRotY" type="number" min="-180" max="180" step="1" value="0" disabled></label>
+                      <label>Z<input id="avatarPartRotZ" type="number" min="-180" max="180" step="1" value="0" disabled></label>
+                    </div>
+                  </div>
+                  <div class="avatar-geometry-transform-group">
+                    <strong>Shape proportions</strong>
+                    <div class="avatar-geometry-axis-grid">
+                      <label>Width<input id="avatarPartSizeX" type="number" min="0.025" max="0.75" step="0.01" value="0.2" disabled></label>
+                      <label>Height<input id="avatarPartSizeY" type="number" min="0.025" max="0.75" step="0.01" value="0.2" disabled></label>
+                      <label>Depth<input id="avatarPartSizeZ" type="number" min="0.025" max="0.75" step="0.01" value="0.2" disabled></label>
+                    </div>
+                  </div>
+                  <label for="avatarPartMaterial" class="avatar-material-field">Material
                     <select id="avatarPartMaterial" disabled>
                       <option value="plastic">Plastic</option>
                       <option value="smoothplastic">Smooth plastic</option>
@@ -235,10 +243,10 @@
                       <option value="neon">Neon</option>
                     </select>
                   </label>
-                </div>
+                </details>
                 <div class="avatar-geometry-piece-actions">
-                  <button type="button" class="button button-quiet" id="avatarPartDuplicateButton" disabled>Duplicate</button>
-                  <button type="button" class="button button-quiet" id="avatarPartDeleteButton" disabled>Delete piece</button>
+                  <button type="button" class="button button-quiet" id="avatarPartDuplicateButton" disabled>Duplicate shape</button>
+                  <button type="button" class="button button-quiet" id="avatarPartDeleteButton" disabled>Delete shape</button>
                 </div>
               </div>
             </div>

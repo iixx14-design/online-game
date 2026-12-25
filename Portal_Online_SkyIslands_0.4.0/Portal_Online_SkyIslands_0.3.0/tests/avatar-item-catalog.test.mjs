@@ -145,3 +145,15 @@ test('custom geometry replaces the matching built-in avatar styling rather than 
   assert.match(rendererSource,/else if \(!hasCustomGeometry\('torso'\)\)/);
   assert.match(rendererSource,/!hasCustomGeometry\('pants'\)/);
 });
+
+
+test('avatar workshop provides simple beginner controls with advanced transforms tucked away', () => {
+  for (const id of ['avatarQuickX','avatarQuickY','avatarQuickZ','avatarQuickSize']) {
+    assert.ok(creatorPage.includes('id="' + id + '"'), 'missing simple control ' + id);
+  }
+  assert.match(creatorPage,/<details class="avatar-advanced-controls">/);
+  assert.match(creatorPage,/Add a shape\. 2\. Move it on the preview\. 3\. Pick a colour\./);
+  assert.match(workshop,/updatePartVector\('position',index,event\.target\.value,false\)/);
+  assert.match(workshop,/part\.scale = \[size,size,size\]/);
+  assert.match(serviceWorkerSource,/portal-online-play-1\.0\.8/);
+});
