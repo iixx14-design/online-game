@@ -383,7 +383,7 @@ test('Portal logo uses a deep navy pixel frame and a purple pixel swirl', async 
   assert.ok(icon.includes('stroke="#c04bff"'));
   assert.ok(icon.includes('shape-rendering="crispEdges"'));
   assert.equal(manifest.icons[0].src, './icons/portal.svg');
-  assert.ok(sw.includes('portal-online-play-1.1.1'));
+  assert.ok(sw.includes('portal-online-play-1.1.2'));
 });
 
 
@@ -399,7 +399,7 @@ test('Portal home hero uses the shared pixel Nether portal logo', async () => {
   assert.ok(css.includes('background:rgba(95,25,180,.2)'));
   assert.ok(!css.includes('border-color: rgba(75,211,234,.5)'));
   assert.ok(css.includes('background:#55119c'));
-  assert.ok(sw.includes('portal-online-play-1.1.1'));
+  assert.ok(sw.includes('portal-online-play-1.1.2'));
 });
 
 
@@ -444,7 +444,7 @@ test('Portal public server browser and Roblox-style in-game menu expose their ac
   assert.ok(server.includes("pathname === '/api/servers'"));
   assert.ok(css.includes('.game-menu-overlay'));
   assert.ok(css.includes('.social-columns'));
-  assert.ok(sw.includes('portal-online-play-1.1.1'));
+  assert.ok(sw.includes('portal-online-play-1.1.2'));
 });
 
 test('Portal account service creates persistent friend request and friendship tables', async () => {
@@ -611,7 +611,7 @@ test('Portal avatar uses a smooth spherical R15-style head and curved face detai
   assert.ok(renderer.includes('Face details follow the spherical surface'));
   assert.ok(renderer.includes('Hairline follows the forehead and temples; broad swept locks create a proper fringe'));
   assert.ok(css.includes('The avatar editor uses the real in-game renderer'));
-  assert.ok(sw.includes('portal-online-play-1.1.1'));
+  assert.ok(sw.includes('portal-online-play-1.1.2'));
 });
 
 
@@ -769,7 +769,7 @@ test('Admin Voice Lounge is hidden from regular users and gates WebRTC voice rel
   assert.match(multiplayer,/const localTrack = this\.localStream\?\.getAudioTracks\?\.\(\)\[0\]/);
   assert.match(multiplayer,/createMediaStreamSource\(remoteStream\)/);
   assert.match(multiplayer,/if \(!this\.localStream\) throw new Error\('Allow microphone access before joining voice\.'/);
-  assert.match(multiplayer,/type:'ready_ack'/);
+  assert.match(multiplayer,/type: 'ready_ack'/);
   assert.match(hub,/ADMIN_VOICE_GAME_ID/);assert.match(hub,/relayVoiceSignal/);
   assert.match(server,/case 'voice_signal'/);assert.match(sw,/portal-online-play-1\.1\.2/);
 });
