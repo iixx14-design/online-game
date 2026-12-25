@@ -267,7 +267,7 @@ test('Studio UI exposes folder hierarchy, terrain tools, Lua 5.4 and playtest co
   assert.match(app, /scriptRuntime\?\.step\(dt\)/);
   assert.match(app, /function toggleStudioPlaytestPause\(\)/);
   assert.match(app, /returnToStudio \? 'studio' : 'discover'/);
-  assert.match(sw, /portal-online-play-1\.0\.6/);
+  assert.match(sw, /portal-online-play-1\.0\.7/);
   assert.match(sw, /vendor\/portal-lua\.js/);
   assert.match(sw, /vendor\/glue\.wasm/);
 });
