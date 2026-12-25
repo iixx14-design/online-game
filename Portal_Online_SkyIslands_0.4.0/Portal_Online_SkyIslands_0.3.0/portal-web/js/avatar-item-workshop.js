@@ -38,6 +38,13 @@ export function initAvatarItemWorkshop({ getToken, onChanged = () => {} }) {
   let dragging = false;
   let lastPointerX = 0;
   let ownItems = [];
+  let customGeometry = [];
+  let selectedPartId = '';
+  let dragMode = 'rotate';
+  let lastPointerY = 0;
+  const MAX_PIECES = 24;
+  const SHAPE_LABELS = { box:'Box', sphere:'Sphere', cylinder:'Cylinder', wedge:'Wedge' };
+  const SHAPE_SYMBOLS = { box:'▰', sphere:'●', cylinder:'▤', wedge:'◢' };
 
   function setStatus(message = '', kind = '') {
     status.textContent = message;
@@ -78,7 +85,11 @@ export function initAvatarItemWorkshop({ getToken, onChanged = () => {} }) {
       style:selectedStyle(),
       color:selectedColor(),
       secondaryColor:selectedSecondary(),
-      priceBytes:Number($('#avatarItemPrice').value)
+      priceBytes:Number($('#avatarItemPrice').value),
+      customGeometry:customGeometry.map((part) => ({
+        id:part.id,type:part.type,position:[...part.position],rotation:[...part.rotation],
+        scale:[...part.scale],color:part.color,material:part.material
+      }))
     };
   }
 
@@ -86,6 +97,103 @@ export function initAvatarItemWorkshop({ getToken, onChanged = () => {} }) {
     return 'ugc_' + payload.category + '_' + payload.style + '_'
       + payload.color.slice(1).toLowerCase() + '_'
       + payload.secondaryColor.slice(1).toLowerCase() + '_00000000';
+  }
+
+  function selectedPart() {
+    return customGeometry.find((part) => part.id === selectedPartId) || null;
+  }
+
+  function makePartId() {
+    return 'piece_' + (globalThis.crypto?.randomUUID?.().replace(/-/g,'').slice(0,16)
+      || Math.random().toString(36).slice(2,18));
+  }
+
+  function renderGeometryEditor() {
+    const list = $('#avatarItemPartsList');
+    list.replaceChildren();
+    $('#avatarGeometryCount').textContent = customGeometry.length + ' / ' + MAX_PIECES;
+    if (!customGeometry.length) list.append(emptyMessage('Add a shape to start modelling.'));
+    for (let index = 0; index < customGeometry.length; index++) {
+      const part = customGeometry[index];
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'avatar-geometry-part-row' + (part.id === selectedPartId ? ' selected' : '');
+      const symbol = document.createElement('span');
+      symbol.className = 'avatar-geometry-part-symbol';
+      symbol.textContent = SHAPE_SYMBOLS[part.type] || '◈';
+      const name = document.createElement('span');
+      name.textContent = SHAPE_LABELS[part.type] || 'Shape';
+      const details = document.createElement('small');
+      details.textContent = 'Piece ' + (index + 1);
+      button.append(symbol,name,details);
+      button.addEventListener('click',() => {
+        selectedPartId = part.id;
+        renderGeometryEditor();
+      });
+      list.append(button);
+    }
+
+    const part = selectedPart();
+    $('#avatarSelectedPieceName').textContent = part ? (SHAPE_LABELS[part.type] || 'Shape') + ' · ' + (customGeometry.indexOf(part) + 1) : 'No piece selected';
+    const vectorControls = [
+      ['position',['avatarPartPosX','avatarPartPosY','avatarPartPosZ']],
+      ['rotation',['avatarPartRotX','avatarPartRotY','avatarPartRotZ']],
+      ['scale',['avatarPartSizeX','avatarPartSizeY','avatarPartSizeZ']]
+    ];
+    for (const [field,ids] of vectorControls) {
+      ids.forEach((id,index) => {
+        const input = $('#'+id);
+        input.disabled = !part;
+        if (part) input.value = String(part[field][index]);
+      });
+    }
+    $('#avatarPartColor').disabled = !part;
+    $('#avatarPartMaterial').disabled = !part;
+    $('#avatarPartDeleteButton').disabled = !part;
+    $('#avatarPartDuplicateButton').disabled = !part || customGeometry.length >= MAX_PIECES;
+    if (part) {
+      $('#avatarPartColor').value = part.color;
+      $('#avatarPartMaterial').value = part.material;
+    }
+  }
+
+  function addShape(type) {
+    if (!Object.hasOwn(SHAPE_LABELS,type) || customGeometry.length >= MAX_PIECES) {
+      setStatus('Your model can contain up to 24 shapes.','error');
+      return;
+    }
+    const defaults = {
+      face:{ position:[0,0,.03],scale:type==='sphere'?[.12,.12,.045]:[.12,.07,.045] },
+      hair:{ position:[0,.12,0],scale:type==='sphere'?[.22,.13,.22]:[.24,.12,.18] },
+      torso:{ position:[0,.02,.12],scale:type==='sphere'?[.30,.22,.12]:[.30,.24,.10] },
+      pants:{ position:[0,-.02,.08],scale:type==='sphere'?[.27,.28,.10]:[.30,.28,.10] },
+      accessory:{ position:[0,.12,0],scale:type==='sphere'?[.22,.08,.22]:[.28,.08,.20] }
+    };
+    const base = defaults[selectedCategory()] || defaults.accessory;
+    const part = {
+      id:makePartId(),type,
+      position:[...base.position],
+      rotation:[0,0,0],
+      scale:[...base.scale],
+      color:selectedColor(),
+      material:'plastic'
+    };
+    customGeometry.push(part);
+    selectedPartId = part.id;
+    renderGeometryEditor();
+    renderPreview();
+    setStatus(SHAPE_LABELS[type] + ' added. Select it to change its position, rotation, size, colour and material.','success');
+  }
+
+  function updatePartVector(field,index,value) {
+    const part = selectedPart();
+    if (!part) return;
+    const limits = field === 'position' ? [-.75,.75] : field === 'rotation' ? [-180,180] : [.025,.75];
+    const parsed = Number(value);
+    if (!Number.isFinite(parsed)) return;
+    part[field][index] = Math.max(limits[0],Math.min(limits[1],parsed));
+    renderGeometryEditor();
+    renderPreview();
   }
 
   function drawPreviewFrame(now) {
@@ -101,7 +209,11 @@ export function initAvatarItemWorkshop({ getToken, onChanged = () => {} }) {
     const dt = lastFrame ? Math.min((now - lastFrame) / 1000, .05) : 1 / 60;
     lastFrame = now;
     const payload = draftPayload();
-    const avatar = { ...DEFAULT_AVATAR, [payload.category]:previewItemId(payload) };
+    const avatar = {
+      ...DEFAULT_AVATAR,
+      [payload.category]:previewItemId(payload),
+      customItems:{ [payload.category]:payload.customGeometry }
+    };
     renderer.renderAvatarPreview(avatar, yaw, dt);
     frame = requestAnimationFrame(drawPreviewFrame);
   }
@@ -164,6 +276,11 @@ export function initAvatarItemWorkshop({ getToken, onChanged = () => {} }) {
     category.value = item.category;
     updateStyles();
     style.value = item.style;
+    customGeometry = Array.isArray(item.customGeometry) ? item.customGeometry.map((part) => ({
+      ...part,position:[...part.position],rotation:[...part.rotation],scale:[...part.scale]
+    })) : [];
+    selectedPartId = customGeometry[0]?.id || '';
+    renderGeometryEditor();
     $('#avatarItemColor').value = item.color;
     $('#avatarItemSecondaryColor').value = item.secondaryColor;
     $('#avatarItemPrice').value = String(item.priceBytes);
@@ -185,6 +302,9 @@ export function initAvatarItemWorkshop({ getToken, onChanged = () => {} }) {
     category.value = 'hair';
     updateStyles();
     style.value = 'swept';
+    customGeometry = [];
+    selectedPartId = '';
+    renderGeometryEditor();
     $('#avatarItemColor').value = '#49352E';
     $('#avatarItemSecondaryColor').value = '#B1F4F4';
     $('#avatarItemPrice').value = '100';
@@ -213,7 +333,9 @@ export function initAvatarItemWorkshop({ getToken, onChanged = () => {} }) {
       const name = document.createElement('strong');
       name.textContent = item.name;
       const meta = document.createElement('small');
-      meta.textContent = LABELS[item.category] + ' · ' + item.style + ' · ' + Number(item.priceBytes).toLocaleString() + ' B · ' + item.status;
+      const pieceCount = Array.isArray(item.customGeometry) ? item.customGeometry.length : 0;
+      meta.textContent = LABELS[item.category] + ' · ' + pieceCount + ' model shapes · '
+        + Number(item.priceBytes).toLocaleString() + ' B · ' + item.status;
       details.append(name,meta);
       if (item.moderatorNote) {
         const note = document.createElement('small');
@@ -289,7 +411,10 @@ export function initAvatarItemWorkshop({ getToken, onChanged = () => {} }) {
       const title = document.createElement('h3');
       title.textContent = item.name;
       const meta = document.createElement('p');
-      meta.textContent = 'By ' + item.creator + ' · ' + LABELS[item.category] + ' · ' + Number(item.priceBytes).toLocaleString() + ' B listing price · ' + Number(item.feeBytes).toLocaleString() + ' B review fee';
+      const pieceCount = Array.isArray(item.customGeometry) ? item.customGeometry.length : 0;
+      meta.textContent = 'By ' + item.creator + ' · ' + LABELS[item.category] + ' · '
+        + pieceCount + ' 3D shapes · ' + Number(item.priceBytes).toLocaleString()
+        + ' B listing price · ' + Number(item.feeBytes).toLocaleString() + ' B review fee';
       const description = document.createElement('p');
       description.textContent = item.description || 'No description supplied.';
       const buttons = document.createElement('div');
@@ -373,6 +498,10 @@ export function initAvatarItemWorkshop({ getToken, onChanged = () => {} }) {
 
   async function submitDraft(item) {
     if (!item?.id || busy) return;
+    if (!Array.isArray(item.customGeometry) || item.customGeometry.length < 1) {
+      setStatus('Add at least one 3D shape before submitting this avatar item.','error');
+      return;
+    }
     busy = true;
     saveButton.disabled = submitButton.disabled = true;
     const fee = FEES[item.category] || 25;
@@ -436,6 +565,40 @@ export function initAvatarItemWorkshop({ getToken, onChanged = () => {} }) {
     }
   }
 
+  document.querySelectorAll('[data-add-shape]').forEach((button) => {
+    button.addEventListener('click',() => addShape(button.dataset.addShape));
+  });
+  const vectors = [
+    ['position',['avatarPartPosX','avatarPartPosY','avatarPartPosZ']],
+    ['rotation',['avatarPartRotX','avatarPartRotY','avatarPartRotZ']],
+    ['scale',['avatarPartSizeX','avatarPartSizeY','avatarPartSizeZ']]
+  ];
+  for (const [field,ids] of vectors) {
+    ids.forEach((id,index) => $('#'+id).addEventListener('change',(event) => updatePartVector(field,index,event.target.value)));
+  }
+  $('#avatarPartColor').addEventListener('input',(event) => {
+    const part = selectedPart();
+    if (part) { part.color = event.target.value.toUpperCase(); renderPreview(); }
+  });
+  $('#avatarPartMaterial').addEventListener('change',(event) => {
+    const part = selectedPart();
+    if (part) { part.material = event.target.value; renderPreview(); }
+  });
+  $('#avatarPartDeleteButton').addEventListener('click',() => {
+    customGeometry = customGeometry.filter((part) => part.id !== selectedPartId);
+    selectedPartId = customGeometry.at(-1)?.id || '';
+    renderGeometryEditor();
+    renderPreview();
+  });
+  $('#avatarPartDuplicateButton').addEventListener('click',() => {
+    const part = selectedPart();
+    if (!part || customGeometry.length >= MAX_PIECES) return;
+    const copy = {...part,id:makePartId(),position:[part.position[0]+.08,part.position[1]+.06,part.position[2]]};
+    customGeometry.push(copy);
+    selectedPartId = copy.id;
+    renderGeometryEditor();
+    renderPreview();
+  });
   saveButton.addEventListener('click',() => void saveDraft());
   submitButton.addEventListener('click',async () => {
     if (!activeDraftId) {
@@ -453,14 +616,28 @@ export function initAvatarItemWorkshop({ getToken, onChanged = () => {} }) {
   style.addEventListener('change',renderPreview);
   canvas?.addEventListener('pointerdown',event => {
     dragging = true;
+    dragMode = event.shiftKey && selectedPart() ? 'move' : 'rotate';
     lastPointerX = event.clientX;
+    lastPointerY = event.clientY;
     canvas.setPointerCapture?.(event.pointerId);
     canvas.classList.add('is-dragging');
   });
   canvas?.addEventListener('pointermove',event => {
     if (!dragging) return;
-    yaw += (event.clientX - lastPointerX) * .012;
+    const dx = event.clientX - lastPointerX;
+    const dy = event.clientY - lastPointerY;
     lastPointerX = event.clientX;
+    lastPointerY = event.clientY;
+    if (dragMode === 'move') {
+      const part = selectedPart();
+      if (part) {
+        part.position[0] = Math.max(-.75,Math.min(.75,part.position[0] + dx*.004));
+        part.position[1] = Math.max(-.75,Math.min(.75,part.position[1] - dy*.004));
+        renderGeometryEditor();
+      }
+    } else {
+      yaw += dx * .012;
+    }
   });
   const endDrag = () => { dragging = false; canvas?.classList.remove('is-dragging'); };
   canvas?.addEventListener('pointerup',endDrag);

@@ -93,3 +93,33 @@ test('community item IDs carry safe styles and colours into the live R15 rendere
   assert.match(creatorPage,/id="myAvatarItems"/);
   assert.match(creatorPage,/id="avatarItemModerationQueue"/);
 });
+
+
+const rendererSource = await readFile(new URL('../portal-web/js/renderer.js', import.meta.url), 'utf8');
+const serviceWorkerSource = await readFile(new URL('../portal-web/service-worker.js', import.meta.url), 'utf8');
+
+test('avatar items can be built from bounded custom 3D geometry rather than preset styles alone', () => {
+  assert.match(accountServer,/function validateAvatarGeometry\(value\)/);
+  assert.match(accountServer,/AVATAR_GEOMETRY_LIMIT = 24/);
+  assert.match(accountServer,/AVATAR_GEOMETRY_TYPES = new Set\(\['box','sphere','cylinder','wedge'\]\)/);
+  assert.match(accountServer,/custom_geometry JSONB NOT NULL DEFAULT/);
+  assert.match(accountServer,/ADD COLUMN IF NOT EXISTS custom_geometry/);
+  assert.match(accountServer,/custom_geometry=\$11/);
+  assert.match(accountServer,/draft\.custom_geometry\.length < 1/);
+  assert.match(accountServer,/r\.custom_geometry AS "customGeometry"/);
+});
+
+test('the 3D workshop edits individual model pieces and persists their transforms and materials', () => {
+  for (const id of ['avatarItemPartsList','avatarPartPosX','avatarPartRotY','avatarPartSizeZ','avatarPartColor','avatarPartMaterial']) {
+    assert.ok(creatorPage.includes('id="' + id + '"'), 'missing 3D editor control ' + id);
+  }
+  assert.match(workshop,/data-add-shape/);
+  assert.match(workshop,/function updatePartVector/);
+  assert.match(workshop,/dragMode === 'move'/);
+  assert.match(workshop,/customGeometry:customGeometry\.map/);
+  assert.match(workshop,/Add at least one 3D shape before submitting/);
+  assert.match(rendererSource,/drawCustomGeometry\('hair'/);
+  assert.match(rendererSource,/setAvatarItemCatalog\(items\)/);
+  assert.match(rendererSource,/this\.avatarItemById\.get\(itemId\)/);
+  assert.match(serviceWorkerSource,/portal-online-play-1\.0\.6/);
+});

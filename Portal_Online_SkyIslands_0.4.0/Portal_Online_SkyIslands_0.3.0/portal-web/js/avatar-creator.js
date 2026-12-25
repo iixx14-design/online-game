@@ -114,7 +114,7 @@ function itemArtwork(item) {
   return svg;
 }
 
-export function initAvatarCreator({ getToken, onAvatarChanged = () => {}, onBytesChanged = () => {} }) {
+export function initAvatarCreator({ getToken, onAvatarChanged = () => {}, onBytesChanged = () => {}, onCatalogLoaded = () => {} }) {
   const modal = $('#avatarView');
   const tabs = $('#avatarSlotTabs');
   const options = $('#avatarOptionGrid');
@@ -209,6 +209,8 @@ export function initAvatarCreator({ getToken, onAvatarChanged = () => {}, onByte
     const data = await response.json();
     if (!Array.isArray(data.categories) || !Array.isArray(data.items)) throw new Error('The character item catalogue is invalid.');
     catalog = data;
+    onCatalogLoaded(catalog.items);
+    previewRenderer?.setAvatarItemCatalog(catalog.items);
     renderTabs();
     renderOptions();
     renderPreview();

@@ -65,6 +65,7 @@ let accountRestorePromise = Promise.resolve();
 const ACCOUNT_TOKEN_KEY = 'portal.account.session';
 const DEFAULT_AVATAR = Object.freeze({ face: 'face-classic', hair: 'hair-short', torso: 'torso-portal-tee', pants: 'pants-classic', accessory: 'accessory-none' });
 let avatarSelections = { ...DEFAULT_AVATAR };
+let avatarCatalogItems = [];
 let avatarCreator = null;
 let avatarItemWorkshop = null;
 let studioEditor = null;
@@ -389,6 +390,10 @@ function wireAccount() {
       if (currentPlayer) currentPlayer.avatar = { ...avatarSelections };
       updateAccountCharacterButton();
     },
+    onCatalogLoaded: (items) => {
+      avatarCatalogItems = Array.isArray(items) ? items : [];
+      renderer?.setAvatarItemCatalog(avatarCatalogItems);
+    },
     onBytesChanged: () => {
       if (!$('#creatorView').hidden) void loadCreatorDashboard();
     }
@@ -427,6 +432,16 @@ async function refreshPublishedCatalog() {
   } catch (error) {
     catalog = [...builtInCatalog];
     console.warn('Portal community catalogue could not be refreshed:', error);
+  }
+  try {
+    const avatarResponse = await fetch('/api/avatars/catalog', { cache:'no-store' });
+    if (avatarResponse.ok) {
+      const avatarData = await avatarResponse.json();
+      avatarCatalogItems = Array.isArray(avatarData.items) ? avatarData.items : [];
+      renderer?.setAvatarItemCatalog(avatarCatalogItems);
+    }
+  } catch (error) {
+    console.warn('Portal community avatar items could not be refreshed:', error);
   }
   renderCatalog();
 }
@@ -643,7 +658,10 @@ function startGame(scene, title = 'Imported Portal world', creator = 'Local file
   scriptRuntime = null;
   stopGameLoop();
   try {
-    if (!renderer) renderer = new PortalRenderer(canvas);
+    if (!renderer) {
+      renderer = new PortalRenderer(canvas);
+      renderer.setAvatarItemCatalog(avatarCatalogItems);
+    }
   } catch (error) {
     showToast(error.message || 'WebGL could not start.');
     return;

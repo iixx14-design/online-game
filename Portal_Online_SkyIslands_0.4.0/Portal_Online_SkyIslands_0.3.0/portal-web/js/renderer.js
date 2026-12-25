@@ -449,11 +449,17 @@ export class PortalRenderer {
     this.gl=gl; this.program=program(gl); this.portalProgram=portalTextureProgram(gl); this.portalQuad=portalQuadMesh(gl); this.portalTargets=new Map();
     this.cube=createMesh(gl,roundedCubeData()); this.avatarPart=createMesh(gl,roundedCubeData(.075,9)); this.avatarSphere=createMesh(gl,sphereData()); this.cylinder=createMesh(gl,cylinderData()); this.wedge=createMesh(gl,wedgeData()); this.avatarHairCap=createMesh(gl,hairCapData()); this.avatarHairSpike=createMesh(gl,hairSpikeData()); this.avatarHairLock=createMesh(gl,hairLockData()); this.avatarHaloRing=createMesh(gl,haloRingData()); this.grid=createMesh(gl,lineData(),gl.LINES);
     this.terrainCache=new WeakMap();
+    this.avatarItemById = new Map();
     this.cameraEye=null; this.cameraTarget=null;
     this.cameraVelocity=[0,0,0]; this.cameraTargetVelocity=[0,0,0];
     this.cameraDistance=7.2; this.cameraDistanceCurrent=7.2; this.fieldOfView=76; this.cameraAngles=null; this.forceFirstPerson=false; this.firstPersonMode=false; this.avatarMotion=new Map();
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.disable(gl.CULL_FACE);
     gl.useProgram(this.program.handle);
+  }
+  setAvatarItemCatalog(items) {
+    this.avatarItemById = new Map((Array.isArray(items) ? items : [])
+      .filter((item) => item && typeof item.id === 'string' && Array.isArray(item.customGeometry))
+      .map((item) => [item.id, item]));
   }
   resize() {
     const rect=this.canvas.getBoundingClientRect();
@@ -790,9 +796,9 @@ export class PortalRenderer {
       const [x,z] = rotate(offset[0],offset[2]);
       return [p[0] + x,p[1] + offset[1] + bodyBob,p[2] + z];
     };
-    const drawPart = (mesh,offset,size,paint,rotationX=0,rotationZ=0) => {
+    const drawPart = (mesh,offset,size,paint,rotationX=0,rotationZ=0,rotationY=0,material='plastic') => {
       const pos = worldPosition(offset);
-      this.draw(mesh,vp,this.modelFor(pos,[rotationX,yaw,rotationZ],size),paint);
+      this.draw(mesh,vp,this.modelFor(pos,[rotationX,yaw+rotationY,rotationZ],size),paint,material);
     };
     const part = (offset,size,paint,rotationX=0,rotationZ=0) =>
       drawPart(this.avatarPart || this.cube,offset,size,paint,rotationX,rotationZ);
@@ -984,6 +990,45 @@ export class PortalRenderer {
         accessoryPaint
       );
     }
+
+    // Creator-made geometry is attached to the matching R15 body area.
+    // The item definition is either supplied by the local editor preview or
+    // resolved from the approved public catalogue for every multiplayer client.
+    const drawCustomGeometry = (category, anchor) => {
+      const itemId = avatar[category];
+      const inlineParts = avatar.customItems?.[category];
+      const catalogParts = this.avatarItemById.get(itemId)?.customGeometry;
+      const pieces = Array.isArray(inlineParts) ? inlineParts : catalogParts;
+      if (!Array.isArray(pieces)) return;
+      const meshes = {
+        box:this.avatarPart || this.cube,
+        sphere:this.avatarSphere || this.cube,
+        cylinder:this.cylinder || this.cube,
+        wedge:this.wedge || this.cube
+      };
+      for (const piece of pieces.slice(0,24)) {
+        if (!piece || !meshes[piece.type]
+          || !Array.isArray(piece.position) || piece.position.length !== 3
+          || !Array.isArray(piece.rotation) || piece.rotation.length !== 3
+          || !Array.isArray(piece.scale) || piece.scale.length !== 3) continue;
+        const position = piece.position.map(Number);
+        const rotation = piece.rotation.map((value) => Number(value) * Math.PI / 180);
+        const dimensions = piece.scale.map((value) => Number(value));
+        if (![...position,...rotation,...dimensions].every(Number.isFinite)
+          || dimensions.some((value) => value < .025 || value > .75)) continue;
+        const offset = [
+          anchor[0] + position[0],
+          anchor[1] + position[1],
+          anchor[2] + position[2]
+        ];
+        drawPart(meshes[piece.type],offset,dimensions,color(piece.color),rotation[0],rotation[2],rotation[1],piece.material || 'plastic');
+      }
+    };
+    drawCustomGeometry('face',[0,.785,.252]);
+    drawCustomGeometry('hair',[0,1.005,0]);
+    drawCustomGeometry('torso',[0,.20,.16]);
+    drawCustomGeometry('pants',[0,-.34,.12]);
+    drawCustomGeometry('accessory',[0,1.10,0]);
 
   }
 }

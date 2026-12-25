@@ -76,6 +76,7 @@ export async function initializeAccounts() {
       color CHAR(7) NOT NULL,
       secondary_color CHAR(7) NOT NULL,
       price_bytes BIGINT NOT NULL CHECK (price_bytes BETWEEN 1 AND 1000000),
+      custom_geometry JSONB NOT NULL DEFAULT '[]'::jsonb,
       status VARCHAR(12) NOT NULL DEFAULT 'draft'
         CHECK (status IN ('draft','pending','approved','rejected')),
       fee_bytes INTEGER NOT NULL DEFAULT 0 CHECK (fee_bytes >= 0),
@@ -88,6 +89,8 @@ export async function initializeAccounts() {
       reviewed_at TIMESTAMPTZ,
       reviewed_by UUID REFERENCES portal_accounts(id) ON DELETE SET NULL
     );
+    ALTER TABLE portal_avatar_item_submissions
+      ADD COLUMN IF NOT EXISTS custom_geometry JSONB NOT NULL DEFAULT '[]'::jsonb;
     CREATE INDEX IF NOT EXISTS portal_avatar_items_creator_idx
       ON portal_avatar_item_submissions(account_id, updated_at DESC);
     CREATE INDEX IF NOT EXISTS portal_avatar_items_queue_idx
@@ -499,6 +502,44 @@ const AVATAR_ITEM_STYLES = Object.freeze({
   pants: ['classic','cargo','track'],
   accessory: ['cap','headphones','halo','headband']
 });
+const AVATAR_GEOMETRY_TYPES = new Set(['box','sphere','cylinder','wedge']);
+const AVATAR_MATERIALS = new Set(['plastic','smoothplastic','metal','neon']);
+const AVATAR_GEOMETRY_LIMIT = 24;
+
+function validateAvatarGeometry(value) {
+  if (value == null) return [];
+  if (!Array.isArray(value) || value.length > AVATAR_GEOMETRY_LIMIT) {
+    throw Object.assign(new Error('An avatar item can contain up to 24 3D pieces.'), { status: 400 });
+  }
+  const ids = new Set();
+  return value.map((part,index) => {
+    if (!part || typeof part !== 'object' || Array.isArray(part)) {
+      throw Object.assign(new Error('Every model piece must be a valid 3D shape.'), { status: 400 });
+    }
+    const id = typeof part.id === 'string' && /^[a-zA-Z0-9_-]{1,32}$/.test(part.id) ? part.id : 'piece_' + index;
+    if (ids.has(id)) throw Object.assign(new Error('Every model piece must have its own unique ID.'), { status: 400 });
+    ids.add(id);
+    const type = typeof part.type === 'string' ? part.type : '';
+    const vectors = {};
+    for (const key of ['position','rotation','scale']) {
+      const vector = part[key];
+      if (!Array.isArray(vector) || vector.length !== 3 || !vector.every(Number.isFinite)) {
+        throw Object.assign(new Error('Each 3D shape needs valid X, Y and Z transform values.'), { status: 400 });
+      }
+      const [min,max] = key === 'position' ? [-.75,.75] : key === 'rotation' ? [-180,180] : [.025,.75];
+      if (vector.some((number) => number < min || number > max)) {
+        throw Object.assign(new Error('A 3D shape transform is outside the safe modelling area.'), { status: 400 });
+      }
+      vectors[key] = vector.map((number) => Math.round(number * 1000) / 1000);
+    }
+    const color = typeof part.color === 'string' ? part.color.toUpperCase() : '';
+    const material = typeof part.material === 'string' ? part.material : 'plastic';
+    if (!AVATAR_GEOMETRY_TYPES.has(type) || !/^#[0-9A-F]{6}$/.test(color) || !AVATAR_MATERIALS.has(material)) {
+      throw Object.assign(new Error('Choose a supported shape, colour and material for every model piece.'), { status: 400 });
+    }
+    return { id,type,...vectors,color,material };
+  });
+}
 
 function avatarItemId(category, style, color, secondaryColor, suffix) {
   return `ugc_${category}_${style}_${color.slice(1).toLowerCase()}_${secondaryColor.slice(1).toLowerCase()}_${suffix}`;
@@ -511,6 +552,7 @@ function validateAvatarItemDraft(body) {
   const style = typeof body.style === 'string' ? body.style : '';
   const color = typeof body.color === 'string' ? body.color : '';
   const secondaryColor = typeof body.secondaryColor === 'string' ? body.secondaryColor : '';
+  const customGeometry = validateAvatarGeometry(body.customGeometry);
   const priceBytes = Number(body.priceBytes);
   if (name.length < 3 || name.length > 48) throw Object.assign(new Error('Item name must be between 3 and 48 characters.'), { status: 400 });
   if (description.length > 240) throw Object.assign(new Error('Description cannot exceed 240 characters.'), { status: 400 });
@@ -523,14 +565,15 @@ function validateAvatarItemDraft(body) {
   if (!Number.isSafeInteger(priceBytes) || priceBytes < 1 || priceBytes > 1000000) {
     throw Object.assign(new Error('Set a listing price between 1 and 1,000,000 Bytes.'), { status: 400 });
   }
-  return { name, description, category, style, color: color.toUpperCase(), secondaryColor: secondaryColor.toUpperCase(), priceBytes };
+  return { name, description, category, style, color: color.toUpperCase(), secondaryColor: secondaryColor.toUpperCase(), priceBytes, customGeometry };
 }
 
 async function readApprovedAvatarItems(db) {
   const result = await db.query(
     `SELECT r.item_id AS id, r.name, r.description, r.category, r.style,
             r.color, r.secondary_color AS "secondaryColor",
-            r.price_bytes AS "priceBytes", a.username AS creator
+            r.price_bytes AS "priceBytes", r.custom_geometry AS "customGeometry",
+            a.username AS creator
      FROM portal_avatar_item_submissions r
      JOIN portal_accounts a ON a.id=r.account_id
      WHERE r.status='approved'
@@ -540,6 +583,7 @@ async function readApprovedAvatarItems(db) {
   return result.rows.map((row) => ({
     ...row,
     priceBytes: Number(row.priceBytes),
+    customGeometry: Array.isArray(row.customGeometry) ? row.customGeometry : [],
     rarity: 'Uncommon',
     unlockedByDefault: false,
     creatorMade: true
@@ -557,6 +601,7 @@ function avatarItemSubmissionRow(row) {
     color: row.color,
     secondaryColor: row.secondary_color,
     priceBytes: Number(row.price_bytes),
+    customGeometry: Array.isArray(row.custom_geometry) ? row.custom_geometry : [],
     status: row.status,
     feeBytes: Number(row.fee_bytes || 0),
     feeState: row.fee_state,
@@ -1139,7 +1184,7 @@ export async function handleAccountRequest(req, res, pathname) {
       if (!accountId) { send(res, 401, { error: 'Sign in to manage your avatar items.' }); return true; }
       const result = await db.query(
         `SELECT id,item_id,name,description,category,style,color,secondary_color,
-                price_bytes,status,fee_bytes,fee_state,moderator_note,submitted_at,created_at,updated_at
+                price_bytes,custom_geometry,status,fee_bytes,fee_state,moderator_note,submitted_at,created_at,updated_at
          FROM portal_avatar_item_submissions
          WHERE account_id=$1 ORDER BY updated_at DESC LIMIT 100`,
         [accountId]
@@ -1165,13 +1210,13 @@ export async function handleAccountRequest(req, res, pathname) {
         const result = await db.query(
           `UPDATE portal_avatar_item_submissions
            SET item_id=$3,name=$4,description=$5,category=$6,style=$7,color=$8,
-               secondary_color=$9,price_bytes=$10,status='draft',fee_bytes=0,
+               secondary_color=$9,price_bytes=$10,custom_geometry=$11,status='draft',fee_bytes=0,
                fee_state='none',moderator_note='',submitted_at=NULL,reviewed_at=NULL,
                reviewed_by=NULL,updated_at=NOW()
            WHERE id=$1 AND account_id=$2 AND status IN ('draft','rejected')
            RETURNING id,item_id,name,description,category,style,color,secondary_color,
-                     price_bytes,status,fee_bytes,fee_state,moderator_note,submitted_at,created_at,updated_at`,
-          [draftId,accountId,itemId,item.name,item.description,item.category,item.style,item.color,item.secondaryColor,item.priceBytes]
+                     price_bytes,custom_geometry,status,fee_bytes,fee_state,moderator_note,submitted_at,created_at,updated_at`,
+          [draftId,accountId,itemId,item.name,item.description,item.category,item.style,item.color,item.secondaryColor,item.priceBytes,JSON.stringify(item.customGeometry)]
         );
         if (!result.rowCount) { send(res, 404, { error: 'That draft is unavailable or has already been submitted.' }); return true; }
         send(res, 200, { item: avatarItemSubmissionRow(result.rows[0]) });
@@ -1181,11 +1226,11 @@ export async function handleAccountRequest(req, res, pathname) {
       const itemId = avatarItemId(item.category,item.style,item.color,item.secondaryColor,randomBytes(4).toString('hex'));
       const result = await db.query(
         `INSERT INTO portal_avatar_item_submissions
-           (item_id,account_id,name,description,category,style,color,secondary_color,price_bytes,status)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'draft')
+           (item_id,account_id,name,description,category,style,color,secondary_color,price_bytes,custom_geometry,status)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'draft')
          RETURNING id,item_id,name,description,category,style,color,secondary_color,
-                   price_bytes,status,fee_bytes,fee_state,moderator_note,submitted_at,created_at,updated_at`,
-        [itemId,accountId,item.name,item.description,item.category,item.style,item.color,item.secondaryColor,item.priceBytes]
+                   price_bytes,custom_geometry,status,fee_bytes,fee_state,moderator_note,submitted_at,created_at,updated_at`,
+        [itemId,accountId,item.name,item.description,item.category,item.style,item.color,item.secondaryColor,item.priceBytes,JSON.stringify(item.customGeometry)]
       );
       send(res, 201, { item: avatarItemSubmissionRow(result.rows[0]), message: 'Draft saved. It is private until you submit it for review.' });
       return true;
@@ -1208,6 +1253,11 @@ export async function handleAccountRequest(req, res, pathname) {
         if (!draft) {
           await client.query('ROLLBACK');
           send(res, 404, { error: 'Save this avatar item as a draft before submitting it.' });
+          return true;
+        }
+        if (!Array.isArray(draft.custom_geometry) || draft.custom_geometry.length < 1) {
+          await client.query('ROLLBACK');
+          send(res, 400, { error: 'Add at least one 3D shape to your item before submitting it.' });
           return true;
         }
         const catalog = await readAvatarCatalog();
@@ -1307,7 +1357,8 @@ export async function handleAccountRequest(req, res, pathname) {
       const result = await db.query(
         `SELECT r.id,r.item_id AS "itemId",r.name,r.description,r.category,r.style,r.color,
                 r.secondary_color AS "secondaryColor",r.price_bytes AS "priceBytes",
-                r.fee_bytes AS "feeBytes",a.username AS creator,r.submitted_at AS "submittedAt"
+                r.fee_bytes AS "feeBytes",r.custom_geometry AS "customGeometry",
+                a.username AS creator,r.submitted_at AS "submittedAt"
          FROM portal_avatar_item_submissions r
          JOIN portal_accounts a ON a.id=r.account_id
          WHERE r.status='pending' ORDER BY r.submitted_at ASC LIMIT 100`
