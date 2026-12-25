@@ -25,7 +25,7 @@ export function applySecurityHeaders(response, env = process.env) {
     'x-content-type-options': 'nosniff',
     'x-frame-options': 'DENY',
     'x-permitted-cross-domain-policies': 'none',
-    'permissions-policy': 'camera=(), microphone=(), geolocation=(), payment=()'
+    'permissions-policy': 'camera=(), microphone=(self), geolocation=(), payment=()'
   };
   if (env.NODE_ENV === 'production') {
     headers['strict-transport-security'] = 'max-age=31536000; includeSubDomains';
