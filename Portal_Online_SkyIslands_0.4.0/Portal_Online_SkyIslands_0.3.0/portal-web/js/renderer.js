@@ -779,8 +779,9 @@ export class PortalRenderer {
     const phase = motion.phase;
     const stride = Math.sin(phase) * walk;
     const idleSway = Math.sin(motion.time * 1.25);
+    const breathing = Math.sin(motion.time * 2.15) * .003 * (1 - walk) * (1 - air);
     const bodyBob = walk * (.008 + Math.abs(Math.sin(phase * 2)) * .016)
-      + idleSway * .0035 * (1 - walk) * (1 - air) - motion.landing * .018;
+      + idleSway * .0035 * (1 - walk) * (1 - air) - motion.landing * .018 + breathing;
     const bodyPitch = -stride * .018 + air * .018;
     const headTilt = idleSway * .012 * (1 - walk) * (1 - air) - stride * .012;
 
@@ -1017,6 +1018,9 @@ export class PortalRenderer {
       return .005 + surface + lift;
     };
     const eyeY = .805;
+    // A brief, occasional blink keeps the face from feeling like a static mask.
+    const blinkAmount = Math.pow(Math.max(0,Math.cos(motion.time * .69 + .7)),28);
+    const eyeOpen = Math.max(.12,1 - blinkAmount * .94);
     const eyeWhite = [.965,.972,.985,1];
     const irisColor = [.27,.16,.12,1];
     const eyeHighlight = [1,1,1,1];
@@ -1028,16 +1032,16 @@ export class PortalRenderer {
       part([-.105,.805,faceZ(-.105,.805,.008)],[.074,.014,.02],dark);
       part([.105,.805,faceZ(.105,.805,.008)],[.074,.014,.02],dark);
     } else if (faceStyle === 'wink') {
-      spherePart([-.105,eyeY,faceZ(-.105,eyeY,.004)],[.054,.061,.025],eyeWhite);
-      spherePart([-.105,eyeY,faceZ(-.105,eyeY,.025)],[.029,.037,.014],irisColor);
-      spherePart([-.105,eyeY,faceZ(-.105,eyeY,.036)],[.014,.024,.009],dark);
+      spherePart([-.105,eyeY,faceZ(-.105,eyeY,.004)],[.054,.061*eyeOpen,.025],eyeWhite);
+      spherePart([-.105,eyeY,faceZ(-.105,eyeY,.025)],[.029,.037*eyeOpen,.014],irisColor);
+      spherePart([-.105,eyeY,faceZ(-.105,eyeY,.036)],[.014,.024*eyeOpen,.009],dark);
       spherePart([-.114,.821,faceZ(-.114,.821,.043)],[.008,.009,.006],eyeHighlight);
       part([.105,eyeY,faceZ(.105,eyeY,.008)],[.075,.012,.02],dark);
     } else {
       for (const eyeX of [-.105,.105]) {
-        spherePart([eyeX,eyeY,faceZ(eyeX,eyeY,.008)],[.058,.064,.026],eyeWhite);
-        spherePart([eyeX,eyeY,faceZ(eyeX,eyeY,.028)],[.031,.039,.014],irisColor);
-        spherePart([eyeX,eyeY,faceZ(eyeX,eyeY,.039)],[.015,.026,.009],dark);
+        spherePart([eyeX,eyeY,faceZ(eyeX,eyeY,.008)],[.058,.064*eyeOpen,.026],eyeWhite);
+        spherePart([eyeX,eyeY,faceZ(eyeX,eyeY,.028)],[.031,.039*eyeOpen,.014],irisColor);
+        spherePart([eyeX,eyeY,faceZ(eyeX,eyeY,.039)],[.015,.026*eyeOpen,.009],dark);
         spherePart([eyeX-.010,.821,faceZ(eyeX-.010,.821,.047)],[.008,.010,.006],eyeHighlight);
       }
       // A soft nose bridge and tip give the spherical face readable depth.
