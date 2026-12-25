@@ -593,6 +593,9 @@ function startGame(scene, title = 'Imported Portal world', creator = 'Local file
     showToast(error.message || 'WebGL could not start.');
     return;
   }
+  if (document.pointerLockElement === canvas) document.exitPointerLock?.();
+  $('#portalTagCrosshair').hidden = true;
+  $('#gameStage').classList.remove('portal-tag-pointer-locked');
   currentScene = scene;
   if (renderer) renderer.resetCamera();
   currentSpawnIndex = 0;
@@ -620,7 +623,11 @@ function startGame(scene, title = 'Imported Portal world', creator = 'Local file
   $('#playingGameSubtitle').textContent = `By ${creator} · Browser preview`;
   $('#worldInfo').textContent = `${scene.entities.length} objects · ${gameId ? 'Portal preview' : 'local file'}`;
   $('#gameStatus').textContent = multiplayerRoomCode ? `ROOM ${multiplayerRoomCode}` : 'RUNNING LOCALLY';
-  $('#desktopHint').hidden = matchMedia('(pointer:coarse)').matches;
+  const desktopHint = $('#desktopHint');
+  desktopHint.hidden = matchMedia('(pointer:coarse)').matches;
+  desktopHint.textContent = mode === 'portal-tag'
+    ? 'WASD move  •  Space jump  •  Click game to lock mouse  •  Move mouse to look  •  Esc to unlock'
+    : 'WASD move  •  Space jump  •  Right-drag to look  •  Scroll / + / − to adjust view';
   gameChatMessages.length = 0;
   $('#gameMenuOverlay').hidden = true;
   $('#gameChatOverlay').hidden = true;
@@ -648,6 +655,9 @@ function stopGameLoop() {
 }
 function leaveGame() {
   const returnToStudio = Boolean(currentGame?.studioPlaytest);
+  if (document.pointerLockElement === canvas) document.exitPointerLock?.();
+  $('#portalTagCrosshair').hidden = true;
+  $('#gameStage').classList.remove('portal-tag-pointer-locked');
   stopGameLoop();
   disconnectMultiplayer(false);
   scriptRuntime?.stop();
@@ -2044,7 +2054,7 @@ function wirePlayerButtons() {
     } catch { showToast('Fullscreen is not available in this browser.'); }
   });
   $('#helpButton').addEventListener('click', () => showToast(currentGame?.mode === 'portal-tag'
-    ? (matchMedia('(pointer:coarse)').matches ? 'Move with the left joystick, swipe the right side to look, and tap BLUE PORTAL or ORANGE PORTAL in the top-right HUD to place or move your portals. Pinch or use +/− to adjust your view.' : 'Move with WASD, look with right-drag, and press Q for blue or E for orange to place or move your portals. Scroll or use +/− to adjust your view.')
+    ? (matchMedia('(pointer:coarse)').matches ? 'Move with the left joystick, swipe the right side to look, and tap BLUE PORTAL or ORANGE PORTAL in the top-right HUD to place or move your portals. Pinch or use +/− to adjust your view.' : 'Move with WASD, click the game to lock your mouse, then move the mouse to look. Press Esc to unlock. Press Q for blue or E for orange to place or move your portals. Scroll or use +/− to adjust your view.')
     : currentGame?.mode === 'sky-islands'
       ? (matchMedia('(pointer:coarse)').matches ? 'Use the left joystick to move, swipe the right side to orbit the camera, and pinch or use +/− to zoom all the way into first-person. Tap Jump. Open Cache and Build Step are in the game HUD.' : 'WASD move, Space jumps, E opens a nearby cache, Q builds a cloud step. Right-drag to orbit; scroll or use +/− to zoom all the way into first-person.')
       : (matchMedia('(pointer:coarse)').matches ? 'Move with the left joystick. Swipe the right side to orbit the camera. Pinch or use +/− to zoom all the way into first-person. Tap JUMP to jump.' : 'Move with WASD or arrow keys. Space jumps. Hold right mouse and drag to orbit the camera; use the scroll wheel or +/− to zoom all the way into first-person.')));
@@ -2053,6 +2063,11 @@ function wirePlayerButtons() {
 function wireKeyboard() {
   window.addEventListener('keydown', (event) => {
     if (playerView.hidden) return;
+    if (event.code === 'Escape' && document.pointerLockElement === canvas) {
+      event.preventDefault();
+      document.exitPointerLock?.();
+      return;
+    }
     if (event.target?.matches?.('input, textarea, select')) {
       if (event.code === 'Escape' && !$('#gameMenuOverlay').hidden) { event.preventDefault(); closeGameMenu(); }
       return;
@@ -2112,6 +2127,40 @@ function wireTouchAndLook() {
   jump.addEventListener('pointerup', releaseJump); jump.addEventListener('pointercancel', releaseJump); jump.addEventListener('lostpointercapture', releaseJump);
 
   canvas.addEventListener('contextmenu', (event) => event.preventDefault());
+  canvas.addEventListener('click', (event) => {
+    if (currentGame?.mode !== 'portal-tag' || event.button !== 0
+      || !matchMedia('(hover: hover) and (pointer: fine)').matches
+      || document.pointerLockElement === canvas) return;
+    if (typeof canvas.requestPointerLock !== 'function') {
+      showToast('Mouse lock is not supported in this browser.');
+      return;
+    }
+    try {
+      const lockRequest = canvas.requestPointerLock();
+      lockRequest?.catch?.(() => showToast('Portal Tag could not lock the mouse. Click the game again to retry.'));
+    } catch {
+      showToast('Portal Tag could not lock the mouse. Click the game again to retry.');
+    }
+  });
+  document.addEventListener('pointerlockchange', () => {
+    const locked = currentGame?.mode === 'portal-tag' && document.pointerLockElement === canvas;
+    $('#portalTagCrosshair').hidden = !locked;
+    $('#gameStage').classList.toggle('portal-tag-pointer-locked', locked);
+    if (!locked) {
+      cameraPointers.clear();
+      lookPointer = null;
+      lastLook = null;
+      lastPinchDistance = 0;
+    }
+  });
+  document.addEventListener('pointerlockerror', () => {
+    if (currentGame?.mode === 'portal-tag') showToast('Mouse lock failed. Click the game viewport to try again.');
+  });
+  document.addEventListener('mousemove', (event) => {
+    if (currentGame?.mode !== 'portal-tag' || document.pointerLockElement !== canvas) return;
+    input.lookX += (event.movementX || 0) * .40;
+    input.lookY += (event.movementY || 0) * .40;
+  });
   canvas.addEventListener('wheel', (event) => {
     event.preventDefault();
     renderer?.zoomBy(event.deltaY * .012);
@@ -2119,6 +2168,7 @@ function wireTouchAndLook() {
 
   canvas.addEventListener('pointerdown', (event) => {
     if (event.target.closest('.touch-controls, .sky-mode-hud, .camera-zoom-controls')) return;
+    if (currentGame?.mode === 'portal-tag' && event.pointerType === 'mouse') return;
     if (event.pointerType === 'mouse' && event.button !== 2) return;
     if (event.pointerType === 'touch') {
       const rect = canvas.getBoundingClientRect();

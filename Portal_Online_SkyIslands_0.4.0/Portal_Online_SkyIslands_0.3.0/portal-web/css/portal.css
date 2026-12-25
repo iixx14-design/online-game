@@ -1418,3 +1418,15 @@ code { color:#c8baff; }
     white-space:normal;
   }
 }
+
+
+/* Portal Tag desktop mouse lock and centre aiming dot. */
+.portal-tag-crosshair {
+  position:absolute;z-index:18;left:50%;top:50%;width:5px;height:5px;
+  transform:translate(-50%,-50%);border-radius:50%;background:#fff;
+  border:1px solid rgba(14,18,28,.8);box-shadow:0 0 7px rgba(255,255,255,.6);
+  pointer-events:none;
+}
+.portal-tag-crosshair[hidden] { display:none!important; }
+.game-stage.portal-tag-pointer-locked,
+.game-stage.portal-tag-pointer-locked #gameCanvas { cursor:none; }
