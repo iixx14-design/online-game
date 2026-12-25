@@ -50,6 +50,7 @@ let lookPointer = null;
 let lastLook = null;
 const cameraPointers = new Map();
 let lastPinchDistance = 0;
+let pointerLockRequestPending = false;
 let toastTimer = 0;
 let deferredInstallPrompt = null;
 let joystickMoveX = 0;
@@ -583,6 +584,54 @@ function attachGameScripts(scene) {
   return runtime;
 }
 
+function canLockGameMouse() {
+  return matchMedia('(hover: hover) and (pointer: fine)').matches;
+}
+
+function isNonPortalFirstPerson() {
+  return Boolean(currentGame && currentGame.mode !== 'portal-tag' && renderer?.isZoomedFirstPerson());
+}
+
+function requestGameMouseLock() {
+  if (!currentGame || !canLockGameMouse() || document.pointerLockElement === canvas || pointerLockRequestPending) return;
+  if (typeof canvas.requestPointerLock !== 'function') {
+    showToast('Mouse lock is not supported in this browser.');
+    return;
+  }
+  pointerLockRequestPending = true;
+  try {
+    const request = canvas.requestPointerLock();
+    if (request && typeof request.then === 'function') {
+      request.then(() => {
+        pointerLockRequestPending = false;
+        if (currentGame?.mode !== 'portal-tag' && !isNonPortalFirstPerson()) document.exitPointerLock?.();
+      }).catch(() => {
+        pointerLockRequestPending = false;
+        if (currentGame && (currentGame.mode === 'portal-tag' || isNonPortalFirstPerson())) {
+          showToast('Click the game to lock the mouse. Zoom back out to release it.');
+        }
+      });
+    }
+  } catch {
+    pointerLockRequestPending = false;
+    showToast('Click the game to lock the mouse. Zoom back out to release it.');
+  }
+}
+
+function syncZoomMouseLock() {
+  if (currentGame?.mode === 'portal-tag') return;
+  if (isNonPortalFirstPerson()) {
+    requestGameMouseLock();
+  } else if (document.pointerLockElement === canvas) {
+    document.exitPointerLock?.();
+  }
+}
+
+function zoomCamera(amount) {
+  renderer?.zoomBy(amount);
+  syncZoomMouseLock();
+}
+
 function startGame(scene, title = 'Imported Portal world', creator = 'Local file', gameId = '', mode = '', options = {}) {
   scriptRuntime?.stop();
   scriptRuntime = null;
@@ -594,8 +643,9 @@ function startGame(scene, title = 'Imported Portal world', creator = 'Local file
     return;
   }
   if (document.pointerLockElement === canvas) document.exitPointerLock?.();
-  $('#portalTagCrosshair').hidden = true;
-  $('#gameStage').classList.remove('portal-tag-pointer-locked');
+  pointerLockRequestPending = false;
+  $('#cameraCrosshair').hidden = true;
+  $('#gameStage').classList.remove('camera-pointer-locked');
   currentScene = scene;
   if (renderer) renderer.resetCamera();
   currentSpawnIndex = 0;
@@ -656,8 +706,9 @@ function stopGameLoop() {
 function leaveGame() {
   const returnToStudio = Boolean(currentGame?.studioPlaytest);
   if (document.pointerLockElement === canvas) document.exitPointerLock?.();
-  $('#portalTagCrosshair').hidden = true;
-  $('#gameStage').classList.remove('portal-tag-pointer-locked');
+  pointerLockRequestPending = false;
+  $('#cameraCrosshair').hidden = true;
+  $('#gameStage').classList.remove('camera-pointer-locked');
   stopGameLoop();
   disconnectMultiplayer(false);
   scriptRuntime?.stop();
@@ -777,6 +828,7 @@ function resetGame() {
   attachGameScripts(currentScene);
   renderer?.resetCamera();
   renderer?.setCameraMode(currentGame?.mode === 'portal-tag');
+  syncZoomMouseLock();
   input.moveX = input.moveZ = input.lookX = input.lookY = 0; input.jump = false;
   joystickMoveX = joystickMoveZ = 0; touchJumpPressed = false;
   keys.clear();
@@ -2035,8 +2087,8 @@ function wireFriends() {
 
 function wirePlayerButtons() {
   wireGameMenu();
-  $('#cameraZoomIn').addEventListener('click', () => renderer?.zoomBy(-1.1));
-  $('#cameraZoomOut').addEventListener('click', () => renderer?.zoomBy(1.1));
+  $('#cameraZoomIn').addEventListener('click', () => zoomCamera(-1.1));
+  $('#cameraZoomOut').addEventListener('click', () => zoomCamera(1.1));
   $('#openCacheButton').addEventListener('click', () => {
     if (!multiplayerClient?.connected) { showToast('Join an online Sky Islands room first.'); return; }
     try { multiplayerClient.openNearestCache(); } catch (error) { showToast(error.message); }
@@ -2064,8 +2116,12 @@ function wireKeyboard() {
   window.addEventListener('keydown', (event) => {
     if (playerView.hidden) return;
     if (event.code === 'Escape' && document.pointerLockElement === canvas) {
-      event.preventDefault();
-      document.exitPointerLock?.();
+      if (currentGame?.mode === 'portal-tag') {
+        event.preventDefault();
+        document.exitPointerLock?.();
+      }
+      // Browsers reserve Escape to release Pointer Lock in all other games too.
+      // Leave the key unhandled here so it does not also open the game menu.
       return;
     }
     if (event.target?.matches?.('input, textarea, select')) {
@@ -2084,8 +2140,8 @@ function wireKeyboard() {
       else closeGameMenu();
       return;
     }
-    if (event.code === 'Equal' || event.code === 'NumpadAdd') { event.preventDefault(); renderer?.zoomBy(-0.9); }
-    if (event.code === 'Minus' || event.code === 'NumpadSubtract') { event.preventDefault(); renderer?.zoomBy(0.9); }
+    if (event.code === 'Equal' || event.code === 'NumpadAdd') { event.preventDefault(); zoomCamera(-0.9); }
+    if (event.code === 'Minus' || event.code === 'NumpadSubtract') { event.preventDefault(); zoomCamera(0.9); }
   });
   window.addEventListener('keyup', (event) => keys.delete(event.code));
   window.addEventListener('blur', () => { keys.clear(); input.jump = false; touchJumpPressed = false; joystickMoveX = joystickMoveZ = 0; });
@@ -2128,24 +2184,20 @@ function wireTouchAndLook() {
 
   canvas.addEventListener('contextmenu', (event) => event.preventDefault());
   canvas.addEventListener('click', (event) => {
-    if (currentGame?.mode !== 'portal-tag' || event.button !== 0
-      || !matchMedia('(hover: hover) and (pointer: fine)').matches
-      || document.pointerLockElement === canvas) return;
-    if (typeof canvas.requestPointerLock !== 'function') {
-      showToast('Mouse lock is not supported in this browser.');
-      return;
-    }
-    try {
-      const lockRequest = canvas.requestPointerLock();
-      lockRequest?.catch?.(() => showToast('Portal Tag could not lock the mouse. Click the game again to retry.'));
-    } catch {
-      showToast('Portal Tag could not lock the mouse. Click the game again to retry.');
-    }
+    if (event.button !== 0 || !canLockGameMouse() || document.pointerLockElement === canvas) return;
+    const portalTag = currentGame?.mode === 'portal-tag';
+    if (!portalTag && !isNonPortalFirstPerson()) return;
+    requestGameMouseLock();
   });
   document.addEventListener('pointerlockchange', () => {
-    const locked = currentGame?.mode === 'portal-tag' && document.pointerLockElement === canvas;
-    $('#portalTagCrosshair').hidden = !locked;
-    $('#gameStage').classList.toggle('portal-tag-pointer-locked', locked);
+    pointerLockRequestPending = false;
+    const locked = document.pointerLockElement === canvas;
+    $('#cameraCrosshair').hidden = !locked;
+    $('#gameStage').classList.toggle('camera-pointer-locked', locked);
+    if (locked && currentGame?.mode !== 'portal-tag' && !isNonPortalFirstPerson()) {
+      document.exitPointerLock?.();
+      return;
+    }
     if (!locked) {
       cameraPointers.clear();
       lookPointer = null;
@@ -2154,16 +2206,20 @@ function wireTouchAndLook() {
     }
   });
   document.addEventListener('pointerlockerror', () => {
-    if (currentGame?.mode === 'portal-tag') showToast('Mouse lock failed. Click the game viewport to try again.');
+    pointerLockRequestPending = false;
+    if (currentGame?.mode === 'portal-tag' || isNonPortalFirstPerson()) {
+      showToast('Click the game to lock the mouse. Zoom back out to release it.');
+    }
   });
   document.addEventListener('mousemove', (event) => {
-    if (currentGame?.mode !== 'portal-tag' || document.pointerLockElement !== canvas) return;
+    if (!currentGame || document.pointerLockElement !== canvas) return;
+    if (currentGame.mode !== 'portal-tag' && !isNonPortalFirstPerson()) return;
     input.lookX += (event.movementX || 0) * .40;
     input.lookY += (event.movementY || 0) * .40;
   });
   canvas.addEventListener('wheel', (event) => {
     event.preventDefault();
-    renderer?.zoomBy(event.deltaY * .012);
+    zoomCamera(event.deltaY * .012);
   }, { passive: false });
 
   canvas.addEventListener('pointerdown', (event) => {
@@ -2196,7 +2252,7 @@ function wireTouchAndLook() {
     if (cameraPointers.size >= 2 && event.pointerType === 'touch') {
       const points = [...cameraPointers.values()].slice(0, 2);
       const distance = Math.hypot(points[0].x - points[1].x, points[0].y - points[1].y);
-      if (lastPinchDistance > 0) renderer?.zoomBy((lastPinchDistance - distance) * .035);
+      if (lastPinchDistance > 0) zoomCamera((lastPinchDistance - distance) * .035);
       lastPinchDistance = distance;
       return;
     }

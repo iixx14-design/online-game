@@ -484,6 +484,9 @@ export class PortalRenderer {
     this.cameraDistance = Math.max(MIN_CAMERA_DISTANCE, Math.min(16, Number.isFinite(value) ? value : 7.2));
     return this.cameraDistance;
   }
+  isZoomedFirstPerson() {
+    return !this.forceFirstPerson && this.cameraDistance <= FIRST_PERSON_ZOOM_DISTANCE;
+  }
   zoomBy(amount) {
     const change = Math.max(-8, Math.min(8, Number(amount) || 0));
     if (this.forceFirstPerson) {

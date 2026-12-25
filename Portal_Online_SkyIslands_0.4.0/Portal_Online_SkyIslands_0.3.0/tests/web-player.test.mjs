@@ -196,7 +196,7 @@ test('Render Portal Player keeps its touch controls and mobile account layout', 
 
 test('Portal PWA cache is versioned for the account and mobile player update', async () => {
   const sw = await readFile(new URL('../portal-web/service-worker.js', import.meta.url), 'utf8');
-  assert.match(sw, /portal-online-play-1\.0\.3/);
+  assert.match(sw, /portal-online-play-1\.0\.4/);
 });
 
 
@@ -304,10 +304,31 @@ test('Portal Tag locks only the desktop mouse and shows a white centre crosshair
   assert.match(app, /event\.movementX/);
   assert.match(app, /document\.exitPointerLock\?\.\(\)/);
   assert.match(app, /event\.code === 'Escape'/);
-  assert.match(html, /id="portalTagCrosshair"[^>]*hidden/);
-  assert.match(css, /\.portal-tag-crosshair/);
-  assert.match(css, /\.game-stage\.portal-tag-pointer-locked/);
+  assert.match(html, /id="cameraCrosshair"[^>]*hidden/);
+  assert.match(css, /\.camera-crosshair/);
+  assert.match(css, /\.game-stage\.camera-pointer-locked/);
   assert.match(app, /matchMedia\('\(hover: hover\) and \(pointer: fine\)'\)/);
+});
+
+
+test('other games lock the mouse and show the centre dot at first-person zoom, releasing when zoomed back out', async () => {
+  const app = await readFile(new URL('../portal-web/js/app.js', import.meta.url), 'utf8');
+  const renderer = await readFile(new URL('../portal-web/js/renderer.js', import.meta.url), 'utf8');
+  const html = await readFile(new URL('../portal-web/index.html', import.meta.url), 'utf8');
+  const css = await readFile(new URL('../portal-web/css/portal.css', import.meta.url), 'utf8');
+  assert.match(renderer, /isZoomedFirstPerson\(\)/);
+  assert.match(app, /function isNonPortalFirstPerson\(\)/);
+  assert.match(app, /function syncZoomMouseLock\(\)/);
+  assert.match(app, /if \(isNonPortalFirstPerson\(\)\)/);
+  assert.match(app, /else if \(document\.pointerLockElement === canvas\)/);
+  assert.match(app, /zoomCamera\(event\.deltaY \* \.012\)/);
+  assert.match(app, /zoomCamera\(-1\.1\)/);
+  assert.match(app, /zoomCamera\(1\.1\)/);
+  assert.match(app, /currentGame\.mode !== 'portal-tag' && !isNonPortalFirstPerson\(\)/);
+  assert.match(app, /event\.movementX/);
+  assert.match(html, /id="cameraCrosshair"[^>]*hidden/);
+  assert.match(css, /\.camera-crosshair/);
+  assert.match(css, /\.game-stage\.camera-pointer-locked/);
 });
 
 test('camera reset restores default follow distance and first-person FOV', async () => {
@@ -344,7 +365,7 @@ test('Portal mobile install is configured as a home-screen app on iOS and Androi
   assert.ok(manifest.display_override.includes('standalone'));
   assert.match(css, /\.player-toolbar \{ height:54px;/);
   assert.match(css, /\.jump-button \{ width:68px;/);
-  assert.match(sw, /portal-online-play-1\.0\.3/);
+  assert.match(sw, /portal-online-play-1\.0\.4/);
 });
 
 test('Portal logo uses a deep navy pixel frame and a purple pixel swirl', async () => {
@@ -362,7 +383,7 @@ test('Portal logo uses a deep navy pixel frame and a purple pixel swirl', async 
   assert.ok(icon.includes('stroke="#c04bff"'));
   assert.ok(icon.includes('shape-rendering="crispEdges"'));
   assert.equal(manifest.icons[0].src, './icons/portal.svg');
-  assert.ok(sw.includes('portal-online-play-1.0.3'));
+  assert.ok(sw.includes('portal-online-play-1.0.4'));
 });
 
 
@@ -378,7 +399,7 @@ test('Portal home hero uses the shared pixel Nether portal logo', async () => {
   assert.ok(css.includes('background:rgba(95,25,180,.2)'));
   assert.ok(!css.includes('border-color: rgba(75,211,234,.5)'));
   assert.ok(css.includes('background:#55119c'));
-  assert.ok(sw.includes('portal-online-play-1.0.3'));
+  assert.ok(sw.includes('portal-online-play-1.0.4'));
 });
 
 
@@ -423,7 +444,7 @@ test('Portal public server browser and Roblox-style in-game menu expose their ac
   assert.ok(server.includes("pathname === '/api/servers'"));
   assert.ok(css.includes('.game-menu-overlay'));
   assert.ok(css.includes('.social-columns'));
-  assert.ok(sw.includes('portal-online-play-1.0.3'));
+  assert.ok(sw.includes('portal-online-play-1.0.4'));
 });
 
 test('Portal account service creates persistent friend request and friendship tables', async () => {
@@ -480,7 +501,7 @@ test('Portal in-game Chat is a separate toolbar action and opens its own mobile-
   assert.ok(css.includes('.game-chat-card'));
   assert.ok(css.includes('height:48px;min-width:0;font-size:16px'));
   assert.ok(css.includes('env(safe-area-inset-bottom)'));
-  assert.match(sw, /portal-online-play-1\.0\.3/);
+  assert.match(sw, /portal-online-play-1\.0\.4/);
 });
 
 
@@ -531,7 +552,7 @@ test('Portal admin controls work on touchscreens and the mobile navigation fits 
   assert.match(css, /\.admin-fly-touch-controls\[hidden\]/);
   assert.match(css, /grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
   assert.match(css, /\.mobile-nav-item \{ flex:1 1 0; min-width:0/);
-  assert.match(sw, /portal-online-play-1\.0\.3/);
+  assert.match(sw, /portal-online-play-1\.0\.4/);
 });
 
 
@@ -568,7 +589,7 @@ test('Portal avatars smoothly transition between idle, walking, jumping, flying 
   assert.match(css, /portalAvatarPreviewIdle/);
   assert.match(css, /portalAvatarLeftArm/);
   assert.match(css, /prefers-reduced-motion/);
-  assert.match(sw, /portal-online-play-1\.0\.3/);
+  assert.match(sw, /portal-online-play-1\.0\.4/);
 });
 
 
@@ -590,7 +611,7 @@ test('Portal avatar uses a smooth spherical R15-style head and curved face detai
   assert.ok(renderer.includes('Face details follow the spherical surface'));
   assert.ok(renderer.includes('Hairline follows the forehead and temples; broad swept locks create a proper fringe'));
   assert.ok(css.includes('The avatar editor uses the real in-game renderer'));
-  assert.ok(sw.includes('portal-online-play-1.0.3'));
+  assert.ok(sw.includes('portal-online-play-1.0.4'));
 });
 
 
@@ -720,5 +741,5 @@ test('Portal Tag blue and orange portal placement controls remain visible and ta
   assert.match(css, /\.sky-mode-hud:has\(#placeBluePortalButton:not\(\[hidden\]\)\) \.sky-actions/);
   assert.match(css, /#placeBluePortalButton,#placeOrangePortalButton \{\s*min-height:48px/);
   assert.doesNotMatch(css, /\.sky-mode-hud:has\(#openCacheButton\[hidden\]\) \.sky-actions \{ display:none/);
-  assert.match(sw, /portal-online-play-1\.0\.3/);
+  assert.match(sw, /portal-online-play-1\.0\.4/);
 });
