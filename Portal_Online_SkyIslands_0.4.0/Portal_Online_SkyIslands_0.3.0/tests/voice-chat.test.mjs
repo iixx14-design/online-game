@@ -101,8 +101,8 @@ test('two admins both publish microphone tracks and play incoming voice simultan
   const clientA = createClient();
   const clientB = createClient();
   const relayIceServers = [
-    { urls: ['stun:stun.turnix.io:3478'] },
-    { urls: ['turn:eu.turnix.io:3478?transport=udp', 'turn:eu.turnix.io:3478?transport=tcp', 'turns:eu.turnix.io:443?transport=tcp'], username: 'short-lived-user', credential: 'short-lived-password' }
+    { urls: ['stun:stun.relay.metered.ca:80'] },
+    { urls: ['turn:global.relay.metered.ca:80', 'turn:global.relay.metered.ca:80?transport=tcp', 'turns:global.relay.metered.ca:443?transport=tcp'], username: 'short-lived-user', credential: 'short-lived-password' }
   ];
   let aliceCredentialRequests = 0;
   let bobCredentialRequests = 0;
