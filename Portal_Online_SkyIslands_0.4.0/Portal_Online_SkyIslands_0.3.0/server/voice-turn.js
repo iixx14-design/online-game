@@ -1,9 +1,9 @@
-const TURNIX_CREDENTIALS_URL = 'https://turnix.io/api/v1/credentials/ice';
 const ALLOWED_ICE_SCHEME = /^(stun|stuns|turn|turns):/i;
 const TURN_SCHEME = /^turns?:/i;
+const METERED_DOMAIN_PATTERN = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.metered\\.live$/i;
 
 function normalizeIceServers(value) {
-  if (!Array.isArray(value) || value.length === 0 || value.length > 8) return null;
+  if (!Array.isArray(value) || value.length === 0 || value.length > 12) return null;
   const normalized = [];
   let hasAuthenticatedTurn = false;
 
@@ -30,59 +30,61 @@ function normalizeIceServers(value) {
   return hasAuthenticatedTurn ? normalized : null;
 }
 
-export async function generateVoiceTurnCredentials(apiToken, {
+export async function generateVoiceTurnCredentials(domain, apiKey, {
   fetchImpl = globalThis.fetch,
   timeoutMs = 10_000
 } = {}) {
-  if (typeof apiToken !== 'string' || apiToken.trim().length < 8 || apiToken.length > 1024) {
+  const cleanDomain = typeof domain === 'string' ? domain.trim().toLowerCase() : '';
+  if (!METERED_DOMAIN_PATTERN.test(cleanDomain)
+    || typeof apiKey !== 'string' || apiKey.trim().length < 8 || apiKey.length > 1024) {
     return {
       ok: false,
       status: 503,
-      error: 'Voice relay is not configured yet. An admin must add TURNIX_API_TOKEN to the Portal server.'
+      error: 'Voice relay is not configured. Add METERED_DOMAIN and METERED_TURN_API_KEY to the Portal server in Render.'
     };
   }
   if (typeof fetchImpl !== 'function') {
     return { ok: false, status: 502, error: 'Portal could not contact the voice relay service.' };
   }
 
+  const endpoint = new URL(`https://${cleanDomain}/api/v1/turn/credentials`);
+  endpoint.searchParams.set('apiKey', apiKey);
+  endpoint.searchParams.set('region', 'europe');
+
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), Math.max(1000, Math.min(20_000, timeoutMs)));
   timeout.unref?.();
   try {
-    const response = await fetchImpl(TURNIX_CREDENTIALS_URL, {
-      method: 'POST',
-      headers: {
-        Authorization: 'Bearer ' + apiToken,
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({ ttl: 3600, room: 'portal-admin-voice-lounge' }),
+    const response = await fetchImpl(endpoint.toString(), {
+      method: 'GET',
+      headers: { Accept: 'application/json' },
       signal: controller.signal
     });
 
-    if (response.status === 401) {
-      return { ok: false, status: 502, error: 'The voice relay server rejected its API token. Check TURNIX_API_TOKEN in Render.' };
+    if (response.status === 401 || response.status === 403) {
+      return { ok: false, status: 502, error: 'Metered rejected the TURN credential API key. Check METERED_TURN_API_KEY in Render.' };
     }
     if (response.status === 429) {
-      return { ok: false, status: 503, error: 'The free voice relay monthly limit has been reached. Try again after it resets.' };
+      return { ok: false, status: 503, error: 'Metered rate-limited the request or the monthly relay allowance has been reached. Check the Metered usage page.' };
+    }
+    if (response.status === 400) {
+      return { ok: false, status: 503, error: 'Metered could not provide TURN details. Check that the TURN credential and plan are active.' };
     }
     if (!response.ok) {
-      return { ok: false, status: 502, error: 'The voice relay service could not issue connection credentials.' };
+      return { ok: false, status: 502, error: 'Metered could not issue voice connection details.' };
     }
 
     const data = await response.json().catch(() => null);
-    const iceServers = normalizeIceServers(data?.iceServers);
+    const iceServers = normalizeIceServers(Array.isArray(data) ? data : data?.iceServers);
     if (!iceServers) {
-      return { ok: false, status: 502, error: 'The voice relay service returned invalid connection details.' };
+      return { ok: false, status: 502, error: 'Metered returned invalid connection details. Check the TURN credential in its dashboard.' };
     }
-    const expiresAt = typeof data.expiresAt === 'string' && Number.isFinite(Date.parse(data.expiresAt))
-      ? data.expiresAt
-      : null;
-    return { ok: true, iceServers, expiresAt };
+    return { ok: true, iceServers, expiresAt: null };
   } catch (error) {
     if (error?.name === 'AbortError') {
-      return { ok: false, status: 504, error: 'The voice relay service timed out. Please try again.' };
+      return { ok: false, status: 504, error: 'Metered did not respond in time. Please try again.' };
     }
-    return { ok: false, status: 502, error: 'Portal could not reach the voice relay service. Please try again.' };
+    return { ok: false, status: 502, error: 'Portal could not reach Metered. Please try again.' };
   } finally {
     clearTimeout(timeout);
   }
