@@ -69,8 +69,8 @@ test('HTTP server serves the player and WebSocket rooms work end-to-end', async 
   assert.equal(page.headers.get('x-frame-options'), 'DENY');
   assert.equal(page.headers.get('x-content-type-options'), 'nosniff');
   assert.equal(page.headers.get('cross-origin-opener-policy'), 'same-origin');
-  assert.match(page.headers.get('permissions-policy') || '', /microphone=\\(self\\)/);
-  assert.match(page.headers.get('permissions-policy') || '', /camera=\\(\\)/);
+  assert.ok((page.headers.get('permissions-policy') || '').includes('microphone=(self)'));
+  assert.ok((page.headers.get('permissions-policy') || '').includes('camera=()'));
   assert.match(await page.text(), /PORTAL/);
   const catalog = await (await fetch(`http://127.0.0.1:${port}/games/catalog.json`)).json();
   assert.ok(catalog.games.some((game) => game.id === 'sky-islands-survival'));
