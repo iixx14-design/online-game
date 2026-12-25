@@ -13,7 +13,8 @@ class FakeStream {
 }
 class FakePeerConnection {
   static instances = [];
-  constructor() {
+  constructor(configuration) {
+    this.configuration = configuration;
     this.connectionState = 'connecting';
     this.senders = [];
     this.localDescription = null;
@@ -99,8 +100,14 @@ test('two admins both publish microphone tracks and play incoming voice simultan
 
   const clientA = createClient();
   const clientB = createClient();
-  const alice = new PortalVoiceChat({ client: clientA });
-  const bob = new PortalVoiceChat({ client: clientB });
+  const relayIceServers = [
+    { urls: ['stun:stun.turnix.io:3478'] },
+    { urls: ['turn:eu.turnix.io:3478?transport=udp', 'turn:eu.turnix.io:3478?transport=tcp', 'turns:eu.turnix.io:443?transport=tcp'], username: 'short-lived-user', credential: 'short-lived-password' }
+  ];
+  let aliceCredentialRequests = 0;
+  let bobCredentialRequests = 0;
+  const alice = new PortalVoiceChat({ client: clientA, getIceServers: async () => { aliceCredentialRequests++; return relayIceServers; } });
+  const bob = new PortalVoiceChat({ client: clientB, getIceServers: async () => { bobCredentialRequests++; return relayIceServers; } });
 
   // Simulate each user clicking the mic button and joining voice.
   await Promise.all([alice.enableMicrophone(), bob.enableMicrophone()]);
@@ -129,6 +136,12 @@ test('two admins both publish microphone tracks and play incoming voice simultan
   assert.ok(alicePeer && bobPeer, 'both clients should retain a peer connection');
   assert.equal(alicePeer.pc.senders[0].track.enabled, true);
   assert.equal(bobPeer.pc.senders[0].track.enabled, true);
+  assert.equal(aliceCredentialRequests, 1);
+  assert.equal(bobCredentialRequests, 1);
+  for (const peer of [alicePeer, bobPeer]) {
+    assert.equal(peer.pc.configuration.iceTransportPolicy, 'relay');
+    assert.ok(peer.pc.configuration.iceServers.some((server) => (Array.isArray(server.urls) ? server.urls : [server.urls]).some((url) => /^turns?:/i.test(url))));
+  }
   assert.equal(alicePeer.pc.senders[0].stream, alice.localStream);
   assert.equal(bobPeer.pc.senders[0].stream, bob.localStream);
 

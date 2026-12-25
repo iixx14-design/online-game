@@ -121,3 +121,10 @@ The Player app now contains sign-in and account-creation screens and stores the 
 ### Not implemented yet
 
 This is the first account foundation, not the finished identity system. Email verification, password reset/recovery, multi-factor authentication, account deletion, moderation/admin tools, and persistent Bytes wallets are not implemented. Do not treat email ownership as verified. Before public launch, add email verification and recovery through a properly configured mail provider, stronger abuse controls, monitoring, and a reviewed privacy policy.
+
+
+### Admin Voice Lounge relay setup
+
+The Admin Voice Lounge uses an authenticated TURN relay for reliable two-way WebRTC audio. Configure the Render service environment variable `TURNIX_API_TOKEN` with a project API token from the TURN provider. Keep this value in Render's environment settings only; never put it in browser JavaScript, the repository, or a chat message. Portal validates the signed-in admin session before issuing short-lived ICE credentials, and each peer connection requests its own credentials. Relay-only ICE is enabled so the browsers do not exchange direct peer connection candidates.
+
+The provider's free tier currently includes 10 GB of relayed traffic per month with no credit card required; when the free allowance is exhausted, new credential requests are rejected rather than charged as overage. See the provider's current [usage limits](https://turnix.io/docs/concepts/usage-limits) and [API authentication guide](https://turnix.io/docs/api-reference/authentication).

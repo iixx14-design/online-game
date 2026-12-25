@@ -2160,7 +2160,7 @@ function startAdminVoiceForRoom() {
   if(currentGame?.id!==ADMIN_VOICE_GAME_ID||!isPortalAdmin()||!multiplayerClient?.connected||!multiplayerRoomCode||!multiplayerPlayerId){
     adminVoiceStatus='Join the Admin Lounge server to use voice.';
   } else {
-    adminVoiceStatus='Voice is off. Join voice only when you are ready; direct calls can reveal network addresses to voice participants.';
+    adminVoiceStatus='Voice is off. Join voice when ready. Audio uses an encrypted relay connection.';
   }
   updateAdminVoiceUI();
 }
@@ -2171,6 +2171,13 @@ async function enableAdminVoice() {
   }
   if(!adminVoiceChat)adminVoiceChat=new PortalVoiceChat({
     client:multiplayerClient,
+    getIceServers:async()=>{
+      if(!portalAccountToken)throw new Error('Sign in to Portal before joining voice.');
+      const response=await fetch('/api/voice/ice-servers',{method:'POST',headers:{Authorization:'Bearer '+portalAccountToken},cache:'no-store'});
+      const payload=await response.json().catch(()=>({}));
+      if(!response.ok)throw new Error(payload.error||'Could not load voice relay credentials.');
+      return payload.iceServers;
+    },
     onStatus:(status)=>{adminVoiceStatus=status;updateAdminVoiceUI();},
     onMicState:({enabled,muted})=>{adminVoiceMicEnabled=Boolean(enabled);adminVoiceMuted=Boolean(muted);updateAdminVoiceUI();}
   });

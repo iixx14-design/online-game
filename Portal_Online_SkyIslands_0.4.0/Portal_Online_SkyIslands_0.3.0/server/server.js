@@ -8,6 +8,7 @@ import { RoomHub } from './room-hub.js';
 import { WebSocketPeer } from './websocket-peer.js';
 import { authenticateMultiplayerToken, handleAccountRequest, initializeAccounts, isRegisteredPortalUsername } from './accounts.js';
 import { applySecurityHeaders, isAllowedWebSocketOrigin } from './security.js';
+import { generateVoiceTurnCredentials } from './voice-turn.js';
 const accountsInitialization = initializeAccounts().catch((error) => {
   console.error('Portal account database initialization failed:', error);
   return false;
@@ -81,6 +82,26 @@ async function serveStatic(req, res) {
 const server = http.createServer(async (req, res) => {
   applySecurityHeaders(res);
   const pathname = new URL(req.url || '/', 'http://portal.local').pathname;
+  if (pathname === '/api/voice/ice-servers') {
+    if (req.method !== 'POST') return sendJson(res, 405, { error: 'POST only.' });
+    const authorization = typeof req.headers.authorization === 'string' ? req.headers.authorization : '';
+    const sessionToken = authorization.match(/^Bearer\s+(.+)$/i)?.[1]?.trim() || '';
+    if (!sessionToken || sessionToken.length > 4096) return sendJson(res, 401, { error: 'Sign in to Portal before joining voice.' });
+    await accountsInitialization;
+    let account;
+    try { account = await authenticateMultiplayerToken(sessionToken); }
+    catch {
+      console.error('Portal voice account verification failed.');
+      return sendJson(res, 503, { error: 'Portal could not verify your account right now. Please try again.' });
+    }
+    if (!account) return sendJson(res, 401, { error: 'Your Portal session has expired. Please sign in again.' });
+    if (!account.isAdmin && !['admin', 'owner'].includes(account.role)) {
+      return sendJson(res, 403, { error: 'Admin access is required for voice chat.' });
+    }
+    const turn = await generateVoiceTurnCredentials(process.env.TURNIX_API_TOKEN);
+    if (!turn.ok) return sendJson(res, turn.status, { error: turn.error });
+    return sendJson(res, 200, { iceServers: turn.iceServers, expiresAt: turn.expiresAt });
+  }
   if (pathname === '/api/games' || pathname.startsWith('/api/games/')
     || pathname.startsWith('/api/accounts/') || pathname.startsWith('/api/avatars/')
     || pathname.startsWith('/api/social/') || pathname.startsWith('/api/bytes/')

@@ -147,13 +147,15 @@ export class PortalMultiplayer {
 
 
 export class PortalVoiceChat {
-  constructor({ client, onStatus = () => {}, onMicState = () => {} } = {}) {
+  constructor({ client, getIceServers = async () => [], onStatus = () => {}, onMicState = () => {} } = {}) {
     this.client = client;
+    this.getIceServers = getIceServers;
     this.onStatus = onStatus;
     this.onMicState = onMicState;
     this.localPlayerId = '';
     this.players = new Map();
     this.peers = new Map();
+    this.pendingPeers = new Map();
     this.localStream = null;
     this.audioContext = null;
     this.active = false;
@@ -175,67 +177,57 @@ export class PortalVoiceChat {
     this.#updateStatus();
   }
 
-  addPeer(player) {
+  async addPeer(player) {
     const id = typeof player === 'string' ? player : player?.playerId;
-    if (!this.active || !id || id === this.localPlayerId) return;
+    if (!this.active || !id || id === this.localPlayerId) return null;
     if (typeof player === 'object') this.players.set(id, player);
-    if (this.peers.has(id)) return;
-    if (typeof RTCPeerConnection !== 'function') {
-      this.onStatus('This browser does not support WebRTC voice chat.');
-      return;
-    }
-
-    const localTrack = this.localStream?.getAudioTracks?.()[0];
-    if (!localTrack) {
-      this.onStatus('Your microphone is not ready. Leave voice and join again.');
-      return;
-    }
-
-    const pc = new RTCPeerConnection({
-      iceServers: [{ urls: 'stun:stun.l.google.com:19302' }]
-    });
-
-    // Attach the microphone track and its MediaStream before creating any offer.
-    // This gives both sides a real send/receive audio m-line and stream identity.
-    let sender;
-    try {
-      sender = pc.addTrack(localTrack, this.localStream);
-    } catch (error) {
-      try { pc.close(); } catch { /* ignore */ }
-      this.onStatus('Your microphone could not be attached to the voice connection.');
-      return;
-    }
-
-    const peer = {
-      pc,
-      sender,
-      pendingCandidates: [],
-      state: 'connecting',
-      audio: null,
-      remoteSource: null,
-      remoteStream: null
-    };
-    this.peers.set(id, peer);
-
-    pc.onicecandidate = (event) => {
-      if (event.candidate && this.active) this.#send(id, { candidate: event.candidate.toJSON() });
-    };
-
-    pc.ontrack = (event) => this.#attachRemoteAudio(peer, event);
-
-    pc.onconnectionstatechange = () => {
-      peer.state = pc.connectionState || 'connecting';
-      if (peer.state === 'failed') {
-        this.onStatus('Voice connection failed. Check both devices’ network connections and rejoin voice.');
-      } else {
-        this.#updateStatus();
+    if (this.peers.has(id)) return this.peers.get(id);
+    if (this.pendingPeers.has(id)) return this.pendingPeers.get(id);
+    const creating = (async () => {
+      const localTrack = this.localStream?.getAudioTracks?.()[0];
+      if (!localTrack) { this.onStatus('Your microphone is not ready. Leave voice and join again.'); return null; }
+      let iceServers;
+      try { iceServers = await this.getIceServers(); }
+      catch (error) { this.onStatus(error?.message || 'Portal could not load voice relay credentials.'); return null; }
+      if (!this.active) return null;
+      const hasTurnRelay = Array.isArray(iceServers) && iceServers.some((server) => {
+        const urls = Array.isArray(server?.urls) ? server.urls : [server?.urls];
+        return urls.some((url) => typeof url === 'string' && /^turns?:/i.test(url))
+          && typeof server?.username === 'string' && typeof server?.credential === 'string';
+      });
+      if (!hasTurnRelay) { this.onStatus('Portal did not receive TURN relay credentials. Check the server relay setup.'); return null; }
+      let pc;
+      try { pc = new RTCPeerConnection({ iceServers, iceTransportPolicy: 'relay' }); }
+      catch { this.onStatus('Your browser could not start the secure voice relay connection.'); return null; }
+      let sender;
+      try { sender = pc.addTrack(localTrack, this.localStream); }
+      catch {
+        try { pc.close(); } catch { /* ignore */ }
+        this.onStatus('Your microphone could not be attached to the voice connection.');
+        return null;
       }
-    };
-
-    // The same deterministic offerer is chosen by both clients. Only one side
-    // creates an offer, preventing simultaneous-offer glare.
-    if (this.localPlayerId.localeCompare(id) < 0) void this.#makeOffer(id, peer);
-    this.#updateStatus();
+      const peer = { pc, sender, pendingCandidates: [], state: 'connecting', audio: null, remoteSource: null, remoteStream: null };
+      this.peers.set(id, peer);
+      pc.onicecandidate = (event) => {
+        if (event.candidate && this.active) this.#send(id, { candidate: event.candidate.toJSON() });
+      };
+      pc.ontrack = (event) => this.#attachRemoteAudio(peer, event);
+      pc.oniceconnectionstatechange = () => {
+        if (pc.iceConnectionState === 'failed') this.onStatus('The voice relay could not connect. Check both internet connections and rejoin voice.');
+        else if (pc.iceConnectionState === 'disconnected') this.onStatus('Voice relay connection interrupted. Trying to reconnect…');
+      };
+      pc.onconnectionstatechange = () => {
+        peer.state = pc.connectionState || 'connecting';
+        if (peer.state === 'failed') this.onStatus('Voice connection failed. Check both devices’ network connections and rejoin voice.');
+        else this.#updateStatus();
+      };
+      if (this.localPlayerId.localeCompare(id) < 0) await this.#makeOffer(id, peer);
+      this.#updateStatus();
+      return peer;
+    })();
+    this.pendingPeers.set(id, creating);
+    try { return await creating; }
+    finally { if (this.pendingPeers.get(id) === creating) this.pendingPeers.delete(id); }
   }
 
   announcePeer(id) {
@@ -244,48 +236,33 @@ export class PortalVoiceChat {
 
   async handleSignal(from, signal) {
     if (!this.active || !from || from === this.localPlayerId || !signal) return;
-    if (signal.type === 'left') {
-      this.removePeer(from);
-      return;
-    }
+    if (signal.type === 'left') { this.removePeer(from); return; }
     if (signal.type === 'ready') {
-      this.addPeer(this.players.get(from) || from);
-      this.#send(from, { type: 'ready_ack' });
+      const peer = await this.addPeer(this.players.get(from) || from);
+      if (peer) this.#send(from, { type: 'ready_ack' });
       return;
     }
     if (signal.type === 'ready_ack') {
-      this.addPeer(this.players.get(from) || from);
+      await this.addPeer(this.players.get(from) || from);
       return;
     }
-
     let peer = this.peers.get(from);
-    if (!peer) {
-      this.addPeer(this.players.get(from) || from);
-      peer = this.peers.get(from);
-    }
+    if (!peer) peer = await this.addPeer(this.players.get(from) || from);
     if (!peer) return;
-
     try {
       if (signal.description) {
         await peer.pc.setRemoteDescription(signal.description);
-        for (const candidate of peer.pendingCandidates.splice(0)) {
-          await peer.pc.addIceCandidate(candidate).catch(() => {});
-        }
+        for (const candidate of peer.pendingCandidates.splice(0)) await peer.pc.addIceCandidate(candidate).catch(() => {});
         if (signal.description.type === 'offer') {
           const answer = await peer.pc.createAnswer();
           await peer.pc.setLocalDescription(answer);
           this.#send(from, { description: peer.pc.localDescription?.toJSON?.() || peer.pc.localDescription });
         }
       } else if (signal.candidate) {
-        if (peer.pc.remoteDescription) {
-          await peer.pc.addIceCandidate(signal.candidate);
-        } else {
-          peer.pendingCandidates.push(signal.candidate);
-        }
+        if (peer.pc.remoteDescription) await peer.pc.addIceCandidate(signal.candidate);
+        else peer.pendingCandidates.push(signal.candidate);
       }
-    } catch {
-      this.onStatus('Could not establish a two-way voice connection. Try leaving and rejoining voice.');
-    }
+    } catch { this.onStatus('Could not establish a two-way voice connection. Try leaving and rejoining voice.'); }
   }
 
   async enableMicrophone() {
@@ -404,6 +381,7 @@ export class PortalVoiceChat {
       for (const id of this.peers.keys()) this.#send(id, { type: 'left' });
     }
     this.active = false;
+    this.pendingPeers.clear();
     for (const [id, peer] of this.peers) {
       try { peer.pc.close(); } catch { /* ignore */ }
       try { peer.remoteSource?.disconnect?.(); } catch { /* ignore */ }
