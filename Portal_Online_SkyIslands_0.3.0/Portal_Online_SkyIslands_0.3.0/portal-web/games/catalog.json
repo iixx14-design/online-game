@@ -9,7 +9,7 @@
       "description": "Loot floating-island caches, build cloud bridges and be the last player still on the islands. Play with a friend online.",
       "scene": "./games/sky-islands-survival.cpworld",
       "accent": "linear-gradient(135deg,#36b6c4,#6c58d8 55%,#a56be9)",
-      "symbol": "☁",
+      "symbol": "\u2601",
       "status": "online-preview",
       "mode": "sky-islands"
     },
@@ -21,7 +21,7 @@
       "description": "A small playground to try the Portal browser player.",
       "scene": "./games/first-world.cpworld",
       "accent": "linear-gradient(135deg,#5f55c9,#2d9eae)",
-      "symbol": "✦",
+      "symbol": "\u2726",
       "status": "preview"
     },
     {
@@ -32,20 +32,8 @@
       "description": "Hop between floating platforms and find the tallest block.",
       "scene": "./games/sky-platforms.cpworld",
       "accent": "linear-gradient(135deg,#377bc1,#8059c8)",
-      "symbol": "⬡",
+      "symbol": "\u2b21",
       "status": "preview"
-    },
-    {
-      "id": "portal-tag",
-      "title": "Portal Tag",
-      "creator": "Portal Team",
-      "category": "Action",
-      "description": "A lightning-fast game of tag. Chase, dodge and dive through paired portals to pass the tag before the timer runs out.",
-      "scene": "./games/portal-tag.cpworld",
-      "accent": "linear-gradient(135deg,#7c3aed,#0ea5e9 55%,#111827)",
-      "symbol": "◉",
-      "status": "online-preview",
-      "mode": "portal-tag"
     }
   ]
 }

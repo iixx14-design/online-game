@@ -1,51 +1,21 @@
 import { randomBytes } from 'node:crypto';
 
 const ROOM_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-const MAX_NAME_LENGTH = 20;
+const MAX_NAME_LENGTH = 18;
 const MAX_PLAYERS_PER_ROOM = 8;
 const MAX_ROOMS = 128;
 const STATE_INTERVAL_MS = 40;
 const WORLD_LIMIT = 5000;
 const SKY_GAME_ID = 'sky-islands-survival';
-const PORTAL_TAG_GAME_ID = 'portal-tag';
-const TAG_ROUND_MS = 150_000;
-const TAG_TOUCH_DISTANCE = 2.35;
-const TAG_COOLDOWN_MS = 1100;
 const SKY_COUNTDOWN_MS = 8000;
 const SKY_STORM_DELAY_MS = 90_000;
 const SKY_ROUND_LIMIT_MS = 300_000;
 const SKY_CACHE_REWARD = 8;
 const SKY_MAX_BRIDGE_BLOCKS = 40;
-const MAX_CHAT_LENGTH = 180;
-const MAX_CHAT_HISTORY = 40;
-const AVATAR_DEFAULTS = Object.freeze({ face: 'face-classic', hair: 'hair-short', torso: 'torso-portal-tee', pants: 'pants-classic', accessory: 'accessory-none' });
-const AVATAR_ALLOWED = Object.freeze({
-  face: new Set(['face-classic', 'face-wink', 'face-cool', 'face-sleepy']),
-  hair: new Set(['hair-short', 'hair-swept', 'hair-spiky', 'hair-curly', 'hair-swept-starter']),
-  torso: new Set(['torso-portal-tee', 'torso-hoodie', 'torso-bomber', 'torso-sky-tee']),
-  pants: new Set(['pants-classic', 'pants-cargo', 'pants-track', 'pants-olive-starter']),
-  accessory: new Set(['accessory-none', 'accessory-cap', 'accessory-headphones', 'accessory-halo', 'accessory-headband'])
-});
-const AVATAR_UGC_STYLES = Object.freeze({
-  face: new Set(['smile','wink','cool','sleepy']),
-  hair: new Set(['short','swept','spiky','curly']),
-  torso: new Set(['tee','hoodie','bomber']),
-  pants: new Set(['classic','cargo','track']),
-  accessory: new Set(['cap','headphones','halo','headband'])
-});
-function isAllowedAvatarSelection(category, selected) {
-  if (AVATAR_ALLOWED[category].has(selected)) return true;
-  const match = typeof selected === 'string'
-    ? selected.match(/^ugc_(face|hair|torso|pants|accessory)_([a-z]+)_([0-9a-f]{6})_([0-9a-f]{6})_([0-9a-f]{8})$/i)
-    : null;
-  return Boolean(match
-    && match[1].toLowerCase() === category
-    && AVATAR_UGC_STYLES[category].has(match[2].toLowerCase()));
-}
 const SKY_CACHE_LOCATIONS = Object.freeze([
-  { id: 'west', position: [-20, 0.7, 3] },
-  { id: 'east', position: [20, 0.7, -3] },
-  { id: 'north', position: [3, 0.7, -20] },
+  { id: 'west', position: [-14, 0.7, 0] },
+  { id: 'east', position: [16, 0.7, 0] },
+  { id: 'north', position: [-2, 0.7, -14] },
   { id: 'south', position: [0, 0.7, 16] }
 ]);
 
@@ -62,15 +32,6 @@ function safeGameId(value) {
   return /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,79}$/.test(id) ? id : '';
 }
 
-function safeAvatar(value) {
-  const avatar = {};
-  for (const [category, fallback] of Object.entries(AVATAR_DEFAULTS)) {
-    const selected = typeof value?.[category] === 'string' ? value[category] : fallback;
-    avatar[category] = isAllowedAvatarSelection(category, selected) ? selected : fallback;
-  }
-  return avatar;
-}
-
 function safeState(value) {
   if (!value || typeof value !== 'object') return null;
   const position = value.position;
@@ -84,10 +45,7 @@ function safeState(value) {
     yaw: Number.isFinite(yaw) ? Math.max(-1000, Math.min(1000, yaw)) : 0,
     pitch: Number.isFinite(pitch) ? Math.max(-1.4, Math.min(1.4, pitch)) : 0.22,
     walkPhase: Number.isFinite(walkPhase) ? Math.max(-1e6, Math.min(1e6, walkPhase)) : 0,
-    facingYaw: Number.isFinite(Number(value.facingYaw)) ? Math.max(-1000, Math.min(1000, Number(value.facingYaw))) : (Number.isFinite(yaw) ? yaw : 0),
-    grounded: Boolean(value.grounded),
-    flying: Boolean(value.flying),
-    avatar: safeAvatar(value.avatar)
+    grounded: Boolean(value.grounded)
   };
 }
 
@@ -97,10 +55,6 @@ function makeRoomCode() {
 }
 
 function makePlayerId() { return randomBytes(8).toString('hex'); }
-function cleanChatText(value) {
-  if (typeof value !== 'string') return '';
-  return value.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, MAX_CHAT_LENGTH);
-}
 function distanceXZ(a, b) { return Math.hypot(a[0] - b[0], a[2] - b[2]); }
 
 function playerView(player) {
@@ -109,13 +63,9 @@ function playerView(player) {
     name: player.name,
     colorIndex: player.colorIndex,
     spawnIndex: player.spawnIndex,
-    state: player.hasReceivedState ? player.state : null,
+    state: player.state,
     alive: player.alive,
-    blocks: player.blocks,
-    isAdmin: player.isAdmin,
-    isOwner: player.isOwner,
-    canFly: player.canFly,
-    immortal: player.immortal
+    blocks: player.blocks
   };
 }
 
@@ -147,7 +97,7 @@ export class RoomHub {
     this.nextColor = 0;
   }
 
-  createRoom(socket, rawName, rawGameId, isPublic = false, portalAccount = null) {
+  createRoom(socket, rawName, rawGameId) {
     if (this.rooms.size >= this.maxRooms) return this.#error(socket, 'The Portal room service is full. Try again later.');
     const gameId = safeGameId(rawGameId);
     if (!gameId) return this.#error(socket, 'Choose a game from the Portal catalogue first.');
@@ -157,94 +107,22 @@ export class RoomHub {
     while (this.rooms.has(roomCode)) roomCode = makeRoomCode();
     const now = this.now();
     const room = {
-      roomCode, gameId, createdAt: now, isPublic: Boolean(isPublic), chat: [], players: new Map(), nextSpawnIndex: 0,
-      sky: gameId === SKY_GAME_ID ? newSkyState(now) : null,
-      tag: gameId === PORTAL_TAG_GAME_ID ? { mode: 'portal-tag', phase: 'waiting', taggedPlayerId: null, taggedPlayerName: null, startedAt: null, endsAt: null, lastTagAt: 0, tagCount: 0, portalsByPlayer: {}, portalCooldowns: new Map() } : null
+      roomCode, gameId, createdAt: now, players: new Map(), nextSpawnIndex: 0,
+      sky: gameId === SKY_GAME_ID ? newSkyState(now) : null
     };
     this.rooms.set(roomCode, room);
-    const player = this.#newPlayer(socket, rawName, portalAccount);
+    const player = this.#newPlayer(socket, rawName);
     player.spawnIndex = this.#nextSpawnIndex(room);
     room.players.set(player.playerId, player);
     this.membership.set(socket, { roomCode, playerId: player.playerId });
     this.#send(socket, {
       type: 'room_created', roomCode, gameId, playerId: player.playerId, spawnIndex: player.spawnIndex,
-      players: [...room.players.values()].map(playerView), gameState: this.#gameView(room)
+      players: [...room.players.values()].map(playerView), gameState: this.#skyView(room)
     });
     return roomCode;
   }
 
-  createPublicRoom(socket, rawName, rawGameId, portalAccount = null) {
-    return this.createRoom(socket, rawName, rawGameId, true, portalAccount);
-  }
-
-  quickJoinPublicRoom(socket, rawName, rawGameId, portalAccount = null) {
-    const gameId = safeGameId(rawGameId);
-    if (!gameId) return this.#error(socket, 'Choose a game from the Portal catalogue first.');
-    if (this.membership.has(socket)) this.disconnect(socket);
-
-    const availableRoom = [...this.rooms.values()]
-      .filter((room) => room.isPublic && room.gameId === gameId)
-      .filter((room) => !room.sky || room.sky.phase === 'waiting' || room.sky.phase === 'countdown')
-      .filter((room) => room.players.size < (room.sky ? Math.min(this.maxPlayers, 4) : this.maxPlayers))
-      .sort((a, b) => b.players.size - a.players.size || a.createdAt - b.createdAt)[0];
-
-    if (availableRoom) return this.joinRoom(socket, availableRoom.roomCode, rawName, gameId, portalAccount);
-    return this.createPublicRoom(socket, rawName, gameId, portalAccount);
-  }
-
-  listPublicRooms(gameId = '') {
-    const wantedGame = safeGameId(gameId);
-    return [...this.rooms.values()]
-      .filter((room) => room.isPublic && (!wantedGame || room.gameId === wantedGame))
-      .filter((room) => !room.sky || room.sky.phase === 'waiting' || room.sky.phase === 'countdown')
-      .filter((room) => room.players.size < (room.sky ? Math.min(this.maxPlayers, 4) : this.maxPlayers))
-      .sort((a, b) => a.createdAt - b.createdAt)
-      .map((room) => ({
-        roomCode: room.roomCode,
-        gameId: room.gameId,
-        playerCount: room.players.size,
-        maxPlayers: room.sky ? Math.min(this.maxPlayers, 4) : this.maxPlayers,
-        createdAt: room.createdAt
-      }));
-  }
-
-  sendChat(socket, rawText) {
-    const context = this.#getMember(socket);
-    if (!context) return false;
-    const { room, player } = context;
-    const text = cleanChatText(rawText);
-    if (!text) {
-      this.#send(socket, { type: 'chat_rejected', message: 'Type a message first.' });
-      return false;
-    }
-    if (/(https?:\/\/|www\.)/i.test(text)
-      || /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i.test(text)
-      || /(?:\+?\d[\d ()-]{7,}\d)/.test(text)) {
-      this.#send(socket, { type: 'chat_rejected', message: 'For safety, Portal chat does not allow links, email addresses or phone numbers.' });
-      return false;
-    }
-    const now = this.now();
-    player.chatTimes = (player.chatTimes || []).filter((time) => now - time < 10_000);
-    if (now - (player.lastChatAt || 0) < 800 || player.chatTimes.length >= 6) {
-      this.#send(socket, { type: 'chat_rejected', message: 'You are sending messages too quickly. Please slow down.' });
-      return false;
-    }
-    player.lastChatAt = now;
-    player.chatTimes.push(now);
-    const message = {
-      id: randomBytes(6).toString('hex'),
-      playerId: player.playerId,
-      playerName: player.name,
-      text,
-      sentAt: now
-    };
-    room.chat.push(message);
-    if (room.chat.length > MAX_CHAT_HISTORY) room.chat.splice(0, room.chat.length - MAX_CHAT_HISTORY);
-    this.#broadcast(room, { type: 'chat_message', message });
-    return true;
-  }
-
-  joinRoom(socket, rawRoomCode, rawName, rawGameId, portalAccount = null) {
+  joinRoom(socket, rawRoomCode, rawName, rawGameId) {
     if (this.membership.has(socket)) this.disconnect(socket);
     const roomCode = String(rawRoomCode ?? '').trim().toUpperCase();
     const room = this.rooms.get(roomCode);
@@ -257,16 +135,14 @@ export class RoomHub {
       return this.#error(socket, 'That Sky Islands round has already started. Create a new room for another round.');
     }
 
-    const player = this.#newPlayer(socket, rawName, portalAccount);
+    const player = this.#newPlayer(socket, rawName);
     player.spawnIndex = this.#nextSpawnIndex(room);
     room.players.set(player.playerId, player);
     this.membership.set(socket, { roomCode, playerId: player.playerId });
     if (room.sky) this.#beginCountdown(room);
-    if (room.tag) this.#beginTagRound(room);
     this.#send(socket, {
       type: 'room_joined', roomCode, gameId, playerId: player.playerId, spawnIndex: player.spawnIndex,
-      players: [...room.players.values()].map(playerView), gameState: this.#gameView(room),
-      chatHistory: [...room.chat]
+      players: [...room.players.values()].map(playerView), gameState: this.#skyView(room)
     });
     this.#broadcast(room, { type: 'player_joined', player: playerView(player) }, player.playerId);
     return player.playerId;
@@ -282,44 +158,10 @@ export class RoomHub {
     if (now - player.lastStateAt < STATE_INTERVAL_MS) return false;
     const state = safeState(rawState);
     if (!state) return false;
-    const authorizedFlight = Boolean(player.canFly && state.flying);
-    if (player.hasReceivedState) {
-      const elapsedSeconds = Math.max(STATE_INTERVAL_MS / 1000, Math.min(2, (now - player.lastStateAt) / 1000));
-      const horizontalLimit = (authorizedFlight ? 18 : 12) * elapsedSeconds + 0.45;
-      const verticalLimit = (authorizedFlight ? 18 : 24) * elapsedSeconds + 0.65;
-      const horizontalTravel = distanceXZ(player.state.position, state.position);
-      const verticalTravel = Math.abs(player.state.position[1] - state.position[1]);
-      const portalPairs = Object.values(room.tag?.portalsByPlayer || {});
-      const nearGate = (position, gate) => gate && distanceXZ(position, [gate.x, gate.y, gate.z]) < 3.8;
-      const usedPortal = portalPairs.some((pair) => (nearGate(player.state.position, pair.blue) && nearGate(state.position, pair.orange)) || (nearGate(player.state.position, pair.orange) && nearGate(state.position, pair.blue)));
-      if (!usedPortal && (horizontalTravel > horizontalLimit || verticalTravel > verticalLimit)) return false;
-    }
-    state.flying = authorizedFlight;
     player.state = state;
     player.lastStateAt = now;
-    player.hasReceivedState = true;
     this.#broadcast(room, { type: 'player_state', player: playerView(player) }, player.playerId);
-    if (room.sky?.phase === 'active' && state.position[1] < -12 && !player.immortal) this.#eliminate(room, player, 'fell');
-    if (room.tag?.phase === 'active' && room.tag.taggedPlayerId !== player.playerId && now - room.tag.lastTagAt >= TAG_COOLDOWN_MS) { const tagged = room.players.get(room.tag.taggedPlayerId); if (tagged && distanceXZ(tagged.state.position, state.position) < TAG_TOUCH_DISTANCE && Math.abs(tagged.state.position[1] - state.position[1]) < 2.2) { room.tag.taggedPlayerId = player.playerId; room.tag.taggedPlayerName = player.name; room.tag.lastTagAt = now; room.tag.tagCount += 1; this.#broadcast(room, { type: 'tag_passed', taggedPlayerId: player.playerId, taggedPlayerName: player.name, previousPlayerId: tagged.playerId, tagCount: room.tag.tagCount, gameState: this.#tagView(room) }); } }
-    return true;
-  }
-
-  placeTagPortal(socket, rawColor) {
-    const context = this.#getMember(socket);
-    if (!context) return false;
-    const { room, player } = context;
-    if (!room.tag || room.tag.phase !== 'active') return this.#error(socket, 'Portals can only be placed during an active Portal Tag round.');
-    const color = rawColor === 'blue' || rawColor === 'orange' ? rawColor : '';
-    if (!color) return this.#error(socket, 'Choose a blue or orange portal.');
-    const now = this.now();
-    if (now - (room.tag.portalCooldowns.get(player.playerId) || 0) < 1200) return this.#error(socket, 'Your portal launcher is recharging.');
-    const [x,y,z] = player.state.position; const yaw = Number(player.state.yaw) || 0;
-    const portal = { x: Math.round((x + Math.sin(yaw) * 3.6) * 10) / 10, y: Math.max(1.6, Math.min(5, y + .7)), z: Math.round((z + Math.cos(yaw) * 3.6) * 10) / 10, yaw };
-    if (Math.abs(portal.x) > 18 || Math.abs(portal.z) > 18) return this.#error(socket, 'Aim at a surface inside the arena.');
-    room.tag.portalsByPlayer[player.playerId] ||= { blue: null, orange: null };
-    room.tag.portalsByPlayer[player.playerId][color] = portal;
-    room.tag.portalCooldowns.set(player.playerId, now);
-    this.#broadcast(room, { type: 'tag_portals', portalsByPlayer: room.tag.portalsByPlayer, placedBy: player.playerId, color, gameState: this.#tagView(room) });
+    if (room.sky?.phase === 'active' && state.position[1] < -12) this.#eliminate(room, player, 'fell');
     return true;
   }
 
@@ -382,7 +224,6 @@ export class RoomHub {
   tick() {
     const now = this.now();
     for (const room of this.rooms.values()) {
-      if (room.tag) { this.#tickTag(room, now); continue; }
       if (!room.sky) continue;
       const sky = room.sky;
       if (sky.phase === 'waiting') {
@@ -421,7 +262,7 @@ export class RoomHub {
         sky.stormRadius = Math.max(7, 30 - stormElapsed / 6500);
         for (const player of alive) {
           const distance = Math.hypot(player.state.position[0], player.state.position[2]);
-          if (distance > sky.stormRadius && !player.immortal) {
+          if (distance > sky.stormRadius) {
             if (player.outsideSince == null) player.outsideSince = now;
             else if (now - player.outsideSince >= 12_000) this.#eliminate(room, player, 'storm');
           } else player.outsideSince = null;
@@ -446,8 +287,6 @@ export class RoomHub {
     if (!room) return;
     const leaving = room.players.get(member.playerId);
     room.players.delete(member.playerId);
-    if (room.tag?.portalsByPlayer) delete room.tag.portalsByPlayer[member.playerId];
-    if (room.tag?.portalsByPlayer) delete room.tag.portalsByPlayer[member.playerId];
     if (room.players.size === 0) {
       this.rooms.delete(member.roomCode);
       return;
@@ -469,22 +308,6 @@ export class RoomHub {
     return { rooms: this.rooms.size, players };
   }
 
-  #beginTagRound(room) {
-    if (!room.tag || room.tag.phase !== 'waiting' || room.players.size < 2) return;
-    const players = [...room.players.values()]; const first = players[Math.floor(Math.random() * players.length)]; const now = this.now();
-    room.tag.phase = 'active'; room.tag.taggedPlayerId = first.playerId; room.tag.taggedPlayerName = first.name; room.tag.startedAt = now; room.tag.endsAt = now + TAG_ROUND_MS; room.tag.lastTagAt = now;
-    this.#broadcast(room, { type: 'tag_state', gameState: this.#tagView(room) });
-  }
-  #tickTag(room, now) {
-    if (room.tag.phase === 'waiting') { this.#beginTagRound(room); return; }
-    if (room.tag.phase !== 'active') return;
-    if (room.players.size < 2) { room.tag.phase = 'waiting'; room.tag.taggedPlayerId = null; room.tag.taggedPlayerName = null; this.#broadcast(room, { type: 'tag_state', gameState: this.#tagView(room) }); return; }
-    if (now >= room.tag.endsAt) { room.tag.phase = 'finished'; this.#broadcast(room, { type: 'tag_finished', taggedPlayerId: room.tag.taggedPlayerId, taggedPlayerName: room.tag.taggedPlayerName, tagCount: room.tag.tagCount, gameState: this.#tagView(room) }); return; }
-    this.#broadcast(room, { type: 'tag_timer', gameState: this.#tagView(room) });
-  }
-  #tagView(room) { const tag = room.tag; if (!tag) return null; return { mode: tag.mode, phase: tag.phase, taggedPlayerId: tag.taggedPlayerId, taggedPlayerName: tag.taggedPlayerName, remainingSeconds: tag.endsAt ? Math.max(0, Math.ceil((tag.endsAt - this.now()) / 1000)) : TAG_ROUND_MS / 1000, tagCount: tag.tagCount, totalPlayers: room.players.size, portalsByPlayer: tag.portalsByPlayer || {} }; }
-  #gameView(room) { return room.tag ? this.#tagView(room) : this.#skyView(room); }
-
   #beginCountdown(room) {
     if (!room.sky || room.sky.phase !== 'waiting' || room.players.size < 2) return;
     room.sky.phase = 'countdown';
@@ -493,7 +316,7 @@ export class RoomHub {
   }
 
   #eliminate(room, player, reason) {
-    if (!room.sky || room.sky.phase !== 'active' || !player.alive || player.immortal) return;
+    if (!room.sky || room.sky.phase !== 'active' || !player.alive) return;
     player.alive = false;
     player.blocks = 0;
     this.#broadcast(room, { type: 'player_eliminated', playerId: player.playerId, reason, playerName: player.name });
@@ -549,16 +372,13 @@ export class RoomHub {
     return index;
   }
 
-  #newPlayer(socket, name, portalAccount = null) {
+  #newPlayer(socket, name) {
     const playerId = makePlayerId();
-    const role = portalAccount?.role === 'owner' || portalAccount?.role === 'admin' ? portalAccount.role : 'player';
-    const elevated = role === 'owner' || role === 'admin';
     return {
       socket, playerId, name: cleanName(name), colorIndex: this.nextColor++ % 6,
-      spawnIndex: 0, adminRole: role, isAdmin: elevated, isOwner: role === 'owner',
-      canFly: elevated, immortal: elevated,
-      state: { position: [0, 0.9, 5], yaw: 0, pitch: 0.22, walkPhase: 0, grounded: true, flying: false },
-      lastStateAt: 0, hasReceivedState: false, alive: true, blocks: 0, outsideSince: null, lastChatAt: 0, chatTimes: []
+      spawnIndex: 0,
+      state: { position: [0, 0.9, 5], yaw: 0, pitch: 0.22, walkPhase: 0, grounded: true },
+      lastStateAt: 0, alive: true, blocks: 0, outsideSince: null
     };
   }
 

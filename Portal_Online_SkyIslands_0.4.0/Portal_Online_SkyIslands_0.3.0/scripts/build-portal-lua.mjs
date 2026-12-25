@@ -54,6 +54,12 @@ await build({
   }]
 });
 
-await copyFile(path.join(wasmoonDist, "glue.wasm"), path.join(vendorDir, "glue.wasm"));
-await copyFile(path.join(root, "node_modules", "wasmoon", "LICENSE"), path.join(vendorDir, "WASMOON-LICENSE.txt"));
+await copyFile(
+  path.join(wasmoonDist, "glue.wasm"),
+  path.join(vendorDir, "glue.wasm")
+);
+await copyFile(
+  path.join(root, "node_modules", "wasmoon", "LICENSE"),
+  path.join(vendorDir, "WASMOON-LICENSE.txt")
+);
 process.stdout.write("Built the local Portal Lua 5.4 browser runtime.\n");

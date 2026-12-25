@@ -1,0 +1,94 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { parseScene, makeDemoScene, formatBytesBalance } from '../portal-web/js/scene.js';
+import { createPlayer, stepPlayer } from '../portal-web/js/player-runtime.js';
+
+const demo = makeDemoScene();
+const baseScene = (extra = '') => parseScene(`CODEPILOT_SCENE 2
+${extra.trim() ? 3 : 2}
+1 1 "Spawn" 0 0 0 0 0 0 1 1 1
+2 1 "Baseplate" 0 -0.5 0 0 0 0 64 1 64
+${extra}TERRAIN 0 17 17 2
+${Array.from({ length: 17 }, () => Array(17).fill('0').join(' ')).join('\n')}
+`);
+
+test('loads the sample Portal scene with its objects and terrain block', async () => {
+  const text = await readFile(new URL('../portal-web/games/first-world.cpworld', import.meta.url), 'utf8');
+  const scene = parseScene(text);
+  assert.equal(scene.entities.length, 8);
+  assert.equal(scene.entities[0].name, 'Spawn');
+  assert.equal(scene.terrain.width, 17);
+  assert.equal(scene.terrain.enabled, false);
+});
+
+test('rejects invalid scene headers and truncated transforms', () => {
+  assert.throws(() => parseScene('NOT_A_SCENE'), /not a Portal-compatible/);
+  assert.throws(() => parseScene('CODEPILOT_SCENE 2\n1\n1 1 "Broken" 0'), /Scene ended/);
+});
+
+test('parses quoted object names with spaces and escaped quotes', () => {
+  const scene = parseScene('CODEPILOT_SCENE 1\n1\n1 1 "A \\\"quoted\\\" part" 0 0 0 0 0 0 1 1 1');
+  assert.equal(scene.entities[0].name, 'A "quoted" part');
+});
+
+test('player moves forward and lands after jumping', () => {
+  const scene = baseScene();
+  let player = createPlayer(scene);
+  const startZ = player.position[2];
+  for (let i = 0; i < 20; i++) player = stepPlayer(scene, player, { moveZ: 1 }, 1 / 60);
+  assert.ok(player.position[2] < startZ - 0.5, 'forward input should move toward negative Z');
+  player = stepPlayer(scene, player, { jump: true }, 1 / 60);
+  assert.ok(player.position[1] > 0.9, 'jump should lift the player');
+  for (let i = 0; i < 100; i++) player = stepPlayer(scene, player, {}, 1 / 60);
+  assert.equal(player.grounded, true);
+  assert.ok(Math.abs(player.position[1] - 0.9) < 0.02);
+});
+
+test('wall collision prevents moving through a solid block', () => {
+  const scene = baseScene('3 1 "Wall" 0 2 -5 0 0 0 6 4 1\n');
+  let player = createPlayer(scene);
+  for (let i = 0; i < 120; i++) player = stepPlayer(scene, player, { moveZ: 1 }, 1 / 60);
+  assert.ok(player.position[2] > -4.2, `player should stop before wall, got z=${player.position[2]}`);
+});
+
+test('spawning inside geometry recovers to a free nearby position', () => {
+  const scene = baseScene('3 1 "Spawn blocker" 0 0.9 0 0 0 0 3 3 3\n');
+  const player = createPlayer(scene);
+  assert.ok(Math.hypot(player.position[0], player.position[2]) > 0.1, 'spawn recovery should move away from the blocking object');
+});
+
+test('Byte denominations switch only at the specified wallet thresholds', () => {
+  assert.equal(formatBytesBalance(999), '999 B');
+  assert.equal(formatBytesBalance(1000), '1 kB');
+  assert.equal(formatBytesBalance(25000), '25 kB');
+  assert.equal(formatBytesBalance(1000000), '1 MB');
+  assert.equal(formatBytesBalance(1000000000), '1 GB');
+  assert.equal(formatBytesBalance(1000000000000), '1 TB');
+});
+
+test('friend room players receive separate spawn slots', () => {
+  const scene = baseScene();
+  const first = createPlayer(scene, 0);
+  const second = createPlayer(scene, 1);
+  assert.ok(Math.abs(second.position[0] - first.position[0]) >= 1.9, 'the second player should not spawn directly on top of the host');
+});
+
+test('Sky Islands Survival scene has four indexed spawn markers and cache pickups', async () => {
+  const text = await readFile(new URL('../portal-web/games/sky-islands-survival.cpworld', import.meta.url), 'utf8');
+  const scene = parseScene(text);
+  assert.equal(scene.entities.filter((entity) => /^Spawn [1-4]$/.test(entity.name)).length, 4);
+  assert.equal(scene.entities.filter((entity) => entity.name.startsWith('Treasure Cache')).length, 4);
+  assert.ok(scene.entities.some((entity) => entity.name === 'Core Island'));
+  const secondPlayer = createPlayer(scene, 1);
+  assert.ok(secondPlayer.position[0] > 15, 'second player should start on the east island');
+  assert.ok(secondPlayer.yaw < -1, 'east island spawn should face toward the middle');
+});
+
+test('Sky Islands catalog entry points to its scene and declares the game mode', async () => {
+  const catalog = JSON.parse(await readFile(new URL('../portal-web/games/catalog.json', import.meta.url), 'utf8'));
+  const game = catalog.games.find((entry) => entry.id === 'sky-islands-survival');
+  assert.ok(game);
+  assert.equal(game.mode, 'sky-islands');
+  assert.equal(game.scene, './games/sky-islands-survival.cpworld');
+});
