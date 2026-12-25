@@ -3,12 +3,13 @@ attribute vec3 aPosition;
 attribute vec3 aNormal;
 uniform mat4 uViewProjection;
 uniform mat4 uModel;
+uniform mat3 uNormalMatrix;
 varying vec3 vNormal;
 varying vec3 vWorldPosition;
 void main() {
   vec4 worldPosition = uModel * vec4(aPosition, 1.0);
   gl_Position = uViewProjection * worldPosition;
-  vNormal = normalize(mat3(uModel) * aNormal);
+  vNormal = normalize(uNormalMatrix * aNormal);
   vWorldPosition = worldPosition.xyz;
 }`;
 const FRAGMENT_SHADER = `
@@ -21,16 +22,55 @@ varying vec3 vWorldPosition;
 void main() {
   vec3 n = normalize(vNormal + vec3(0.0001));
   vec3 lightDirection = normalize(vec3(-0.45, 0.85, 0.42));
-  float diffuse = max(dot(n, lightDirection), 0.0);
   vec3 viewDirection = normalize(uCameraPosition - vWorldPosition);
-  float rim = pow(1.0 - max(dot(n, viewDirection), 0.0), 2.2) * 0.10;
-  float specularPower = uMaterial > 1.5 && uMaterial < 2.5 ? 46.0 : (uMaterial > 0.5 ? 30.0 : 14.0);
+  float ndl = dot(n, lightDirection);
+  float wrappedDiffuse = max((ndl + 0.30) / 1.30, 0.0);
+  float ambient = 0.57 + 0.16 * max(n.y, 0.0) + 0.07 * max(-n.y, 0.0);
+  vec3 base = uColor.rgb;
+  vec3 litColor = base * (ambient + wrappedDiffuse * 0.42);
+  float specularPower = 26.0;
+  float specularStrength = 0.10;
+  vec3 specularTint = vec3(1.0);
+  if (uMaterial > 0.5 && uMaterial < 1.5) {
+    specularPower = 48.0;
+    specularStrength = 0.20;
+  }
+  if (uMaterial > 1.5 && uMaterial < 2.5) {
+    specularPower = 64.0;
+    specularStrength = 0.58;
+    specularTint = vec3(0.86, 0.92, 1.0);
+    litColor = base * (0.32 + wrappedDiffuse * 0.66);
+  }
+  if (uMaterial > 2.5 && uMaterial < 3.5) {
+    litColor = base * (1.12 + wrappedDiffuse * 0.22) + base * 0.25;
+    specularStrength = 0.0;
+  }
+  if (uMaterial > 3.5 && uMaterial < 4.5) {
+    // Skin has a broad, warm highlight and a restrained subsurface response.
+    specularPower = 24.0;
+    specularStrength = 0.15;
+    specularTint = vec3(1.0, 0.82, 0.69);
+    float subsurface = pow(max(dot(-lightDirection, viewDirection), 0.0), 2.0) * 0.075;
+    litColor += vec3(1.0, 0.62, 0.43) * subsurface;
+  }
+  if (uMaterial > 4.5 && uMaterial < 5.5) {
+    // Cloth is softly lit and deliberately less glossy than skin or hair.
+    specularPower = 38.0;
+    specularStrength = 0.055;
+    specularTint = vec3(0.82, 0.88, 1.0);
+    litColor *= 0.98;
+  }
+  if (uMaterial > 5.5 && uMaterial < 6.5) {
+    // Hair catches a narrow directional sheen without looking metallic.
+    specularPower = 58.0;
+    specularStrength = 0.25;
+    specularTint = vec3(0.84, 0.78, 1.0);
+  }
   float specular = pow(max(dot(reflect(-lightDirection, n), viewDirection), 0.0), specularPower);
-  float lighting = 0.48 + diffuse * 0.62;
-  vec3 litColor = uColor.rgb * lighting + rim + vec3(specular * (uMaterial > 0.5 ? 0.22 : 0.06));
-  if (uMaterial > 1.5 && uMaterial < 2.5) litColor = uColor.rgb * (0.28 + diffuse * 0.52) + vec3(specular * 0.48);
-  if (uMaterial > 2.5) litColor = uColor.rgb * (1.12 + diffuse * 0.22) + uColor.rgb * 0.28;
-  float fog = uMaterial > 2.5 ? 0.0 : smoothstep(48.0, 145.0, distance(uCameraPosition, vWorldPosition));
+  float fresnel = pow(1.0 - max(dot(n, viewDirection), 0.0), 2.4);
+  litColor += specularTint * (specular * specularStrength);
+  litColor += base * fresnel * (uMaterial > 3.5 && uMaterial < 4.5 ? 0.035 : 0.075);
+  float fog = uMaterial > 2.5 && uMaterial < 3.5 ? 0.0 : smoothstep(48.0, 145.0, distance(uCameraPosition, vWorldPosition));
   vec3 sky = vec3(0.47, 0.68, 0.82);
   gl_FragColor = vec4(mix(litColor, sky, fog), uColor.a);
 }`;
@@ -54,7 +94,7 @@ function program(gl) {
   gl.bindAttribLocation(p, 1, 'aNormal');
   gl.linkProgram(p);
   if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(`Portal WebGL link error: ${gl.getProgramInfoLog(p)}`);
-  return { handle: p, vp: gl.getUniformLocation(p, 'uViewProjection'), model: gl.getUniformLocation(p, 'uModel'), color: gl.getUniformLocation(p, 'uColor'), camera: gl.getUniformLocation(p, 'uCameraPosition'), material: gl.getUniformLocation(p, 'uMaterial') };
+  return { handle: p, vp: gl.getUniformLocation(p, 'uViewProjection'), model: gl.getUniformLocation(p, 'uModel'), normal: gl.getUniformLocation(p, 'uNormalMatrix'), color: gl.getUniformLocation(p, 'uColor'), camera: gl.getUniformLocation(p, 'uCameraPosition'), material: gl.getUniformLocation(p, 'uMaterial') };
 }
 function portalTextureProgram(gl) {
   const vertexSource = `
@@ -176,7 +216,7 @@ function roundedCubeData(radius = 0.075, subdivisions = 5) {
 
 
 
-function sphereData(latitudeBands = 14, longitudeBands = 20) {
+function sphereData(latitudeBands = 24, longitudeBands = 32) {
   const data = [];
   const point = (latitude, longitude) => {
     const theta = latitude * Math.PI;
@@ -447,7 +487,7 @@ export class PortalRenderer {
       || canvas.getContext('experimental-webgl');
     if (!gl) throw new Error('This browser does not support WebGL. Try an updated version of Chrome, Edge or Safari.');
     this.gl=gl; this.program=program(gl); this.portalProgram=portalTextureProgram(gl); this.portalQuad=portalQuadMesh(gl); this.portalTargets=new Map();
-    this.cube=createMesh(gl,roundedCubeData()); this.avatarPart=createMesh(gl,roundedCubeData(.075,9)); this.avatarSphere=createMesh(gl,sphereData()); this.cylinder=createMesh(gl,cylinderData()); this.wedge=createMesh(gl,wedgeData()); this.avatarHairCap=createMesh(gl,hairCapData()); this.avatarHairSpike=createMesh(gl,hairSpikeData()); this.avatarHairLock=createMesh(gl,hairLockData()); this.avatarHaloRing=createMesh(gl,haloRingData()); this.grid=createMesh(gl,lineData(),gl.LINES);
+    this.cube=createMesh(gl,roundedCubeData()); this.avatarPart=createMesh(gl,roundedCubeData(.075,9)); this.avatarBeveledPart=createMesh(gl,roundedCubeData(.16,12)); this.avatarSphere=createMesh(gl,sphereData()); this.cylinder=createMesh(gl,cylinderData()); this.wedge=createMesh(gl,wedgeData()); this.avatarHairCap=createMesh(gl,hairCapData()); this.avatarHairSpike=createMesh(gl,hairSpikeData()); this.avatarHairLock=createMesh(gl,hairLockData()); this.avatarHaloRing=createMesh(gl,haloRingData()); this.grid=createMesh(gl,lineData(),gl.LINES);
     this.terrainCache=new WeakMap();
     this.avatarItemById = new Map();
     this.cameraEye=null; this.cameraTarget=null;
@@ -473,8 +513,19 @@ export class PortalRenderer {
     gl.bindBuffer(gl.ARRAY_BUFFER,mesh.buffer);
     gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,3,gl.FLOAT,false,24,0);
     gl.enableVertexAttribArray(1);gl.vertexAttribPointer(1,3,gl.FLOAT,false,24,12);
-    gl.uniformMatrix4fv(p.vp,false,vp);gl.uniformMatrix4fv(p.model,false,model);gl.uniform4fv(p.color,color);
-    const materialCode = material === 'smoothplastic' ? 1 : material === 'metal' ? 2 : material === 'neon' ? 3 : 0;
+    gl.uniformMatrix4fv(p.vp,false,vp);gl.uniformMatrix4fv(p.model,false,model);
+    const sx = Math.hypot(model[0],model[1],model[2]) || 1;
+    const sy = Math.hypot(model[4],model[5],model[6]) || 1;
+    const sz = Math.hypot(model[8],model[9],model[10]) || 1;
+    const normalMatrix = new Float32Array([
+      model[0]/(sx*sx),model[1]/(sx*sx),model[2]/(sx*sx),
+      model[4]/(sy*sy),model[5]/(sy*sy),model[6]/(sy*sy),
+      model[8]/(sz*sz),model[9]/(sz*sz),model[10]/(sz*sz)
+    ]);
+    gl.uniformMatrix3fv(p.normal,false,normalMatrix);
+    gl.uniform4fv(p.color,color);
+    const materialCode = material === 'smoothplastic' ? 1 : material === 'metal' ? 2 : material === 'neon' ? 3
+      : material === 'skin' ? 4 : material === 'fabric' ? 5 : material === 'hair' ? 6 : 0;
     gl.uniform1f(p.material, materialCode);
     gl.drawArrays(mesh.mode,0,mesh.count);
   }
@@ -728,8 +779,9 @@ export class PortalRenderer {
     const phase = motion.phase;
     const stride = Math.sin(phase) * walk;
     const idleSway = Math.sin(motion.time * 1.25);
+    const breathing = Math.sin(motion.time * 2.15) * .003 * (1 - walk) * (1 - air);
     const bodyBob = walk * (.008 + Math.abs(Math.sin(phase * 2)) * .016)
-      + idleSway * .0035 * (1 - walk) * (1 - air) - motion.landing * .018;
+      + idleSway * .0035 * (1 - walk) * (1 - air) - motion.landing * .018 + breathing;
     const bodyPitch = -stride * .018 + air * .018;
     const headTilt = idleSway * .012 * (1 - walk) * (1 - air) - stride * .012;
 
@@ -802,17 +854,19 @@ export class PortalRenderer {
       const [x,z] = rotate(offset[0],offset[2]);
       return [p[0] + x,p[1] + offset[1] + bodyBob,p[2] + z];
     };
-    const drawPart = (mesh,offset,size,paint,rotationX=0,rotationZ=0,rotationY=0,material='plastic') => {
+    const drawPart = (mesh,offset,size,paint,rotationX=0,rotationZ=0,rotationY=0,material=null) => {
       const pos = worldPosition(offset);
-      this.draw(mesh,vp,this.modelFor(pos,[rotationX,yaw+rotationY,rotationZ],size),paint,material);
+      const surfaceMaterial = material || (paint === skin || paint === skinShadow ? 'skin'
+        : paint === hair ? 'hair' : paint === shirt || paint === pants ? 'fabric' : 'plastic');
+      this.draw(mesh,vp,this.modelFor(pos,[rotationX,yaw+rotationY,rotationZ],size),paint,surfaceMaterial);
     };
-    const part = (offset,size,paint,rotationX=0,rotationZ=0) =>
-      drawPart(this.avatarPart || this.cube,offset,size,paint,rotationX,rotationZ);
+    const part = (offset,size,paint,rotationX=0,rotationZ=0,material=null) =>
+      drawPart(this.avatarBeveledPart || this.avatarPart || this.cube,offset,size,paint,rotationX,rotationZ,0,material);
     // Always use the shared UV sphere. There is deliberately no cuboid fallback for the head.
     const headPart = (offset,size,paint,rotationX=0,rotationZ=0) =>
       drawPart(this.avatarSphere,offset,size,paint,rotationX,rotationZ);
-    const spherePart = (offset,size,paint,rotationX=0,rotationZ=0) =>
-      drawPart(this.avatarSphere || this.avatarPart || this.cube,offset,size,paint,rotationX,rotationZ);
+    const spherePart = (offset,size,paint,rotationX=0,rotationZ=0,material=null) =>
+      drawPart(this.avatarSphere || this.avatarPart || this.cube,offset,size,paint,rotationX,rotationZ,0,material);
     const hairCap = (offset,size,paint) =>
       drawPart(this.avatarHairCap || this.avatarPart || this.cube,offset,size,paint);
     const spike = (offset,size,paint,rotationX=0,rotationZ=0) =>
@@ -837,8 +891,13 @@ export class PortalRenderer {
     // R15 silhouette: head, neck, two torso sections, upper/lower arms, hands and legs.
     // Proportions follow the familiar Roblox R15 block rig: smaller square head,
     // broad upper/lower torso, separated upper/lower arms and legs, and feet.
-    part([0,.53,0],[.16,.14,.16],skin);                         // Neck
-    headPart([0,.785,.005],[.50,.50,.50],skin,headTilt);       // Head: shared UV sphere, full round head
+    spherePart([0,.535,0],[.15,.17,.145],skin,0,0,'skin');     // Neck: soft rounded transition
+    headPart([0,.785,.005],[.50,.50,.50],skin,headTilt);       // Head: high-resolution shared UV sphere
+    // Ears are part of the head silhouette, not floating accessories.
+    for (const side of [-1,1]) {
+      spherePart([side*.236,.785,.006],[.073,.112,.075],skin,0,0,'skin');
+      spherePart([side*.253,.785,.052],[.023,.066,.018],skinShadow,0,0,'skin');
+    }
     part([0,.305,0],[.57,.39,.335],shirt,bodyPitch);            // Upper torso
     part([0,.015,0],[.535,.23,.315],shirt,bodyPitch*.65);       // Lower torso
     part([0,-.12,0],[.525,.075,.305],pants);                    // Waist
@@ -881,6 +940,10 @@ export class PortalRenderer {
       const ankle = segment(knee,.315,lowerAngle,.205,.215,pants);
       part([ankle[0],ankle[1]-.045,ankle[2]+.055],[.245,.125,.32],dark,-lowerAngle*.35);
       part([ankle[0],ankle[1]-.105,ankle[2]+.055],[.245,.024,.32],[.16,.18,.24,1],-lowerAngle*.35);
+      // Raised toe panel, tongue and a small lace bar finish each shoe.
+      part([ankle[0],ankle[1]-.014,ankle[2]+.162],[.155,.043,.095],[.28,.32,.42,1],-lowerAngle*.25);
+      part([ankle[0],ankle[1]+.018,ankle[2]+.105],[.095,.025,.08],[.72,.76,.84,1],-lowerAngle*.25);
+      part([ankle[0],ankle[1]+.031,ankle[2]+.118],[.075,.009,.018],[.88,.89,.94,1],-lowerAngle*.25);
     }
 
     // The clothing is deliberately clean: broad fabric panels first, small accents second.
@@ -899,6 +962,10 @@ export class PortalRenderer {
       part([-.19,.34,.173],[.055,.065,.018],accent);
       part([-.19,.34,.185],[.02,.04,.01],dark);
     }
+    // A fitted collar and shoulder stitching make the shirt read as fabric.
+    part([0,.485,.164],[.205,.034,.027],accent);
+    part([-.224,.443,.139],[.095,.012,.018],accent);
+    part([.224,.443,.139],[.095,.012,.018],accent);
     if (pantsStyle === 'cargo') {
       part([-.155,-.34,.126],[.09,.12,.022],accent);
       part([.155,-.34,.126],[.09,.12,.022],accent);
@@ -951,6 +1018,12 @@ export class PortalRenderer {
       return .005 + surface + lift;
     };
     const eyeY = .805;
+    // A brief, occasional blink keeps the face from feeling like a static mask.
+    const blinkAmount = Math.pow(Math.max(0,Math.cos(motion.time * .69 + .7)),28);
+    const eyeOpen = Math.max(.12,1 - blinkAmount * .94);
+    const eyeWhite = [.965,.972,.985,1];
+    const irisColor = [.27,.16,.12,1];
+    const eyeHighlight = [1,1,1,1];
       if (faceStyle === 'cool') {
       part([-.105,.805,faceZ(-.105,.805,.012)],[.15,.064,.024],dark);
       part([.105,.805,faceZ(.105,.805,.012)],[.15,.064,.024],dark);
@@ -959,13 +1032,23 @@ export class PortalRenderer {
       part([-.105,.805,faceZ(-.105,.805,.008)],[.074,.014,.02],dark);
       part([.105,.805,faceZ(.105,.805,.008)],[.074,.014,.02],dark);
     } else if (faceStyle === 'wink') {
-      spherePart([-.105,eyeY,faceZ(-.105,eyeY,.004)],[.042,.055,.018],dark);
+      spherePart([-.105,eyeY,faceZ(-.105,eyeY,.004)],[.054,.061*eyeOpen,.025],eyeWhite);
+      spherePart([-.105,eyeY,faceZ(-.105,eyeY,.025)],[.029,.037*eyeOpen,.014],irisColor);
+      spherePart([-.105,eyeY,faceZ(-.105,eyeY,.036)],[.014,.024*eyeOpen,.009],dark);
+      spherePart([-.114,.821,faceZ(-.114,.821,.043)],[.008,.009,.006],eyeHighlight);
       part([.105,eyeY,faceZ(.105,eyeY,.008)],[.075,.012,.02],dark);
     } else {
-      spherePart([-.105,eyeY,faceZ(-.105,eyeY,.004)],[.042,.055,.018],dark);
-      spherePart([.105,eyeY,faceZ(.105,eyeY,.004)],[.042,.055,.018],dark);
-      part([-.105,.858,faceZ(-.105,.858,.008)],[.074,.012,.018],hair);
-      part([.105,.858,faceZ(.105,.858,.008)],[.074,.012,.018],hair);
+      for (const eyeX of [-.105,.105]) {
+        spherePart([eyeX,eyeY,faceZ(eyeX,eyeY,.008)],[.058,.064*eyeOpen,.026],eyeWhite);
+        spherePart([eyeX,eyeY,faceZ(eyeX,eyeY,.028)],[.031,.039*eyeOpen,.014],irisColor);
+        spherePart([eyeX,eyeY,faceZ(eyeX,eyeY,.039)],[.015,.026*eyeOpen,.009],dark);
+        spherePart([eyeX-.010,.821,faceZ(eyeX-.010,.821,.047)],[.008,.010,.006],eyeHighlight);
+      }
+      // A soft nose bridge and tip give the spherical face readable depth.
+      spherePart([0,.755,faceZ(0,.755,.012)],[.034,.052,.030],skin,0,0,'skin');
+      spherePart([0,.733,faceZ(0,.733,.018)],[.038,.023,.027],skin,0,0,'skin');
+      part([-.105,.858,faceZ(-.105,.858,.008)],[.074,.016,.018],hair);
+      part([.105,.858,faceZ(.105,.858,.008)],[.074,.016,.018],hair);
       // Five tiny rounded marks form a restrained U-shaped smile.
       for (const point of [
         [-.040,.680],[-.022,.668],[0,.663],[.022,.668],[.040,.680]
