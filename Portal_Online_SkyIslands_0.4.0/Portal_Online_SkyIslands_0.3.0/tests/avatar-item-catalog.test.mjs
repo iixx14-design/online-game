@@ -121,7 +121,7 @@ test('the 3D workshop edits individual model pieces and persists their transform
   assert.match(rendererSource,/drawCustomGeometry\('hair'/);
   assert.match(rendererSource,/setAvatarItemCatalog\(items\)/);
   assert.match(rendererSource,/this\.avatarItemById\.get\(itemId\)/);
-  assert.match(serviceWorkerSource,/portal-online-play-1\.0\.7/);
+  assert.match(serviceWorkerSource,/portal-online-play-1\.0\.8/);
 });
 
 
@@ -133,7 +133,7 @@ test('avatar workshop supports touch-friendly move and rotate modes without a Sh
   assert.match(workshop,/dragMode = editMode/);
   assert.match(workshop,/part\.rotation\[1\].*dx/);
   assert.match(workshop,/pointerdown/);
-  assert.match(serviceWorkerSource,/portal-online-play-1\.0\.7/);
+  assert.match(serviceWorkerSource,/portal-online-play-1\.0\.8/);
 });
 
 test('custom geometry replaces the matching built-in avatar styling rather than stacking on top', () => {
