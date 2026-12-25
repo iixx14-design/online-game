@@ -121,7 +121,7 @@ test('the 3D workshop edits individual model pieces and persists their transform
   assert.match(rendererSource,/drawCustomGeometry\('hair'/);
   assert.match(rendererSource,/setAvatarItemCatalog\(items\)/);
   assert.match(rendererSource,/this\.avatarItemById\.get\(itemId\)/);
-  assert.match(serviceWorkerSource,/portal-online-play-1\.0\.6/);
+  assert.match(serviceWorkerSource,/portal-online-play-1\.0\.7/);
 });
 
 
