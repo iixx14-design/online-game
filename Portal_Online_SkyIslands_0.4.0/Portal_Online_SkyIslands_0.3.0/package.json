@@ -7,7 +7,7 @@
   "scripts": {
     "start": "node server/server.js",
     "pretest": "npm install --no-audit --no-fund",
-    "test": "node --test tests/admin-controls.test.mjs tests/avatar-item-catalog.test.mjs tests/bytes-purchases.test.mjs tests/multiplayer-hub.test.mjs tests/multiplayer-server.test.mjs tests/web-player.test.mjs tests/studio.test.mjs tests/script-runtime.test.mjs",
+    "test": "node --test tests/admin-controls.test.mjs tests/avatar-item-catalog.test.mjs tests/bytes-purchases.test.mjs tests/multiplayer-hub.test.mjs tests/multiplayer-server.test.mjs tests/web-player.test.mjs tests/studio.test.mjs tests/script-runtime.test.mjs tests/voice-chat.test.mjs",
     "postinstall": "node scripts/build-portal-lua.mjs"
   },
   "engines": {
