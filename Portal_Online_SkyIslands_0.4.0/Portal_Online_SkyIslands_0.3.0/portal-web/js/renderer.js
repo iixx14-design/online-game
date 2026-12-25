@@ -864,8 +864,8 @@ export class PortalRenderer {
     // Always use the shared UV sphere. There is deliberately no cuboid fallback for the head.
     const headPart = (offset,size,paint,rotationX=0,rotationZ=0) =>
       drawPart(this.avatarSphere,offset,size,paint,rotationX,rotationZ);
-    const spherePart = (offset,size,paint,rotationX=0,rotationZ=0) =>
-      drawPart(this.avatarSphere || this.avatarPart || this.cube,offset,size,paint,rotationX,rotationZ);
+    const spherePart = (offset,size,paint,rotationX=0,rotationZ=0,material=null) =>
+      drawPart(this.avatarSphere || this.avatarPart || this.cube,offset,size,paint,rotationX,rotationZ,0,material);
     const hairCap = (offset,size,paint) =>
       drawPart(this.avatarHairCap || this.avatarPart || this.cube,offset,size,paint);
     const spike = (offset,size,paint,rotationX=0,rotationZ=0) =>
