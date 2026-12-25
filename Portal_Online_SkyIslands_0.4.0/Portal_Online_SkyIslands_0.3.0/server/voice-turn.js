@@ -1,6 +1,6 @@
 const ALLOWED_ICE_SCHEME = /^(stun|stuns|turn|turns):/i;
 const TURN_SCHEME = /^turns?:/i;
-const METERED_DOMAIN_PATTERN = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.metered\\.live$/i;
+const METERED_DOMAIN_PATTERN = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.metered\\.live$/i;
 
 function normalizeIceServers(value) {
   if (!Array.isArray(value) || value.length === 0 || value.length > 12) return null;
