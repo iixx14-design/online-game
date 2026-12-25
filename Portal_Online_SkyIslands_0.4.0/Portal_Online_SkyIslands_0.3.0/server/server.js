@@ -98,7 +98,7 @@ const server = http.createServer(async (req, res) => {
     if (!account.isAdmin && !['admin', 'owner'].includes(account.role)) {
       return sendJson(res, 403, { error: 'Admin access is required for voice chat.' });
     }
-    const turn = await generateVoiceTurnCredentials(process.env.METERED_DOMAIN, process.env.METERED_TURN_API_KEY);
+    const turn = await generateVoiceTurnCredentials(process.env.TURNIX_API_TOKEN);
     if (!turn.ok) return sendJson(res, turn.status, { error: turn.error });
     return sendJson(res, 200, { iceServers: turn.iceServers, expiresAt: turn.expiresAt });
   }

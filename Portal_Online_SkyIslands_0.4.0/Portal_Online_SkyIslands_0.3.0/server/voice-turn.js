@@ -1,6 +1,6 @@
 const ALLOWED_ICE_SCHEME = /^(stun|stuns|turn|turns):/i;
 const TURN_SCHEME = /^turns?:/i;
-const METERED_DOMAIN_PATTERN = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.metered\.live$/i;
+const TURNIX_CREDENTIALS_URL = 'https://turnix.io/api/v1/credentials/ice';
 
 function normalizeIceServers(value) {
   if (!Array.isArray(value) || value.length === 0 || value.length > 12) return null;
@@ -30,61 +30,69 @@ function normalizeIceServers(value) {
   return hasAuthenticatedTurn ? normalized : null;
 }
 
-export async function generateVoiceTurnCredentials(domain, apiKey, {
+export async function generateVoiceTurnCredentials(apiToken, {
   fetchImpl = globalThis.fetch,
-  timeoutMs = 10_000
+  timeoutMs = 10_000,
+  ttlSeconds = 3600
 } = {}) {
-  const cleanDomain = typeof domain === 'string' ? domain.trim().toLowerCase() : '';
-  if (!METERED_DOMAIN_PATTERN.test(cleanDomain)
-    || typeof apiKey !== 'string' || apiKey.trim().length < 8 || apiKey.length > 1024) {
+  if (typeof apiToken !== 'string' || apiToken.trim().length < 8 || apiToken.length > 4096) {
     return {
       ok: false,
       status: 503,
-      error: 'Voice relay is not configured. Add METERED_DOMAIN and METERED_TURN_API_KEY to the Portal server in Render.'
+      error: 'Voice relay is not configured. Add TURNIX_API_TOKEN to the Portal server in Render.'
     };
   }
   if (typeof fetchImpl !== 'function') {
     return { ok: false, status: 502, error: 'Portal could not contact the voice relay service.' };
   }
 
-  const endpoint = new URL(`https://${cleanDomain}/api/v1/turn/credentials`);
-  endpoint.searchParams.set('apiKey', apiKey);
-  endpoint.searchParams.set('region', 'europe');
-
+  const safeTtl = Number.isInteger(ttlSeconds) ? Math.max(300, Math.min(86_400, ttlSeconds)) : 3600;
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), Math.max(1000, Math.min(20_000, timeoutMs)));
   timeout.unref?.();
   try {
-    const response = await fetchImpl(endpoint.toString(), {
-      method: 'GET',
-      headers: { Accept: 'application/json' },
+    const response = await fetchImpl(TURNIX_CREDENTIALS_URL, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${apiToken.trim()}`,
+        'Content-Type': 'application/json',
+        Accept: 'application/json'
+      },
+      body: JSON.stringify({ ttl: safeTtl }),
       signal: controller.signal
     });
 
     if (response.status === 401 || response.status === 403) {
-      return { ok: false, status: 502, error: 'Metered rejected the TURN credential API key. Check METERED_TURN_API_KEY in Render.' };
+      return { ok: false, status: 502, error: 'Turnix rejected the API token. Check TURNIX_API_TOKEN in Render.' };
     }
     if (response.status === 429) {
-      return { ok: false, status: 503, error: 'Metered rate-limited the request or the monthly relay allowance has been reached. Check the Metered usage page.' };
+      return {
+        ok: false,
+        status: 503,
+        error: 'The Turnix free relay allowance may have been reached. Check usage in your Turnix dashboard; new relay credentials will be available when the allowance resets.'
+      };
     }
-    if (response.status === 400) {
-      return { ok: false, status: 503, error: 'Metered could not provide TURN details. Check that the TURN credential and plan are active.' };
+    if (response.status === 422) {
+      return { ok: false, status: 503, error: 'Turnix could not issue voice credentials for the current project or region.' };
     }
     if (!response.ok) {
-      return { ok: false, status: 502, error: 'Metered could not issue voice connection details.' };
+      return { ok: false, status: 502, error: 'Turnix could not issue voice connection details.' };
     }
 
     const data = await response.json().catch(() => null);
-    const iceServers = normalizeIceServers(Array.isArray(data) ? data : data?.iceServers);
+    const iceServers = normalizeIceServers(data?.iceServers);
     if (!iceServers) {
-      return { ok: false, status: 502, error: 'Metered returned invalid connection details. Check the TURN credential in its dashboard.' };
+      return { ok: false, status: 502, error: 'Turnix returned invalid connection details. Check the Turnix project and API token.' };
     }
-    return { ok: true, iceServers, expiresAt: null };
+    const expiresAt = typeof data?.expiresAt === 'string' && Number.isFinite(Date.parse(data.expiresAt))
+      ? data.expiresAt
+      : null;
+    return { ok: true, iceServers, expiresAt };
   } catch (error) {
     if (error?.name === 'AbortError') {
-      return { ok: false, status: 504, error: 'Metered did not respond in time. Please try again.' };
+      return { ok: false, status: 504, error: 'Turnix did not respond in time. Please try again.' };
     }
-    return { ok: false, status: 502, error: 'Portal could not reach Metered. Please try again.' };
+    return { ok: false, status: 502, error: 'Portal could not reach Turnix. Please try again.' };
   } finally {
     clearTimeout(timeout);
   }
