@@ -106,7 +106,7 @@ function distanceXZ(a, b) { return Math.hypot(a[0] - b[0], a[2] - b[2]); }
 function isPortalAdminAccount(account) { return Boolean(account?.isAdmin || account?.role === 'admin' || account?.role === 'owner'); }
 function cleanVoiceSignal(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
-  if (value.type === 'ready' || value.type === 'left') return { type: value.type };
+  if (value.type === 'ready' || value.type === 'ready_ack' || value.type === 'left') return { type: value.type };
   if (value.description && typeof value.description === 'object') {
     const { type, sdp } = value.description;
     if (!['offer', 'answer'].includes(type) || typeof sdp !== 'string' || sdp.length < 20 || sdp.length > 6000) return null;

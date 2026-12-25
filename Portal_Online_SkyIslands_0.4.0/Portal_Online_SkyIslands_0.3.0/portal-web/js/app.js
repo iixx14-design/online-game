@@ -1952,7 +1952,7 @@ function handleMultiplayerMessage(message) {
     return;
   }
   if (message.type === 'player_joined') {
-    if (message.player?.playerId) { adminVoicePlayers.set(message.player.playerId,message.player); adminVoiceChat?.addPeer(message.player); adminVoiceChat?.announcePeer(message.player.playerId); }
+    if (message.player?.playerId) adminVoicePlayers.set(message.player.playerId,message.player);
     if (message.player?.playerId && hasRenderablePlayerState(message.player)) remotePlayers.set(message.player.playerId, {
       ...message.player, state: message.player.state,
       renderPosition: [...message.player.state.position], renderYaw: message.player.state.yaw ?? 0
@@ -2151,26 +2151,39 @@ function updateAdminVoiceUI() {
   const visible=currentGame?.id===ADMIN_VOICE_GAME_ID&&isPortalAdmin();hud.hidden=!visible;if(!visible)return;
   $('#adminVoiceStatus').textContent=adminVoiceStatus;
   const enable=$('#adminVoiceEnableButton'),mute=$('#adminVoiceMuteButton'),leave=$('#adminVoiceLeaveButton');
-  enable.textContent=adminVoiceMicEnabled?(adminVoiceMuted?'Microphone muted':'Microphone on'):'Enable microphone';
-  enable.disabled=!adminVoiceChat?.active||adminVoiceMicEnabled;
+  enable.textContent=adminVoiceMicEnabled?(adminVoiceMuted?'Microphone muted':'Microphone on'):'Join voice + enable mic';
+  enable.disabled=!multiplayerClient?.connected||!multiplayerRoomCode||adminVoiceMicEnabled;
   mute.textContent=adminVoiceMuted?'Unmute mic':'Mute mic';mute.disabled=!adminVoiceMicEnabled;
   leave.disabled=!adminVoiceChat?.active;
 }
-function startAdminVoiceForRoom(players=[]) {
-  if(currentGame?.id!==ADMIN_VOICE_GAME_ID||!isPortalAdmin()||!multiplayerClient?.connected||!multiplayerRoomCode||!multiplayerPlayerId){updateAdminVoiceUI();return;}
+function startAdminVoiceForRoom() {
+  if(currentGame?.id!==ADMIN_VOICE_GAME_ID||!isPortalAdmin()||!multiplayerClient?.connected||!multiplayerRoomCode||!multiplayerPlayerId){
+    adminVoiceStatus='Join the Admin Lounge server to use voice.';
+  } else {
+    adminVoiceStatus='Voice is off. Join voice only when you are ready; direct calls can reveal network addresses to voice participants.';
+  }
+  updateAdminVoiceUI();
+}
+async function enableAdminVoice() {
+  if(!isPortalAdmin()||currentGame?.id!==ADMIN_VOICE_GAME_ID)return;
+  if(!multiplayerClient?.connected||!multiplayerRoomCode||!multiplayerPlayerId){
+    adminVoiceStatus='Connect to the Admin Lounge server before joining voice.';updateAdminVoiceUI();return;
+  }
   if(!adminVoiceChat)adminVoiceChat=new PortalVoiceChat({
     client:multiplayerClient,
     onStatus:(status)=>{adminVoiceStatus=status;updateAdminVoiceUI();},
     onMicState:({enabled,muted})=>{adminVoiceMicEnabled=Boolean(enabled);adminVoiceMuted=Boolean(muted);updateAdminVoiceUI();}
   });
-  void adminVoiceChat.start(multiplayerPlayerId,players);
-  adminVoiceStatus='Voice connecting. Your microphone stays off until you enable it.';updateAdminVoiceUI();
-}
-async function enableAdminVoice() {
-  if(!isPortalAdmin()||currentGame?.id!==ADMIN_VOICE_GAME_ID)return;
-  if(!multiplayerClient?.connected||!multiplayerRoomCode){adminVoiceStatus='Connect to the Admin Lounge server before enabling voice.';updateAdminVoiceUI();return;}
-  try{startAdminVoiceForRoom([...adminVoicePlayers.values()]);await adminVoiceChat.enableMicrophone();showToast('Microphone enabled for Admin Lounge voice chat.');}
-  catch(error){adminVoiceStatus=error?.message||'Could not enable your microphone.';}
+  try {
+    await adminVoiceChat.enableMicrophone();
+    await adminVoiceChat.start(multiplayerPlayerId,[...adminVoicePlayers.values()]);
+    adminVoiceStatus='You joined voice. Your mic is on; use Mute mic to silence it.';
+    showToast('Connected to Admin Lounge voice.');
+  } catch(error) {
+    adminVoiceChat.stop({notify:false});
+    adminVoiceChat=null;adminVoiceMicEnabled=false;adminVoiceMuted=false;
+    adminVoiceStatus=error?.message||'Could not join voice.';
+  }
   updateAdminVoiceUI();
 }
 function toggleAdminVoiceMute() {

@@ -349,6 +349,8 @@ test('voice signalling only relays bounded connection setup between admins in th
   assert.equal(hub.relayVoiceSignal(owner, adminId, { type: 'ready' }), true);
   assert.equal(admin.last('voice_signal').fromPlayerId, ownerId);
   assert.deepEqual(admin.last('voice_signal').signal, { type: 'ready' });
+  assert.equal(hub.relayVoiceSignal(owner, adminId, { type: 'ready_ack' }), true);
+  assert.deepEqual(admin.last('voice_signal').signal, { type: 'ready_ack' });
 
   assert.equal(hub.relayVoiceSignal(owner, adminId, {
     description: { type: 'offer', sdp: 'v=0\\r\\no=- 1 1 IN IP4 127.0.0.1\\r\\ns=PortalVoice\\r\\nt=0 0\\r\\n' }

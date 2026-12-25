@@ -153,9 +153,12 @@ export class PortalVoiceChat {
   }
   async start(localPlayerId,players=[]) {
     if(!localPlayerId)throw new Error('Join the Admin Voice Lounge before starting voice.');
+    if(!this.localStream)throw new Error('Allow microphone access before joining voice.');
+    if(typeof RTCPeerConnection!=='function')throw new Error('This browser does not support WebRTC voice chat.');
     this.localPlayerId=String(localPlayerId);this.active=true;
     for(const player of players)if(player?.playerId&&player.playerId!==this.localPlayerId){
-      this.players.set(player.playerId,player);this.addPeer(player);this.announcePeer(player.playerId);
+      this.players.set(player.playerId,player);
+      this.announcePeer(player.playerId);
     }
     this.#updateStatus();
   }
@@ -188,7 +191,12 @@ export class PortalVoiceChat {
   async handleSignal(from,signal) {
     if(!this.active||!from||from===this.localPlayerId||!signal)return;
     if(signal.type==='left'){this.removePeer(from);return;}
-    if(signal.type==='ready'){this.addPeer(this.players.get(from)||from);return;}
+    if(signal.type==='ready'){
+      this.addPeer(this.players.get(from)||from);
+      this.#send(from,{type:'ready_ack'});
+      return;
+    }
+    if(signal.type==='ready_ack'){this.addPeer(this.players.get(from)||from);return;}
     let peer=this.peers.get(from);
     if(!peer){this.addPeer(this.players.get(from)||from);peer=this.peers.get(from);}
     if(!peer)return;
@@ -206,7 +214,7 @@ export class PortalVoiceChat {
     }catch{this.onStatus('Could not establish a voice connection. Try leaving and rejoining voice.');}
   }
   async enableMicrophone() {
-    if(!this.active)throw new Error('Connect to voice before enabling your microphone.');
+    if(this.localStream)return;
     for(const peer of this.peers.values())if(peer.audio)void peer.audio.play().catch(()=>{});
     if(this.localStream)return;
     if(!navigator.mediaDevices?.getUserMedia)throw new Error('Microphone access needs HTTPS and a browser with microphone support. Open Portal over its secure website.');

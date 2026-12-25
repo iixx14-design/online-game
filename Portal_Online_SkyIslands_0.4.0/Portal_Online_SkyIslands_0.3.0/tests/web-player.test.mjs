@@ -761,10 +761,15 @@ test('Admin Voice Lounge is hidden from regular users and gates WebRTC voice rel
   assert.match(html,/id="adminVoiceMuteButton"/);assert.match(html,/id="adminVoiceLeaveButton"/);
   assert.match(app,/!game\.adminOnly \|\| isPortalAdmin\(\)/);
   assert.match(app,/startAdminVoiceForRoom/);
+  assert.doesNotMatch(app,/adminVoiceChat\?\.addPeer\(message\.player\)/);
+  assert.match(html,/Direct peer-to-peer voice may reveal your network IP/);
+  assert.match(html,/Join voice \+ enable mic/);
   assert.match(multiplayer,/navigator\.mediaDevices\?\.getUserMedia/);
   assert.match(multiplayer,/addTransceiver\('audio',\{direction:'sendrecv'\}\)/);
   assert.match(multiplayer,/const localTrack=this\.localStream\?\.getAudioTracks\?\.\(\)\[0\]/);
   assert.match(multiplayer,/replaceTrack\(localTrack\)/);
+  assert.match(multiplayer,/if\(!this\.localStream\)throw new Error\('Allow microphone access before joining voice\.'/);
+  assert.match(multiplayer,/type:'ready_ack'/);
   assert.match(hub,/ADMIN_VOICE_GAME_ID/);assert.match(hub,/relayVoiceSignal/);
   assert.match(server,/case 'voice_signal'/);assert.match(sw,/portal-online-play-1\.1\.0/);
 });
