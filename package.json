@@ -1,0 +1,13 @@
+{
+  "name": "portal-online-launcher",
+  "version": "0.4.0",
+  "private": true,
+  "description": "Root launcher for the Portal Player service.",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "test": "npm --prefix Portal_Online_SkyIslands_0.4.0/Portal_Online_SkyIslands_0.3.0 install --no-audit --no-fund && npm --prefix Portal_Online_SkyIslands_0.4.0/Portal_Online_SkyIslands_0.3.0 test",
+    "start": "npm --prefix Portal_Online_SkyIslands_0.4.0/Portal_Online_SkyIslands_0.3.0 start"
+  }
+}
