@@ -654,6 +654,26 @@ test('Portal head is a true round sphere and facial details follow its curved su
 });
 
 
+test('Portal avatars use smoother anatomy, layered facial features and realistic surface lighting', async () => {
+  const renderer = await readFile(new URL('../portal-web/js/renderer.js', import.meta.url), 'utf8');
+  const sw = await readFile(new URL('../portal-web/service-worker.js', import.meta.url), 'utf8');
+
+  assert.match(renderer, /uniform mat3 uNormalMatrix/);
+  assert.match(renderer, /gl\.uniformMatrix3fv\(p\.normal,false,normalMatrix\)/);
+  assert.match(renderer, /uMaterial > 3\.5 && uMaterial < 4\.5/);
+  assert.match(renderer, /uMaterial > 4\.5 && uMaterial < 5\.5/);
+  assert.match(renderer, /uMaterial > 5\.5 && uMaterial < 6\.5/);
+  assert.match(renderer, /roundedCubeData\(\.16,12\)/);
+  assert.match(renderer, /sphereData\(latitudeBands = 24, longitudeBands = 32\)/);
+  assert.match(renderer, /const eyeWhite =/);
+  assert.match(renderer, /const irisColor =/);
+  assert.match(renderer, /A soft nose bridge and tip/);
+  assert.match(renderer, /Ears are part of the head silhouette/);
+  assert.match(renderer, /Raised toe panel, tongue and a small lace bar/);
+  assert.match(sw, /portal-online-play-1\.1\.5/);
+  assert.match(sw, /portal-online-play-1\.1\.4/);
+});
+
 test('Portal short fringe strands overlap the scalp instead of floating in front of the face', async () => {
   const renderer = await readFile(new URL('../portal-web/js/renderer.js', import.meta.url), 'utf8');
   assert.ok(renderer.includes('hairLock([-.085,.935,.235],[.35,.235,.14],-.15)'));
