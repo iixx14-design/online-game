@@ -211,7 +211,7 @@ test('OWNER is Rank 1, ADMIN 2 is Rank 2, and regular players are Rank 5', async
   const accounts = await readFile(new URL('server/accounts.js', root), 'utf8');
   const hub = await readFile(new URL('server/room-hub.js', root), 'utf8');
   const app = await readFile(new URL('portal-web/js/app.js', root), 'utf8');
-  assert.match(accounts, /role === 'owner' \? 1 : role === 'admin' \? 2 : 0/);
+  assert.match(accounts, /role === 'owner' \? 1 : role === 'admin' \? 2 : 5/);
   assert.match(accounts, /row\.admin_role === 'owner' \? 1 : row\.admin_role === 'admin' \? 2 : 0/);
   assert.match(accounts, /rank: isOwner \? 1 : 2/);
   assert.match(hub, /player\.adminRole === 'owner' \? 1 : player\.adminRole === 'admin' \? 2 : 0/);
