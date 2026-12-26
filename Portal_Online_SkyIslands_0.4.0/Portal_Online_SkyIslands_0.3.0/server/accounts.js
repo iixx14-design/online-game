@@ -780,7 +780,7 @@ export async function handleAccountRequest(req, res, pathname) {
         rankName: isOwner ? 'OWNER' : 'ADMIN 2', isOwner,
         unlimitedBytes: isOwner, canFly: true, immortal: isOwner,
         canManageAdmins: isOwner, canDeleteAccounts: isOwner,
-        canManageBytes: isOwner, canResetPasswords: isOwner,
+        canManageBytes: true, canResetPasswords: true,
         canModeratePlayers: true
       });
       return true;
@@ -801,8 +801,9 @@ export async function handleAccountRequest(req, res, pathname) {
          WHERE a.username_normalized <> $1
            AND NOT EXISTS (SELECT 1 FROM portal_system_accounts sa WHERE sa.account_id=a.id)
            AND ($2='' OR a.username ILIKE '%' || $2 || '%')
+           AND ($3='owner' OR COALESCE(ar.role,'player')='player')
          ORDER BY a.created_at DESC LIMIT 100`,
-        [configuredOwnerUsername(),query]
+        [configuredOwnerUsername(),query,actor.role]
       );
       send(res,200,{accounts:result.rows.map(row=>({...row,balance:Number(row.balance)}))});
       return true;
@@ -814,8 +815,9 @@ export async function handleAccountRequest(req, res, pathname) {
       if (!actor) { send(res,403,{error:'Admin access is required.'}); return true; }
       const [,targetId,actionRaw] = adminAccountAction;
       const action = actionRaw.toLowerCase();
-      if (actor.role !== 'owner' && !['ban','unban'].includes(action)) {
-        send(res,403,{error:'ADMIN 2 can only ban or unban regular player accounts. This action is OWNER-only.'}); return true;
+      const admin2Actions = ['ban','unban','bytes','password'];
+      if (actor.role !== 'owner' && !admin2Actions.includes(action)) {
+        send(res,403,{error:'ADMIN 2 can ban/unban player accounts, adjust Bytes and reset player passwords. This action is OWNER-only.'}); return true;
       }
       if (action === 'delete' && actor.role !== 'owner') {
         send(res,403,{error:'Only the Portal owner can permanently delete accounts.'}); return true;

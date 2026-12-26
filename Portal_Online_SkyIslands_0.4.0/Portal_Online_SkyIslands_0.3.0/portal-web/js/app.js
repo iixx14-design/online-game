@@ -1494,13 +1494,13 @@ async function loadAdminPanel() {
     const query = $('#adminSearchInput').value.trim();
     status.textContent = 'Loading accounts…';
     $('#adminIdentity').textContent = info.isOwner
-      ? 'OWNER · Rank 3 · full Portal permissions, God mode, unlimited Bytes and control of ADMIN 2.'
-      : 'ADMIN 2 · Rank 2 · can moderate regular players and use flight, but cannot use God mode, manage admins, change Bytes or reset passwords.';
+      ? 'OWNER · Rank 3 · highest Portal rank. God mode, unlimited Bytes, account and rank management, and full control.'
+      : 'ADMIN 2 · Rank 2 · second-highest rank. Can ban/unban players, reset player passwords and adjust Bytes. Flight is in the game controls; God mode, rank management and account deletion are OWNER-only.';
     const data = await creatorApi('/api/admin/accounts?q=' + encodeURIComponent(query));
     if (activeView !== 'admin' || !adminPageReady) return;
     renderAdminAccounts(data.accounts || [], Boolean(info.canManageAdmins && info.isOwner),
-      Boolean(info.canDeleteAccounts && info.isOwner), Boolean(info.canManageBytes && info.isOwner),
-      Boolean(info.canResetPasswords && info.isOwner));
+      Boolean(info.canDeleteAccounts && info.isOwner), Boolean(info.canManageBytes),
+      Boolean(info.canResetPasswords));
     status.textContent = `Showing ${(data.accounts || []).length} account(s). Email addresses and password data are never exposed here.`;
   } catch (error) {
     clearAdminPage();
@@ -1838,6 +1838,65 @@ function closeGameChat() {
   $('#gameChatButton').focus({ preventScroll: true });
 }
 
+async function runAdminAccountChatCommand(rawText) {
+  if (!isPortalAdmin()) throw new Error('Admin access is required.');
+  const parts = String(rawText).trim().slice(1).split(/\s+/);
+  const command = String(parts.shift() || '').toLowerCase();
+  const username = String(parts.shift() || '');
+  if (!/^[A-Za-z0-9_]{3,20}$/.test(username)) {
+    throw new Error('Enter the exact Portal username (3–20 letters, numbers or underscores).');
+  }
+
+  const data = await creatorApi('/api/admin/accounts?q=' + encodeURIComponent(username));
+  const account = (data.accounts || []).find((item) => String(item.username).toLowerCase() === username.toLowerCase());
+  if (!account) throw new Error('That player account was not found or is protected from your rank.');
+
+  if (command === 'account') {
+    appendGameChatMessage({
+      playerName: 'Portal Commands',
+      text: account.username + ' · ' + (account.role === 'admin' ? 'ADMIN 2' : 'PLAYER') +
+        ' · ' + (account.banned ? 'BANNED' : 'ACTIVE') +
+        ' · ' + Number(account.balance || 0).toLocaleString() + ' B',
+      system: true
+    });
+    return;
+  }
+
+  const action = command === 'setbytes' ? 'bytes' : command;
+  let body = {};
+  if (action === 'ban') {
+    const reason = parts.join(' ').trim();
+    if (!reason) throw new Error('Usage: /ban username reason');
+    body = { reason };
+  } else if (action === 'unban') {
+    body = {};
+  } else if (action === 'bytes') {
+    const amount = String(parts[0] || '');
+    if (!/^[0-9]+$/.test(amount) || !Number.isSafeInteger(Number(amount)) || parts.length !== 1) {
+      throw new Error('Usage: /bytes username amount — amount must be a whole number of 0 or more.');
+    }
+    body = { balance: Number(amount) };
+  } else if (action === 'password') {
+    if (parts.length) throw new Error('For safety, use /password username and enter the new password in the private prompt.');
+    const password = window.prompt('New password for ' + account.username + ' (10–128 characters). This is sent securely and is not posted in chat:');
+    if (password === null) return;
+    if (password.length < 10 || password.length > 128) throw new Error('Password must be 10–128 characters.');
+    if (!window.confirm('Reset ' + account.username + '’s password and sign them out of all devices?')) return;
+    body = { password };
+  } else {
+    throw new Error('Unknown account command.');
+  }
+
+  const result = await creatorApi('/api/admin/accounts/' + encodeURIComponent(account.id) + '/' + action, {
+    method: 'POST',
+    body: JSON.stringify(body)
+  });
+  const resultText = result.message || (action + ' completed for ' + account.username + '.');
+  appendGameChatMessage({ playerName: 'Portal Commands', text: resultText, system: true });
+  showToast(resultText);
+  if (activeView === 'admin') await loadAdminPanel();
+}
+
 function sendGameChatMessage(event) {
   event.preventDefault();
   const field = $('#gameChatInput');
@@ -1845,6 +1904,11 @@ function sendGameChatMessage(event) {
   if (!message) return;
   if (!multiplayerClient?.connected || !multiplayerRoomCode) {
     showToast('Join a server before using server chat.');
+    return;
+  }
+  if (isPortalAdmin() && /^\/(?:ban|unban|bytes|setbytes|password|account)\b/i.test(message)) {
+    field.value = '';
+    runAdminAccountChatCommand(message).catch((error) => showToast(error.message || 'Admin command failed.'));
     return;
   }
   try {

@@ -135,6 +135,10 @@ test('OWNER and ADMIN 2 have separate server-enforced chat command permissions',
   assert.equal(adminHelp.success, true);
   assert.match(adminHelp.message, /ADMIN 2/);
   assert.doesNotMatch(adminHelp.message, /\/god/);
+  assert.match(adminHelp.message, /\/ban/);
+  assert.match(adminHelp.message, /\/bytes/);
+  assert.match(adminHelp.message, /\/password/);
+  assert.doesNotMatch(adminHelp.message, /\/fly/);
 
   now += 900;
   hub.sendChat(admin, '/god on');
@@ -143,7 +147,7 @@ test('OWNER and ADMIN 2 have separate server-enforced chat command permissions',
 
   now += 900;
   hub.sendChat(admin, '/fly on');
-  assert.equal(admin.last('admin_command_result').flyEnabled, true);
+  assert.match(admin.last('admin_command_result').message, /Unknown admin command/);
 
   now += 900;
   hub.sendChat(admin, '/kick PortalOwner');
@@ -218,7 +222,9 @@ test('admin account APIs omit private email/password data and protect the config
   assert.doesNotMatch(adminList, /a\.email|email_normalized|password_hash/i);
   assert.match(accounts, /target\.username_normalized===configuredOwnerUsername\(\)/);
   assert.match(accounts, /target\.role === 'owner'/);
-  assert.match(accounts, /actor\.role !== 'owner' && !\['ban','unban'\]\.includes\(action\)/);
+  assert.match(accounts, /const admin2Actions = \['ban','unban','bytes','password'\]/);
+  assert.match(accounts, /canManageBytes: true, canResetPasswords: true/);
+  assert.match(adminList, /\$3='owner' OR COALESCE\(ar\.role,'player'\)='player'/);
   assert.match(accounts, /actor\.role !== 'owner' && target\.role !== 'player'/);
   assert.match(accounts, /immortal: row\.admin_role === 'owner'/);
   assert.match(accounts, /target\.isSystemAccount/);
@@ -232,6 +238,22 @@ test('admin account APIs omit private email/password data and protect the config
   assert.match(accounts, /FOR UPDATE OF s, ar/);
   assert.match(accounts, /portal-deleted-account/);
   assert.doesNotMatch(accounts, /Only the Portal owner can delegate admin access/);
+});
+
+
+test('ADMIN 2 account commands use authenticated actions and keep passwords out of game chat', async () => {
+  const app = await readFile(new URL('portal-web/js/app.js', root), 'utf8');
+  const accounts = await readFile(new URL('server/accounts.js', root), 'utf8');
+  const html = await readFile(new URL('portal-web/index.html', root), 'utf8');
+
+  assert.match(app, /async function runAdminAccountChatCommand/);
+  assert.match(app, /\/api\/admin\/accounts\?q=/);
+  assert.match(app, /method: 'POST'/);
+  assert.match(app, /window\.prompt\('New password for '/);
+  assert.match(app, /This is sent securely and is not posted in chat/);
+  assert.match(html, /\/bytes username amount/);
+  assert.doesNotMatch(html, /\/fly \[on\|off\]/);
+  assert.match(accounts, /const admin2Actions = \['ban','unban','bytes','password'\]/);
 });
 
 test('admin UI provides account moderation, Byte adjustment, password reset and game flight controls', async () => {

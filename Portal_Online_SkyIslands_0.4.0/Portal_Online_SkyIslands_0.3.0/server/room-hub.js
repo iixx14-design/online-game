@@ -324,11 +324,11 @@ export class RoomHub {
     const reply = (message, details = {}) => this.#commandResult(socket, true, message, details);
 
     if (command === 'help' || command === 'commands') {
-      const common = '/help, /players, /fly [on|off], /kick <username>, /announce <message>';
+      const common = '/help, /players, /kick <username>, /ban <username> <reason>, /unban <username>, /bytes <username> <amount>, /password <username>, /account <username>, /announce <message>';
       const ownerOnly = ' /god [on|off]';
       return reply(label + ' commands: ' + common + (isOwner ? ownerOnly : '') +
-        (isOwner ? '. You also control ranks, Bytes, password resets and account deletion in the Admin dashboard.' :
-          '. You can moderate regular players, but cannot change admin ranks or use OWNER powers.'));
+        (isOwner ? '. OWNER can also grant/remove ADMIN 2 and permanently delete accounts from the Admin dashboard.' :
+          '. ADMIN 2 can moderate player accounts, reset their passwords and adjust their Bytes. Admin ranks and account deletion remain OWNER-only.'));
     }
 
     if (command === 'players') {
@@ -338,12 +338,6 @@ export class RoomHub {
         return item.name + roleText + stateText;
       });
       return reply('Players (' + players.length + '): ' + players.join(', '));
-    }
-
-    if (command === 'fly') {
-      const setting = String(args[0] || 'on').toLowerCase();
-      if (!['on', 'off'].includes(setting)) return usage('Usage: /fly [on|off]');
-      return reply('Flight ' + (setting === 'on' ? 'enabled' : 'disabled') + '.', { flyEnabled: setting === 'on' });
     }
 
     if (command === 'god') {
