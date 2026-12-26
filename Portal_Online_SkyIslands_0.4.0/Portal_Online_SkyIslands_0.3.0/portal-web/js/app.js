@@ -1494,7 +1494,7 @@ async function loadAdminPanel() {
     const query = $('#adminSearchInput').value.trim();
     status.textContent = 'Loading accounts…';
     $('#adminIdentity').textContent = info.isOwner
-      ? 'OWNER · Rank 3 · highest Portal rank. God mode, unlimited Bytes, account and rank management, and full control.'
+      ? 'OWNER · Rank 1 · highest Portal rank. God mode, unlimited Bytes, account and rank management, and full control.'
       : 'ADMIN 2 · Rank 2 · second-highest rank. Can ban/unban players, reset player passwords and adjust Bytes. Flight is in the game controls; God mode, rank management and account deletion are OWNER-only.';
     const data = await creatorApi('/api/admin/accounts?q=' + encodeURIComponent(query));
     if (activeView !== 'admin' || !adminPageReady) return;
