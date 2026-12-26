@@ -1311,7 +1311,7 @@ async function runAdminAction(account, action, body = {}) {
   await loadAdminPanel();
 }
 
-function renderAdminAccounts(accounts, canManageAdmins, canDeleteAccounts, canManageBytes, canResetPasswords) {
+function renderAdminAccounts(accounts, canManageAdmins, canDeleteAccounts, canManageBytes, canResetPasswords, supportRequests = [], isOwner = false) {
   const host = $('#adminAccountList');
   host.replaceChildren();
   if (!accounts.length) {
@@ -1387,9 +1387,165 @@ function renderAdminAccounts(accounts, canManageAdmins, canDeleteAccounts, canMa
         await runAdminAction(account, 'delete', { confirmation });
       }, true);
     }
+    if (isOwner) {
+      addAction('Open support view', () => openAdminOwnerSupportView(account.id));
+    } else {
+      const priorSupport = supportRequests.find((item) => item.targetId === account.id &&
+        (item.status === 'pending' || (item.status === 'approved' && item.accessActive)));
+      if (priorSupport?.status === 'pending') {
+        const pending = document.createElement('span');
+        pending.className = 'admin-account-status';
+        pending.textContent = 'OWNER approval pending';
+        actions.append(pending);
+      } else if (priorSupport?.status === 'approved' && priorSupport.accessActive) {
+        addAction('Open support view', () => openAdminApprovedSupportView(priorSupport.requestId));
+      } else {
+        addAction('Request support access', async () => {
+          const reason = window.prompt('Why do you need to inspect ' + account.username + '’s account?');
+          if (reason === null) return;
+          if (!reason.trim()) throw new Error('Enter a reason for the request.');
+          await creatorApi('/api/admin/support/requests/' + encodeURIComponent(account.id), {
+            method:'POST',body:JSON.stringify({reason})
+          });
+          showToast('Support request sent to OWNER for approval.');
+          await loadAdminPanel();
+        });
+      }
+    }
     card.append(details, actions);
     host.append(card);
   }
+}
+
+async function openAdminOwnerSupportView(accountId) {
+  const result = await creatorApi('/api/admin/support/accounts/' + encodeURIComponent(accountId));
+  renderAdminSupportView(result);
+}
+
+async function openAdminApprovedSupportView(requestId) {
+  const result = await creatorApi('/api/admin/support/requests/' + encodeURIComponent(requestId) + '/account');
+  renderAdminSupportView(result);
+}
+
+function renderAdminSupportView(result) {
+  const panel = $('#adminSupportViewPanel');
+  const host = $('#adminSupportViewContent');
+  if (!panel || !host || !result?.account) return;
+  const account = result.account;
+  host.replaceChildren();
+  const intro = document.createElement('p');
+  intro.className = 'creator-muted';
+  intro.textContent = result.mode === 'owner_direct'
+    ? 'OWNER direct access · This is a read-only support view, not a login as the player.'
+    : 'OWNER-approved ADMIN 2 access · Read-only support view, not a login as the player.';
+  host.append(intro);
+  const fields = [
+    ['Username', account.username],
+    ['Account rank', account.role === 'admin' ? 'ADMIN 2 · Rank 2' : account.role === 'owner' ? 'OWNER · Rank 1' : 'PLAYER · Rank 5'],
+    ['Created', new Date(account.createdAt).toLocaleString()],
+    ['Account status', account.banned ? 'BANNED' : 'ACTIVE'],
+    ['Ban reason', account.banReason || '—'],
+    ['Bytes balance', Number(account.balance || 0).toLocaleString() + ' B'],
+    ['Friends', String(account.friendCount || 0)],
+    ['Active sessions', String(account.activeSessions || 0)],
+    ['Avatar inventory items', String(account.avatarItemCount || 0)],
+    ['Publish requests', String(account.publishRequestCount || 0)],
+    ['Avatar selections', account.avatarSelections ? JSON.stringify(account.avatarSelections) : 'No saved avatar selections']
+  ];
+  for (const [label,value] of fields) {
+    const row = document.createElement('div');
+    row.className = 'admin-account-row';
+    const name = document.createElement('strong');
+    name.textContent = label;
+    const detail = document.createElement('span');
+    detail.textContent = String(value);
+    row.append(name,detail);
+    host.append(row);
+  }
+  const expiry = document.createElement('p');
+  expiry.className = 'admin-privacy-note';
+  expiry.textContent = result.accessExpiresAt
+    ? 'Temporary access ends at ' + new Date(result.accessExpiresAt).toLocaleTimeString() + '. Refreshing after expiry will be denied.'
+    : 'OWNER access is direct and does not require an approval request.';
+  host.append(expiry);
+  panel.hidden = false;
+  panel.scrollIntoView({behavior:'smooth',block:'nearest'});
+}
+
+async function loadAdminSupportRequests(info) {
+  const data = await creatorApi('/api/admin/support/requests');
+  const requests = data.requests || [];
+  const host = $('#adminSupportRequestsList');
+  const panel = $('#adminSupportRequestsPanel');
+  const heading = $('#adminSupportRequestsHeading');
+  if (!host || !panel) return requests;
+  panel.hidden = false;
+  heading.textContent = info.isOwner ? 'ADMIN 2 support requests awaiting approval' : 'Your support access requests';
+  host.replaceChildren();
+  if (!requests.length) {
+    const empty = document.createElement('p');
+    empty.className = 'creator-muted';
+    empty.textContent = info.isOwner ? 'No pending support requests.' : 'You have no support requests yet.';
+    host.append(empty);
+    return requests;
+  }
+  for (const request of requests) {
+    const row = document.createElement('article');
+    row.className = 'admin-account-row';
+    const details = document.createElement('div');
+    details.className = 'admin-account-details';
+    const title = document.createElement('strong');
+    title.textContent = request.targetUsername;
+    const description = document.createElement('p');
+    description.className = 'creator-muted';
+    description.textContent = info.isOwner
+      ? request.requesterUsername + ' requested access · ' + request.reason
+      : request.reason;
+    const status = document.createElement('span');
+    status.className = 'admin-account-status';
+    status.textContent = info.isOwner ? 'WAITING FOR OWNER' :
+      request.status === 'pending' ? 'WAITING FOR OWNER' :
+      request.accessActive ? 'APPROVED · 15 MINUTES' : 'EXPIRED OR REJECTED';
+    details.append(title,description,status);
+    row.append(details);
+    if (info.isOwner) {
+      const actions = document.createElement('div');
+      actions.className = 'admin-account-actions';
+      const decide = (label,decision,danger=false) => {
+        const button=document.createElement('button');
+        button.type='button';
+        button.className=danger?'button button-danger':'button button-secondary';
+        button.textContent=label;
+        button.addEventListener('click',async()=>{
+          button.disabled=true;
+          try {
+            await creatorApi('/api/admin/support/requests/'+encodeURIComponent(request.requestId)+'/decision',{
+              method:'POST',body:JSON.stringify({decision})
+            });
+            showToast(decision==='approve'?'Support access approved for 15 minutes.':'Support request rejected.');
+            await loadAdminPanel();
+          } catch(error) {
+            button.disabled=false;
+            showToast(error.message||'Could not update support request.');
+          }
+        });
+        actions.append(button);
+      };
+      decide('Approve', 'approve');
+      decide('Reject', 'reject', true);
+      row.append(actions);
+    } else if (request.status === 'approved' && request.accessActive) {
+      const open=document.createElement('button');
+      open.type='button';
+      open.className='button button-secondary';
+      open.textContent='Open support view';
+      open.addEventListener('click',()=>openAdminApprovedSupportView(request.requestId)
+        .catch(error=>showToast(error.message||'Support access is unavailable.')));
+      row.append(open);
+    }
+    host.append(row);
+  }
+  return requests;
 }
 
 function clearAdminPage() {
@@ -1425,7 +1581,19 @@ function mountAdminPage() {
       </div>
       <p class="creator-muted" id="adminStatus" role="status" aria-live="polite">Loading admin permissions…</p>
       <div class="admin-account-list" id="adminAccountList"></div>
-      <p class="admin-privacy-note">Private information is deliberately excluded. Admins cannot view email addresses, password hashes, or the Portal owner's account. Only the Owner can permanently delete accounts.</p>
+      <p class="admin-privacy-note">Private information is deliberately excluded. Support views never expose passwords or email addresses and never sign in as the player.</p>
+    </section>
+    <section class="creator-panel admin-panel" id="adminSupportRequestsPanel" hidden>
+      <h2 id="adminSupportRequestsHeading">Support access</h2>
+      <p class="creator-muted">ADMIN 2 requests need OWNER approval. Approved access is read-only and expires after 15 minutes. OWNER can open support views directly.</p>
+      <div class="admin-account-list" id="adminSupportRequestsList"></div>
+    </section>
+    <section class="creator-panel admin-panel" id="adminSupportViewPanel" hidden>
+      <div class="page-heading">
+        <h2>Account support view</h2>
+        <button class="button button-quiet" id="closeAdminSupportViewButton" type="button">Close support view</button>
+      </div>
+      <div id="adminSupportViewContent" class="admin-account-list"></div>
     </section>
   `;
   adminPageReady = true;
@@ -1435,6 +1603,10 @@ function mountAdminPage() {
 function wireAdminPage() {
   if (adminPageWired) return;
   $('#refreshAdminButton').addEventListener('click', () => void loadAdminPanel());
+  $('#closeAdminSupportViewButton').addEventListener('click', () => {
+    $('#adminSupportViewPanel').hidden = true;
+    $('#adminSupportViewContent').replaceChildren();
+  });
   $('#adminSearchButton').addEventListener('click', () => void loadAdminPanel());
   $('#adminSearchInput').addEventListener('keydown', (event) => {
     if (event.key === 'Enter') { event.preventDefault(); void loadAdminPanel(); }
@@ -1496,12 +1668,15 @@ async function loadAdminPanel() {
     $('#adminIdentity').textContent = info.isOwner
       ? 'OWNER · Rank 1 · highest Portal rank. God mode, unlimited Bytes, account and rank management, and full control.'
       : 'ADMIN 2 · Rank 2 · second-highest rank. Can ban/unban players, reset player passwords and adjust Bytes. Flight is in the game controls; God mode, rank management and account deletion are OWNER-only.';
-    const data = await creatorApi('/api/admin/accounts?q=' + encodeURIComponent(query));
+    const [data, supportRequests] = await Promise.all([
+      creatorApi('/api/admin/accounts?q=' + encodeURIComponent(query)),
+      loadAdminSupportRequests(info)
+    ]);
     if (activeView !== 'admin' || !adminPageReady) return;
     renderAdminAccounts(data.accounts || [], Boolean(info.canManageAdmins && info.isOwner),
       Boolean(info.canDeleteAccounts && info.isOwner), Boolean(info.canManageBytes),
-      Boolean(info.canResetPasswords));
-    status.textContent = `Showing ${(data.accounts || []).length} account(s). Email addresses and password data are never exposed here.`;
+      Boolean(info.canResetPasswords), supportRequests, Boolean(info.isOwner));
+    status.textContent = `Showing ${(data.accounts || []).length} account(s). Support views are read-only; passwords and email addresses remain hidden.`;
   } catch (error) {
     clearAdminPage();
     updateAdminNavigation();

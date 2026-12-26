@@ -318,6 +318,25 @@ test('non-admin browsers are not sent the Admin dashboard markup; the page mount
 });
 
 
+test('ADMIN 2 support access requires OWNER approval while OWNER can open directly', async () => {
+  const accounts = await readFile(new URL('server/accounts.js', root), 'utf8');
+  const app = await readFile(new URL('portal-web/js/app.js', root), 'utf8');
+  assert.match(accounts, /CREATE TABLE IF NOT EXISTS portal_admin_support_requests/);
+  assert.match(accounts, /actor\.role !== 'admin'/);
+  assert.match(accounts, /OWNER does not need to request support access/);
+  assert.match(accounts, /Only OWNER can approve or reject support requests/);
+  assert.match(accounts, /NOW\(\)\+INTERVAL '15 minutes'/);
+  assert.match(accounts, /Only OWNER can open support views without approval/);
+  assert.match(accounts, /r\.requested_by=\$2 AND r\.status='approved'/);
+  assert.match(accounts, /r\.access_expires_at>NOW\(\)/);
+  assert.match(accounts, /support_view_opened/);
+  assert.match(accounts, /getAdminSupportAccount/);
+  assert.match(app, /Request support access/);
+  assert.match(app, /Open support view/);
+  assert.match(app, /ADMIN 2 support requests awaiting approval/);
+  assert.match(app, /read-only support view, not a login as the player/i);
+});
+
 test('account deletion is owner-only, confirmation-gated, and protects internal accounts', async () => {
   const accounts = await readFile(new URL('server/accounts.js', root), 'utf8');
   const app = await readFile(new URL('portal-web/js/app.js', root), 'utf8');

@@ -190,6 +190,22 @@ export async function initializeAccounts() {
       reason VARCHAR(500) NOT NULL DEFAULT '',
       banned_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
+    CREATE TABLE IF NOT EXISTS portal_admin_support_requests (
+      id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+      target_account_id UUID NOT NULL REFERENCES portal_accounts(id) ON DELETE CASCADE,
+      requested_by UUID NOT NULL REFERENCES portal_accounts(id) ON DELETE CASCADE,
+      reason VARCHAR(240) NOT NULL,
+      status VARCHAR(12) NOT NULL DEFAULT 'pending'
+        CHECK (status IN ('pending','approved','rejected')),
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      reviewed_at TIMESTAMPTZ,
+      reviewed_by UUID REFERENCES portal_accounts(id) ON DELETE SET NULL,
+      access_expires_at TIMESTAMPTZ
+    );
+    CREATE INDEX IF NOT EXISTS portal_admin_support_queue_idx
+      ON portal_admin_support_requests(status, created_at ASC);
+    CREATE INDEX IF NOT EXISTS portal_admin_support_requester_idx
+      ON portal_admin_support_requests(requested_by, created_at DESC);
     CREATE TABLE IF NOT EXISTS portal_admin_audit (
       id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
       actor_id UUID REFERENCES portal_accounts(id) ON DELETE SET NULL,
@@ -669,6 +685,36 @@ async function recordAdminAction(db, actor, targetId, action, details = {}) {
   );
 }
 
+async function getAdminSupportAccount(db, targetId) {
+  const result = await db.query(
+    `SELECT a.id,a.username,a.created_at AS "createdAt",
+            COALESCE(ar.role,'player') AS role,
+            (b.account_id IS NOT NULL) AS banned,
+            COALESCE(b.reason,'') AS "banReason",
+            COALESCE(w.balance,0)::bigint AS balance,
+            av.selections AS "avatarSelections",
+            (SELECT COUNT(*)::int FROM portal_friends f
+              WHERE f.account_a=a.id OR f.account_b=a.id) AS "friendCount",
+            (SELECT COUNT(*)::int FROM portal_sessions s
+              WHERE s.account_id=a.id AND s.expires_at>NOW()) AS "activeSessions",
+            (SELECT COUNT(*)::int FROM portal_avatar_inventory i
+              WHERE i.account_id=a.id) AS "avatarItemCount",
+            (SELECT COUNT(*)::int FROM portal_publish_requests p
+              WHERE p.account_id=a.id) AS "publishRequestCount"
+     FROM portal_accounts a
+     LEFT JOIN portal_admin_roles ar ON ar.account_id=a.id
+     LEFT JOIN portal_account_bans b ON b.account_id=a.id
+     LEFT JOIN portal_bytes_wallets w ON w.account_id=a.id
+     LEFT JOIN portal_avatars av ON av.account_id=a.id
+     WHERE a.id=$1
+       AND NOT EXISTS (SELECT 1 FROM portal_system_accounts sa WHERE sa.account_id=a.id)
+     LIMIT 1`,
+    [targetId]
+  );
+  const account = result.rows[0];
+  return account ? { ...account, balance: Number(account.balance || 0) } : null;
+}
+
 async function moderatorAccountId(db, req) {
   const actor = await getAdminActor(db, req);
   return actor?.id || null;
@@ -768,6 +814,159 @@ export async function handleAccountRequest(req, res, pathname) {
         );
       }
       send(res, 200, { ok: true, deletedId: gameId });
+      return true;
+    }
+
+    if (pathname === '/api/admin/support/requests' && req.method === 'GET') {
+      const actor = await getAdminActor(db, req);
+      if (!actor) { send(res,403,{error:'Admin access is required.'}); return true; }
+      const result = actor.role === 'owner'
+        ? await db.query(
+            `SELECT r.id AS "requestId",r.target_account_id AS "targetId",
+                    target.username AS "targetUsername",requester.username AS "requesterUsername",
+                    r.reason,r.status,r.created_at AS "createdAt",
+                    r.access_expires_at AS "accessExpiresAt",
+                    (r.status='approved' AND r.access_expires_at>NOW()) AS "accessActive"
+             FROM portal_admin_support_requests r
+             JOIN portal_accounts target ON target.id=r.target_account_id
+             JOIN portal_accounts requester ON requester.id=r.requested_by
+             WHERE r.status='pending'
+             ORDER BY r.created_at ASC LIMIT 50`
+          )
+        : await db.query(
+            `SELECT r.id AS "requestId",r.target_account_id AS "targetId",
+                    target.username AS "targetUsername",requester.username AS "requesterUsername",
+                    r.reason,r.status,r.created_at AS "createdAt",
+                    r.access_expires_at AS "accessExpiresAt",
+                    (r.status='approved' AND r.access_expires_at>NOW()) AS "accessActive"
+             FROM portal_admin_support_requests r
+             JOIN portal_accounts target ON target.id=r.target_account_id
+             JOIN portal_accounts requester ON requester.id=r.requested_by
+             WHERE r.requested_by=$1
+             ORDER BY r.created_at DESC LIMIT 20`,
+            [actor.id]
+          );
+      send(res,200,{requests:result.rows});
+      return true;
+    }
+
+    const supportRequestTarget = pathname.match(/^\\/api\\/admin\\/support\\/requests\\/([0-9a-f-]{36})$/i);
+    if (supportRequestTarget && req.method === 'POST') {
+      const actor = await getAdminActor(db, req);
+      if (!actor) { send(res,403,{error:'Admin access is required.'}); return true; }
+      if (actor.role !== 'admin') {
+        send(res,403,{error:'OWNER does not need to request support access. Open the account directly.'}); return true;
+      }
+      const body = await readJson(req);
+      const reason = typeof body.reason === 'string' ? body.reason.trim().slice(0,240) : '';
+      if (!reason) { send(res,400,{error:'Add a short reason for the support request.'}); return true; }
+      const targetResult = await db.query(
+        `SELECT a.id,a.username,COALESCE(ar.role,'player') AS role
+         FROM portal_accounts a LEFT JOIN portal_admin_roles ar ON ar.account_id=a.id
+         WHERE a.id=$1
+           AND NOT EXISTS (SELECT 1 FROM portal_system_accounts sa WHERE sa.account_id=a.id)
+         LIMIT 1`,
+        [supportRequestTarget[1]]
+      );
+      const target = targetResult.rows[0];
+      if (!target || target.role !== 'player') {
+        send(res,404,{error:'Support requests are only available for regular player accounts.'}); return true;
+      }
+      const existing = await db.query(
+        `SELECT id,status FROM portal_admin_support_requests
+         WHERE target_account_id=$1 AND requested_by=$2
+           AND (status='pending' OR (status='approved' AND access_expires_at>NOW()))
+         ORDER BY created_at DESC LIMIT 1`,
+        [target.id,actor.id]
+      );
+      if (existing.rows[0]) {
+        send(res,409,{error:existing.rows[0].status==='pending'
+          ? 'Your request is already waiting for OWNER approval.'
+          : 'You already have active support access for this player.'});
+        return true;
+      }
+      const created = await db.query(
+        `INSERT INTO portal_admin_support_requests (target_account_id,requested_by,reason)
+         VALUES ($1,$2,$3) RETURNING id`,
+        [target.id,actor.id,reason]
+      );
+      await recordAdminAction(db,actor,target.id,'support_access_requested',{
+        requestId:created.rows[0].id,reason
+      });
+      send(res,201,{requestId:created.rows[0].id,message:'Support access request sent to OWNER for approval.'});
+      return true;
+    }
+
+    const supportDecision = pathname.match(/^\\/api\\/admin\\/support\\/requests\\/([0-9a-f-]{36})\\/decision$/i);
+    if (supportDecision && req.method === 'POST') {
+      const actor = await getAdminActor(db, req);
+      if (!actor || actor.role !== 'owner') {
+        send(res,403,{error:'Only OWNER can approve or reject support requests.'}); return true;
+      }
+      const body = await readJson(req);
+      const decision = body.decision === 'approve' ? 'approved' : body.decision === 'reject' ? 'rejected' : '';
+      if (!decision) { send(res,400,{error:'Choose approve or reject.'}); return true; }
+      const updated = await db.query(
+        `UPDATE portal_admin_support_requests
+         SET status=$2,reviewed_at=NOW(),reviewed_by=$3,
+             access_expires_at=CASE WHEN $2='approved' THEN NOW()+INTERVAL '15 minutes' ELSE NULL END
+         WHERE id=$1 AND status='pending'
+         RETURNING target_account_id,requested_by`,
+        [supportDecision[1],decision,actor.id]
+      );
+      if (!updated.rows[0]) {
+        send(res,404,{error:'That request is no longer waiting for approval.'}); return true;
+      }
+      await recordAdminAction(db,actor,updated.rows[0].target_account_id,
+        decision==='approved'?'support_access_approved':'support_access_rejected',{
+          requestId:supportDecision[1],requestedBy:updated.rows[0].requested_by
+        });
+      send(res,200,{message:decision==='approved'
+        ? 'Support access approved for 15 minutes.'
+        : 'Support access request rejected.'});
+      return true;
+    }
+
+    const ownerSupportAccount = pathname.match(/^\\/api\\/admin\\/support\\/accounts\\/([0-9a-f-]{36})$/i);
+    if (ownerSupportAccount && req.method === 'GET') {
+      const actor = await getAdminActor(db, req);
+      if (!actor || actor.role !== 'owner') {
+        send(res,403,{error:'Only OWNER can open support views without approval.'}); return true;
+      }
+      const account = await getAdminSupportAccount(db,ownerSupportAccount[1]);
+      if (!account || account.role === 'owner') {
+        send(res,404,{error:'That account is unavailable for support.'}); return true;
+      }
+      await recordAdminAction(db,actor,account.id,'support_view_opened',{mode:'owner_direct'});
+      send(res,200,{account,mode:'owner_direct',accessExpiresAt:null});
+      return true;
+    }
+
+    const approvedSupportAccount = pathname.match(/^\\/api\\/admin\\/support\\/requests\\/([0-9a-f-]{36})\\/account$/i);
+    if (approvedSupportAccount && req.method === 'GET') {
+      const actor = await getAdminActor(db, req);
+      if (!actor || actor.role !== 'admin') {
+        send(res,403,{error:'ADMIN 2 access requires an approved support request.'}); return true;
+      }
+      const request = await db.query(
+        `SELECT r.id,r.target_account_id,r.access_expires_at
+         FROM portal_admin_support_requests r
+         WHERE r.id=$1 AND r.requested_by=$2 AND r.status='approved'
+           AND r.access_expires_at>NOW()
+         LIMIT 1`,
+        [approvedSupportAccount[1],actor.id]
+      );
+      if (!request.rows[0]) {
+        send(res,403,{error:'This support request has not been approved or its 15-minute access has expired.'}); return true;
+      }
+      const account = await getAdminSupportAccount(db,request.rows[0].target_account_id);
+      if (!account || account.role !== 'player') {
+        send(res,404,{error:'That player account is unavailable for support.'}); return true;
+      }
+      await recordAdminAction(db,actor,account.id,'support_view_opened',{
+        mode:'approved_admin2',requestId:request.rows[0].id
+      });
+      send(res,200,{account,mode:'approved_admin2',accessExpiresAt:request.rows[0].access_expires_at});
       return true;
     }
 
