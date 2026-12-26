@@ -259,8 +259,8 @@ server.on('upgrade', (req, socket, head) => {
             peer.send(JSON.stringify({ type: 'error', message: 'Your Portal session has expired. Please sign in again.' }));
             return;
           }
-          if (account.isStaffSupportSession) {
-            peer.send(JSON.stringify({type:'error',message:'Staff play tokens can only take over the approved player’s existing game session.'}));
+          if (account.isStaffSupportSession && !['quick_join_public','join'].includes(message.type)) {
+            peer.send(JSON.stringify({type:'error',message:'Staff play sessions can only enter a public Portal game or take over the player’s current live game.'}));
             return;
           }
           peer.portalAccount = account;
