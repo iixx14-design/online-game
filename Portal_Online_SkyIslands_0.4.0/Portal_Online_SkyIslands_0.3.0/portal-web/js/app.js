@@ -752,6 +752,10 @@ function stopGameLoop() {
   animationId = 0;
 }
 function leaveGame() {
+  if (supportPlaySession) {
+    void finishAdminSupportPlay({message:'Staff play session ended.'});
+    return;
+  }
   const returnToStudio = Boolean(currentGame?.studioPlaytest);
   if (document.pointerLockElement === canvas) document.exitPointerLock?.();
   pointerLockRequestPending = false;
@@ -808,7 +812,7 @@ function frame(timestamp) {
   if (currentGame?.mode === 'sky-islands' && multiplayerRoomCode && !skyLocalAlive) { input.moveX = 0; input.moveZ = 0; }
   input.moveX = Math.max(-1, Math.min(1, input.moveX));
   input.moveZ = Math.max(-1, Math.min(1, input.moveZ));
-  const isPortalAdmin = Boolean(portalAccount?.isAdmin || portalAccount?.role === 'admin' || portalAccount?.role === 'owner');
+  const isPortalAdmin = !supportPlaySession && Boolean(portalAccount?.isAdmin || portalAccount?.role === 'admin' || portalAccount?.role === 'owner');
   const flying = isPortalAdmin && adminFlyEnabled;
   const flyVertical = (keys.has('Space') || adminFlyUpPressed ? 1 : 0)
     - (keys.has('ShiftLeft') || keys.has('ShiftRight') || adminFlyDownPressed ? 1 : 0);
@@ -1437,19 +1441,69 @@ function renderAdminSupportView(result) {
   const intro = document.createElement('p');
   intro.className = 'creator-muted';
   intro.textContent = result.mode === 'owner_direct'
-    ? 'OWNER direct access · Start a clearly marked staff session in this player’s active game.'
-    : 'OWNER-approved ADMIN 2 access · Start a clearly marked staff session in this player’s active game.';
+    ? 'OWNER direct access · Choose a game and enter it as this player, or take over their current live game.'
+    : 'OWNER-approved ADMIN 2 access · Choose a game and enter it as this player, or take over their current live game.';
   host.append(intro);
+
+  const gameLabel = document.createElement('label');
+  gameLabel.className = 'creator-muted';
+  gameLabel.textContent = 'Game to enter';
+  const gameSelect = document.createElement('select');
+  gameSelect.className = 'admin-support-game-select';
+  gameSelect.setAttribute('aria-label', 'Choose a Portal game to enter as this player');
+  const playableGames = catalog.filter((game) => game && typeof game.id === 'string' && !game.adminOnly);
+  for (const game of playableGames) {
+    const option = document.createElement('option');
+    option.value = game.id;
+    option.textContent = game.title || game.id;
+    gameSelect.append(option);
+  }
+  if (!playableGames.length) {
+    const option = document.createElement('option');
+    option.value = '';
+    option.textContent = 'No published games are available';
+    gameSelect.append(option);
+    gameSelect.disabled = true;
+  }
+  gameLabel.append(gameSelect);
+  host.append(gameLabel);
+
   const playButton = document.createElement('button');
   playButton.type = 'button';
   playButton.className = 'button button-primary';
   playButton.textContent = 'Play as this player';
+  playButton.disabled = !playableGames.length;
   playButton.addEventListener('click', async () => {
+    const game = playableGames.find((entry) => entry.id === gameSelect.value);
+    if (!game) { showToast('Choose a published Portal game first.'); return; }
+    playButton.disabled = true;
+    takeoverButton.disabled = true;
+    try { await startAdminSupportGame(result, game); }
+    catch (error) { showToast(error.message || 'Could not enter the game as this player.'); }
+    finally {
+      if (!supportPlaySession) {
+        playButton.disabled = !playableGames.length;
+        takeoverButton.disabled = false;
+      }
+    }
+  });
+  const takeoverButton = document.createElement('button');
+  takeoverButton.type = 'button';
+  takeoverButton.className = 'button button-secondary';
+  takeoverButton.textContent = 'Take over their current game';
+  takeoverButton.addEventListener('click', async () => {
+    takeoverButton.disabled = true;
     playButton.disabled = true;
     try { await startAdminSupportPlay(result); }
-    catch (error) { showToast(error.message || 'Could not start staff play mode.'); playButton.disabled = false; }
+    catch (error) { showToast(error.message || 'Could not take over the player’s live game.'); }
+    finally {
+      if (!supportPlaySession) {
+        takeoverButton.disabled = false;
+        playButton.disabled = !playableGames.length;
+      }
+    }
   });
-  host.append(playButton);
+  host.append(playButton, takeoverButton);
   const fields = [
     ['Username', account.username],
     ['Account rank', account.role === 'admin' ? 'ADMIN 2 · Rank 2' : account.role === 'owner' ? 'OWNER · Rank 1' : 'PLAYER · Rank 5'],
@@ -1483,7 +1537,7 @@ function renderAdminSupportView(result) {
   panel.scrollIntoView({behavior:'smooth',block:'nearest'});
 }
 
-async function startAdminSupportPlay(supportView) {
+async function createAdminSupportPlaySession(supportView) {
   if (supportPlaySession) throw new Error('A staff play session is already active.');
   const account = supportView?.account;
   if (!account?.id) throw new Error('The player account could not be loaded.');
@@ -1505,6 +1559,33 @@ async function startAdminSupportPlay(supportView) {
     pending:true
   };
   avatarSelections = {...DEFAULT_AVATAR,...(created.account?.avatarSelections || account.avatarSelections || {})};
+  return created;
+}
+
+async function startAdminSupportGame(supportView, game) {
+  if (!game?.id || game.adminOnly) throw new Error('Choose a published Portal game, not an admin-only room.');
+  await createAdminSupportPlaySession(supportView);
+  try {
+    const scene = await loadGameScene(game);
+    if (!supportPlaySession) return;
+    disconnectMultiplayer(false);
+    startGame(scene, game.title, game.creator || 'Portal creator', game.id, game.mode || '');
+    if (!currentScene || playerView.hidden) throw new Error('Portal could not open this game.');
+    multiplayerClient = new PortalMultiplayer({
+      onMessage:handleMultiplayerMessage,
+      onStatus:handleNetworkStatus,
+      getAuthToken:()=>supportPlaySession?.token || ''
+    });
+    await multiplayerClient.quickJoinPublicRoom(getPlayerDisplayName(), game.id);
+    showToast('Joining ' + game.title + ' as ' + supportPlaySession.targetUsername + '…');
+  } catch(error) {
+    await finishAdminSupportPlay({message:error.message || 'Staff play session could not enter the game.'});
+    throw error;
+  }
+}
+
+async function startAdminSupportPlay(supportView) {
+  await createAdminSupportPlaySession(supportView);
   try {
     disconnectMultiplayer(false);
     multiplayerClient = new PortalMultiplayer({
@@ -2365,6 +2446,11 @@ async function handleMultiplayerMessage(message) {
     updateRoomDisplay(); startAdminVoiceForRoom([...adminVoicePlayers.values()]);
     setFriendsStatus(currentGame?.id === ADMIN_VOICE_GAME_ID ? 'Joined the private Admin Lounge. Enable your microphone to speak.' : (message.type === 'room_created' ? 'Room created! Share the invite link with your friend.' : 'Joined the room! You can see each other in the game.'));
     showToast(message.type === 'room_created' ? `Room ${multiplayerRoomCode} created.` : `Joined room ${multiplayerRoomCode}.`);
+    if (supportPlaySession?.pending) {
+      supportPlaySession.pending = false;
+      renderSupportPlayBanner();
+      showToast('Now playing as ' + supportPlaySession.targetUsername + ' in ' + (currentGame?.title || 'this game') + '.');
+    }
     return;
   }
   if (message.type === 'player_joined') {
