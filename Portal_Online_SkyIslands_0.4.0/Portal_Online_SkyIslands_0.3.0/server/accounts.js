@@ -850,7 +850,7 @@ export async function handleAccountRequest(req, res, pathname) {
       return true;
     }
 
-    const supportRequestTarget = pathname.match(/^\\/api\\/admin\\/support\\/requests\\/([0-9a-f-]{36})$/i);
+    const supportRequestTarget = pathname.match(/^\/api\/admin\/support\/requests\/([0-9a-f-]{36})$/i);
     if (supportRequestTarget && req.method === 'POST') {
       const actor = await getAdminActor(db, req);
       if (!actor) { send(res,403,{error:'Admin access is required.'}); return true; }
@@ -897,7 +897,7 @@ export async function handleAccountRequest(req, res, pathname) {
       return true;
     }
 
-    const supportDecision = pathname.match(/^\\/api\\/admin\\/support\\/requests\\/([0-9a-f-]{36})\\/decision$/i);
+    const supportDecision = pathname.match(/^\/api\/admin\/support\/requests\/([0-9a-f-]{36})\/decision$/i);
     if (supportDecision && req.method === 'POST') {
       const actor = await getAdminActor(db, req);
       if (!actor || actor.role !== 'owner') {
@@ -927,7 +927,7 @@ export async function handleAccountRequest(req, res, pathname) {
       return true;
     }
 
-    const ownerSupportAccount = pathname.match(/^\\/api\\/admin\\/support\\/accounts\\/([0-9a-f-]{36})$/i);
+    const ownerSupportAccount = pathname.match(/^\/api\/admin\/support\/accounts\/([0-9a-f-]{36})$/i);
     if (ownerSupportAccount && req.method === 'GET') {
       const actor = await getAdminActor(db, req);
       if (!actor || actor.role !== 'owner') {
@@ -942,7 +942,7 @@ export async function handleAccountRequest(req, res, pathname) {
       return true;
     }
 
-    const approvedSupportAccount = pathname.match(/^\\/api\\/admin\\/support\\/requests\\/([0-9a-f-]{36})\\/account$/i);
+    const approvedSupportAccount = pathname.match(/^\/api\/admin\/support\/requests\/([0-9a-f-]{36})\/account$/i);
     if (approvedSupportAccount && req.method === 'GET') {
       const actor = await getAdminActor(db, req);
       if (!actor || actor.role !== 'admin') {
