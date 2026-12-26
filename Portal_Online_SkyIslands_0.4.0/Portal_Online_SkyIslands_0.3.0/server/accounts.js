@@ -206,6 +206,19 @@ export async function initializeAccounts() {
       ON portal_admin_support_requests(status, created_at ASC);
     CREATE INDEX IF NOT EXISTS portal_admin_support_requester_idx
       ON portal_admin_support_requests(requested_by, created_at DESC);
+    CREATE TABLE IF NOT EXISTS portal_admin_support_sessions (
+      id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+      token_hash CHAR(64) NOT NULL UNIQUE,
+      target_account_id UUID NOT NULL REFERENCES portal_accounts(id) ON DELETE CASCADE,
+      actor_id UUID NOT NULL REFERENCES portal_accounts(id) ON DELETE CASCADE,
+      request_id UUID REFERENCES portal_admin_support_requests(id) ON DELETE SET NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      expires_at TIMESTAMPTZ NOT NULL,
+      last_used_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      revoked_at TIMESTAMPTZ
+    );
+    CREATE INDEX IF NOT EXISTS portal_admin_support_sessions_target_idx
+      ON portal_admin_support_sessions(target_account_id, expires_at);
     CREATE TABLE IF NOT EXISTS portal_admin_audit (
       id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
       actor_id UUID REFERENCES portal_accounts(id) ON DELETE SET NULL,
@@ -471,17 +484,47 @@ export async function authenticateMultiplayerToken(token) {
     [hash]
   );
   const row = result.rows[0];
-  if (!row) return null;
-  await db.query('UPDATE portal_sessions SET last_used_at=NOW() WHERE token_hash=$1', [hash]);
+  if (row) {
+    await db.query('UPDATE portal_sessions SET last_used_at=NOW() WHERE token_hash=$1', [hash]);
+    return {
+      id: row.id, username: row.username, role: row.admin_role,
+      rank: row.admin_role === 'owner' ? 1 : row.admin_role === 'admin' ? 2 : 5,
+      rankName: row.admin_role === 'owner' ? 'OWNER' : row.admin_role === 'admin' ? 'ADMIN 2' : 'PLAYER',
+      isAdmin: row.admin_role === 'admin' || row.admin_role === 'owner',
+      isOwner: row.admin_role === 'owner',
+      canFly: row.admin_role === 'admin' || row.admin_role === 'owner',
+      immortal: row.admin_role === 'owner',
+      unlimitedBytes: row.admin_role === 'owner'
+    };
+  }
+
+  // This credential is accepted only by the multiplayer gateway. REST account,
+  // wallet, creator, moderation and admin routes continue to require portal_sessions.
+  const support = await db.query(
+    'SELECT target.id,target.username,staff.username AS staff_actor_name,staff_roles.role AS staff_role,ss.id AS support_session_id ' +
+    'FROM portal_admin_support_sessions ss ' +
+    'JOIN portal_accounts target ON target.id=ss.target_account_id ' +
+    'JOIN portal_accounts staff ON staff.id=ss.actor_id ' +
+    'JOIN portal_admin_roles staff_roles ON staff_roles.account_id=staff.id ' +
+    'LEFT JOIN portal_admin_support_requests sr ON sr.id=ss.request_id ' +
+    'LEFT JOIN portal_account_bans banned ON banned.account_id=target.id ' +
+    'WHERE ss.token_hash=$1 AND ss.expires_at>NOW() AND ss.revoked_at IS NULL ' +
+    'AND banned.account_id IS NULL AND ( ' +
+    '(ss.request_id IS NULL AND staff_roles.role=\'owner\') OR ' +
+    '(ss.request_id IS NOT NULL AND staff_roles.role IN (\'owner\',\'admin\') ' +
+    'AND sr.status=\'approved\' AND sr.access_expires_at>NOW() ' +
+    'AND (staff_roles.role=\'owner\' OR sr.requested_by=staff.id)) ) LIMIT 1',
+    [hash]
+  );
+  const supportRow = support.rows[0];
+  if (!supportRow) return null;
+  await db.query('UPDATE portal_admin_support_sessions SET last_used_at=NOW() WHERE id=$1',[supportRow.support_session_id]);
   return {
-    id: row.id, username: row.username, role: row.admin_role,
-    rank: row.admin_role === 'owner' ? 1 : row.admin_role === 'admin' ? 2 : 5,
-    rankName: row.admin_role === 'owner' ? 'OWNER' : row.admin_role === 'admin' ? 'ADMIN 2' : 'PLAYER',
-    isAdmin: row.admin_role === 'admin' || row.admin_role === 'owner',
-    isOwner: row.admin_role === 'owner',
-    canFly: row.admin_role === 'admin' || row.admin_role === 'owner',
-    immortal: row.admin_role === 'owner',
-    unlimitedBytes: row.admin_role === 'owner'
+    id:supportRow.id, username:supportRow.username, role:'player',
+    rank:5, rankName:'PLAYER', isAdmin:false, isOwner:false,
+    canFly:false, immortal:false, unlimitedBytes:false,
+    isStaffSupportSession:true, supportSessionId:supportRow.support_session_id,
+    staffActorName:supportRow.staff_actor_name, staffActorRole:supportRow.staff_role
   };
 }
 
@@ -966,7 +1009,102 @@ export async function handleAccountRequest(req, res, pathname) {
       await recordAdminAction(db,actor,account.id,'support_view_opened',{
         mode:'approved_admin2',requestId:request.rows[0].id
       });
-      send(res,200,{account,mode:'approved_admin2',accessExpiresAt:request.rows[0].access_expires_at});
+      send(res,200,{account,mode:'approved_admin2',requestId:request.rows[0].id,accessExpiresAt:request.rows[0].access_expires_at});
+      return true;
+    }
+
+    if (pathname === '/api/admin/support/sessions' && req.method === 'POST') {
+      const actor = await getAdminActor(db,req);
+      if (!actor) { send(res,403,{error:'Admin access is required.'}); return true; }
+      const body = await readJson(req);
+      let targetId = '';
+      let requestId = null;
+      let accessExpiresAt = null;
+      if (actor.role === 'owner') {
+        targetId = typeof body.targetId === 'string' ? body.targetId : '';
+      } else {
+        requestId = typeof body.requestId === 'string' ? body.requestId : '';
+        const approved = await db.query(
+          `SELECT id,target_account_id,access_expires_at
+           FROM portal_admin_support_requests
+           WHERE id=$1 AND requested_by=$2 AND status='approved' AND access_expires_at>NOW()
+           LIMIT 1`,
+          [requestId,actor.id]
+        );
+        if (!approved.rows[0]) {
+          send(res,403,{error:'ADMIN 2 needs OWNER approval before starting a play-as session.'}); return true;
+        }
+        targetId = approved.rows[0].target_account_id;
+        accessExpiresAt = approved.rows[0].access_expires_at;
+      }
+      if (!/^[0-9a-f-]{36}$/i.test(targetId)) {
+        send(res,400,{error:'Choose a valid player account.'}); return true;
+      }
+      const targetResult = await db.query(
+        `SELECT a.id,a.username,COALESCE(ar.role,'player') AS role,
+                (b.account_id IS NOT NULL) AS banned
+         FROM portal_accounts a
+         LEFT JOIN portal_admin_roles ar ON ar.account_id=a.id
+         LEFT JOIN portal_account_bans b ON b.account_id=a.id
+         WHERE a.id=$1
+           AND NOT EXISTS (SELECT 1 FROM portal_system_accounts sa WHERE sa.account_id=a.id)
+         LIMIT 1`,
+        [targetId]
+      );
+      const target = targetResult.rows[0];
+      if (!target || target.banned || target.role==='owner' ||
+        (actor.role!=='owner' && target.role!=='player')) {
+        send(res,404,{error:'That account cannot be opened in staff play mode.'}); return true;
+      }
+      const active = await db.query(
+        `SELECT id FROM portal_admin_support_sessions
+         WHERE target_account_id=$1 AND revoked_at IS NULL AND expires_at>NOW()
+         LIMIT 1`,
+        [target.id]
+      );
+      if (active.rows[0]) {
+        send(res,409,{error:'A staff play session is already active for this player. End it before starting another.'}); return true;
+      }
+      const token = randomBytes(32).toString('base64url');
+      const expiresAt = accessExpiresAt
+        ? new Date(Math.min(Date.now()+15*60_000,new Date(accessExpiresAt).getTime()))
+        : new Date(Date.now()+15*60_000);
+      const created = await db.query(
+        `INSERT INTO portal_admin_support_sessions
+           (token_hash,target_account_id,actor_id,request_id,expires_at)
+         VALUES ($1,$2,$3,$4,$5) RETURNING id,expires_at`,
+        [tokenHash(token),target.id,actor.id,requestId,expiresAt]
+      );
+      const account = await getAdminSupportAccount(db,target.id);
+      await recordAdminAction(db,actor,target.id,'support_play_session_started',{
+        supportSessionId:created.rows[0].id,requestId
+      });
+      send(res,201,{
+        token,sessionId:created.rows[0].id,expiresAt:created.rows[0].expires_at,
+        targetUsername:target.username,account,
+        message:'Temporary staff play session created. It can take over only the target account’s active multiplayer character.'
+      });
+      return true;
+    }
+
+    const revokeSupportSession = pathname.match(/^\/api\/admin\/support\/sessions\/([0-9a-f-]{36})\/revoke$/i);
+    if (revokeSupportSession && req.method === 'POST') {
+      const actor = await getAdminActor(db,req);
+      if (!actor) { send(res,403,{error:'Admin access is required.'}); return true; }
+      const revoked = await db.query(
+        `UPDATE portal_admin_support_sessions
+         SET revoked_at=NOW()
+         WHERE id=$1 AND revoked_at IS NULL AND (actor_id=$2 OR $3='owner')
+         RETURNING target_account_id`,
+        [revokeSupportSession[1],actor.id,actor.role]
+      );
+      if (!revoked.rows[0]) {
+        send(res,404,{error:'That staff play session is no longer active.'}); return true;
+      }
+      await recordAdminAction(db,actor,revoked.rows[0].target_account_id,'support_play_session_ended',{
+        supportSessionId:revokeSupportSession[1]
+      });
+      send(res,200,{ok:true,message:'Staff play session ended.'});
       return true;
     }
 

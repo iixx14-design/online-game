@@ -139,7 +139,9 @@ function playerView(player) {
     rank: player.adminRole === 'owner' ? 1 : player.adminRole === 'admin' ? 2 : 5,
     rankName: player.adminRole === 'owner' ? 'OWNER' : player.adminRole === 'admin' ? 'ADMIN 2' : 'PLAYER',
     canFly: player.canFly,
-    immortal: player.immortal
+    immortal: player.immortal,
+    staffControlled: Boolean(player.staffControlled),
+    staffOperatorName: player.staffControlled ? player.staffOperatorName : ''
   };
 }
 
@@ -262,7 +264,9 @@ export class RoomHub {
     const message = {
       id: randomBytes(6).toString('hex'),
       playerId: player.playerId,
-      playerName: player.name,
+      playerName: player.staffControlled ? player.name + ' · STAFF' : player.name,
+      staffControlled: Boolean(player.staffControlled),
+      staffOperatorName: player.staffControlled ? player.staffOperatorName : '',
       text,
       sentAt: now
     };
@@ -399,6 +403,44 @@ export class RoomHub {
     if (!signal) return this.#error(socket, 'The voice connection message was invalid.');
     this.#send(target.socket, { type: 'voice_signal', fromPlayerId: player.playerId, signal });
     return true;
+  }
+
+  takeOverSupportPlayer(socket, supportAccount) {
+    if (!supportAccount?.isStaffSupportSession || !supportAccount.id) {
+      return this.#error(socket,'A valid staff play session is required.');
+    }
+    if (this.membership.has(socket)) this.disconnect(socket);
+    for (const [roomCode,room] of this.rooms) {
+      for (const [playerId,player] of room.players) {
+        if (player.accountId !== supportAccount.id) continue;
+        const previousSocket = player.socket;
+        this.membership.delete(previousSocket);
+        player.socket = socket;
+        player.staffControlled = true;
+        player.staffOperatorName = supportAccount.staffActorName || 'Portal staff';
+        this.membership.set(socket,{roomCode,playerId});
+        this.#send(previousSocket,{
+          type:'support_session_taken_over',
+          message:'Portal staff has taken control of your active game session. Your account is still secure.'
+        });
+        try { previousSocket.close?.(4005,'Portal staff support takeover'); } catch { /* old connection may already be closed */ }
+        this.#broadcast(room,{
+          type:'player_support_status',
+          player:playerView(player),
+          message:player.name+' is now being controlled by Portal staff.'
+        });
+        this.#send(socket,{
+          type:'support_takeover_ready',
+          roomCode,gameId:room.gameId,playerId,spawnIndex:player.spawnIndex,
+          players:[...room.players.values()].map(playerView),
+          gameState:this.#gameView(room),
+          chatHistory:[...room.chat],
+          supportOperatorName:player.staffOperatorName
+        });
+        return true;
+      }
+    }
+    return this.#error(socket,'This player is not currently in a Portal multiplayer game. They must be in a game before you can take control of their live character.');
   }
 
   joinRoom(socket, rawRoomCode, rawName, rawGameId, portalAccount = null) {
@@ -712,9 +754,11 @@ export class RoomHub {
     const role = portalAccount?.role === 'owner' || portalAccount?.role === 'admin' ? portalAccount.role : 'player';
     const elevated = role === 'owner' || role === 'admin';
     return {
-      socket, playerId, name: cleanName(name), colorIndex: this.nextColor++ % 6,
+      socket, playerId, accountId: portalAccount?.id || null, name: cleanName(name), colorIndex: this.nextColor++ % 6,
       spawnIndex: 0, adminRole: role, isAdmin: elevated, isOwner: role === 'owner',
       canFly: elevated, immortal: role === 'owner',
+      staffControlled: Boolean(portalAccount?.isStaffSupportSession),
+      staffOperatorName: portalAccount?.staffActorName || '',
       state: { position: [0, 0.9, 5], yaw: 0, pitch: 0.22, walkPhase: 0, grounded: true, flying: false },
       lastStateAt: 0, hasReceivedState: false, alive: true, blocks: 0, outsideSince: null, lastChatAt: 0, chatTimes: []
     };

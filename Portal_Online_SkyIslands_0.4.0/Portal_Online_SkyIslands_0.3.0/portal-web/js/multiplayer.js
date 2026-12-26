@@ -70,6 +70,11 @@ export class PortalMultiplayer {
     });
   }
 
+  async takeOverSupportPlayer() {
+    await this.connect();
+    this.#send({type:'support_takeover',accountToken:this.#readAuthToken()});
+  }
+
   async createRoom(name, gameId) {
     await this.connect();
     this.#send({ type: 'create', name, gameId, accountToken: this.#readAuthToken() });

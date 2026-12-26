@@ -59,6 +59,7 @@ let joystickMoveZ = 0;
 let touchJumpPressed = false;
 let portalAccount = null;
 let portalAccountToken = '';
+let supportPlaySession = null;
 let accountMode = 'login';
 let accountBusy = false;
 let accountRestorePromise = Promise.resolve();
@@ -110,7 +111,7 @@ function hasRenderablePlayerState(player) {
 }
 
 function getPlayerDisplayName() {
-  const username = portalAccount?.username?.trim();
+  const username = (supportPlaySession?.targetUsername || portalAccount?.username)?.trim();
   if (username) return username.slice(0, 20);
   return ($('#playerNickname')?.value?.trim() || 'Player').slice(0, 18);
 }
@@ -140,7 +141,7 @@ function updateAccountButton() {
 }
 
 function isPortalAdmin() {
-  return Boolean(portalAccount?.isAdmin || portalAccount?.role === 'admin' || portalAccount?.role === 'owner');
+  return !supportPlaySession && Boolean(portalAccount?.isAdmin || portalAccount?.role === 'admin' || portalAccount?.role === 'owner');
 }
 
 function updateAdminNavigation() {
@@ -1436,9 +1437,19 @@ function renderAdminSupportView(result) {
   const intro = document.createElement('p');
   intro.className = 'creator-muted';
   intro.textContent = result.mode === 'owner_direct'
-    ? 'OWNER direct access · This is a read-only support view, not a login as the player.'
-    : 'OWNER-approved ADMIN 2 access · Read-only support view, not a login as the player.';
+    ? 'OWNER direct access · Start a clearly marked staff session in this player’s active game.'
+    : 'OWNER-approved ADMIN 2 access · Start a clearly marked staff session in this player’s active game.';
   host.append(intro);
+  const playButton = document.createElement('button');
+  playButton.type = 'button';
+  playButton.className = 'button button-primary';
+  playButton.textContent = 'Play as this player';
+  playButton.addEventListener('click', async () => {
+    playButton.disabled = true;
+    try { await startAdminSupportPlay(result); }
+    catch (error) { showToast(error.message || 'Could not start staff play mode.'); playButton.disabled = false; }
+  });
+  host.append(playButton);
   const fields = [
     ['Username', account.username],
     ['Account rank', account.role === 'admin' ? 'ADMIN 2 · Rank 2' : account.role === 'owner' ? 'OWNER · Rank 1' : 'PLAYER · Rank 5'],
@@ -1470,6 +1481,89 @@ function renderAdminSupportView(result) {
   host.append(expiry);
   panel.hidden = false;
   panel.scrollIntoView({behavior:'smooth',block:'nearest'});
+}
+
+async function startAdminSupportPlay(supportView) {
+  if (supportPlaySession) throw new Error('A staff play session is already active.');
+  const account = supportView?.account;
+  if (!account?.id) throw new Error('The player account could not be loaded.');
+  const body = supportView.mode === 'owner_direct'
+    ? {targetId:account.id}
+    : {requestId:supportView.requestId};
+  if (supportView.mode !== 'owner_direct' && !body.requestId) {
+    throw new Error('The ADMIN 2 approval request is missing. Reopen the approved support request.');
+  }
+  const created = await creatorApi('/api/admin/support/sessions',{
+    method:'POST',body:JSON.stringify(body)
+  });
+  supportPlaySession = {
+    sessionId:created.sessionId,
+    token:created.token,
+    targetUsername:created.targetUsername,
+    expiresAt:created.expiresAt,
+    originalAvatarSelections:{...avatarSelections},
+    pending:true
+  };
+  avatarSelections = {...DEFAULT_AVATAR,...(created.account?.avatarSelections || account.avatarSelections || {})};
+  try {
+    disconnectMultiplayer(false);
+    multiplayerClient = new PortalMultiplayer({
+      onMessage:handleMultiplayerMessage,
+      onStatus:handleNetworkStatus,
+      getAuthToken:()=>supportPlaySession?.token || ''
+    });
+    await multiplayerClient.takeOverSupportPlayer();
+    showToast('Staff session requested. Connecting to the player’s active game…');
+  } catch(error) {
+    await finishAdminSupportPlay({message:error.message || 'Staff play session could not connect.'});
+    throw error;
+  }
+}
+
+function renderSupportPlayBanner() {
+  if (!supportPlaySession) return;
+  let banner = $('#supportPlayBanner');
+  if (!banner) {
+    banner = document.createElement('div');
+    banner.id = 'supportPlayBanner';
+    banner.style.cssText = 'position:fixed;z-index:10020;top:10px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:14px;max-width:calc(100% - 24px);padding:10px 14px;border:1px solid rgba(255,190,92,.7);border-radius:12px;background:rgba(35,25,15,.97);color:#fff3dc;box-shadow:0 12px 36px rgba(0,0,0,.4);font:700 12px/1.35 system-ui,sans-serif';
+    document.body.append(banner);
+  }
+  banner.replaceChildren();
+  const label = document.createElement('span');
+  label.textContent = 'STAFF CONTROL · PLAYING AS ' + supportPlaySession.targetUsername;
+  const end = document.createElement('button');
+  end.type = 'button';
+  end.textContent = 'END SESSION';
+  end.style.cssText = 'border:1px solid rgba(255,255,255,.25);border-radius:8px;padding:8px 10px;background:#8b4b22;color:white;font:800 10px system-ui;cursor:pointer';
+  end.addEventListener('click',()=>void finishAdminSupportPlay({message:'Staff play session ended.'}));
+  banner.append(label,end);
+  banner.hidden = false;
+}
+
+async function finishAdminSupportPlay({message='Staff play session ended.'}={}) {
+  const session = supportPlaySession;
+  if (!session) return;
+  supportPlaySession = null;
+  try {
+    if (portalAccountToken && session.sessionId) {
+      await creatorApi('/api/admin/support/sessions/'+encodeURIComponent(session.sessionId)+'/revoke',{
+        method:'POST',body:JSON.stringify({})
+      });
+    }
+  } catch (error) {
+    console.warn('Support play session revoke request failed:',error);
+  }
+  if (currentScene) leaveGame();
+  else disconnectMultiplayer(false);
+  if (session.originalAvatarSelections) avatarSelections = {...DEFAULT_AVATAR,...session.originalAvatarSelections};
+  $('#supportPlayBanner')?.remove();
+  updateAdminNavigation();
+  if (portalAccountToken && isPortalAdmin()) {
+    setView('admin');
+    void loadAdminPanel();
+  }
+  showToast(message);
 }
 
 async function loadAdminSupportRequests(info) {
@@ -1902,6 +1996,9 @@ function setFriendsStatus(message) {
 
 function handleNetworkStatus(status) {
   setFriendsStatus(status);
+  if (supportPlaySession && (status === 'Connection lost' || status === 'Connection error')) {
+    void finishAdminSupportPlay({message:'The staff play session disconnected or expired.'});
+  }
   if (status === 'Connection lost' || status === 'Connection error') {
     adminVoiceChat?.stop({ notify: false }); adminVoiceChat = null; adminVoicePlayers.clear();
     adminVoiceMicEnabled = false; adminVoiceMuted = false; adminVoiceStatus = 'Voice disconnected because the Portal server connection was lost.'; updateAdminVoiceUI();
@@ -1935,7 +2032,9 @@ function renderGamePlayerList() {
     name.textContent = player.name || 'Player';
     const state = document.createElement('span');
     const rank = player.adminRole === 'owner' ? 'OWNER' : player.adminRole === 'admin' ? 'ADMIN 2' : '';
-    state.textContent = (player.alive === false ? 'Out' : 'In this server') + (rank ? ' · ' + rank : '');
+    state.textContent = (player.alive === false ? 'Out' : 'In this server') +
+      (rank ? ' · ' + rank : '') +
+      (player.staffControlled ? ' · STAFF CONTROL by ' + player.staffOperatorName : '');
     row.append(name, state);
     list.append(row);
   }
@@ -2132,7 +2231,7 @@ function renderRoomPlayers() {
     dot.className = 'room-player-dot';
     dot.style.background = ['#9b80ff','#55c8e8','#f08b9a','#e8b34f','#68c99a','#7f9cff'][player.colorIndex % 6] || '#9b80ff';
     const name = document.createElement('span');
-    name.textContent = `${player.name}${player.alive === false ? ' · out' : ''}`;
+    name.textContent = `${player.name}${player.alive === false ? ' · out' : ''}${player.staffControlled ? ' · STAFF' : ''}`;
     chip.append(dot, name);
     container.append(chip);
   }
@@ -2156,7 +2255,43 @@ function updateRoomDisplay() {
   renderSkyHud();
 }
 
-function handleMultiplayerMessage(message) {
+async function handleMultiplayerMessage(message) {
+  if (message.type === 'support_session_taken_over') {
+    showToast(message.message || 'Portal staff took over this game session.');
+    if (currentGame) leaveGame();
+    return;
+  }
+  if (message.type === 'support_takeover_ready') {
+    try {
+      const game = catalog.find((entry) => entry.id === message.gameId);
+      if (!game) throw new Error('The player’s current game is no longer in the Portal catalogue.');
+      const scene = await loadGameScene(game);
+      if (!supportPlaySession) return;
+      supportPlaySession.pending = false;
+      remotePlayers.clear();
+      startGame(scene,game.title,game.creator || 'Portal creator',game.id,game.mode || '');
+      await handleMultiplayerMessage({...message,type:'room_joined'});
+      renderSupportPlayBanner();
+      showToast('Now controlling ' + supportPlaySession.targetUsername + ' in their active game.');
+    } catch (error) {
+      await finishAdminSupportPlay({message:error.message || 'Could not load the player’s active game.'});
+    }
+    return;
+  }
+  if (message.type === 'player_support_status') {
+    if (message.player?.playerId && message.player.playerId !== multiplayerPlayerId) {
+      const player = message.player;
+      const previous = remotePlayers.get(player.playerId);
+      remotePlayers.set(player.playerId,{
+        ...previous,...player,
+        state:player.state,
+        renderPosition:previous?.renderPosition || (player.state?.position ? [...player.state.position] : null),
+        renderYaw:previous?.renderYaw ?? player.state?.yaw ?? 0
+      });
+      renderRoomPlayers();
+    }
+    return;
+  }
   if (message.type === 'voice_signal') { void adminVoiceChat?.handleSignal(message.fromPlayerId, message.signal); return; }
   if (message.type === 'chat_message') {
     appendGameChatMessage(message.message);
@@ -2195,6 +2330,15 @@ function handleMultiplayerMessage(message) {
     if (currentScene) {
       currentPlayer = createPlayer(currentScene, currentSpawnIndex);
       currentPlayer.avatar = { ...avatarSelections };
+      const ownPlayer = (message.players || []).find((player) => player.playerId === message.playerId);
+      if (ownPlayer?.state) {
+        currentPlayer.position = [...ownPlayer.state.position];
+        currentPlayer.yaw = Number(ownPlayer.state.yaw) || 0;
+        currentPlayer.pitch = Number(ownPlayer.state.pitch) || 0;
+        currentPlayer.facingYaw = Number.isFinite(ownPlayer.state.facingYaw) ? ownPlayer.state.facingYaw : currentPlayer.yaw;
+        currentPlayer.walkPhase = Number(ownPlayer.state.walkPhase) || 0;
+        currentPlayer.grounded = ownPlayer.state.grounded !== false;
+      }
     }
     multiplayerPlayerId = message.playerId;
     remotePlayers.clear(); adminVoicePlayers.clear();

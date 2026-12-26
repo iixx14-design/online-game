@@ -220,6 +220,28 @@ server.on('upgrade', (req, socket, head) => {
       peer.rateCount += 1;
       if (peer.rateCount > 18) { peer.send(JSON.stringify({ type: 'error', message: 'Too many actions. Please slow down.' })); return; }
     }
+    if (message.type === 'support_takeover') {
+      if (typeof message.accountToken !== 'string') {
+        peer.send(JSON.stringify({type:'error',message:'A valid staff play session is required.'}));
+        return;
+      }
+      try {
+        await accountsInitialization;
+        const supportAccount = await authenticateMultiplayerToken(message.accountToken);
+        if (!supportAccount?.isStaffSupportSession) {
+          peer.send(JSON.stringify({type:'error',message:'This staff play session has expired or been revoked.'}));
+          return;
+        }
+        peer.portalSessionToken = message.accountToken;
+        peer.portalAccount = supportAccount;
+        hub.takeOverSupportPlayer(peer,supportAccount);
+      } catch (error) {
+        console.error('Portal staff play session could not be verified:',error);
+        peer.send(JSON.stringify({type:'error',message:'Portal could not verify the staff play session.'}));
+      }
+      return;
+    }
+
     let playerName = message.name;
     if (['create', 'create_public', 'join', 'quick_join_public'].includes(message.type)) {
       if (message.accountToken !== undefined && typeof message.accountToken !== 'string') {
@@ -235,6 +257,10 @@ server.on('upgrade', (req, socket, head) => {
           const account = await authenticateMultiplayerToken(accountToken);
           if (!account) {
             peer.send(JSON.stringify({ type: 'error', message: 'Your Portal session has expired. Please sign in again.' }));
+            return;
+          }
+          if (account.isStaffSupportSession) {
+            peer.send(JSON.stringify({type:'error',message:'Staff play tokens can only take over the approved player’s existing game session.'}));
             return;
           }
           peer.portalAccount = account;

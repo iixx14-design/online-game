@@ -179,6 +179,36 @@ test('OWNER and ADMIN 2 have separate server-enforced chat command permissions',
   assert.equal(hub.rooms.get(roomCode).players.size, 2);
 });
 
+test('OWNER-approved staff support takes over the same active player object and is visible to the room', () => {
+  const hub = new RoomHub();
+  const target = new FakePeer();
+  const friend = new FakePeer();
+  const staff = new FakePeer();
+  hub.createPublicRoom(target,'TargetPlayer','support-takeover-game',{id:'target-id',username:'TargetPlayer',role:'player'});
+  const roomCode = target.last('room_created').roomCode;
+  hub.joinRoom(friend,roomCode,'Friend','support-takeover-game',{id:'friend-id',username:'Friend',role:'player'});
+  const targetPlayerId = target.last('room_created').playerId;
+  const originalPlayer = hub.rooms.get(roomCode).players.get(targetPlayerId);
+  originalPlayer.state.position = [9,4,-3];
+  originalPlayer.hasReceivedState = true;
+
+  assert.equal(hub.takeOverSupportPlayer(staff,{
+    id:'target-id',username:'TargetPlayer',role:'player',
+    isStaffSupportSession:true,staffActorName:'PortalOwner'
+  }),true);
+  assert.equal(target.last('support_session_taken_over').type,'support_session_taken_over');
+  assert.equal(staff.last('support_takeover_ready').type,'support_takeover_ready');
+  assert.equal(staff.last('support_takeover_ready').gameId,'support-takeover-game');
+  assert.equal(staff.last('support_takeover_ready').playerId,targetPlayerId);
+  assert.equal(hub.rooms.get(roomCode).players.size,2,'takeover must reuse the existing player instead of creating a duplicate');
+  assert.equal(hub.rooms.get(roomCode).players.get(targetPlayerId),originalPlayer);
+  assert.equal(originalPlayer.socket,staff);
+  assert.equal(originalPlayer.staffControlled,true);
+  assert.equal(originalPlayer.staffOperatorName,'PortalOwner');
+  assert.equal(friend.last('player_support_status').player.staffControlled,true);
+  assert.equal(friend.last('player_support_status').player.staffOperatorName,'PortalOwner');
+});
+
 test('Portal admin flight moves vertically without gravity in the Player runtime', () => {
   const scene = { entities: [], terrain: { enabled: false } };
   const initial = createPlayer(scene);
@@ -318,7 +348,7 @@ test('non-admin browsers are not sent the Admin dashboard markup; the page mount
 });
 
 
-test('ADMIN 2 support access requires OWNER approval while OWNER can open directly', async () => {
+test('ADMIN 2 support access requires OWNER approval and live play takeover is multiplayer-only', async () => {
   const accounts = await readFile(new URL('server/accounts.js', root), 'utf8');
   const app = await readFile(new URL('portal-web/js/app.js', root), 'utf8');
   assert.match(accounts, /CREATE TABLE IF NOT EXISTS portal_admin_support_requests/);
@@ -334,7 +364,15 @@ test('ADMIN 2 support access requires OWNER approval while OWNER can open direct
   assert.match(app, /Request support access/);
   assert.match(app, /Open support view/);
   assert.match(app, /ADMIN 2 support requests awaiting approval/);
-  assert.match(app, /read-only support view, not a login as the player/i);
+  assert.match(app, /Request support access/);
+  assert.match(app, /Play as this player/);
+  assert.match(app, /takeOverSupportPlayer/);
+  assert.match(app, /STAFF CONTROL/);
+  assert.match(accounts, /CREATE TABLE IF NOT EXISTS portal_admin_support_sessions/);
+  assert.match(accounts, /isStaffSupportSession/);
+  assert.match(accounts, /portal_admin_support_sessions/);
+  assert.match(server, /message.type === 'support_takeover'/);
+  assert.match(hub, /takeOverSupportPlayer\(/);
 });
 
 test('account deletion is owner-only, confirmation-gated, and protects internal accounts', async () => {
