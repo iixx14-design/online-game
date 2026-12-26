@@ -209,6 +209,52 @@ test('OWNER-approved staff support takes over the same active player object and 
   assert.equal(friend.last('player_support_status').player.staffOperatorName,'PortalOwner');
 });
 
+test('OWNER staff support can enter a public game as a player without receiving admin powers', () => {
+  const hub = new RoomHub();
+  const staff = new FakePeer();
+  const supportAccount = {
+    id:'target-id',username:'TargetPlayer',role:'player',
+    isStaffSupportSession:true,staffActorName:'PortalOwner',staffActorRole:'owner'
+  };
+
+  hub.quickJoinPublicRoom(staff,'TargetPlayer','support-launch-game',supportAccount);
+  const created = staff.last('room_created');
+  assert.equal(created.gameId,'support-launch-game');
+  const controlled = created.players.find((player) => player.playerId === created.playerId);
+  assert.equal(controlled.name,'TargetPlayer');
+  assert.equal(controlled.staffControlled,true);
+  assert.equal(controlled.staffOperatorName,'PortalOwner');
+  assert.equal(controlled.isAdmin,false);
+  assert.equal(controlled.isOwner,false);
+  assert.equal(controlled.canFly,false);
+  assert.equal(controlled.immortal,false);
+  assert.equal(controlled.rank,5);
+
+  const friend = new FakePeer();
+  hub.joinRoom(friend,created.roomCode,'Friend','support-launch-game',{id:'friend-id',username:'Friend',role:'player'});
+  assert.equal(friend.last('room_joined').players.some((player) => player.staffControlled),true);
+  assert.match(friend.last('room_joined').chatHistory[0].text,/controlled by Portal staff/);
+});
+
+test('staff support cannot create a duplicate target session or join a private room', () => {
+  const hub = new RoomHub();
+  const target = new FakePeer();
+  const staff = new FakePeer();
+  const supportAccount = {
+    id:'target-id',username:'TargetPlayer',role:'player',
+    isStaffSupportSession:true,staffActorName:'PortalOwner'
+  };
+  hub.createPublicRoom(target,'TargetPlayer','already-running',{id:'target-id',username:'TargetPlayer',role:'player'});
+  assert.equal(hub.quickJoinPublicRoom(staff,'TargetPlayer','another-game',supportAccount),false);
+  assert.match(staff.last('error').message,/already in a live Portal game/);
+
+  const privateOwner = new FakePeer();
+  const roomCode = hub.createRoom(privateOwner,'RoomOwner','private-game',false,{id:'owner-id',username:'RoomOwner',role:'owner'});
+  const anotherSupport = new FakePeer();
+  assert.equal(hub.joinRoom(anotherSupport,roomCode,'TargetPlayer','private-game',supportAccount),false);
+  assert.match(anotherSupport.last('error').message,/only enter public Portal game servers/);
+});
+
 test('Portal admin flight moves vertically without gravity in the Player runtime', () => {
   const scene = { entities: [], terrain: { enabled: false } };
   const initial = createPlayer(scene);
@@ -368,8 +414,12 @@ test('ADMIN 2 support access requires OWNER approval and live play takeover is m
   assert.match(app, /ADMIN 2 support requests awaiting approval/);
   assert.match(app, /Request support access/);
   assert.match(app, /Play as this player/);
+  assert.match(app, /startAdminSupportGame/);
+  assert.match(app, /quickJoinPublicRoom\(getPlayerDisplayName\(\), game\.id\)/);
   assert.match(app, /takeOverSupportPlayer/);
   assert.match(app, /STAFF CONTROL/);
+  assert.match(server, /\['quick_join_public','join'\]\.includes\(message\.type\)/);
+  assert.match(hub, /alreadyPlaying/);
   assert.match(accounts, /CREATE TABLE IF NOT EXISTS portal_admin_support_sessions/);
   assert.match(accounts, /isStaffSupportSession/);
   assert.match(accounts, /portal_admin_support_sessions/);
