@@ -415,7 +415,7 @@ function publicAccount(row) {
   const role = row.admin_role || 'player';
   return {
     id: row.id, username: row.username, email: row.email, createdAt: row.created_at,
-    role, rank: role === 'owner' ? 1 : role === 'admin' ? 2 : 0,
+    role, rank: role === 'owner' ? 1 : role === 'admin' ? 2 : 5,
     rankName: role === 'owner' ? 'OWNER' : role === 'admin' ? 'ADMIN 2' : 'PLAYER',
     isAdmin: role === 'admin' || role === 'owner',
     isOwner: role === 'owner', canFly: role === 'admin' || role === 'owner',
@@ -459,7 +459,7 @@ export async function authenticateMultiplayerToken(token) {
   await db.query('UPDATE portal_sessions SET last_used_at=NOW() WHERE token_hash=$1', [hash]);
   return {
     id: row.id, username: row.username, role: row.admin_role,
-    rank: row.admin_role === 'owner' ? 1 : row.admin_role === 'admin' ? 2 : 0,
+    rank: row.admin_role === 'owner' ? 1 : row.admin_role === 'admin' ? 2 : 5,
     rankName: row.admin_role === 'owner' ? 'OWNER' : row.admin_role === 'admin' ? 'ADMIN 2' : 'PLAYER',
     isAdmin: row.admin_role === 'admin' || row.admin_role === 'owner',
     isOwner: row.admin_role === 'owner',

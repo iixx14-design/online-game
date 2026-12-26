@@ -207,7 +207,7 @@ test('Portal admin immortality prevents Sky Islands fall and storm eliminations'
   assert.equal(owner.last('game_state').players.find((p) => p.name === 'TheGlitchLord').alive, true);
 });
 
-test('OWNER has Rank 1 and ADMIN 2 has Rank 2 in account and multiplayer data', async () => {
+test('OWNER is Rank 1, ADMIN 2 is Rank 2, and regular players are Rank 5', async () => {
   const accounts = await readFile(new URL('server/accounts.js', root), 'utf8');
   const hub = await readFile(new URL('server/room-hub.js', root), 'utf8');
   const app = await readFile(new URL('portal-web/js/app.js', root), 'utf8');

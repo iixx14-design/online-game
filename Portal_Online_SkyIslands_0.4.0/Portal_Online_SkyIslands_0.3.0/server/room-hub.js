@@ -136,7 +136,7 @@ function playerView(player) {
     isAdmin: player.isAdmin,
     isOwner: player.isOwner,
     adminRole: player.adminRole,
-    rank: player.adminRole === 'owner' ? 1 : player.adminRole === 'admin' ? 2 : 0,
+    rank: player.adminRole === 'owner' ? 1 : player.adminRole === 'admin' ? 2 : 5,
     rankName: player.adminRole === 'owner' ? 'OWNER' : player.adminRole === 'admin' ? 'ADMIN 2' : 'PLAYER',
     canFly: player.canFly,
     immortal: player.immortal
