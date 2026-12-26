@@ -2319,6 +2319,10 @@ async function handleMultiplayerMessage(message) {
     showToast(message.message || 'That chat message could not be sent.');
     return;
   }
+  if (message.type === 'error' && supportPlaySession?.pending) {
+    await finishAdminSupportPlay({message:message.message || 'The player is not currently in a game.'});
+    return;
+  }
   if (message.type === 'error') {
     setFriendsStatus(message.message || 'Multiplayer error.');
     showToast(message.message || 'Multiplayer error.');

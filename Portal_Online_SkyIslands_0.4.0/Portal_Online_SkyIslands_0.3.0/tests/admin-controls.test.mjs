@@ -351,6 +351,8 @@ test('non-admin browsers are not sent the Admin dashboard markup; the page mount
 test('ADMIN 2 support access requires OWNER approval and live play takeover is multiplayer-only', async () => {
   const accounts = await readFile(new URL('server/accounts.js', root), 'utf8');
   const app = await readFile(new URL('portal-web/js/app.js', root), 'utf8');
+  const server = await readFile(new URL('server/server.js', root), 'utf8');
+  const hub = await readFile(new URL('server/room-hub.js', root), 'utf8');
   assert.match(accounts, /CREATE TABLE IF NOT EXISTS portal_admin_support_requests/);
   assert.match(accounts, /actor\.role !== 'admin'/);
   assert.match(accounts, /OWNER does not need to request support access/);
