@@ -197,6 +197,7 @@ export class RoomHub {
       type: 'room_created', roomCode, gameId, playerId: player.playerId, spawnIndex: player.spawnIndex,
       players: [...room.players.values()].map(playerView), gameState: this.#gameView(room)
     });
+    if (player.staffControlled) this.#systemMessage(room, player.name + ' is being controlled by Portal staff (' + player.staffOperatorName + ').', 'Portal Staff');
     return roomCode;
   }
 
@@ -208,6 +209,10 @@ export class RoomHub {
     const gameId = safeGameId(rawGameId);
     if (!gameId) return this.#error(socket, 'Choose a game from the Portal catalogue first.');
     if (gameId === ADMIN_VOICE_GAME_ID && !isPortalAdminAccount(portalAccount)) return this.#error(socket, 'The Admin Voice Lounge is restricted to signed-in Portal admins.');
+    if (portalAccount?.isStaffSupportSession) {
+      const alreadyPlaying = [...this.rooms.values()].some((room) => [...room.players.values()].some((player) => player.accountId === portalAccount.id));
+      if (alreadyPlaying) return this.#error(socket, 'This player is already in a live Portal game. Use “Take over their current game” from the support view instead.');
+    }
     if (this.membership.has(socket)) this.disconnect(socket);
 
     const availableRoom = [...this.rooms.values()]
@@ -450,6 +455,11 @@ export class RoomHub {
     if (!room) return this.#error(socket, 'That room code was not found. Ask your friend for a fresh invite.');
     const gameId = safeGameId(rawGameId);
     if (!gameId || room.gameId !== gameId) return this.#error(socket, 'Open the same game as the room creator.');
+    if (portalAccount?.isStaffSupportSession) {
+      if (!room.isPublic) return this.#error(socket, 'Staff play sessions can only enter public Portal game servers.');
+      const alreadyPlaying = [...this.rooms.values()].some((candidate) => [...candidate.players.values()].some((player) => player.accountId === portalAccount.id));
+      if (alreadyPlaying) return this.#error(socket, 'This player is already in a live Portal game. Use “Take over their current game” from the support view instead.');
+    }
     if ((room.adminOnly || gameId === ADMIN_VOICE_GAME_ID) && !isPortalAdminAccount(portalAccount)) return this.#error(socket, 'The Admin Voice Lounge is restricted to signed-in Portal admins.');
     const roomCapacity = room.sky ? Math.min(this.maxPlayers, 4) : this.maxPlayers;
     if (room.players.size >= roomCapacity) return this.#error(socket, 'That room is full.');
@@ -469,6 +479,7 @@ export class RoomHub {
       chatHistory: [...room.chat]
     });
     this.#broadcast(room, { type: 'player_joined', player: playerView(player) }, player.playerId);
+    if (player.staffControlled) this.#systemMessage(room, player.name + ' is being controlled by Portal staff (' + player.staffOperatorName + ').', 'Portal Staff');
     return player.playerId;
   }
 
