@@ -1036,7 +1036,7 @@ test('Portal Nexus delivers a persistent cross-world Passport and an expanded sh
   assert.ok(universe.includes('function renderPassport()'));
   assert.ok(universe.includes('function recordPassportVisit(gameId)'));
   assert.ok(universe.includes('universePassportSlot'));
-  assert.ok(universe.includes('First Gate'));
+  assert.ok(accounts.includes("name: 'First Gate'"));
   assert.ok(css.includes('.universe-passport-slot'));
   assert.ok(css.includes('@media(max-width:700px)'));
   assert.ok(sw.includes('portal-online-play-1.2.5'));
