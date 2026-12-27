@@ -862,7 +862,7 @@ export async function handleAccountRequest(req, res, pathname, roomHub = null) {
         );
         if (!result.rowCount) { send(res, 404, { error: 'Published game not found.' }); return true; }
       } else {
-        if (!['sky-islands-survival','portal-first-world','sky-platforms','portal-tag'].includes(gameId)) {
+        if (!['sky-islands-survival','portal-first-world','sky-platforms','portal-tag','portal-plaza'].includes(gameId)) {
           send(res, 404, { error: 'Built-in game not found.' }); return true;
         }
         await db.query(
