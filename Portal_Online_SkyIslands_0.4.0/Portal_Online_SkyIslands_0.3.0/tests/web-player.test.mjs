@@ -935,6 +935,7 @@ test('Portal Plaza is a real multiplayer social hub with a valid playable scene'
   const app = await readFile(new URL('../portal-web/js/app.js', import.meta.url), 'utf8');
   const universe = await readFile(new URL('../portal-web/js/universe-experience.js', import.meta.url), 'utf8');
   const serviceWorker = await readFile(new URL('../portal-web/service-worker.js', import.meta.url), 'utf8');
+  const accounts = await readFile(new URL('../server/accounts.js', import.meta.url), 'utf8');
   const plazaEntry = catalogue.games.find((game) => game.id === 'portal-plaza');
   assert.ok(plazaEntry, 'Portal Plaza should be in the built-in catalogue');
   assert.equal(plazaEntry.status, 'online-preview');
@@ -952,6 +953,7 @@ test('Portal Plaza is a real multiplayer social hub with a valid playable scene'
   assert.match(app, /playerPosition: Array\.isArray\(currentPlayer\?\.position\)/);
   assert.match(serviceWorker, /portal-plaza\.cpworld/);
   assert.match(serviceWorker, /portal-online-play-1\.2\.4/);
+  assert.match(accounts, /'portal-tag','portal-plaza'\\]\\.includes\\(gameId\\)/);
 });
 
 
