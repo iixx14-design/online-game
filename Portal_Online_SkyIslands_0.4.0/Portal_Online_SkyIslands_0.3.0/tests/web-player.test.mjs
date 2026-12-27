@@ -392,7 +392,7 @@ test('Portal logo uses a deep navy pixel frame and a purple pixel swirl', async 
   assert.ok(icon.includes('stroke="#c04bff"'));
   assert.ok(icon.includes('shape-rendering="crispEdges"'));
   assert.equal(manifest.icons[0].src, './icons/portal.svg');
-  assert.match(sw,/const CACHE_NAME = 'portal-online-play-1.2.2'/);
+  assert.match(sw,/const CACHE_NAME = 'portal-online-play-1.2.3'/);
 });
 
 
@@ -408,7 +408,7 @@ test('Portal home hero uses the shared pixel Nether portal logo', async () => {
   assert.ok(css.includes('background:rgba(95,25,180,.2)'));
   assert.ok(!css.includes('border-color: rgba(75,211,234,.5)'));
   assert.ok(css.includes('background:#55119c'));
-  assert.match(sw,/const CACHE_NAME = 'portal-online-play-1.2.2'/);
+  assert.match(sw,/const CACHE_NAME = 'portal-online-play-1.2.3'/);
 });
 
 
@@ -453,7 +453,7 @@ test('Portal public server browser and Roblox-style in-game menu expose their ac
   assert.ok(server.includes("pathname === '/api/servers'"));
   assert.ok(css.includes('.game-menu-overlay'));
   assert.ok(css.includes('.social-columns'));
-  assert.match(sw,/const CACHE_NAME = 'portal-online-play-1.2.2'/);
+  assert.match(sw,/const CACHE_NAME = 'portal-online-play-1.2.3'/);
 });
 
 test('Portal account service creates persistent friend request and friendship tables', async () => {
@@ -626,7 +626,7 @@ test('Portal avatar uses a sculpted head profile and curved, surface-aware facia
   assert.ok(renderer.includes('Facial details follow the sculpted jaw and cheek profile'));
   assert.ok(renderer.includes('Hairline follows the forehead and temples; broad swept locks create a proper fringe'));
   assert.ok(css.includes('The avatar editor uses the real in-game renderer'));
-  assert.match(sw,/const CACHE_NAME = 'portal-online-play-1.2.2'/);
+  assert.match(sw,/const CACHE_NAME = 'portal-online-play-1.2.3'/);
 });
 
 test('avatar head uses a shaped profile while hair styles remain fitted around a shared scalp', async () => {
@@ -892,4 +892,25 @@ test('Portal mobile player exposes responsive touch controls across phones and t
   assert.match(app, /function clearTouchInputState\(\)/);
   assert.match(renderer, /const maxRatio = window\.matchMedia\?\.\('\(pointer: coarse\)'\)\.matches \? 1\.6 : 1\.8/);
   assert.match(sw, /const CACHE_NAME = 'portal-online-play-1\.2\.2'/);
+});
+
+
+test('Portal Universe arrival hub and World Gate use real Portal destinations and public server data', async () => {
+  const html = await readFile(new URL('../portal-web/index.html', import.meta.url), 'utf8');
+  const app = await readFile(new URL('../portal-web/js/app.js', import.meta.url), 'utf8');
+  const universe = await readFile(new URL('../portal-web/js/universe-experience.js', import.meta.url), 'utf8');
+  const css = await readFile(new URL('../portal-web/css/portal-universe.css', import.meta.url), 'utf8');
+  const serviceWorker = await readFile(new URL('../portal-web/service-worker.js', import.meta.url), 'utf8');
+
+  assert.match(html, /css\\/portal-universe\\.css/);
+  assert.match(html, /js\\/universe-experience\\.js/);
+  assert.match(html, /id="worldGateButton"/);
+  assert.match(app, /window\\.PortalExperienceBridge = Object\\.freeze/);
+  assert.match(app, /portal:catalog-updated/);
+  assert.match(app, /portal:game-entered/);
+  assert.match(universe, /\\/api\\/servers\\?gameId=/);
+  assert.match(universe, /launchWorld/);
+  assert.match(universe, /KeyG/);
+  assert.match(css, /@media\\(max-width:700px\\)/);
+  assert.match(serviceWorker, /portal-online-play-1\\.2\\.3/);
 });
