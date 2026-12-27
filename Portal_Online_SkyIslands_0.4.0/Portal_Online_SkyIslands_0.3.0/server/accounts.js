@@ -2051,7 +2051,7 @@ export async function handleAccountRequest(req, res, pathname, roomHub = null) {
         db.query(
           'SELECT game_id AS "gameId", first_visited_at AS "firstVisitedAt", ' +
           'last_visited_at AS "lastVisitedAt", visit_count AS "visitCount" ' +
-          'FROM portal_passport_worlds WHERE account_id=$1 ORDER BY last_visited_at DESC LIMIT 100',
+          'FROM portal_passport_worlds WHERE account_id=$1 ORDER BY last_visited_at DESC',
           [accountId]
         )
       ]);
@@ -2119,7 +2119,7 @@ export async function handleAccountRequest(req, res, pathname, roomHub = null) {
         );
         await client.query('SELECT account_id FROM portal_passports WHERE account_id=$1 FOR UPDATE', [accountId]);
         const previous = await client.query(
-          'SELECT (last_rewarded_at IS NULL OR last_rewarded_at < date_trunc(\'day\', NOW())) AS "shouldReward" ' +
+          'SELECT (last_rewarded_at IS NULL OR last_rewarded_at < (date_trunc('day', NOW() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC')) AS "shouldReward" ' +
           'FROM portal_passport_worlds WHERE account_id=$1 AND game_id=$2 FOR UPDATE',
           [accountId, gameId]
         );
