@@ -36,6 +36,10 @@ let gamePaused = false;
 let scriptPlaytestOutput = [];
 let selectedServerGame = null;
 let socialData = { friends: [], incoming: [], outgoing: [] };
+let activeDirectMessageFriend = null;
+let directMessages = [];
+let directMessageLoading = false;
+let directMessageReloadPending = false;
 let multiplayerClient = null;
 let multiplayerRoomCode = '';
 let multiplayerPlayerId = '';
@@ -375,6 +379,10 @@ async function signOutPortalAccount() {
     localStorage.removeItem(ACCOUNT_TOKEN_KEY);
     portalAccountToken = '';
     portalAccount = null;
+    activeDirectMessageFriend = null;
+    directMessages = [];
+    renderDirectMessageContacts();
+    renderDirectMessages();
     adminFlyEnabled = false;
     adminRoleInfo = null;
     clearAdminPage();
@@ -1062,6 +1070,10 @@ async function loadSocialData() {
     $('#incomingFriendRequests').replaceChildren();
     $('#outgoingFriendRequests').replaceChildren();
     $('#portalFriendList').replaceChildren();
+    activeDirectMessageFriend = null;
+    directMessages = [];
+    renderDirectMessageContacts();
+    renderDirectMessages();
     return;
   }
   $('#socialStatus').textContent = 'Loading friends…';
@@ -1128,6 +1140,152 @@ function renderSocialData() {
   if (!incoming.children.length) incoming.append(emptySocialMessage('No incoming requests.'));
   if (!outgoing.children.length) outgoing.append(emptySocialMessage('No pending sent requests.'));
   if (!friends.children.length) friends.append(emptySocialMessage('Your friend list is empty for now.'));
+  if (activeDirectMessageFriend && !socialData.friends.some((friend) => friend.id === activeDirectMessageFriend.id)) {
+    activeDirectMessageFriend = null;
+    directMessages = [];
+  }
+  renderDirectMessageContacts();
+  renderDirectMessages();
+}
+
+function renderDirectMessageContacts() {
+  const host = $('#directMessageContacts');
+  if (!host) return;
+  host.replaceChildren();
+  if (!portalAccount || !portalAccountToken) {
+    host.append(emptySocialMessage('Sign in to message your Portal friends.'));
+    return;
+  }
+  if (!socialData.friends.length) {
+    host.append(emptySocialMessage('Add and accept a friend before starting a private conversation.'));
+    return;
+  }
+  for (const friend of socialData.friends) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'direct-message-contact' + (activeDirectMessageFriend?.id === friend.id ? ' active' : '');
+    button.setAttribute('aria-pressed', String(activeDirectMessageFriend?.id === friend.id));
+    const avatar = document.createElement('span');
+    avatar.className = 'direct-message-contact-avatar';
+    avatar.textContent = friend.username.slice(0, 1).toUpperCase();
+    const details = document.createElement('span');
+    details.className = 'direct-message-contact-details';
+    const name = document.createElement('strong');
+    name.textContent = friend.username;
+    const label = document.createElement('small');
+    label.textContent = activeDirectMessageFriend?.id === friend.id ? 'Conversation selected' : 'Portal friend';
+    details.append(name, label);
+    button.append(avatar, details);
+    button.addEventListener('click', () => selectDirectMessageFriend(friend));
+    host.append(button);
+  }
+}
+
+function selectDirectMessageFriend(friend) {
+  if (!friend?.id || !portalAccountToken) return;
+  activeDirectMessageFriend = { id: friend.id, username: friend.username };
+  directMessages = [];
+  renderDirectMessageContacts();
+  renderDirectMessages();
+  void loadDirectMessages();
+}
+
+function renderDirectMessages() {
+  const host = $('#directMessageThread');
+  const composer = $('#directMessageComposer');
+  const title = $('#directMessageThreadTitle');
+  const status = $('#directMessageThreadStatus');
+  if (!host || !composer || !title || !status) return;
+  host.replaceChildren();
+  if (!activeDirectMessageFriend || !portalAccountToken) {
+    title.textContent = 'Choose a friend';
+    status.textContent = 'Messages are visible only to the two friends.';
+    composer.hidden = true;
+    host.append(emptySocialMessage('Choose an accepted Portal friend to open your private conversation.'));
+    return;
+  }
+  title.textContent = activeDirectMessageFriend.username;
+  status.textContent = 'Friend-only conversation · Up to 100 recent messages';
+  composer.hidden = false;
+  if (!directMessages.length) {
+    host.append(emptySocialMessage('No messages yet. Send the first hello.'));
+    return;
+  }
+  for (const message of directMessages) {
+    const mine = message.senderId === portalAccount?.id;
+    const row = document.createElement('article');
+    row.className = 'direct-message-bubble' + (mine ? ' mine' : '');
+    const meta = document.createElement('div');
+    meta.className = 'direct-message-meta';
+    const timestamp = message.sentAt ? new Date(message.sentAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
+    meta.textContent = (mine ? 'You' : message.senderUsername || activeDirectMessageFriend.username)
+      + (timestamp ? ' · ' + timestamp : '')
+      + (mine ? (message.readAt ? ' · Seen' : ' · Sent') : '');
+    const text = document.createElement('p');
+    text.textContent = message.text || '';
+    row.append(meta, text);
+    host.append(row);
+  }
+  host.scrollTop = host.scrollHeight;
+}
+
+async function loadDirectMessages(silent = false) {
+  const friend = activeDirectMessageFriend;
+  if (!friend || !portalAccountToken) return;
+  if (directMessageLoading) {
+    directMessageReloadPending = true;
+    return;
+  }
+  directMessageLoading = true;
+  const friendId = friend.id;
+  const status = $('#directMessageThreadStatus');
+  if (!silent && status) status.textContent = 'Loading private conversation…';
+  try {
+    const response = await fetch('/api/social/messages?with=' + encodeURIComponent(friendId), {
+      headers: { Authorization: 'Bearer ' + portalAccountToken },
+      cache: 'no-store'
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || 'Could not load private messages.');
+    if (activeDirectMessageFriend?.id === friendId && portalAccountToken) {
+      directMessages = Array.isArray(data.messages) ? data.messages : [];
+      renderDirectMessages();
+    }
+  } catch (error) {
+    if (activeDirectMessageFriend?.id === friendId && status) status.textContent = error.message || 'Private messages could not be loaded.';
+  } finally {
+    directMessageLoading = false;
+    if (directMessageReloadPending) {
+      directMessageReloadPending = false;
+      if (activeDirectMessageFriend && portalAccountToken) void loadDirectMessages(true);
+    }
+  }
+}
+
+async function sendDirectMessage(event) {
+  event.preventDefault();
+  if (!activeDirectMessageFriend || !portalAccountToken) return;
+  const input = $('#directMessageInput');
+  const button = $('#directMessageSendButton');
+  const message = input.value.trim();
+  if (!message) return;
+  if (message.length > 500) {
+    $('#directMessageThreadStatus').textContent = 'Messages are limited to 500 characters.';
+    return;
+  }
+  button.disabled = true;
+  try {
+    await socialRequest('/api/social/messages', 'POST', {
+      recipientId: activeDirectMessageFriend.id,
+      text: message
+    });
+    input.value = '';
+    await loadDirectMessages();
+  } catch (error) {
+    $('#directMessageThreadStatus').textContent = error.message || 'Your message could not be sent.';
+  } finally {
+    button.disabled = false;
+  }
 }
 
 function emptySocialMessage(message) {
@@ -1193,6 +1351,7 @@ function wireSocial() {
   $('#refreshFriendsButton').addEventListener('click', loadSocialData);
   $('#refreshServersButton').addEventListener('click', refreshPublicServers);
   $('#createPublicServerButton').addEventListener('click', createPublicServer);
+  $('#directMessageComposer').addEventListener('submit', sendDirectMessage);
 
 }
 
@@ -3156,3 +3315,6 @@ loadCatalog();
 window.setInterval(() => {
   if (activeView === 'discover' && playerView.hidden) void refreshPublishedCatalog();
 }, 30_000);
+window.setInterval(() => {
+  if (activeView === 'friends' && activeDirectMessageFriend && portalAccountToken) void loadDirectMessages(true);
+}, 10_000);
