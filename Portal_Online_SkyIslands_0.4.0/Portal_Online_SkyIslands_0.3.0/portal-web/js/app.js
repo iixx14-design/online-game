@@ -413,6 +413,14 @@ async function signOutPortalAccount() {
   }
 }
 
+window.addEventListener('portal:account-updated', () => {
+  if (currentGame?.id && !currentGame.adminOnly && !currentGame.studioPlaytest && !supportPlaySession) {
+    void loadExperienceInventoryFor(currentGame.id);
+  } else {
+    currentExperienceInventory = [];
+  }
+});
+
 function wireAccount() {
   $('#accountButton').addEventListener('click', openAccountDialog);
   $('#closeAccountButton').addEventListener('click', closeAccountDialog);
@@ -683,9 +691,8 @@ async function openCatalogGame(game) {
 
 async function loadExperienceInventoryFor(gameId) {
   currentExperienceInventory = [];
-  if (!gameId || !portalAccountToken || gameId === ADMIN_VOICE_GAME_ID) return currentExperienceInventory;
   await accountRestorePromise;
-  if (!portalAccountToken) return currentExperienceInventory;
+  if (!gameId || !portalAccountToken || gameId === ADMIN_VOICE_GAME_ID) return currentExperienceInventory;
   try {
     const response = await fetch('/api/marketplace/inventory?gameId=' + encodeURIComponent(gameId), {
       headers: { Authorization: 'Bearer ' + portalAccountToken },
