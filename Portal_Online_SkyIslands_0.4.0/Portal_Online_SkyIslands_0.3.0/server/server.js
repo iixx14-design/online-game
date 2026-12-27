@@ -169,6 +169,13 @@ async function handleRemotePeerOpen(envelope) {
   if (remotePeers.has(key)) return;
   const message = envelope.message;
   if (!message || message.type !== 'join' || typeof message.roomCode !== 'string') return;
+  if (activePeers.size + remotePeers.size >= MAX_ACTIVE_PEERS) {
+    await clusterBus.sendTo(envelope.from, {
+      kind: 'peer_frame', peerId: envelope.peerId,
+      raw: JSON.stringify({ type: 'error', message: 'This Portal world host is at its connection limit. Try another public server.' })
+    });
+    return;
+  }
   let account = null;
   let playerName = typeof message.name === 'string' ? message.name : 'Player';
   const token = typeof envelope.accountToken === 'string' ? envelope.accountToken : '';
@@ -313,7 +320,7 @@ server.on('upgrade', (req, socket, head) => {
     socket.destroy();
     return;
   }
-  if (activePeers.size >= MAX_ACTIVE_PEERS) {
+  if (activePeers.size + remotePeers.size >= MAX_ACTIVE_PEERS) {
     socket.write('HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\nRetry-After: 10\r\n\r\n');
     socket.destroy();
     return;
