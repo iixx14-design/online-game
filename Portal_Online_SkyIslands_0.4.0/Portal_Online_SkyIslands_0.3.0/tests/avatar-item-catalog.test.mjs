@@ -139,7 +139,7 @@ test('avatar workshop supports touch-friendly move and rotate modes without a Sh
 test('custom geometry is additive and preserves the complete built-in R15 character', () => {
   assert.doesNotMatch(rendererSource,/hasCustomGeometry/);
   assert.match(rendererSource,/hairCap\(\[0,1\.015,-\.012\]/);
-  assert.match(rendererSource,/const eyeY = \.805/);
+  assert.match(rendererSource,/const eyeY = \.812/);
   assert.match(rendererSource,/Accessories are mounted above the fitted hair/);
   assert.match(rendererSource,/Creator-made geometry is additive/);
   assert.match(rendererSource,/drawCustomGeometry\('face'/);
