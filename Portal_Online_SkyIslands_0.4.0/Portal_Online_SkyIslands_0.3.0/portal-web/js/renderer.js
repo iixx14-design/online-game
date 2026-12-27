@@ -47,10 +47,10 @@ void main() {
   }
   if (uMaterial > 3.5 && uMaterial < 4.5) {
     // Skin has a broad, warm highlight and a restrained subsurface response.
-    specularPower = 24.0;
-    specularStrength = 0.15;
-    specularTint = vec3(1.0, 0.82, 0.69);
-    float subsurface = pow(max(dot(-lightDirection, viewDirection), 0.0), 2.0) * 0.075;
+    specularPower = 18.0;
+    specularStrength = 0.075;
+    specularTint = vec3(1.0, 0.86, 0.76);
+    float subsurface = pow(max(dot(-lightDirection, viewDirection), 0.0), 2.0) * 0.11;
     litColor += vec3(1.0, 0.62, 0.43) * subsurface;
   }
   if (uMaterial > 4.5 && uMaterial < 5.5) {
@@ -62,9 +62,9 @@ void main() {
   }
   if (uMaterial > 5.5 && uMaterial < 6.5) {
     // Hair catches a narrow directional sheen without looking metallic.
-    specularPower = 58.0;
-    specularStrength = 0.25;
-    specularTint = vec3(0.84, 0.78, 1.0);
+    specularPower = 42.0;
+    specularStrength = 0.16;
+    specularTint = vec3(0.88, 0.82, 1.0);
   }
   float specular = pow(max(dot(reflect(-lightDirection, n), viewDirection), 0.0), specularPower);
   float fresnel = pow(1.0 - max(dot(n, viewDirection), 0.0), 2.4);
@@ -243,6 +243,98 @@ function sphereData(latitudeBands = 24, longitudeBands = 32) {
   }
   return new Float32Array(data);
 }
+
+
+const HUMAN_HEAD_PROFILE = [
+  [-.50,.055,.085],[-.46,.17,.18],[-.34,.32,.29],[-.18,.435,.375],
+  [-.02,.485,.415],[.14,.475,.405],[.29,.415,.355],[.41,.305,.275],
+  [.48,.145,.14],[.50,.025,.025]
+];
+const HUMAN_TORSO_PROFILE = [
+  [-.50,.32,.29],[-.43,.39,.34],[-.28,.445,.385],[-.10,.43,.37],
+  [.08,.44,.355],[.25,.49,.35],[.38,.465,.315],[.46,.365,.255],[.50,.27,.205]
+];
+const HUMAN_PELVIS_PROFILE = [
+  [-.50,.28,.27],[-.42,.38,.35],[-.22,.49,.43],[.02,.48,.415],
+  [.25,.39,.35],[.43,.265,.25],[.50,.105,.10]
+];
+const HUMAN_CAPSULE_PROFILE = [
+  [-.50,.015,.015],[-.46,.22,.22],[-.35,.39,.39],[-.16,.48,.48],
+  [.16,.48,.48],[.35,.39,.39],[.46,.22,.22],[.50,.015,.015]
+];
+
+function profileMeshData(profile, segments = 36) {
+  const data = [];
+  const vertex = (ringIndex, angle) => {
+    const [y, rx, rz] = profile[ringIndex];
+    const cosine = Math.cos(angle), sine = Math.sin(angle);
+    const previous = profile[Math.max(0, ringIndex - 1)];
+    const next = profile[Math.min(profile.length - 1, ringIndex + 1)];
+    const span = next[0] - previous[0] || 1;
+    const slopeX = (next[1] - previous[1]) / span;
+    const slopeZ = (next[2] - previous[2]) / span;
+    let nx = cosine / Math.max(.025, rx);
+    let nz = sine / Math.max(.025, rz);
+    let ny = -(slopeX * cosine * cosine + slopeZ * sine * sine);
+    const length = Math.hypot(nx, ny, nz) || 1;
+    nx /= length; ny /= length; nz /= length;
+    return [rx * cosine, y, rz * sine, nx, ny, nz];
+  };
+  for (let ring = 0; ring < profile.length - 1; ring++) {
+    for (let segment = 0; segment < segments; segment++) {
+      const a0 = segment / segments * Math.PI * 2;
+      const a1 = (segment + 1) / segments * Math.PI * 2;
+      const a = vertex(ring, a0);
+      const b = vertex(ring + 1, a0);
+      const c = vertex(ring + 1, a1);
+      const d = vertex(ring, a1);
+      data.push(...a, ...b, ...c, ...a, ...c, ...d);
+    }
+  }
+  return new Float32Array(data);
+}
+
+function facialCurveData(points, radius = .055, sides = 8) {
+  const data = [];
+  const rings = points.map((point, index) => {
+    const previous = points[Math.max(0, index - 1)];
+    const next = points[Math.min(points.length - 1, index + 1)];
+    let tx = next[0] - previous[0], ty = next[1] - previous[1];
+    const tangentLength = Math.hypot(tx, ty) || 1;
+    tx /= tangentLength; ty /= tangentLength;
+    const nx = -ty, ny = tx;
+    const vertices = [];
+    for (let side = 0; side < sides; side++) {
+      const angle = side / sides * Math.PI * 2;
+      const across = Math.cos(angle), depth = Math.sin(angle);
+      vertices.push([
+        point[0] + nx * radius * across,
+        point[1] + ny * radius * across,
+        radius * depth,
+        nx * across, ny * across, depth
+      ]);
+    }
+    return vertices;
+  });
+  for (let ring = 0; ring < rings.length - 1; ring++) {
+    for (let side = 0; side < sides; side++) {
+      const nextSide = (side + 1) % sides;
+      const a = rings[ring][side], b = rings[ring + 1][side];
+      const c = rings[ring + 1][nextSide], d = rings[ring][nextSide];
+      data.push(...a, ...b, ...c, ...a, ...c, ...d);
+    }
+  }
+  return new Float32Array(data);
+}
+
+const SMILE_CURVE_POINTS = Array.from({ length: 19 }, (_, index) => {
+  const x = -.5 + index / 18;
+  return [x, -.12 + .24 * (2 * x) ** 2];
+});
+const BROW_CURVE_POINTS = Array.from({ length: 13 }, (_, index) => {
+  const x = -.5 + index / 12;
+  return [x, -.12 + .22 * (1 - (2 * x) ** 2)];
+});
 
 function cylinderData(segments = 28) {
   const data = [];
@@ -487,7 +579,10 @@ export class PortalRenderer {
       || canvas.getContext('experimental-webgl');
     if (!gl) throw new Error('This browser does not support WebGL. Try an updated version of Chrome, Edge or Safari.');
     this.gl=gl; this.program=program(gl); this.portalProgram=portalTextureProgram(gl); this.portalQuad=portalQuadMesh(gl); this.portalTargets=new Map();
-    this.cube=createMesh(gl,roundedCubeData()); this.avatarPart=createMesh(gl,roundedCubeData(.075,9)); this.avatarBeveledPart=createMesh(gl,roundedCubeData(.16,12)); this.avatarSphere=createMesh(gl,sphereData()); this.cylinder=createMesh(gl,cylinderData()); this.wedge=createMesh(gl,wedgeData()); this.avatarHairCap=createMesh(gl,hairCapData()); this.avatarHairSpike=createMesh(gl,hairSpikeData()); this.avatarHairLock=createMesh(gl,hairLockData()); this.avatarHaloRing=createMesh(gl,haloRingData()); this.grid=createMesh(gl,lineData(),gl.LINES);
+    this.cube=createMesh(gl,roundedCubeData()); this.avatarPart=createMesh(gl,roundedCubeData(.075,9)); this.avatarBeveledPart=createMesh(gl,roundedCubeData(.16,12)); this.avatarSphere=createMesh(gl,sphereData());
+    this.avatarHead=createMesh(gl,profileMeshData(HUMAN_HEAD_PROFILE,40)); this.avatarTorso=createMesh(gl,profileMeshData(HUMAN_TORSO_PROFILE,40)); this.avatarPelvis=createMesh(gl,profileMeshData(HUMAN_PELVIS_PROFILE,36)); this.avatarCapsule=createMesh(gl,profileMeshData(HUMAN_CAPSULE_PROFILE,28));
+    this.avatarSmileCurve=createMesh(gl,facialCurveData(SMILE_CURVE_POINTS,.055,10)); this.avatarBrowCurve=createMesh(gl,facialCurveData(BROW_CURVE_POINTS,.055,8));
+    this.cylinder=createMesh(gl,cylinderData()); this.wedge=createMesh(gl,wedgeData()); this.avatarHairCap=createMesh(gl,hairCapData()); this.avatarHairSpike=createMesh(gl,hairSpikeData()); this.avatarHairLock=createMesh(gl,hairLockData()); this.avatarHaloRing=createMesh(gl,haloRingData()); this.grid=createMesh(gl,lineData(),gl.LINES);
     this.terrainCache=new WeakMap();
     this.avatarItemById = new Map();
     this.cameraEye=null; this.cameraTarget=null;
@@ -864,7 +959,7 @@ export class PortalRenderer {
       drawPart(this.avatarBeveledPart || this.avatarPart || this.cube,offset,size,paint,rotationX,rotationZ,0,material);
     // Always use the shared UV sphere. There is deliberately no cuboid fallback for the head.
     const headPart = (offset,size,paint,rotationX=0,rotationZ=0) =>
-      drawPart(this.avatarSphere,offset,size,paint,rotationX,rotationZ);
+      drawPart(this.avatarHead || this.avatarSphere,offset,size,paint,rotationX,rotationZ);
     const spherePart = (offset,size,paint,rotationX=0,rotationZ=0,material=null) =>
       drawPart(this.avatarSphere || this.avatarPart || this.cube,offset,size,paint,rotationX,rotationZ,0,material);
     const hairCap = (offset,size,paint) =>
@@ -884,23 +979,20 @@ export class PortalRenderer {
         (anchor[1] + end[1]) * .5,
         (anchor[2] + end[2]) * .5
       ];
-      part(center,[width,length,depth],paint,-angle);
+      drawPart(this.avatarCapsule || this.avatarBeveledPart || this.cube,center,[width,length,depth],paint,-angle);
       return end;
     };
 
-    // R15 silhouette: head, neck, two torso sections, upper/lower arms, hands and legs.
-    // Proportions follow the familiar Roblox R15 block rig: smaller square head,
-    // broad upper/lower torso, separated upper/lower arms and legs, and feet.
-    spherePart([0,.535,0],[.15,.17,.145],skin,0,0,'skin');     // Neck: soft rounded transition
-    headPart([0,.785,.005],[.50,.50,.50],skin,headTilt);       // Head: high-resolution shared UV sphere
-    // Ears are part of the head silhouette, not floating accessories.
+    // Continuous tapered profiles replace the stacked blocks without changing
+    // the familiar R15 joints, movement anchors or gameplay proportions.
+    spherePart([0,.535,0],[.145,.17,.135],skin,0,0,'skin');
+    headPart([0,.785,.005],[.50,.50,.45],skin,headTilt);
     for (const side of [-1,1]) {
-      spherePart([side*.236,.785,.006],[.073,.112,.075],skin,0,0,'skin');
-      spherePart([side*.253,.785,.052],[.023,.066,.018],skinShadow,0,0,'skin');
+      spherePart([side*.235,.785,.006],[.067,.105,.070],skin,0,0,'skin');
+      spherePart([side*.248,.785,.052],[.020,.060,.015],skinShadow,0,0,'skin');
     }
-    part([0,.305,0],[.57,.39,.335],shirt,bodyPitch);            // Upper torso
-    part([0,.015,0],[.535,.23,.315],shirt,bodyPitch*.65);       // Lower torso
-    part([0,-.12,0],[.525,.075,.305],pants);                    // Waist
+    drawPart(this.avatarPelvis || this.avatarSphere,[0,-.13,0],[.55,.30,.34],pants,0,0,0,'fabric');
+    drawPart(this.avatarTorso || this.avatarBeveledPart,[0,.245,0],[.60,.64,.36],shirt,bodyPitch,0,0,'fabric');
 
     // The shoulder transition is one subtle join, not oversized shoulder pads.
     for (const side of [-1,1]) {
@@ -912,17 +1004,21 @@ export class PortalRenderer {
       const raisedAngle = flying ? 1.05 : 1.68 + Math.max(0,motion.verticalSpeed) * .009;
       const upperAngle = walkAngle + raisedAngle * air;
       const elbowBend = .035 + Math.max(0,swing) * .10 * walk + (flying?.12:.25) * air;
-      part([side*.295,.325,0],[.17,.145,.19],shirt,bodyPitch);
+      spherePart([side*.295,.325,0],[.185,.16,.19],shirt,bodyPitch,0,'fabric');
       const elbow = segment(shoulder,.285,upperAngle,.175,.19,shirt);
-      part(elbow,[.16,.075,.18],longSleeves?shirt:skin,-upperAngle);
+      spherePart(elbow,[.145,.125,.15],longSleeves?shirt:skin,-upperAngle,0,longSleeves?'fabric':'skin');
       const forearmPaint = longSleeves ? shirt : skin;
       const wrist = segment(elbow,.255,upperAngle-elbowBend,.155,.17,forearmPaint);
       if (longSleeves) {
         part([wrist[0],wrist[1]+.035,wrist[2]],[.16,.035,.18],accent,-upperAngle+elbowBend);
       }
-      // Block palm and thumb are a distinct R15 hand segment.
-      part([wrist[0],wrist[1]-.045,wrist[2]+.012],[.145,.125,.16],skin,-upperAngle+elbowBend);
-      part([wrist[0]+side*.064,wrist[1]-.035,wrist[2]+.060],[.04,.065,.065],skinShadow,-upperAngle+elbowBend);
+      // A soft palm, separate thumb and four short fingers give the hand a natural outline.
+      spherePart([wrist[0],wrist[1]-.045,wrist[2]+.012],[.125,.105,.12],skin,-upperAngle+elbowBend,0,'skin');
+      spherePart([wrist[0]+side*.061,wrist[1]-.073,wrist[2]+.048],[.047,.067,.045],skin,-upperAngle+elbowBend,side*.18,'skin');
+      for (const [fingerOffset,fingerLength] of [[-.043,.060],[-.014,.074],[.015,.071],[.043,.056]]) {
+        drawPart(this.avatarCapsule || this.avatarSphere,[wrist[0]+fingerOffset,wrist[1]-.125,wrist[2]+.025],
+          [.023,fingerLength,.023],skin,-upperAngle+elbowBend,0,0,'skin');
+      }
     }
 
     // R15 legs have clear knee joints and short, square feet.
@@ -935,15 +1031,15 @@ export class PortalRenderer {
       const upperAngle = walkAngle * (1-air) + jumpAngle * air;
       const kneeBend = Math.max(0,Math.sin(phase+sidePhase+.7))*.32*walk + (flying?.20:.40)*air;
       const knee = segment(hip,.335,upperAngle,.225,.235,pants);
-      part(knee,[.20,.10,.215],pants,-upperAngle+kneeBend);
+      spherePart(knee,[.185,.13,.19],pants,-upperAngle+kneeBend,0,'fabric');
       const lowerAngle = upperAngle-kneeBend;
       const ankle = segment(knee,.315,lowerAngle,.205,.215,pants);
-      part([ankle[0],ankle[1]-.045,ankle[2]+.055],[.245,.125,.32],dark,-lowerAngle*.35);
-      part([ankle[0],ankle[1]-.105,ankle[2]+.055],[.245,.024,.32],[.16,.18,.24,1],-lowerAngle*.35);
-      // Raised toe panel, tongue and a small lace bar finish each shoe.
-      part([ankle[0],ankle[1]-.014,ankle[2]+.162],[.155,.043,.095],[.28,.32,.42,1],-lowerAngle*.25);
-      part([ankle[0],ankle[1]+.018,ankle[2]+.105],[.095,.025,.08],[.72,.76,.84,1],-lowerAngle*.25);
-      part([ankle[0],ankle[1]+.031,ankle[2]+.118],[.075,.009,.018],[.88,.89,.94,1],-lowerAngle*.25);
+      spherePart([ankle[0],ankle[1]-.045,ankle[2]+.055],[.235,.115,.31],dark,-lowerAngle*.35,0,'smoothplastic');
+      part([ankle[0],ankle[1]-.105,ankle[2]+.055],[.235,.032,.30],[.16,.18,.24,1],-lowerAngle*.35);
+      // A rounded toe cap, tongue and restrained lace details finish each shoe.
+      spherePart([ankle[0],ankle[1]-.018,ankle[2]+.155],[.155,.055,.105],[.28,.32,.42,1],-lowerAngle*.25,0,'smoothplastic');
+      part([ankle[0],ankle[1]+.018,ankle[2]+.105],[.088,.022,.075],[.72,.76,.84,1],-lowerAngle*.25);
+      part([ankle[0],ankle[1]+.031,ankle[2]+.118],[.070,.008,.018],[.88,.89,.94,1],-lowerAngle*.25);
     }
 
     // The clothing is deliberately clean: broad fabric panels first, small accents second.
@@ -1009,51 +1105,64 @@ export class PortalRenderer {
       hairLock([.015,.965,.232],[.20,.16,.13],.02);
     }
 
-    // Face details follow the spherical surface so they do not float or sink into it.
-    const headRadius = .25;
-    const faceZ = (x, y, lift = .004) => {
-      const dx = x * x;
-      const dy = (y - .785) * (y - .785);
-      const surface = Math.sqrt(Math.max(.004, headRadius * headRadius - dx - dy));
+    // Facial details follow the sculpted jaw and cheek profile, not a perfect sphere.
+    // Smaller eyes, shaped brows and one continuous mouth line avoid the toy-mask look.
+    const faceZ = (x,y,lift=.004) => {
+      const localY = Math.max(-.49,Math.min(.49,(y-.785)/.50));
+      let lower = HUMAN_HEAD_PROFILE[0], upper = HUMAN_HEAD_PROFILE[HUMAN_HEAD_PROFILE.length-1];
+      for (let index=0; index<HUMAN_HEAD_PROFILE.length-1; index++) {
+        if (localY >= HUMAN_HEAD_PROFILE[index][0] && localY <= HUMAN_HEAD_PROFILE[index+1][0]) {
+          lower = HUMAN_HEAD_PROFILE[index]; upper = HUMAN_HEAD_PROFILE[index+1]; break;
+        }
+      }
+      const amount = (localY-lower[0]) / (upper[0]-lower[0] || 1);
+      const rx = lower[1] + (upper[1]-lower[1]) * amount;
+      const rz = lower[2] + (upper[2]-lower[2]) * amount;
+      const localX = x / .50;
+      const sideRatio = localX / Math.max(.025,rx);
+      const surface = rz * Math.sqrt(Math.max(.015,1-sideRatio*sideRatio)) * .45;
       return .005 + surface + lift;
     };
-    const eyeY = .805;
-    // A brief, occasional blink keeps the face from feeling like a static mask.
+    const eyeY = .812;
     const blinkAmount = Math.pow(Math.max(0,Math.cos(motion.time * .69 + .7)),28);
-    const eyeOpen = Math.max(.12,1 - blinkAmount * .94);
+    const eyeOpen = Math.max(.12,1-blinkAmount*.94);
     const eyeWhite = [.965,.972,.985,1];
-    const irisColor = [.27,.16,.12,1];
+    const irisColor = [.28,.19,.145,1];
     const eyeHighlight = [1,1,1,1];
-      if (faceStyle === 'cool') {
-      part([-.105,.805,faceZ(-.105,.805,.012)],[.15,.064,.024],dark);
-      part([.105,.805,faceZ(.105,.805,.012)],[.15,.064,.024],dark);
-      part([0,.805,faceZ(0,.805,.02)],[.035,.015,.012],accent);
-    } else if (faceStyle === 'sleepy') {
-      part([-.105,.805,faceZ(-.105,.805,.008)],[.074,.014,.02],dark);
-      part([.105,.805,faceZ(.105,.805,.008)],[.074,.014,.02],dark);
-    } else if (faceStyle === 'wink') {
-      spherePart([-.105,eyeY,faceZ(-.105,eyeY,.004)],[.054,.061*eyeOpen,.025],eyeWhite);
-      spherePart([-.105,eyeY,faceZ(-.105,eyeY,.025)],[.029,.037*eyeOpen,.014],irisColor);
-      spherePart([-.105,eyeY,faceZ(-.105,eyeY,.036)],[.014,.024*eyeOpen,.009],dark);
-      spherePart([-.114,.821,faceZ(-.114,.821,.043)],[.008,.009,.006],eyeHighlight);
-      part([.105,eyeY,faceZ(.105,eyeY,.008)],[.075,.012,.02],dark);
-    } else {
-      for (const eyeX of [-.105,.105]) {
-        spherePart([eyeX,eyeY,faceZ(eyeX,eyeY,.008)],[.058,.064*eyeOpen,.026],eyeWhite);
-        spherePart([eyeX,eyeY,faceZ(eyeX,eyeY,.028)],[.031,.039*eyeOpen,.014],irisColor);
-        spherePart([eyeX,eyeY,faceZ(eyeX,eyeY,.039)],[.015,.026*eyeOpen,.009],dark);
-        spherePart([eyeX-.010,.821,faceZ(eyeX-.010,.821,.047)],[.008,.010,.006],eyeHighlight);
+    const drawEye = eyeX => {
+      spherePart([eyeX,eyeY,faceZ(eyeX,eyeY,.006)],[.046,.034*eyeOpen,.014],eyeWhite);
+      spherePart([eyeX-.003,eyeY,faceZ(eyeX,eyeY,.022)],[.019,.024*eyeOpen,.009],irisColor);
+      spherePart([eyeX-.006,eyeY,faceZ(eyeX,eyeY,.032)],[.009,.016*eyeOpen,.006],dark);
+      spherePart([eyeX-.011,eyeY+.010,faceZ(eyeX-.011,eyeY+.010,.039)],[.005,.006,.003],eyeHighlight);
+      drawPart(this.avatarBrowCurve || this.avatarSmileCurve || this.avatarSphere,
+        [eyeX,.868,faceZ(eyeX,.868,.007)],[.087,.026,.010],hair,headTilt,0,0,'hair');
+    };
+    if (faceStyle === 'cool') {
+      for (const eyeX of [-.102,.102]) {
+        spherePart([eyeX,.813,faceZ(eyeX,.813,.012)],[.086,.052,.018],dark);
+        spherePart([eyeX,.813,faceZ(eyeX,.813,.024)],[.068,.036,.009],accessoryAccent);
       }
-      // A soft nose bridge and tip give the spherical face readable depth.
-      spherePart([0,.755,faceZ(0,.755,.012)],[.034,.052,.030],skin,0,0,'skin');
-      spherePart([0,.733,faceZ(0,.733,.018)],[.038,.023,.027],skin,0,0,'skin');
-      part([-.105,.858,faceZ(-.105,.858,.008)],[.074,.016,.018],hair);
-      part([.105,.858,faceZ(.105,.858,.008)],[.074,.016,.018],hair);
-      // Five tiny rounded marks form a restrained U-shaped smile.
-      for (const point of [
-        [-.040,.680],[-.022,.668],[0,.663],[.022,.668],[.040,.680]
-      ]) spherePart([point[0],point[1],faceZ(point[0],point[1],.004)],[.014,.012,.014],dark);
+      part([0,.813,faceZ(0,.813,.020)],[.045,.014,.012],dark);
+    } else if (faceStyle === 'sleepy') {
+      for (const eyeX of [-.102,.102]) {
+        spherePart([eyeX,.812,faceZ(eyeX,.812,.010)],[.050,.018,.012],dark);
+        drawPart(this.avatarBrowCurve || this.avatarSmileCurve,[eyeX,.867,faceZ(eyeX,.867,.008)],
+          [.084,.020,.008],hair,headTilt,0,0,'hair');
+      }
+    } else if (faceStyle === 'wink') {
+      drawEye(-.102);
+      drawPart(this.avatarSmileCurve || this.avatarBrowCurve,[.102,.812,faceZ(.102,.812,.010)],
+        [.085,.025,.009],dark,headTilt,0,0,'hair');
+      drawPart(this.avatarBrowCurve || this.avatarSmileCurve,[.102,.868,faceZ(.102,.868,.008)],
+        [.087,.026,.010],hair,headTilt,0,0,'hair');
+    } else {
+      drawEye(-.102);
+      drawEye(.102);
     }
+    spherePart([0,.754,faceZ(0,.754,.010)],[.025,.046,.022],skin,0,0,'skin');
+    spherePart([0,.733,faceZ(0,.733,.014)],[.030,.020,.020],skin,0,0,'skin');
+    drawPart(this.avatarSmileCurve || this.avatarBrowCurve || this.avatarSphere,
+      [0,.689,faceZ(0,.689,.008)],[.14,.058,.014],dark,headTilt,0,0,'hair');
 
     // Accessories are mounted above the fitted hair rather than through the skull.
     if (accessoryStyle === 'headband') {
