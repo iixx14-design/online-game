@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto';
 const ROOM_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const MAX_NAME_LENGTH = 20;
 const MAX_PLAYERS_PER_ROOM = 8;
-const MAX_ROOMS = 128;
+const MAX_ROOMS = 512;
 const STATE_INTERVAL_MS = 40;
 const WORLD_LIMIT = 5000;
 const SKY_GAME_ID = 'sky-islands-survival';
