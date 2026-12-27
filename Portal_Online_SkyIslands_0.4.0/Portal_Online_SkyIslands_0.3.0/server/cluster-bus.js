@@ -7,7 +7,7 @@ const STALE_INSTANCE_MS = 15_000;
 const MAX_NOTIFY_BYTES = 7800;
 
 export class PortalClusterBus {
-  constructor({ pool, hub, onMessage = () => {}, onOffline = () => {}, instanceId = randomUUID(), now = () => Date.now() } = {}) {
+  constructor({ pool, hub, onMessage = () => {}, onOffline = () => {}, getActiveConnections = () => 0, instanceId = randomUUID(), now = () => Date.now() } = {}) {
     if (!pool || !hub) throw new TypeError('PortalClusterBus requires a PostgreSQL pool and a RoomHub.');
     this.pool = pool;
     this.hub = hub;
@@ -15,6 +15,7 @@ export class PortalClusterBus {
     this.now = now;
     this.onMessage = onMessage;
     this.onOffline = onOffline;
+    this.getActiveConnections = getActiveConnections;
     this.listener = null;
     this.connected = false;
     this.started = false;
@@ -124,7 +125,7 @@ export class PortalClusterBus {
     try {
       await this.pool.query(
         'UPDATE portal_server_instances SET last_seen_at=NOW(), active_connections=$2, active_rooms=$3 WHERE instance_id=$1',
-        [this.instanceId, 0, this.hub.getStats().rooms]
+        [this.instanceId, Math.max(0, Number(this.getActiveConnections()) || 0), this.hub.getStats().rooms]
       );
     } catch (error) {
       console.error('Portal cluster heartbeat failed:', error?.message || error);
