@@ -260,6 +260,9 @@ export class RoomHub {
           roomCode: room.isPublic ? room.roomCode : null,
           playerCount: room.players.size,
           maxPlayers: room.sky ? Math.min(this.maxPlayers, 4) : this.maxPlayers,
+          isJoinable: Boolean(room.isPublic
+            && (!room.sky || room.sky.phase === 'waiting' || room.sky.phase === 'countdown')
+            && room.players.size < (room.sky ? Math.min(this.maxPlayers, 4) : this.maxPlayers)),
           createdAt: room.createdAt
         });
       }
