@@ -6,7 +6,7 @@ import { readFile, stat } from 'node:fs/promises';
 import { createHash, randomUUID } from 'node:crypto';
 import { RoomHub } from './room-hub.js';
 import { WebSocketPeer } from './websocket-peer.js';
-import { authenticateMultiplayerToken, getPortalDatabase, handleAccountRequest, initializeAccounts, isRegisteredPortalUsername } from './accounts.js';
+import { authenticateMultiplayerToken, getPortalDatabase, handleAccountRequest, initializeAccounts, isRegisteredPortalUsername, maintainPortalEvents } from './accounts.js';
 import { PortalClusterBus } from './cluster-bus.js';
 import { applySecurityHeaders, isAllowedWebSocketOrigin } from './security.js';
 import { generateVoiceTurnCredentials } from './voice-turn.js';
@@ -30,7 +30,11 @@ const MAX_ACTIVE_PEERS = (() => {
   return Number.isFinite(configured) ? Math.max(10, Math.min(1000, configured)) : 250;
 })();
 const gameTick = setInterval(() => hub.tick(), 1000);
+const eventMaintenanceTimer = setInterval(() => {
+  void maintainPortalEvents().catch((error) => console.error('Portal event maintenance failed:', error?.message || error));
+}, 30_000);
 gameTick.unref?.();
+eventMaintenanceTimer.unref?.();
 const MIME = new Map([
   ['.html', 'text/html; charset=utf-8'], ['.css', 'text/css; charset=utf-8'],
   ['.js', 'text/javascript; charset=utf-8'], ['.json', 'application/json; charset=utf-8'],
@@ -593,6 +597,7 @@ server.on('error', (error) => {
 for (const signal of ['SIGINT', 'SIGTERM']) {
   process.on(signal, () => {
     clearInterval(gameTick);
+    clearInterval(eventMaintenanceTimer);
     for (const peer of activePeers) peer.close(1001, 'server shutting down');
     const shutdown = Promise.resolve(clusterBus?.stop()).catch((error) => {
       console.error('Portal cluster shutdown failed:', error?.message || error);
