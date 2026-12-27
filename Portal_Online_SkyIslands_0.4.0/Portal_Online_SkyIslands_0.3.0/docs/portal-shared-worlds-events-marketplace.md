@@ -27,7 +27,6 @@ Every instance must use the same PostgreSQL database URL:
 
 - `DATABASE_URL`: required for account persistence and shared-world routing.
 - `PORTAL_MAX_WEBSOCKET_CONNECTIONS`: optional per-process WebSocket limit. The current default is 250, with a supported range of 10–1,000.
-- `PORTAL_INSTANCE_ID`: not required; each process generates its own UUID if one is not supplied internally.
 
 The `/healthz` endpoint reports `cluster: "connected"` when the shared database listener is active or `"single-instance"` when it is not. Keep the existing Render health check pointed at `/healthz`.
 
@@ -37,7 +36,7 @@ Do not point different instances at separate databases. That creates independent
 
 Public room codes and empty public lobbies can survive a process restart and be re-hosted by another instance. Active player connections are not kept alive through a host crash. Players must reconnect. Active match state (positions, round progress, temporary objects, chat history and game-specific simulation state) is not written as a durable snapshot, so a failed host restores the lobby rather than the in-progress round.
 
-The current relay uses PostgreSQL notifications and deliberately rejects messages above 7,800 bytes. This is a practical multi-instance foundation for Portal's present traffic, not a high-throughput MMO transport. PostgreSQL should not become the hot path for every movement packet at large scale.
+The current relay uses PostgreSQL notifications and deliberately rejects messages above 7,800 bytes. Room-directory snapshots are only rewritten when they change or at a periodic refresh, while process leases and connection counts update separately. This is a practical multi-instance foundation for Portal's present traffic, not a high-throughput MMO transport. PostgreSQL should not become the hot path for every movement packet at large scale.
 
 For a much larger fleet, migrate the realtime relay to a dedicated low-latency transport such as NATS or Redis Pub/Sub, partition rooms into explicit shards, add dedicated simulation workers, and persist game state snapshots/events only where each game's recovery model requires it. Keep PostgreSQL as the system of record for accounts, marketplace transactions, events, and the room directory.
 
@@ -79,7 +78,7 @@ Before enabling more than one live instance:
 4. Stop the host process in a staging environment; after the stale-host lease expires, confirm the room code is restored and a player can rejoin.
 5. Confirm the deployment plan and database connection limits can support the desired replica count. Do not scale beyond PostgreSQL's available connection budget.
 
-The current Portal Render service has not been moved off its existing single Free instance by this code change. Actual replica count, paid compute capacity, high-availability PostgreSQL, dedicated realtime transport and load testing must be configured before describing Portal as a large-scale always-on universe.
+The current Portal Render service has not been moved off its existing single Free instance by this code change. The shared-world code is cluster-ready, but this deployment currently has one web process; cross-instance traffic only becomes active when additional instances run this same code against the same database. Actual replica count, paid compute capacity, high-availability PostgreSQL, dedicated realtime transport and load testing must be configured before describing Portal as a large-scale always-on universe.
 
 ### Use entitlements in Portal Lua scripts
 
