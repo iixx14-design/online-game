@@ -1,0 +1,248 @@
+CODEPILOT_SCENE 3
+228
+1 1 "Spawn" 0 0 34 0 0 0 1 1 1 sphere #A78BFA neon
+2 1 "Plaza foundation" 0 -0.65 0 0 0 0 120 1.3 120 block #111C34 smoothplastic
+3 1 "Arrival terrace" 0 0.08 14 0 0 0 54 0.18 30 block #1A2948 smoothplastic
+4 1 "Central plaza disc" 0 0.16 -3 0 0 0 44 0.22 44 cylinder #23365B smoothplastic
+5 1 "Central inset ring" 0 0.3 -3 0 0 0 34 0.12 34 cylinder #46618B metal
+6 1 "Central dark inset" 0 0.38 -3 0 0 0 30 0.12 30 cylinder #1C2948 smoothplastic
+7 1 "Portal emblem core" 0 2.1 -3 0 0 0 3.8 3.8 1.1 sphere #8A70F5 neon
+8 1 "Portal emblem plinth" 0 0.68 -3 0 0 0 10 0.55 10 cylinder #27385E metal
+9 1 "Portal emblem halo" 0 4.2 -3 0 0 0 6.6 0.22 6.6 cylinder #66D6EB neon
+10 1 "North avenue" 0 0.05 -28 0 0 0 16 0.12 42 block #263957 smoothplastic
+11 1 "South avenue" 0 0.05 29 0 0 0 18 0.12 40 block #263957 smoothplastic
+12 1 "West avenue" -28 0.05 -3 0 0 0 40 0.12 14 block #263957 smoothplastic
+13 1 "East avenue" 28 0.05 -3 0 0 0 40 0.12 14 block #263957 smoothplastic
+14 1 "Plaza paving" -17.6 0.36 -7.4 0 0.7853981633974483 0 3.6 0.1 3.6 block #3B557F smoothplastic
+15 1 "Plaza paving" -17.6 0.36 -3 0 0 0 3.6 0.1 3.6 block #536B99 smoothplastic
+16 1 "Plaza paving" -17.6 0.36 1.4000000000000004 0 0.7853981633974483 0 3.6 0.1 3.6 block #4C548A smoothplastic
+17 1 "Plaza paving" -17.6 0.36 5.800000000000001 0 0 0 3.6 0.1 3.6 block #2E4269 smoothplastic
+18 1 "Plaza paving" -13.200000000000001 0.36 -11.8 0 0.7853981633974483 0 3.6 0.1 3.6 block #4C548A smoothplastic
+19 1 "Plaza paving" -13.200000000000001 0.36 -7.4 0 0 0 3.6 0.1 3.6 block #2E4269 smoothplastic
+20 1 "Plaza paving" -13.200000000000001 0.36 -3 0 0.7853981633974483 0 3.6 0.1 3.6 block #3B557F smoothplastic
+21 1 "Plaza paving" -13.200000000000001 0.36 1.4000000000000004 0 0 0 3.6 0.1 3.6 block #536B99 smoothplastic
+22 1 "Plaza paving" -13.200000000000001 0.36 5.800000000000001 0 0.7853981633974483 0 3.6 0.1 3.6 block #4C548A smoothplastic
+23 1 "Plaza paving" -13.200000000000001 0.36 10.200000000000001 0 0 0 3.6 0.1 3.6 block #2E4269 smoothplastic
+24 1 "Plaza paving" -13.200000000000001 0.36 14.600000000000001 0 0.7853981633974483 0 3.6 0.1 3.6 block #3B557F smoothplastic
+25 1 "Plaza paving" -8.8 0.36 -16.200000000000003 0 0.7853981633974483 0 3.6 0.1 3.6 block #3B557F smoothplastic
+26 1 "Plaza paving" -8.8 0.36 -11.8 0 0 0 3.6 0.1 3.6 block #536B99 smoothplastic
+27 1 "Plaza paving" -8.8 0.36 10.200000000000001 0 0.7853981633974483 0 3.6 0.1 3.6 block #4C548A smoothplastic
+28 1 "Plaza paving" -8.8 0.36 14.600000000000001 0 0 0 3.6 0.1 3.6 block #2E4269 smoothplastic
+29 1 "Plaza paving" -4.4 0.36 -16.200000000000003 0 0 0 3.6 0.1 3.6 block #2E4269 smoothplastic
+30 1 "Plaza paving" -4.4 0.36 -11.8 0 0.7853981633974483 0 3.6 0.1 3.6 block #3B557F smoothplastic
+31 1 "Plaza paving" -4.4 0.36 10.200000000000001 0 0 0 3.6 0.1 3.6 block #536B99 smoothplastic
+32 1 "Plaza paving" -4.4 0.36 14.600000000000001 0 0.7853981633974483 0 3.6 0.1 3.6 block #4C548A smoothplastic
+33 1 "Plaza paving" 0 0.36 -16.200000000000003 0 0.7853981633974483 0 3.6 0.1 3.6 block #4C548A smoothplastic
+34 1 "Plaza paving" 0 0.36 -11.8 0 0 0 3.6 0.1 3.6 block #2E4269 smoothplastic
+35 1 "Plaza paving" 0 0.36 10.200000000000001 0 0.7853981633974483 0 3.6 0.1 3.6 block #3B557F smoothplastic
+36 1 "Plaza paving" 0 0.36 14.600000000000001 0 0 0 3.6 0.1 3.6 block #536B99 smoothplastic
+37 1 "Plaza paving" 4.4 0.36 -16.200000000000003 0 0 0 3.6 0.1 3.6 block #536B99 smoothplastic
+38 1 "Plaza paving" 4.4 0.36 -11.8 0 0.7853981633974483 0 3.6 0.1 3.6 block #4C548A smoothplastic
+39 1 "Plaza paving" 4.4 0.36 10.200000000000001 0 0 0 3.6 0.1 3.6 block #2E4269 smoothplastic
+40 1 "Plaza paving" 4.4 0.36 14.600000000000001 0 0.7853981633974483 0 3.6 0.1 3.6 block #3B557F smoothplastic
+41 1 "Plaza paving" 8.8 0.36 -16.200000000000003 0 0.7853981633974483 0 3.6 0.1 3.6 block #3B557F smoothplastic
+42 1 "Plaza paving" 8.8 0.36 -11.8 0 0 0 3.6 0.1 3.6 block #536B99 smoothplastic
+43 1 "Plaza paving" 8.8 0.36 10.200000000000001 0 0.7853981633974483 0 3.6 0.1 3.6 block #4C548A smoothplastic
+44 1 "Plaza paving" 8.8 0.36 14.600000000000001 0 0 0 3.6 0.1 3.6 block #2E4269 smoothplastic
+45 1 "Plaza paving" 13.200000000000001 0.36 -11.8 0 0.7853981633974483 0 3.6 0.1 3.6 block #3B557F smoothplastic
+46 1 "Plaza paving" 13.200000000000001 0.36 -7.4 0 0 0 3.6 0.1 3.6 block #536B99 smoothplastic
+47 1 "Plaza paving" 13.200000000000001 0.36 -3 0 0.7853981633974483 0 3.6 0.1 3.6 block #4C548A smoothplastic
+48 1 "Plaza paving" 13.200000000000001 0.36 1.4000000000000004 0 0 0 3.6 0.1 3.6 block #2E4269 smoothplastic
+49 1 "Plaza paving" 13.200000000000001 0.36 5.800000000000001 0 0.7853981633974483 0 3.6 0.1 3.6 block #3B557F smoothplastic
+50 1 "Plaza paving" 13.200000000000001 0.36 10.200000000000001 0 0 0 3.6 0.1 3.6 block #536B99 smoothplastic
+51 1 "Plaza paving" 13.200000000000001 0.36 14.600000000000001 0 0.7853981633974483 0 3.6 0.1 3.6 block #4C548A smoothplastic
+52 1 "Plaza paving" 17.6 0.36 -7.4 0 0.7853981633974483 0 3.6 0.1 3.6 block #3B557F smoothplastic
+53 1 "Plaza paving" 17.6 0.36 -3 0 0 0 3.6 0.1 3.6 block #536B99 smoothplastic
+54 1 "Plaza paving" 17.6 0.36 1.4000000000000004 0 0.7853981633974483 0 3.6 0.1 3.6 block #4C548A smoothplastic
+55 1 "Plaza paving" 17.6 0.36 5.800000000000001 0 0 0 3.6 0.1 3.6 block #2E4269 smoothplastic
+56 1 "Plaza beacon base" 17 0.85 -3 0 0 0 1.5 0.7 1.5 cylinder #293C62 metal
+57 1 "Plaza beacon" 17 2.55 -3 0 0 0 0.38 3 0.38 cylinder #9A7AF5 neon
+58 1 "Plaza beacon base" 12.020815280171309 0.85 9.020815280171307 0 0 0 1.5 0.7 1.5 cylinder #293C62 metal
+59 1 "Plaza beacon" 12.020815280171309 2.55 9.020815280171307 0 0 0 0.38 3 0.38 cylinder #63D6E8 neon
+60 1 "Plaza beacon base" 1.0409497792752501e-15 0.85 14 0 0 0 1.5 0.7 1.5 cylinder #293C62 metal
+61 1 "Plaza beacon" 1.0409497792752501e-15 2.55 14 0 0 0 0.38 3 0.38 cylinder #9A7AF5 neon
+62 1 "Plaza beacon base" -12.020815280171307 0.85 9.020815280171309 0 0 0 1.5 0.7 1.5 cylinder #293C62 metal
+63 1 "Plaza beacon" -12.020815280171307 2.55 9.020815280171309 0 0 0 0.38 3 0.38 cylinder #63D6E8 neon
+64 1 "Plaza beacon base" -17 0.85 -2.999999999999998 0 0 0 1.5 0.7 1.5 cylinder #293C62 metal
+65 1 "Plaza beacon" -17 2.55 -2.999999999999998 0 0 0 0.38 3 0.38 cylinder #9A7AF5 neon
+66 1 "Plaza beacon base" -12.02081528017131 0.85 -15.020815280171307 0 0 0 1.5 0.7 1.5 cylinder #293C62 metal
+67 1 "Plaza beacon" -12.02081528017131 2.55 -15.020815280171307 0 0 0 0.38 3 0.38 cylinder #63D6E8 neon
+68 1 "Plaza beacon base" -3.1228493378257506e-15 0.85 -20 0 0 0 1.5 0.7 1.5 cylinder #293C62 metal
+69 1 "Plaza beacon" -3.1228493378257506e-15 2.55 -20 0 0 0 0.38 3 0.38 cylinder #9A7AF5 neon
+70 1 "Plaza beacon base" 12.020815280171306 0.85 -15.02081528017131 0 0 0 1.5 0.7 1.5 cylinder #293C62 metal
+71 1 "Plaza beacon" 12.020815280171306 2.55 -15.02081528017131 0 0 0 0.38 3 0.38 cylinder #63D6E8 neon
+72 1 "Explore gate platform" 0 0.55 -49 0 0 0 22 1.1 16 block #202E4D smoothplastic
+73 1 "Explore gate left pillar" -6.5 5 -49 0 0 0 0.95 11 0.95 block #1A2743 metal
+74 1 "Explore gate right pillar" 6.5 5 -49 0 0 0 0.95 11 0.95 block #1A2743 metal
+75 1 "Explore gate top beam" 0 10.5 -49 0 0 0 14.6 1.15 1.1 block #1A2743 metal
+76 1 "Explore gate inner field" 0 5 -49.15 0 0 0 11.4 9.6 0.38 block #6556D5 neon
+77 1 "Explore gate lower threshold" 0 1.15 -49 0 0 0 12.1 0.24 1.7 block #76D9EA neon
+78 1 "Explore gate side accent left" -5.4 5 -49.68 0 0 0 0.18 10 0.18 block #6556D5 neon
+79 1 "Explore gate side accent right" 5.4 5 -49.68 0 0 0 0.18 10 0.18 block #6556D5 neon
+80 1 "Explore gate canopy" 0 11.5 -49 0 0 0 16 0.22 4 block #425B87 metal
+81 1 "Adventure gate platform" -48 0.55 -6 0 0 0 22 1.1 16 block #202E4D smoothplastic
+82 1 "Adventure gate left pillar" -54.5 5 -6 0 0 0 0.95 11 0.95 block #1A2743 metal
+83 1 "Adventure gate right pillar" -41.5 5 -6 0 0 0 0.95 11 0.95 block #1A2743 metal
+84 1 "Adventure gate top beam" -48 10.5 -6 0 0 0 14.6 1.15 1.1 block #1A2743 metal
+85 1 "Adventure gate inner field" -48 5 -6.15 0 0 0 11.4 9.6 0.38 block #3BABC2 neon
+86 1 "Adventure gate lower threshold" -48 1.15 -6 0 0 0 12.1 0.24 1.7 block #76D9EA neon
+87 1 "Adventure gate side accent left" -53.4 5 -6.68 0 0 0 0.18 10 0.18 block #3BABC2 neon
+88 1 "Adventure gate side accent right" -42.6 5 -6.68 0 0 0 0.18 10 0.18 block #3BABC2 neon
+89 1 "Adventure gate canopy" -48 11.5 -6 0 0 0 16 0.22 4 block #425B87 metal
+90 1 "Create gate platform" 48 0.55 -6 0 0 0 22 1.1 16 block #202E4D smoothplastic
+91 1 "Create gate left pillar" 41.5 5 -6 0 0 0 0.95 11 0.95 block #1A2743 metal
+92 1 "Create gate right pillar" 54.5 5 -6 0 0 0 0.95 11 0.95 block #1A2743 metal
+93 1 "Create gate top beam" 48 10.5 -6 0 0 0 14.6 1.15 1.1 block #1A2743 metal
+94 1 "Create gate inner field" 48 5 -6.15 0 0 0 11.4 9.6 0.38 block #8B69E8 neon
+95 1 "Create gate lower threshold" 48 1.15 -6 0 0 0 12.1 0.24 1.7 block #76D9EA neon
+96 1 "Create gate side accent left" 42.6 5 -6.68 0 0 0 0.18 10 0.18 block #8B69E8 neon
+97 1 "Create gate side accent right" 53.4 5 -6.68 0 0 0 0.18 10 0.18 block #8B69E8 neon
+98 1 "Create gate canopy" 48 11.5 -6 0 0 0 16 0.22 4 block #425B87 metal
+99 1 "District tower base" -48 1.1 -48 0 0 0 9 2 9 block #1B2A47 metal
+100 1 "District tower body" -48 7 -48 0 0 0 5.6 12 5.6 block #293D61 metal
+101 1 "District tower glass" -48 7 -50.86 0 0 0 3.4 8.5 0.12 block #59C8E1 neon
+102 1 "District tower crown" -48 13.3 -48 0 0 0 8 0.65 8 block #526994 metal
+103 1 "District tower beacon" -48 16 -48 0 0 0 0.6 4 0.6 cylinder #59C8E1 neon
+104 1 "District tower beacon cap" -48 18.2 -48 0 0 0 1.1 0.8 1.1 sphere #B4A0FF neon
+105 1 "District tower base" 48 1.1 -48 0 0 0 9 2 9 block #1B2A47 metal
+106 1 "District tower body" 48 7 -48 0 0 0 5.6 12 5.6 block #293D61 metal
+107 1 "District tower glass" 48 7 -50.86 0 0 0 3.4 8.5 0.12 block #9B7CF4 neon
+108 1 "District tower crown" 48 13.3 -48 0 0 0 8 0.65 8 block #526994 metal
+109 1 "District tower beacon" 48 16 -48 0 0 0 0.6 4 0.6 cylinder #9B7CF4 neon
+110 1 "District tower beacon cap" 48 18.2 -48 0 0 0 1.1 0.8 1.1 sphere #B4A0FF neon
+111 1 "District tower base" -48 1.1 43 0 0 0 9 2 9 block #1B2A47 metal
+112 1 "District tower body" -48 7 43 0 0 0 5.6 12 5.6 block #293D61 metal
+113 1 "District tower glass" -48 7 40.14 0 0 0 3.4 8.5 0.12 block #63CFBE neon
+114 1 "District tower crown" -48 13.3 43 0 0 0 8 0.65 8 block #526994 metal
+115 1 "District tower beacon" -48 16 43 0 0 0 0.6 4 0.6 cylinder #63CFBE neon
+116 1 "District tower beacon cap" -48 18.2 43 0 0 0 1.1 0.8 1.1 sphere #B4A0FF neon
+117 1 "District tower base" 48 1.1 43 0 0 0 9 2 9 block #1B2A47 metal
+118 1 "District tower body" 48 7 43 0 0 0 5.6 12 5.6 block #293D61 metal
+119 1 "District tower glass" 48 7 40.14 0 0 0 3.4 8.5 0.12 block #7F8FDC neon
+120 1 "District tower crown" 48 13.3 43 0 0 0 8 0.65 8 block #526994 metal
+121 1 "District tower beacon" 48 16 43 0 0 0 0.6 4 0.6 cylinder #7F8FDC neon
+122 1 "District tower beacon cap" 48 18.2 43 0 0 0 1.1 0.8 1.1 sphere #B4A0FF neon
+123 1 "Plaza bench seat" -16 0.9 -20 0 0 0 5.2 0.35 1.25 block #435A82 smoothplastic
+124 1 "Plaza bench back" -16 1.9 -19.28 0 0 0 5.2 1.6 0.28 block #35496E smoothplastic
+125 1 "Plaza bench support" -17.9 0.38 -20 0 0 0 0.24 0.8 0.24 cylinder #9BAAC5 metal
+126 1 "Plaza bench support" -14.1 0.38 -20 0 0 0 0.24 0.8 0.24 cylinder #9BAAC5 metal
+127 1 "Plaza bench seat" 16 0.9 -20 0 0 0 5.2 0.35 1.25 block #435A82 smoothplastic
+128 1 "Plaza bench back" 16 1.9 -19.28 0 0 0 5.2 1.6 0.28 block #35496E smoothplastic
+129 1 "Plaza bench support" 14.1 0.38 -20 0 0 0 0.24 0.8 0.24 cylinder #9BAAC5 metal
+130 1 "Plaza bench support" 17.9 0.38 -20 0 0 0 0.24 0.8 0.24 cylinder #9BAAC5 metal
+131 1 "Plaza bench seat" -17 0.9 16 0 1.5707963267948966 0 5.2 0.35 1.25 block #435A82 smoothplastic
+132 1 "Plaza bench back" -17 1.9 16 0 1.5707963267948966 0 5.2 1.6 0.28 block #35496E smoothplastic
+133 1 "Plaza bench support" -17 0.38 14.1 0 0 0 0.24 0.8 0.24 cylinder #9BAAC5 metal
+134 1 "Plaza bench support" -17 0.38 17.9 0 0 0 0.24 0.8 0.24 cylinder #9BAAC5 metal
+135 1 "Plaza bench seat" 17 0.9 16 0 1.5707963267948966 0 5.2 0.35 1.25 block #435A82 smoothplastic
+136 1 "Plaza bench back" 17 1.9 16 0 1.5707963267948966 0 5.2 1.6 0.28 block #35496E smoothplastic
+137 1 "Plaza bench support" 17 0.38 14.1 0 0 0 0.24 0.8 0.24 cylinder #9BAAC5 metal
+138 1 "Plaza bench support" 17 0.38 17.9 0 0 0 0.24 0.8 0.24 cylinder #9BAAC5 metal
+139 1 "Path lamp base" -11 0.45 29 0 0 0 1.15 0.8 1.15 cylinder #263B61 metal
+140 1 "Path lamp pole" -11 3 29 0 0 0 0.2 5.5 0.2 cylinder #9BAAC5 metal
+141 1 "Path lamp glow" -11 5.9 29 0 0 0 1.8 0.35 1.8 sphere #6DD8E8 neon
+142 1 "Path lamp base" 11 0.45 29 0 0 0 1.15 0.8 1.15 cylinder #263B61 metal
+143 1 "Path lamp pole" 11 3 29 0 0 0 0.2 5.5 0.2 cylinder #9BAAC5 metal
+144 1 "Path lamp glow" 11 5.9 29 0 0 0 1.8 0.35 1.8 sphere #6DD8E8 neon
+145 1 "Path lamp base" -11 0.45 -32 0 0 0 1.15 0.8 1.15 cylinder #263B61 metal
+146 1 "Path lamp pole" -11 3 -32 0 0 0 0.2 5.5 0.2 cylinder #9BAAC5 metal
+147 1 "Path lamp glow" -11 5.9 -32 0 0 0 1.8 0.35 1.8 sphere #6DD8E8 neon
+148 1 "Path lamp base" 11 0.45 -32 0 0 0 1.15 0.8 1.15 cylinder #263B61 metal
+149 1 "Path lamp pole" 11 3 -32 0 0 0 0.2 5.5 0.2 cylinder #9BAAC5 metal
+150 1 "Path lamp glow" 11 5.9 -32 0 0 0 1.8 0.35 1.8 sphere #6DD8E8 neon
+151 1 "Path lamp base" -32 0.45 -11 0 0 0 1.15 0.8 1.15 cylinder #263B61 metal
+152 1 "Path lamp pole" -32 3 -11 0 0 0 0.2 5.5 0.2 cylinder #9BAAC5 metal
+153 1 "Path lamp glow" -32 5.9 -11 0 0 0 1.8 0.35 1.8 sphere #6DD8E8 neon
+154 1 "Path lamp base" -32 0.45 6 0 0 0 1.15 0.8 1.15 cylinder #263B61 metal
+155 1 "Path lamp pole" -32 3 6 0 0 0 0.2 5.5 0.2 cylinder #9BAAC5 metal
+156 1 "Path lamp glow" -32 5.9 6 0 0 0 1.8 0.35 1.8 sphere #6DD8E8 neon
+157 1 "Path lamp base" 32 0.45 -11 0 0 0 1.15 0.8 1.15 cylinder #263B61 metal
+158 1 "Path lamp pole" 32 3 -11 0 0 0 0.2 5.5 0.2 cylinder #9BAAC5 metal
+159 1 "Path lamp glow" 32 5.9 -11 0 0 0 1.8 0.35 1.8 sphere #6DD8E8 neon
+160 1 "Path lamp base" 32 0.45 6 0 0 0 1.15 0.8 1.15 cylinder #263B61 metal
+161 1 "Path lamp pole" 32 3 6 0 0 0 0.2 5.5 0.2 cylinder #9BAAC5 metal
+162 1 "Path lamp glow" 32 5.9 6 0 0 0 1.8 0.35 1.8 sphere #6DD8E8 neon
+163 1 "Path lamp base" -37 0.45 -37 0 0 0 1.15 0.8 1.15 cylinder #263B61 metal
+164 1 "Path lamp pole" -37 3 -37 0 0 0 0.2 5.5 0.2 cylinder #9BAAC5 metal
+165 1 "Path lamp glow" -37 5.9 -37 0 0 0 1.8 0.35 1.8 sphere #6DD8E8 neon
+166 1 "Path lamp base" 37 0.45 -37 0 0 0 1.15 0.8 1.15 cylinder #263B61 metal
+167 1 "Path lamp pole" 37 3 -37 0 0 0 0.2 5.5 0.2 cylinder #9BAAC5 metal
+168 1 "Path lamp glow" 37 5.9 -37 0 0 0 1.8 0.35 1.8 sphere #6DD8E8 neon
+169 1 "Path lamp base" -37 0.45 34 0 0 0 1.15 0.8 1.15 cylinder #263B61 metal
+170 1 "Path lamp pole" -37 3 34 0 0 0 0.2 5.5 0.2 cylinder #9BAAC5 metal
+171 1 "Path lamp glow" -37 5.9 34 0 0 0 1.8 0.35 1.8 sphere #6DD8E8 neon
+172 1 "Path lamp base" 37 0.45 34 0 0 0 1.15 0.8 1.15 cylinder #263B61 metal
+173 1 "Path lamp pole" 37 3 34 0 0 0 0.2 5.5 0.2 cylinder #9BAAC5 metal
+174 1 "Path lamp glow" 37 5.9 34 0 0 0 1.8 0.35 1.8 sphere #6DD8E8 neon
+175 1 "Plaza planter" -22 0.5 -36 0 0 0 4.5 1 4.5 cylinder #2A3D5A metal
+176 1 "Plaza tree trunk" -22 2.6 -36 0 0 0 0.6 4 0.6 cylinder #806C61 smoothplastic
+177 1 "Plaza tree crown" -22 5.1 -36 0 0 0 4.5 4.6 4.5 sphere #2C806F smoothplastic
+178 1 "Plaza tree highlight" -23 5.6 -36.9 0 0 0 2.4 2.4 2.4 sphere #3A9A82 smoothplastic
+179 1 "Plaza planter" 22 0.5 -36 0 0 0 4.5 1 4.5 cylinder #2A3D5A metal
+180 1 "Plaza tree trunk" 22 2.6 -36 0 0 0 0.6 4 0.6 cylinder #806C61 smoothplastic
+181 1 "Plaza tree crown" 22 5.1 -36 0 0 0 4.5 4.6 4.5 sphere #2C806F smoothplastic
+182 1 "Plaza tree highlight" 21 5.6 -36.9 0 0 0 2.4 2.4 2.4 sphere #3A9A82 smoothplastic
+183 1 "Plaza planter" -22 0.5 31 0 0 0 4.5 1 4.5 cylinder #2A3D5A metal
+184 1 "Plaza tree trunk" -22 2.6 31 0 0 0 0.6 4 0.6 cylinder #806C61 smoothplastic
+185 1 "Plaza tree crown" -22 5.1 31 0 0 0 4.5 4.6 4.5 sphere #2C806F smoothplastic
+186 1 "Plaza tree highlight" -23 5.6 30.1 0 0 0 2.4 2.4 2.4 sphere #3A9A82 smoothplastic
+187 1 "Plaza planter" 22 0.5 31 0 0 0 4.5 1 4.5 cylinder #2A3D5A metal
+188 1 "Plaza tree trunk" 22 2.6 31 0 0 0 0.6 4 0.6 cylinder #806C61 smoothplastic
+189 1 "Plaza tree crown" 22 5.1 31 0 0 0 4.5 4.6 4.5 sphere #2C806F smoothplastic
+190 1 "Plaza tree highlight" 21 5.6 30.1 0 0 0 2.4 2.4 2.4 sphere #3A9A82 smoothplastic
+191 1 "Plaza planter" -40 0.5 17 0 0 0 4.5 1 4.5 cylinder #2A3D5A metal
+192 1 "Plaza tree trunk" -40 2.6 17 0 0 0 0.6 4 0.6 cylinder #806C61 smoothplastic
+193 1 "Plaza tree crown" -40 5.1 17 0 0 0 4.5 4.6 4.5 sphere #2C806F smoothplastic
+194 1 "Plaza tree highlight" -41 5.6 16.1 0 0 0 2.4 2.4 2.4 sphere #3A9A82 smoothplastic
+195 1 "Plaza planter" 40 0.5 17 0 0 0 4.5 1 4.5 cylinder #2A3D5A metal
+196 1 "Plaza tree trunk" 40 2.6 17 0 0 0 0.6 4 0.6 cylinder #806C61 smoothplastic
+197 1 "Plaza tree crown" 40 5.1 17 0 0 0 4.5 4.6 4.5 sphere #2C806F smoothplastic
+198 1 "Plaza tree highlight" 39 5.6 16.1 0 0 0 2.4 2.4 2.4 sphere #3A9A82 smoothplastic
+199 1 "North avenue light strip" 0 0.23 -18 0 0 0 8 0.08 0.2 block #68D7EA neon
+200 1 "North avenue light strip" 0 0.23 -23 0 0 0 8 0.08 0.2 block #68D7EA neon
+201 1 "North avenue light strip" 0 0.23 -28 0 0 0 8 0.08 0.2 block #68D7EA neon
+202 1 "North avenue light strip" 0 0.23 -33 0 0 0 8 0.08 0.2 block #68D7EA neon
+203 1 "North avenue light strip" 0 0.23 -38 0 0 0 8 0.08 0.2 block #68D7EA neon
+204 1 "North avenue light strip" 0 0.23 -43 0 0 0 8 0.08 0.2 block #68D7EA neon
+205 1 "Plaza step" -7 0.4 -3 0 0 0 6 0.45 4 block #354A70 smoothplastic
+206 1 "Plaza step" 7 0.4 -3 0 0 0 6 0.45 4 block #354A70 smoothplastic
+207 1 "Plaza step" -7 0.4 11 0 0 0 6 0.45 4 block #354A70 smoothplastic
+208 1 "Plaza step" 7 0.4 11 0 0 0 6 0.45 4 block #354A70 smoothplastic
+209 1 "Welcome stage base" 0 0.75 -32 0 0 0 23 1.5 8 block #253658 metal
+210 1 "Welcome stage top" 0 1.55 -32 0 0 0 21 0.18 7 block #5C4B9D neon
+211 1 "Welcome stage light left" -9 3 -32 0 0 0 0.25 3 0.25 cylinder #69D8EA neon
+212 1 "Welcome stage light right" 9 3 -32 0 0 0 0.25 3 0.25 cylinder #9C7AFF neon
+213 1 "Main plaza arch left" -9 8 -17 0 0 0 0.75 16 0.75 cylinder #263D63 metal
+214 1 "Main plaza arch right" 9 8 -17 0 0 0 0.75 16 0.75 cylinder #263D63 metal
+215 1 "Main plaza arch top" 0 16 -17 0 0 0 19 0.8 0.8 block #516A98 metal
+216 1 "Main portal core" 0 8.3 -17 0 0 0 9.5 13 0.4 block #6558CD neon
+217 1 "Main portal inner ring" 0 8.3 -17 0 0 0 12 0.2 1.4 cylinder #83DCEB neon
+218 1 "Skyline floating ring" 0 24 -3 0 0 0 26 0.25 26 cylinder #4D5FA0 neon
+219 1 "Skyline central spire" 0 13 -3 0 0 0 1.2 24 1.2 block #5D6EB2 metal
+220 1 "Skyline spire crown" 0 26 -3 0 0 0 3 3 3 sphere #8D73F4 neon
+221 1 "East overlook deck" 33 0.35 21 0 0 0 22 0.7 14 block #1C2A45 metal
+222 1 "West overlook deck" -33 0.35 21 0 0 0 22 0.7 14 block #1C2A45 metal
+223 1 "East overlook rail" 33 1.7 28 0 0 0 22 2 0.25 block #4B6186 metal
+224 1 "West overlook rail" -33 1.7 28 0 0 0 22 2 0.25 block #4B6186 metal
+225 1 "Plaza edge light north" 0 0.14 -58 0 0 0 104 0.14 0.3 block #596ED0 neon
+226 1 "Plaza edge light south" 0 0.14 58 0 0 0 104 0.14 0.3 block #45AEC4 neon
+227 1 "Plaza edge light east" 58 0.14 0 0 0 0 0.3 0.14 104 block #45AEC4 neon
+228 1 "Plaza edge light west" -58 0.14 0 0 0 0 0.3 0.14 104 block #596ED0 neon
+TERRAIN 0 17 17 2
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0

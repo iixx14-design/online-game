@@ -365,3 +365,32 @@ test('voice signalling only relays bounded connection setup between admins in th
   assert.equal(hub.relayVoiceSignal(regularHost, regularGuest.last('room_joined').playerId, { type: 'ready' }), false);
   assert.match(regularHost.last('error').message, /only available to admins/i);
 });
+
+
+test('friend presence shares join codes only for available public worlds', () => {
+  const hub = new RoomHub();
+  const publicId = '123e4567-e89b-42d3-a456-426614174000';
+  const privateId = '123e4567-e89b-42d3-a456-426614174001';
+  const staffId = '123e4567-e89b-42d3-a456-426614174002';
+  const publicFriend = new FakePeer();
+  const privateFriend = new FakePeer();
+  const staffFriend = new FakePeer();
+
+  hub.createPublicRoom(publicFriend, 'PublicFriend', 'portal-plaza', { id: publicId, role: 'player' });
+  hub.createRoom(privateFriend, 'PrivateFriend', 'sky-platforms', false, { id: privateId, role: 'player' });
+  hub.createPublicRoom(staffFriend, 'StaffFriend', 'admin-voice-lounge', { id: staffId, role: 'admin', isAdmin: true });
+
+  const presence = hub.listAccountPresence([publicId, privateId, staffId, 'not-a-uuid']);
+  const publicStatus = presence.find((item) => item.accountId === publicId);
+  const privateStatus = presence.find((item) => item.accountId === privateId);
+
+  assert.equal(presence.length, 2, 'only requested regular friends should be returned; staff-only rooms stay hidden');
+  assert.equal(publicStatus.gameId, 'portal-plaza');
+  assert.equal(publicStatus.isPublic, true);
+  assert.equal(publicStatus.isJoinable, true);
+  assert.equal(publicStatus.roomCode, publicFriend.last('room_created').roomCode);
+  assert.equal(privateStatus.gameId, 'sky-platforms');
+  assert.equal(privateStatus.isPublic, false);
+  assert.equal(privateStatus.isJoinable, false);
+  assert.equal(privateStatus.roomCode, null, 'private room join codes must never be disclosed');
+});

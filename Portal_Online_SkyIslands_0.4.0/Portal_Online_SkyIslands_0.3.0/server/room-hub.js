@@ -242,6 +242,34 @@ export class RoomHub {
       }));
   }
 
+  listAccountPresence(accountIds = []) {
+    const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+    const wanted = new Set(Array.isArray(accountIds) ? accountIds.filter((id) => typeof id === 'string' && uuidPattern.test(id)) : []);
+    if (!wanted.size) return [];
+    const presence = new Map();
+    for (const room of this.rooms.values()) {
+      if (room.adminOnly) continue;
+      for (const player of room.players.values()) {
+        if (!player.accountId || !wanted.has(player.accountId)) continue;
+        const previous = presence.get(player.accountId);
+        if (previous && previous.createdAt >= room.createdAt) continue;
+        presence.set(player.accountId, {
+          accountId: player.accountId,
+          gameId: room.gameId,
+          isPublic: Boolean(room.isPublic),
+          roomCode: room.isPublic ? room.roomCode : null,
+          playerCount: room.players.size,
+          maxPlayers: room.sky ? Math.min(this.maxPlayers, 4) : this.maxPlayers,
+          isJoinable: Boolean(room.isPublic
+            && (!room.sky || room.sky.phase === 'waiting' || room.sky.phase === 'countdown')
+            && room.players.size < (room.sky ? Math.min(this.maxPlayers, 4) : this.maxPlayers)),
+          createdAt: room.createdAt
+        });
+      }
+    }
+    return [...presence.values()].map(({ createdAt, ...item }) => item);
+  }
+
   sendChat(socket, rawText) {
     const context = this.#getMember(socket);
     if (!context) return false;
