@@ -291,6 +291,7 @@ async function startClusterRuntime() {
   clusterBus = new PortalClusterBus({
     pool,
     hub,
+    getActiveConnections: () => activePeers.size + remotePeers.size,
     onMessage: handleClusterMessage,
     onOffline: () => {
       for (const peer of activePeers) {
