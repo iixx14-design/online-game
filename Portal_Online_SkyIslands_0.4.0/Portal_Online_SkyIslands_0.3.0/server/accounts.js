@@ -114,6 +114,20 @@ export async function initializeAccounts() {
       CHECK (account_a < account_b)
     );
     CREATE INDEX IF NOT EXISTS portal_friends_account_b_idx ON portal_friends(account_b);
+    CREATE TABLE IF NOT EXISTS portal_direct_messages (
+      id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+      sender_id UUID NOT NULL REFERENCES portal_accounts(id) ON DELETE CASCADE,
+      recipient_id UUID NOT NULL REFERENCES portal_accounts(id) ON DELETE CASCADE,
+      body VARCHAR(500) NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      read_at TIMESTAMPTZ,
+      CHECK (sender_id <> recipient_id),
+      CHECK (length(trim(body)) BETWEEN 1 AND 500)
+    );
+    CREATE INDEX IF NOT EXISTS portal_direct_messages_pair_idx
+      ON portal_direct_messages(sender_id, recipient_id, created_at DESC);
+    CREATE INDEX IF NOT EXISTS portal_direct_messages_recipient_idx
+      ON portal_direct_messages(recipient_id, sender_id, created_at DESC);
     CREATE TABLE IF NOT EXISTS portal_bytes_wallets (
       account_id UUID PRIMARY KEY REFERENCES portal_accounts(id) ON DELETE CASCADE,
       balance BIGINT NOT NULL DEFAULT 1000 CHECK (balance >= 0),
@@ -1987,6 +2001,73 @@ export async function handleAccountRequest(req, res, pathname) {
       } else {
         send(res, 200, { declined: true });
       }
+      return true;
+    }
+
+
+    if (pathname === '/api/social/messages' && req.method === 'GET') {
+      const accountId = await authenticatedAccountId(db, req);
+      if (!accountId) { send(res, 401, { error: 'Sign in to view private messages.' }); return true; }
+      const url = new URL(req.url || '/', 'http://portal.local');
+      const friendId = url.searchParams.get('with') || '';
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(friendId) || friendId === accountId) {
+        send(res, 400, { error: 'Choose a valid Portal friend.' }); return true;
+      }
+      const friendship = await db.query(
+        'SELECT 1 FROM portal_friends WHERE account_a=LEAST($1::uuid,$2::uuid) AND account_b=GREATEST($1::uuid,$2::uuid)',
+        [accountId, friendId]
+      );
+      if (!friendship.rowCount) { send(res, 403, { error: 'Private messages are only available between Portal friends.' }); return true; }
+      await db.query(
+        'UPDATE portal_direct_messages SET read_at=NOW() WHERE sender_id=$2 AND recipient_id=$1 AND read_at IS NULL',
+        [accountId, friendId]
+      );
+      const result = await db.query(
+        'SELECT m.id, m.sender_id AS "senderId", sender.username AS "senderUsername", ' +
+        'm.recipient_id AS "recipientId", recipient.username AS "recipientUsername", ' +
+        'm.body AS text, m.created_at AS "sentAt", m.read_at AS "readAt" ' +
+        'FROM portal_direct_messages m ' +
+        'JOIN portal_accounts sender ON sender.id=m.sender_id ' +
+        'JOIN portal_accounts recipient ON recipient.id=m.recipient_id ' +
+        'WHERE (m.sender_id=$1 AND m.recipient_id=$2) OR (m.sender_id=$2 AND m.recipient_id=$1) ' +
+        'ORDER BY m.created_at DESC LIMIT 100',
+        [accountId, friendId]
+      );
+      send(res, 200, { messages: result.rows.reverse() });
+      return true;
+    }
+
+    if (pathname === '/api/social/messages' && req.method === 'POST') {
+      const accountId = await authenticatedAccountId(db, req);
+      if (!accountId) { send(res, 401, { error: 'Sign in to send private messages.' }); return true; }
+      if (rateLimited(req, 'direct_message')) { send(res, 429, { error: 'You are sending messages too quickly. Try again later.' }); return true; }
+      const body = await readJson(req, 16 * 1024);
+      const friendId = typeof body.recipientId === 'string' ? body.recipientId.trim() : '';
+      const rawText = typeof body.text === 'string' ? body.text : '';
+      const message = rawText.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim();
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(friendId) || friendId === accountId) {
+        send(res, 400, { error: 'Choose a valid Portal friend.' }); return true;
+      }
+      if (!message || message.length > 500) {
+        send(res, 400, { error: 'Messages must contain between 1 and 500 characters.' }); return true;
+      }
+      if (/(https?:\/\/|www\.)/i.test(message)
+        || /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i.test(message)
+        || /(?:\+?\d[\d ()-]{7,}\d)/.test(message)) {
+        send(res, 400, { error: 'For safety, Portal private messages do not allow links, email addresses or phone numbers.' }); return true;
+      }
+      const friendship = await db.query(
+        'SELECT 1 FROM portal_friends WHERE account_a=LEAST($1::uuid,$2::uuid) AND account_b=GREATEST($1::uuid,$2::uuid)',
+        [accountId, friendId]
+      );
+      if (!friendship.rowCount) { send(res, 403, { error: 'Private messages are only available between Portal friends.' }); return true; }
+      const inserted = await db.query(
+        'INSERT INTO portal_direct_messages (sender_id, recipient_id, body) VALUES ($1,$2,$3) ' +
+        'RETURNING id, sender_id AS "senderId", recipient_id AS "recipientId", body AS text, ' +
+        'created_at AS "sentAt", read_at AS "readAt"',
+        [accountId, friendId, message]
+      );
+      send(res, 201, { message: inserted.rows[0] });
       return true;
     }
 
