@@ -1119,3 +1119,35 @@ test('Portal adds a moderated world marketplace, creator products and a live eve
   assert.ok(app.includes("Edit draft"));
 
 });
+
+
+test('Portal server supports shared multi-instance public room routing and orphan lobby recovery', async () => {
+  const cluster = await readFile(new URL('../server/cluster-bus.js', import.meta.url), 'utf8');
+  const server = await readFile(new URL('../server/server.js', import.meta.url), 'utf8');
+  const roomHub = await readFile(new URL('../server/room-hub.js', import.meta.url), 'utf8');
+  const accounts = await readFile(new URL('../server/accounts.js', import.meta.url), 'utf8');
+
+  assert.ok(cluster.includes("const CHANNEL = 'portal_cluster_bus'"));
+  assert.ok(cluster.includes("LISTEN ' + CHANNEL"));
+  assert.ok(cluster.includes('pg_notify($1,$2)'));
+  assert.ok(cluster.includes('MAX_NOTIFY_BYTES = 7800'));
+  assert.ok(cluster.includes('portal_cluster_rooms'));
+  assert.ok(cluster.includes('portal_server_instances'));
+  assert.ok(cluster.includes('FOR UPDATE OF r SKIP LOCKED'));
+  assert.ok(cluster.includes('async findAvailableRoom(gameId)'));
+  assert.ok(cluster.includes('async listAccountPresence(accountIds = [])'));
+  assert.ok(cluster.includes('async isAccountInGame(accountId, gameId)'));
+  assert.ok(cluster.includes('async isInstanceAlive(instanceId)'));
+  assert.ok(cluster.includes('lastRoomSnapshot'));
+  assert.ok(server.includes("kind: 'peer_open'"));
+  assert.ok(server.includes("kind: 'peer_message'"));
+  assert.ok(server.includes("kind: 'peer_ping'"));
+  assert.ok(server.includes("kind: 'peer_disconnect'"));
+  assert.ok(server.includes('remotePeerSweepTimer'));
+  assert.ok(server.includes('getActiveConnections: () => activePeers.size + remotePeers.size'));
+  assert.ok(server.includes("handleAccountRequest(req, res, pathname, hub, clusterBus)"));
+  assert.ok(roomHub.includes('persistent: Boolean(isPublic)'));
+  assert.ok(roomHub.includes('restorePersistentRoom(rawRoomCode, rawGameId'));
+  assert.ok(roomHub.includes('listClusterRooms()'));
+  assert.ok(accounts.includes('portal_cluster_rooms'));
+});
