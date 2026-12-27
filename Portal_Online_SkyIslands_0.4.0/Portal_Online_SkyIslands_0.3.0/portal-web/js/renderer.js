@@ -970,12 +970,8 @@ export class PortalRenderer {
     // Always use the shared UV sphere. There is deliberately no cuboid fallback for the head.
     const spherePart = (offset,size,paint,rotationX=0,rotationZ=0,material=null) =>
       drawPart(this.avatarSphere || this.avatarPart || this.cube,offset,size,paint,rotationX,rotationZ,0,material);
-    const hairCap = (offset,size,paint) =>
-      drawPart(this.avatarHairCap || this.avatarPart || this.cube,offset,size,paint);
     const spike = (offset,size,paint,rotationX=0,rotationZ=0) =>
       drawPart(this.avatarHairSpike || this.avatarPart || this.cube,offset,size,paint,rotationX,rotationZ);
-    const hairLock = (offset,size,rotationZ=0) =>
-      drawPart(this.avatarHairLock || this.avatarSphere || this.avatarPart || this.cube,offset,size,hair,headTilt,rotationZ);
     const torsoPart = (mesh,offset,size,paint,rotationX=0,rotationZ=0,material=null) =>
       drawPart(mesh,torsoPoint(offset),size,paint,bodyPitch+rotationX,rotationZ,0,material);
     const torsoBlockPart = (offset,size,paint,rotationX=0,rotationZ=0,material=null) =>
@@ -986,8 +982,10 @@ export class PortalRenderer {
       drawPart(this.avatarHead || this.avatarSphere,headPoint(offset),size,paint,bodyPitch+headTilt+rotationX,rotationZ);
     const headSpherePart = (offset,size,paint,rotationX=0,rotationZ=0,material=null) =>
       drawPart(this.avatarSphere || this.avatarPart || this.cube,headPoint(offset),size,paint,bodyPitch+headTilt+rotationX,rotationZ,0,material);
+    const drawHeadMesh = (mesh,offset,size,paint,rotationX=0,rotationZ=0,rotationY=0,material=null) =>
+      drawPart(mesh,headPoint(offset),size,paint,bodyPitch+headTilt+rotationX,rotationZ,rotationY,material);
     const headBlockPart = (offset,size,paint,rotationX=0,rotationZ=0,material=null) =>
-      drawPart(this.avatarBeveledPart || this.avatarPart || this.cube,headPoint(offset),size,paint,bodyPitch+headTilt+rotationX,rotationZ,0,material);
+      drawHeadMesh(this.avatarBeveledPart || this.avatarPart || this.cube,offset,size,paint,rotationX,rotationZ,0,material);
     const headHairCap = (offset,size,paint) =>
       drawPart(this.avatarHairCap || this.avatarPart || this.cube,headPoint(offset),size,paint,bodyPitch+headTilt);
     const headSpike = (offset,size,paint,rotationX=0,rotationZ=0) =>
@@ -1046,11 +1044,11 @@ export class PortalRenderer {
 
     // Continuous tapered profiles replace the stacked blocks without changing
     // the familiar R15 joints, movement anchors or gameplay proportions.
-    spherePart([0,.535,0],[.145,.17,.135],skin,0,0,'skin');
-    headPart([0,.785,.005],[.50,.50,.45],skin,headTilt);
+    torsoSpherePart([0,.535,0],[.145,.17,.135],skin,0,0,'skin');
+    headPart([0,.785,.005],[.50,.50,.45],skin);
     for (const side of [-1,1]) {
-      spherePart([side*.235,.785,.006],[.067,.105,.070],skin,0,0,'skin');
-      spherePart([side*.248,.785,.052],[.020,.060,.015],skinShadow,0,0,'skin');
+      headSpherePart([side*.235,.785,.006],[.067,.105,.070],skin,0,0,'skin');
+      headSpherePart([side*.248,.785,.052],[.020,.060,.015],skinShadow,0,0,'skin');
     }
     const landingSquash = Math.max(0,Math.min(1,motion.landing));
     drawPart(this.avatarPelvis || this.avatarSphere,[0,-.13,0],[.55,.30*(1-landingSquash*.055),.34*(1+landingSquash*.015)],pants,0,0,0,'fabric');
@@ -1224,8 +1222,8 @@ export class PortalRenderer {
       headSpherePart([eyeX-.003,eyeY,faceZ(eyeX,eyeY,.022)],[.019,.024*eyeOpen,.009],irisColor);
       headSpherePart([eyeX-.006,eyeY,faceZ(eyeX,eyeY,.032)],[.009,.016*eyeOpen,.006],dark);
       headSpherePart([eyeX-.011,eyeY+.010,faceZ(eyeX-.011,eyeY+.010,.039)],[.005,.006,.003],eyeHighlight);
-      drawPart(this.avatarBrowCurve || this.avatarSmileCurve || this.avatarSphere,
-        [eyeX,.868,faceZ(eyeX,.868,.007)],[.087,.026,.010],hair,headTilt,0,0,'hair');
+      drawHeadMesh(this.avatarBrowCurve || this.avatarSmileCurve || this.avatarSphere,
+        [eyeX,.868,faceZ(eyeX,.868,.007)],[.087,.026,.010],hair,0,0,0,'hair');
     };
     if (faceStyle === 'cool') {
       for (const eyeX of [-.102,.102]) {
@@ -1236,15 +1234,15 @@ export class PortalRenderer {
     } else if (faceStyle === 'sleepy') {
       for (const eyeX of [-.102,.102]) {
         headSpherePart([eyeX,.812,faceZ(eyeX,.812,.010)],[.050,.018,.012],dark);
-        drawPart(this.avatarBrowCurve || this.avatarSmileCurve,[eyeX,.867,faceZ(eyeX,.867,.008)],
-          [.084,.020,.008],hair,headTilt,0,0,'hair');
+        drawHeadMesh(this.avatarBrowCurve || this.avatarSmileCurve,[eyeX,.867,faceZ(eyeX,.867,.008)],
+          [.084,.020,.008],hair,0,0,0,'hair');
       }
     } else if (faceStyle === 'wink') {
       drawEye(-.102);
-      drawPart(this.avatarSmileCurve || this.avatarBrowCurve,[.102,.812,faceZ(.102,.812,.010)],
-        [.085,.025,.009],dark,headTilt,0,0,'hair');
-      drawPart(this.avatarBrowCurve || this.avatarSmileCurve,[.102,.868,faceZ(.102,.868,.008)],
-        [.087,.026,.010],hair,headTilt,0,0,'hair');
+      drawHeadMesh(this.avatarSmileCurve || this.avatarBrowCurve,[.102,.812,faceZ(.102,.812,.010)],
+        [.085,.025,.009],dark,0,0,0,'hair');
+      drawHeadMesh(this.avatarBrowCurve || this.avatarSmileCurve,[.102,.868,faceZ(.102,.868,.008)],
+        [.087,.026,.010],hair,0,0,0,'hair');
     } else {
       drawEye(-.102);
       drawEye(.102);
@@ -1252,8 +1250,8 @@ export class PortalRenderer {
     // A soft nose bridge and tip add depth without an exaggerated cartoon button nose.
     headSpherePart([0,.754,faceZ(0,.754,.010)],[.025,.046,.022],skin,0,0,'skin');
     headSpherePart([0,.733,faceZ(0,.733,.014)],[.030,.020,.020],skin,0,0,'skin');
-    drawPart(this.avatarSmileCurve || this.avatarBrowCurve || this.avatarSphere,
-      [0,.689,faceZ(0,.689,.008)],[.14,.058,.014],dark,headTilt,0,0,'hair');
+    drawHeadMesh(this.avatarSmileCurve || this.avatarBrowCurve || this.avatarSphere,
+      [0,.689,faceZ(0,.689,.008)],[.14,.058,.014],dark,0,0,0,'hair');
 
     // Accessories are mounted above the fitted hair rather than through the skull.
     if (accessoryStyle === 'headband') {
@@ -1272,9 +1270,9 @@ export class PortalRenderer {
     } else if (accessoryStyle === 'halo') {
       // One continuous horizontal ring floating above every hairstyle.
       // No crossbars, spokes, or angular extensions.
-      drawPart(
+      drawHeadMesh(
         this.avatarHaloRing || this.avatarSphere || this.avatarPart || this.cube,
-        headPoint([0,1.375,0]),
+        [0,1.375,0],
         [.68,.45,.60],
         accessoryPaint
       );
