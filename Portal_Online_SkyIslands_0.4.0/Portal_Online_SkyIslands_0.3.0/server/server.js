@@ -196,6 +196,7 @@ async function handleRemotePeerMessage(envelope) {
   const proxy = remotePeers.get(remotePeerKey(envelope.from, envelope.peerId));
   if (!proxy || !envelope.message || typeof envelope.message.type !== 'string') return;
   const message = envelope.message;
+  let membershipChanged = false;
   switch (message.type) {
     case 'state': hub.updateState(proxy, message.state); break;
     case 'chat': hub.sendChat(proxy, message.text); break;
@@ -211,18 +212,19 @@ async function handleRemotePeerMessage(envelope) {
       break;
     case 'leave':
       hub.disconnect(proxy);
+      membershipChanged = true;
       proxy.send(JSON.stringify({ type: 'left_room' }));
       remotePeers.delete(remotePeerKey(envelope.from, envelope.peerId));
       break;
     default:
       proxy.send(JSON.stringify({ type: 'error', message: 'Unknown multiplayer command.' }));
   }
-  void clusterBus.syncRooms();
+  if (membershipChanged) void clusterBus.syncRooms();
 }
 
 async function handleRemotePeerPing(envelope) {
   const proxy = remotePeers.get(remotePeerKey(envelope.from, envelope.peerId));
-  if (!proxy || typeof envelope.accountToken !== 'string') return;
+  if (!proxy || typeof envelope.accountToken !== 'string' || !envelope.accountToken) return;
   try {
     const refreshed = await authenticateMultiplayerToken(envelope.accountToken);
     if (!refreshed) {
