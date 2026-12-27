@@ -362,6 +362,12 @@ server.on('upgrade', (req, socket, head) => {
         }
       }
       if (peer.clusterRoute && clusterBus?.connected) {
+        const ownerAlive = await clusterBus.isInstanceAlive(peer.clusterRoute.ownerInstanceId).catch(() => false);
+        if (!ownerAlive) {
+          peer.send(JSON.stringify({ type: 'error', message: 'That shared world server restarted. Rejoin to reconnect to its persistent lobby.' }));
+          peer.close(1012, 'shared world host unavailable');
+          return;
+        }
         void clusterBus.sendTo(peer.clusterRoute.ownerInstanceId, {
           kind: 'peer_ping', peerId: peer.clusterRoute.peerId, accountToken: peer.portalSessionToken || ''
         });
