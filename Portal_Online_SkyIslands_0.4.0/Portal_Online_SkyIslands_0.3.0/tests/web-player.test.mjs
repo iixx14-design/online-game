@@ -684,7 +684,7 @@ test('Portal avatars use softer anatomy, layered facial features and realistic s
   assert.match(renderer, /A soft nose bridge and tip/);
   assert.match(renderer, /spherePart\(\[side\*\.235,\.785,\.006\],\[\.067,\.105,\.070\],skin/);
   assert.match(renderer, /A rounded toe cap, tongue and restrained lace details/);
-  assert.match(sw, /const CACHE_NAME = 'portal-online-play-1\.2\.2'/);
+  assert.match(sw, /const CACHE_NAME = 'portal-online-play-1\.2\.3'/);
   assert.match(sw, /portal-online-play-1\.1\.5/);
   assert.match(sw, /portal-online-play-1\.1\.4/);
   assert.match(renderer, /const eyeOpen = Math\.max\(\.12,1-blinkAmount\*\.94\)/);
@@ -891,7 +891,7 @@ test('Portal mobile player exposes responsive touch controls across phones and t
   assert.match(app, /document\.addEventListener\('visibilitychange'/);
   assert.match(app, /function clearTouchInputState\(\)/);
   assert.match(renderer, /const maxRatio = window\.matchMedia\?\.\('\(pointer: coarse\)'\)\.matches \? 1\.6 : 1\.8/);
-  assert.match(sw, /const CACHE_NAME = 'portal-online-play-1\.2\.2'/);
+  assert.match(sw, /const CACHE_NAME = 'portal-online-play-1\.2\.3'/);
 });
 
 
@@ -902,15 +902,15 @@ test('Portal Universe arrival hub and World Gate use real Portal destinations an
   const css = await readFile(new URL('../portal-web/css/portal-universe.css', import.meta.url), 'utf8');
   const serviceWorker = await readFile(new URL('../portal-web/service-worker.js', import.meta.url), 'utf8');
 
-  assert.match(html, /css\\/portal-universe\\.css/);
-  assert.match(html, /js\\/universe-experience\\.js/);
+  assert.match(html, /css\/portal-universe\.css/);
+  assert.match(html, /js\/universe-experience\.js/);
   assert.match(html, /id="worldGateButton"/);
-  assert.match(app, /window\\.PortalExperienceBridge = Object\\.freeze/);
+  assert.match(app, /window\.PortalExperienceBridge = Object\.freeze/);
   assert.match(app, /portal:catalog-updated/);
   assert.match(app, /portal:game-entered/);
-  assert.match(universe, /\\/api\\/servers\\?gameId=/);
+  assert.match(universe, /\/api\/servers\?gameId=/);
   assert.match(universe, /launchWorld/);
   assert.match(universe, /KeyG/);
-  assert.match(css, /@media\\(max-width:700px\\)/);
-  assert.match(serviceWorker, /portal-online-play-1\\.2\\.3/);
+  assert.match(css, /@media\(max-width:700px\)/);
+  assert.match(serviceWorker, /portal-online-play-1\.2\.3/);
 });
