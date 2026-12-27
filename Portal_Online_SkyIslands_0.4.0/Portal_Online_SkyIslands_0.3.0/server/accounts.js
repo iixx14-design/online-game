@@ -910,6 +910,147 @@ export async function handleAccountRequest(req, res, pathname, roomHub = null, c
       send(res, 503, { error: 'Accounts are not available yet: the persistent database is not configured.' });
       return true;
     }
+
+    if (pathname === '/api/events' && req.method === 'GET') {
+      const accountId = await authenticatedAccountId(db, req);
+      const result = await db.query(
+        `SELECT e.id, e.game_id AS "gameId", e.title, e.description,
+                e.starts_at AS "startsAt", e.ends_at AS "endsAt", e.capacity,
+                a.username AS host,
+                CASE WHEN e.status='cancelled' THEN 'cancelled'
+                     WHEN e.ends_at<=NOW() THEN 'ended'
+                     WHEN e.starts_at<=NOW() THEN 'live'
+                     ELSE 'scheduled' END AS status,
+                COUNT(r.account_id)::int AS "attendeeCount",
+                COALESCE(BOOL_OR(r.account_id=$1::uuid),FALSE) AS "isAttending"
+         FROM portal_live_events e
+         JOIN portal_accounts a ON a.id=e.created_by
+         LEFT JOIN portal_live_event_attendees r ON r.event_id=e.id
+         WHERE e.ends_at >= NOW() - INTERVAL '24 hours'
+           AND e.status<>'cancelled'
+         GROUP BY e.id,a.username
+         ORDER BY e.starts_at ASC LIMIT 60`,
+        [accountId]
+      );
+      send(res, 200, { events: result.rows });
+      return true;
+    }
+
+    if (pathname === '/api/events' && req.method === 'POST') {
+      const moderator = await getAdminActor(db, req);
+      if (!moderator) { send(res, 403, { error: 'OWNER or ADMIN 2 access is required to schedule a Portal event.' }); return true; }
+      const body = await readJson(req, 12_000);
+      const title = typeof body.title === 'string' ? body.title.trim() : '';
+      const description = typeof body.description === 'string' ? body.description.trim() : '';
+      const gameId = typeof body.gameId === 'string' ? body.gameId.trim() : '';
+      const startMs = Date.parse(body.startsAt);
+      const endMs = Date.parse(body.endsAt);
+      const capacity = Number(body.capacity ?? 1000);
+      if (title.length < 3 || title.length > 80) { send(res, 400, { error: 'Event title must be between 3 and 80 characters.' }); return true; }
+      if (description.length > 1000) { send(res, 400, { error: 'Event description cannot exceed 1,000 characters.' }); return true; }
+      if (!/^[a-zA-Z0-9][a-zA-Z0-9_-]{1,99}$/.test(gameId)) { send(res, 400, { error: 'Choose a valid Portal destination for the event.' }); return true; }
+      if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || startMs < Date.now() + 60_000
+        || startMs > Date.now() + 365 * 86400_000 || endMs <= startMs || endMs - startMs > 6 * 3600_000) {
+        send(res, 400, { error: 'Choose a start time at least one minute from now and an event duration between one minute and six hours.' });
+        return true;
+      }
+      if (!Number.isInteger(capacity) || capacity < 2 || capacity > 10000) {
+        send(res, 400, { error: 'Event capacity must be between 2 and 10,000 players.' }); return true;
+      }
+      const catalog = JSON.parse(await readFile(new URL('../portal-web/games/catalog.json', import.meta.url), 'utf8'));
+      const builtIn = (Array.isArray(catalog.games) ? catalog.games : [])
+        .some((game) => game.id === gameId && !game.adminOnly);
+      let approvedCommunity = false;
+      const match = /^published_([0-9a-f]{32})$/i.exec(gameId);
+      if (!builtIn && match) {
+        const compact = match[1];
+        const publishedId = compact.slice(0,8)+'-'+compact.slice(8,12)+'-'+compact.slice(12,16)+'-'+compact.slice(16,20)+'-'+compact.slice(20);
+        const result = await db.query("SELECT 1 FROM portal_publish_requests WHERE id=$1::uuid AND status='approved'", [publishedId]);
+        approvedCommunity = result.rowCount > 0;
+      }
+      if (!builtIn && !approvedCommunity) {
+        send(res, 404, { error: 'That event destination is not an approved public Portal world.' });
+        return true;
+      }
+      const result = await db.query(
+        `INSERT INTO portal_live_events (created_by,game_id,title,description,starts_at,ends_at,capacity)
+         VALUES ($1,$2,$3,$4,$5,$6,$7)
+         RETURNING id,game_id AS "gameId",title,description,starts_at AS "startsAt",
+                   ends_at AS "endsAt",capacity,status`,
+        [moderator.id,gameId,title,description,new Date(startMs),new Date(endMs),capacity]
+      );
+      await recordAdminAction(db, moderator, null, 'event_scheduled', { eventId: result.rows[0].id, title, gameId });
+      send(res, 201, { event: result.rows[0], message: 'Portal event scheduled. Players can now RSVP from the Universe page.' });
+      return true;
+    }
+
+    const eventCancel = pathname.match(/^\/api\/events\/([0-9a-f-]{36})\/cancel$/i);
+    if (eventCancel && req.method === 'POST') {
+      const moderator = await getAdminActor(db, req);
+      if (!moderator) { send(res, 403, { error: 'Moderator access is required to cancel a Portal event.' }); return true; }
+      const updated = await db.query(
+        "UPDATE portal_live_events SET status='cancelled',updated_at=NOW() WHERE id=$1 AND status IN ('scheduled','live') RETURNING id,title",
+        [eventCancel[1]]
+      );
+      if (!updated.rowCount) { send(res, 404, { error: 'That upcoming Portal event could not be found.' }); return true; }
+      await recordAdminAction(db, moderator, null, 'event_cancelled', { eventId: updated.rows[0].id, title: updated.rows[0].title });
+      send(res, 200, { cancelled: true });
+      return true;
+    }
+
+    const eventRsvp = pathname.match(/^\/api\/events\/([0-9a-f-]{36})\/rsvp$/i);
+    if (eventRsvp && (req.method === 'POST' || req.method === 'DELETE')) {
+      const accountId = await authenticatedAccountId(db, req);
+      if (!accountId) { send(res, 401, { error: 'Sign in to RSVP to Portal events.' }); return true; }
+      if (req.method === 'DELETE') {
+        const removed = await db.query(
+          'DELETE FROM portal_live_event_attendees r USING portal_live_events e WHERE r.event_id=e.id AND r.event_id=$1 AND r.account_id=$2 AND e.starts_at>NOW() RETURNING r.event_id',
+          [eventRsvp[1],accountId]
+        );
+        send(res, 200, { cancelled: removed.rowCount > 0 });
+        return true;
+      }
+      const client = await db.connect();
+      try {
+        await client.query('BEGIN');
+        const found = await client.query(
+          "SELECT id,capacity,status,starts_at AS \"startsAt\",ends_at AS \"endsAt\" FROM portal_live_events WHERE id=$1 FOR UPDATE",
+          [eventRsvp[1]]
+        );
+        const event = found.rows[0];
+        if (!event || event.status === 'cancelled' || new Date(event.endsAt).getTime() <= Date.now()) {
+          await client.query('ROLLBACK');
+          send(res, 404, { error: 'That Portal event is no longer accepting RSVPs.' });
+          return true;
+        }
+        const existing = await client.query(
+          'SELECT 1 FROM portal_live_event_attendees WHERE event_id=$1 AND account_id=$2',
+          [event.id,accountId]
+        );
+        if (existing.rowCount) {
+          const count = await client.query('SELECT COUNT(*)::int AS total FROM portal_live_event_attendees WHERE event_id=$1', [event.id]);
+          await client.query('COMMIT');
+          send(res, 200, { attending: true, alreadyAttending: true, attendeeCount: count.rows[0].total });
+          return true;
+        }
+        const count = await client.query('SELECT COUNT(*)::int AS total FROM portal_live_event_attendees WHERE event_id=$1', [event.id]);
+        if (count.rows[0].total >= event.capacity) {
+          await client.query('ROLLBACK');
+          send(res, 409, { error: 'This Portal event has reached its player capacity.' });
+          return true;
+        }
+        await client.query('INSERT INTO portal_live_event_attendees (event_id,account_id) VALUES ($1,$2)', [event.id,accountId]);
+        await client.query('COMMIT');
+        send(res, 200, { attending: true, attendeeCount: count.rows[0].total + 1 });
+      } catch (error) {
+        await client.query('ROLLBACK').catch(() => {});
+        throw error;
+      } finally {
+        client.release();
+      }
+      return true;
+    }
+
     if (pathname === '/api/avatars/catalog' && req.method === 'GET') {
       const baseCatalog = await readAvatarCatalog();
       const creatorItems = await readApprovedAvatarItems(db);
