@@ -23,6 +23,9 @@ export class PortalClusterBus {
     this.heartbeatTimer = null;
     this.roomSyncTimer = null;
     this.roomClaimTimer = null;
+    this.lastRoomSnapshot = '';
+    this.lastRoomSyncAt = 0;
+    this.syncingRooms = false;
     this.reconnectTimer = null;
     this.reconnectPromise = null;
   }
@@ -133,9 +136,16 @@ export class PortalClusterBus {
   }
 
   async syncRooms() {
-    if (this.stopping) return;
+    if (this.stopping || this.syncingRooms) return;
+    this.syncingRooms = true;
     const rooms = this.hub.listClusterRooms();
     const keys = rooms.map((room) => room.roomCode);
+    const snapshot = JSON.stringify(rooms);
+    const now = this.now();
+    if (snapshot === this.lastRoomSnapshot && now - this.lastRoomSyncAt < 10_000) {
+      this.syncingRooms = false;
+      return;
+    }
     try {
       if (rooms.length) {
         await this.pool.query(
@@ -160,15 +170,19 @@ export class PortalClusterBus {
              updated_at=NOW(),
              players=EXCLUDED.players
            WHERE portal_cluster_rooms.owner_instance_id=EXCLUDED.owner_instance_id OR portal_cluster_rooms.owner_instance_id IS NULL`,
-          [this.instanceId, JSON.stringify(rooms)]
+          [this.instanceId, snapshot]
         );
       }
       await this.pool.query(
         'DELETE FROM portal_cluster_rooms WHERE owner_instance_id=$1 AND NOT (room_code = ANY($2::text[]))',
         [this.instanceId, keys]
       );
+      this.lastRoomSnapshot = snapshot;
+      this.lastRoomSyncAt = now;
     } catch (error) {
       console.error('Portal room directory sync failed:', error?.message || error);
+    } finally {
+      this.syncingRooms = false;
     }
   }
 
