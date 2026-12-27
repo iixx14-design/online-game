@@ -387,7 +387,7 @@ test('Portal logo uses a deep navy pixel frame and a purple pixel swirl', async 
   assert.ok(icon.includes('stroke="#c04bff"'));
   assert.ok(icon.includes('shape-rendering="crispEdges"'));
   assert.equal(manifest.icons[0].src, './icons/portal.svg');
-  assert.match(sw,/const CACHE_NAME = 'portal-online-play-1.2.0'/);
+  assert.match(sw,/const CACHE_NAME = 'portal-online-play-1.2.2'/);
 });
 
 
@@ -403,7 +403,7 @@ test('Portal home hero uses the shared pixel Nether portal logo', async () => {
   assert.ok(css.includes('background:rgba(95,25,180,.2)'));
   assert.ok(!css.includes('border-color: rgba(75,211,234,.5)'));
   assert.ok(css.includes('background:#55119c'));
-  assert.match(sw,/const CACHE_NAME = 'portal-online-play-1.2.0'/);
+  assert.match(sw,/const CACHE_NAME = 'portal-online-play-1.2.2'/);
 });
 
 
@@ -448,7 +448,7 @@ test('Portal public server browser and Roblox-style in-game menu expose their ac
   assert.ok(server.includes("pathname === '/api/servers'"));
   assert.ok(css.includes('.game-menu-overlay'));
   assert.ok(css.includes('.social-columns'));
-  assert.match(sw,/const CACHE_NAME = 'portal-online-play-1.2.0'/);
+  assert.match(sw,/const CACHE_NAME = 'portal-online-play-1.2.2'/);
 });
 
 test('Portal account service creates persistent friend request and friendship tables', async () => {
@@ -615,7 +615,7 @@ test('Portal avatar uses a smooth spherical R15-style head and curved face detai
   assert.ok(renderer.includes('Face details follow the spherical surface'));
   assert.ok(renderer.includes('Hairline follows the forehead and temples; broad swept locks create a proper fringe'));
   assert.ok(css.includes('The avatar editor uses the real in-game renderer'));
-  assert.match(sw,/const CACHE_NAME = 'portal-online-play-1.2.0'/);
+  assert.match(sw,/const CACHE_NAME = 'portal-online-play-1.2.2'/);
 });
 
 
@@ -674,7 +674,7 @@ test('Portal avatars use smoother anatomy, layered facial features and realistic
   assert.match(renderer, /A soft nose bridge and tip/);
   assert.match(renderer, /Ears are part of the head silhouette/);
   assert.match(renderer, /Raised toe panel, tongue and a small lace bar/);
-  assert.match(sw, /const CACHE_NAME = 'portal-online-play-1.2.0'/);
+  assert.match(sw, /const CACHE_NAME = 'portal-online-play-1.2.2'/);
   assert.match(sw, /portal-online-play-1\.1\.5/);
   assert.match(sw, /portal-online-play-1\.1\.4/);
   assert.match(renderer, /const eyeOpen = Math.max\(\.12,1 - blinkAmount \* \.94\)/);
@@ -860,4 +860,26 @@ test('Portal Discover and Library expose saved favourites and recently played fi
   assert.match(app, /rememberRecentlyPlayed\(gameId\)/);
   assert.match(serviceWorker, /portal-online-play-1\.2\.1/);
   assert.match(serviceWorker, /\.\/js\/game-library\.js/);
+});
+
+
+test('Portal mobile player exposes responsive touch controls across phones and tablets', async () => {
+  const html = await readFile(new URL('../portal-web/index.html', import.meta.url), 'utf8');
+  const css = await readFile(new URL('../portal-web/css/portal-refresh.css', import.meta.url), 'utf8');
+  const app = await readFile(new URL('../portal-web/js/app.js', import.meta.url), 'utf8');
+  const renderer = await readFile(new URL('../portal-web/js/renderer.js', import.meta.url), 'utf8');
+  const sw = await readFile(new URL('../portal-web/service-worker.js', import.meta.url), 'utf8');
+
+  assert.match(html, /id="joystickZone"/);
+  assert.match(html, /id="jumpButton"/);
+  assert.match(css, /@media \(pointer: coarse\), \(max-width: 640px\)/);
+  assert.match(css, /\.touch-controls\s*\{\s*display: block/);
+  assert.match(css, /env\(safe-area-inset-left\)/);
+  assert.match(css, /orientation: landscape/);
+  assert.match(css, /\.player-toolbar \.icon-button\s*\{[\s\S]*?min-width: 44px/);
+  assert.match(app, /const base = zone\.querySelector\('\.joystick-base'\)/);
+  assert.match(app, /document\.addEventListener\('visibilitychange'/);
+  assert.match(app, /function clearTouchInputState\(\)/);
+  assert.match(renderer, /const maxRatio = window\.matchMedia\?\.\('\(pointer: coarse\)'\)\.matches \? 1\.6 : 1\.8/);
+  assert.match(sw, /const CACHE_NAME = 'portal-online-play-1\.2\.2'/);
 });
