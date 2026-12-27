@@ -777,7 +777,9 @@ function startGame(scene, title = 'Imported Portal world', creator = 'Local file
   renderSkyHud();
   networkAccumulator = 0;
   $('#playingGameTitle').textContent = title;
-  $('#playingGameSubtitle').textContent = `By ${creator} · Browser preview`;
+  $('#playingGameSubtitle').textContent = gameId === 'portal-plaza'
+    ? 'Shared social hub · Public server'
+    : `By ${creator} · Browser preview`;
   $('#worldInfo').textContent = `${scene.entities.length} objects · ${gameId ? 'Portal preview' : 'local file'}`;
   $('#gameStatus').textContent = multiplayerRoomCode ? `ROOM ${multiplayerRoomCode}` : 'RUNNING LOCALLY';
   const desktopHint = $('#desktopHint');
@@ -3133,7 +3135,8 @@ window.PortalExperienceBridge = Object.freeze({
     username: portalAccount?.username || '',
     isAdmin: isPortalAdmin(),
     currentGameId: currentGame?.id || '',
-    currentGameTitle: currentGame?.title || ''
+    currentGameTitle: currentGame?.title || '',
+    playerPosition: Array.isArray(currentPlayer?.position) ? [...currentPlayer.position] : null
   }),
   launchWorld: (gameId) => {
     const game = catalog.find((entry) => entry.id === gameId);
