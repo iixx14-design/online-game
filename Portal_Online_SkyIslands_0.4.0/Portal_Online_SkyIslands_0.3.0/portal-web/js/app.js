@@ -32,6 +32,7 @@ let currentScene = null;
 let currentPlayer = null;
 let renderer = null;
 let currentGame = null;
+let currentExperienceInventory = [];
 let scriptRuntime = null;
 let gamePaused = false;
 let scriptPlaytestOutput = [];
@@ -649,6 +650,7 @@ async function playGame(game) {
     }
     showToast(game.adminOnly ? 'Joining the Admin Lounge…' : 'Joining a public server…');
     const scene = await loadGameScene(game);
+    await loadExperienceInventoryFor(game.id);
     disconnectMultiplayer(false);
     startGame(scene, game.title, game.creator || 'Portal creator', game.id, game.mode || '');
     if (!currentScene || playerView.hidden) return;
@@ -671,16 +673,40 @@ async function openCatalogGame(game) {
   try {
     showToast('Loading world…');
     const scene = await loadGameScene(game);
+    await loadExperienceInventoryFor(game.id);
     startGame(scene, game.title, game.creator || 'Portal creator', game.id, game.mode || '');
   } catch (error) {
     showToast(error.message || 'Could not open this game.');
   }
 }
 
+
+async function loadExperienceInventoryFor(gameId) {
+  currentExperienceInventory = [];
+  if (!gameId || !portalAccountToken || gameId === ADMIN_VOICE_GAME_ID) return currentExperienceInventory;
+  await accountRestorePromise;
+  if (!portalAccountToken) return currentExperienceInventory;
+  try {
+    const response = await fetch('/api/marketplace/inventory?gameId=' + encodeURIComponent(gameId), {
+      headers: { Authorization: 'Bearer ' + portalAccountToken },
+      cache: 'no-store'
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || 'Could not load experience inventory.');
+    currentExperienceInventory = Array.isArray(data.inventory) ? data.inventory : [];
+  } catch (error) {
+    console.warn('Portal experience inventory is unavailable:', error?.message || error);
+    currentExperienceInventory = [];
+    showToast('Your owned passes and items could not be loaded for this world.');
+  }
+  return currentExperienceInventory;
+}
+
 function attachGameScripts(scene) {
   scriptRuntime?.stop();
   scriptPlaytestOutput = [];
   const runtime = new PortalScriptRuntime(scene, {
+    getPlayerInventory: () => currentExperienceInventory,
     onLog: (message, isError) => {
       if (currentGame?.studioPlaytest) {
         scriptPlaytestOutput.push((isError ? 'ERROR: ' : '') + message);
@@ -771,6 +797,7 @@ function startGame(scene, title = 'Imported Portal world', creator = 'Local file
   $('#cameraCrosshair').hidden = true;
   $('#gameStage').classList.remove('camera-pointer-locked');
   currentScene = scene;
+  if (!gameId || gameId === ADMIN_VOICE_GAME_ID || options.studioPlaytest) currentExperienceInventory = [];
   if (renderer) renderer.resetCamera();
   currentSpawnIndex = 0;
   currentPlayer = createPlayer(scene, currentSpawnIndex);
@@ -847,6 +874,7 @@ function leaveGame() {
   scriptRuntime?.stop();
   scriptRuntime = null;
   currentScene = currentPlayer = currentGame = null;
+  currentExperienceInventory = [];
   window.dispatchEvent(new Event('portal:game-left'));
   gamePaused = false;
   scriptPlaytestOutput = [];
@@ -1053,6 +1081,7 @@ async function createPublicServer() {
   try {
     await accountRestorePromise;
     const scene = await loadSelectedServerScene();
+    await loadExperienceInventoryFor(selectedServerGame.id);
     startGame(scene, selectedServerGame.title, selectedServerGame.creator || 'Portal creator', selectedServerGame.id, selectedServerGame.mode || '');
     disconnectMultiplayer(false);
     multiplayerClient = new PortalMultiplayer({ onMessage: handleMultiplayerMessage, onStatus: handleNetworkStatus, getAuthToken: () => portalAccountToken });
@@ -1067,6 +1096,7 @@ async function joinPublicServer(roomCode) {
   try {
     await accountRestorePromise;
     const scene = await loadSelectedServerScene();
+    await loadExperienceInventoryFor(selectedServerGame.id);
     startGame(scene, selectedServerGame.title, selectedServerGame.creator || 'Portal creator', selectedServerGame.id, selectedServerGame.mode || '');
     disconnectMultiplayer(false);
     multiplayerClient = new PortalMultiplayer({ onMessage: handleMultiplayerMessage, onStatus: handleNetworkStatus, getAuthToken: () => portalAccountToken });
@@ -3272,6 +3302,7 @@ async function handleMultiplayerMessage(message) {
       if (!supportPlaySession) return;
       supportPlaySession.pending = false;
       remotePlayers.clear();
+      currentExperienceInventory = [];
       startGame(scene,game.title,game.creator || 'Portal creator',game.id,game.mode || '');
       await handleMultiplayerMessage({...message,type:'room_joined'});
       renderSupportPlayBanner();
