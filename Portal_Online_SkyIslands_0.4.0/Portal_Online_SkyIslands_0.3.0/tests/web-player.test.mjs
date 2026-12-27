@@ -1025,7 +1025,7 @@ test('Portal Nexus delivers a persistent cross-world Passport and an expanded sh
   assert.ok(accounts.includes("pathname === '/api/passport' && req.method === 'GET'"));
   assert.ok(accounts.includes("pathname === '/api/passport/visit' && req.method === 'POST'"));
   assert.ok(accounts.includes("rateLimited(req, 'passport_visit')"));
-  assert.ok(accounts.includes("date_trunc('day', NOW())"));
+  assert.ok(accounts.includes('last_rewarded_at IS NULL'));
   assert.ok(accounts.includes("game.id === gameId && !game.adminOnly"));
   assert.ok(app.includes('loadPassport: async () =>'));
   assert.ok(app.includes('recordWorldVisit: async (gameId) =>'));
