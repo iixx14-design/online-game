@@ -1016,9 +1016,11 @@ test('Portal Nexus delivers a persistent cross-world Passport and an expanded sh
   const nexus = catalogue.games.find((game) => game.id === 'portal-plaza');
   assert.equal(nexus.title, 'Portal Nexus');
   assert.equal(nexus.category, 'Social Universe');
-  assert.ok(scene.entities.length >= 300, 'Portal Nexus should have a substantial authored city environment');
+  assert.ok(scene.entities.length >= 400, 'Portal Nexus should have a substantial authored city environment');
   assert.ok(scene.entities.some((entity) => entity.name === 'Nexus north skyway deck'));
   assert.ok(scene.entities.some((entity) => entity.name === 'Nexus atlas hologram screen'));
+  assert.ok(scene.entities.some((entity) => entity.name === 'Nexus hover shuttle hull'));
+  assert.ok(scene.entities.some((entity) => entity.name === 'Nexus fountain water surface'));
 
   assert.ok(accounts.includes('CREATE TABLE IF NOT EXISTS portal_passports'));
   assert.ok(accounts.includes('CREATE TABLE IF NOT EXISTS portal_passport_worlds'));
@@ -1041,6 +1043,9 @@ test('Portal Nexus delivers a persistent cross-world Passport and an expanded sh
   assert.ok(accounts.includes("pathname === '/api/social/profile' && req.method === 'GET'"));
   assert.ok(accounts.includes('Player profiles are only available between accepted Portal friends.'));
   assert.ok(accounts.includes('memberSince'));
+  const friendProfileRoute = accounts.slice(accounts.indexOf("pathname === '/api/social/profile'"), accounts.indexOf("pathname === '/api/social/presence'"));
+  assert.ok(!friendProfileRoute.includes('a.email'));
+  assert.ok(!friendProfileRoute.includes('password_hash'));
   assert.ok(css.includes('.friend-passport-panel'));
   assert.ok(css.includes('.friend-passport-avatar'));
   assert.ok(app.includes('recordWorldVisit: async (gameId) =>'));
