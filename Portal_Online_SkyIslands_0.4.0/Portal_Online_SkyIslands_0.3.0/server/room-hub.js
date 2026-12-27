@@ -184,7 +184,7 @@ export class RoomHub {
     while (this.rooms.has(roomCode)) roomCode = makeRoomCode();
     const now = this.now();
     const room = {
-      roomCode, gameId, createdAt: now, isPublic: Boolean(isPublic), adminOnly: gameId === ADMIN_VOICE_GAME_ID, chat: [], players: new Map(), nextSpawnIndex: 0,
+      roomCode, gameId, createdAt: now, isPublic: Boolean(isPublic), persistent: Boolean(isPublic), adminOnly: gameId === ADMIN_VOICE_GAME_ID, chat: [], players: new Map(), nextSpawnIndex: 0,
       sky: gameId === SKY_GAME_ID ? newSkyState(now) : null,
       tag: gameId === PORTAL_TAG_GAME_ID ? { mode: 'portal-tag', phase: 'waiting', taggedPlayerId: null, taggedPlayerName: null, startedAt: null, endsAt: null, lastTagAt: 0, tagCount: 0, portalsByPlayer: {}, portalCooldowns: new Map() } : null
     };
@@ -268,6 +268,45 @@ export class RoomHub {
       }
     }
     return [...presence.values()].map(({ createdAt, ...item }) => item);
+  }
+
+
+  restorePersistentRoom(rawRoomCode, rawGameId, createdAt = this.now()) {
+    const roomCode = typeof rawRoomCode === 'string' && /^[A-HJ-NP-Z2-9]{6}$/.test(rawRoomCode) ? rawRoomCode : '';
+    const gameId = safeGameId(rawGameId);
+    if (!roomCode || !gameId || this.rooms.has(roomCode) || this.rooms.size >= this.maxRooms) return false;
+    const now = this.now();
+    const room = {
+      roomCode, gameId, createdAt: Number.isFinite(new Date(createdAt).getTime()) ? new Date(createdAt).getTime() : now,
+      isPublic: true, persistent: true, adminOnly: gameId === ADMIN_VOICE_GAME_ID,
+      chat: [], players: new Map(), nextSpawnIndex: 0,
+      sky: gameId === SKY_GAME_ID ? newSkyState(now) : null,
+      tag: gameId === PORTAL_TAG_GAME_ID
+        ? { mode: 'portal-tag', phase: 'waiting', taggedPlayerId: null, taggedPlayerName: null,
+            startedAt: null, endsAt: null, lastTagAt: 0, tagCount: 0, portalsByPlayer: {}, portalCooldowns: new Map() }
+        : null
+    };
+    this.rooms.set(roomCode, room);
+    return true;
+  }
+
+  listClusterRooms() {
+    return [...this.rooms.values()].map((room) => ({
+      room_code: room.roomCode,
+      game_id: room.gameId,
+      is_public: Boolean(room.isPublic),
+      admin_only: Boolean(room.adminOnly),
+      persistent: Boolean(room.persistent),
+      player_count: room.players.size,
+      max_players: room.sky ? Math.min(this.maxPlayers, 4) : this.maxPlayers,
+      phase: room.sky?.phase || room.tag?.phase || 'waiting',
+      created_at: new Date(room.createdAt).toISOString(),
+      players: [...room.players.values()].map((player) => ({
+        playerId: player.playerId,
+        accountId: player.accountId || null,
+        name: player.name
+      }))
+    }));
   }
 
   sendChat(socket, rawText) {
@@ -688,6 +727,18 @@ export class RoomHub {
     if (room.tag?.portalsByPlayer) delete room.tag.portalsByPlayer[member.playerId];
     if (room.tag?.portalsByPlayer) delete room.tag.portalsByPlayer[member.playerId];
     if (room.players.size === 0) {
+      if (room.persistent) {
+        room.chat = [];
+        room.nextSpawnIndex = 0;
+        if (room.sky) room.sky = newSkyState(this.now());
+        if (room.tag) {
+          room.tag = {
+            mode: 'portal-tag', phase: 'waiting', taggedPlayerId: null, taggedPlayerName: null,
+            startedAt: null, endsAt: null, lastTagAt: 0, tagCount: 0, portalsByPlayer: {}, portalCooldowns: new Map()
+          };
+        }
+        return;
+      }
       this.rooms.delete(member.roomCode);
       return;
     }
