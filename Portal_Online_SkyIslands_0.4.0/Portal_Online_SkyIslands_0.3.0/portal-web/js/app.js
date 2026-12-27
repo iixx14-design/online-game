@@ -2878,20 +2878,48 @@ function wireKeyboard() {
     if (event.code === 'Minus' || event.code === 'NumpadSubtract') { event.preventDefault(); zoomCamera(0.9); }
   });
   window.addEventListener('keyup', (event) => keys.delete(event.code));
-  window.addEventListener('blur', () => { keys.clear(); input.jump = false; touchJumpPressed = false; joystickMoveX = joystickMoveZ = 0; });
+  window.addEventListener('blur', () => {
+    keys.clear();
+    input.moveX = input.moveZ = input.lookX = input.lookY = 0;
+    input.jump = false;
+    clearTouchInputState();
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) return;
+    keys.clear();
+    input.moveX = input.moveZ = input.lookX = input.lookY = 0;
+    input.jump = false;
+    clearTouchInputState();
+  });
 }
 
+function clearTouchInputState() {
+  joystickPointer = null;
+  lookPointer = null;
+  joystickMoveX = joystickMoveZ = 0;
+  touchJumpPressed = false;
+  cameraPointers.clear();
+  lastLook = null;
+  lastPinchDistance = 0;
+  adminFlyUpPressed = false;
+  adminFlyDownPressed = false;
+  resetJoystickVisual();
+}
 function resetJoystickVisual() { $('#joystickKnob').style.transform = 'translate(0px,0px)'; }
 function setJoystick(event) {
-  const rect = $('#joystickZone').getBoundingClientRect();
+  const zone = $('#joystickZone');
+  const base = zone.querySelector('.joystick-base');
+  const knob = $('#joystickKnob');
+  const rect = base.getBoundingClientRect();
   const centerX = rect.left + rect.width * 0.5;
   const centerY = rect.top + rect.height * 0.5;
   const dx = event.clientX - centerX, dy = event.clientY - centerY;
-  const max = 43, length = Math.hypot(dx, dy), factor = length > max ? max / length : 1;
+  const max = Math.max(1, (Math.min(base.clientWidth, base.clientHeight) - Math.max(knob.offsetWidth, knob.offsetHeight)) / 2);
+  const length = Math.hypot(dx, dy), factor = length > max ? max / length : 1;
   const nx = dx * factor, ny = dy * factor;
   joystickMoveX = nx / max;
   joystickMoveZ = -ny / max;
-  $('#joystickKnob').style.transform = `translate(${nx}px,${ny}px)`;
+  knob.style.transform = `translate(${nx}px,${ny}px)`;
 }
 function wireTouchAndLook() {
   const zone = $('#joystickZone');
