@@ -926,3 +926,25 @@ test('Portal Universe arrival hub and World Gate use real Portal destinations an
   assert.match(css, /@media\(max-width:700px\)/);
   assert.match(serviceWorker, /portal-online-play-1\.2\.4/);
 });
+
+
+test('Portal Plaza is a real multiplayer social hub with a valid playable scene', async () => {
+  const catalogue = JSON.parse(await readFile(new URL('../portal-web/games/catalog.json', import.meta.url), 'utf8'));
+  const app = await readFile(new URL('../portal-web/js/app.js', import.meta.url), 'utf8');
+  const universe = await readFile(new URL('../portal-web/js/universe-experience.js', import.meta.url), 'utf8');
+  const serviceWorker = await readFile(new URL('../portal-web/service-worker.js', import.meta.url), 'utf8');
+  const plazaEntry = catalogue.games.find((game) => game.id === 'portal-plaza');
+  assert.ok(plazaEntry, 'Portal Plaza should be in the built-in catalogue');
+  assert.equal(plazaEntry.status, 'online-preview');
+  assert.equal(plazaEntry.scene, './games/portal-plaza.cpworld');
+  const source = await readFile(new URL('../portal-web/games/portal-plaza.cpworld', import.meta.url), 'utf8');
+  const scene = parseScene(source);
+  assert.ok(scene.entities.length >= 150, 'the Plaza should contain a substantial authored environment');
+  assert.equal(scene.entities[0].name, 'Spawn');
+  assert.ok(scene.entities.some((entity) => entity.name === 'Explore gate inner field'));
+  assert.match(app, /quickJoinPublicRoom\(getPlayerDisplayName\(\), game\.id\)/);
+  assert.match(universe, /const preferred = \["portal-plaza"/);
+  assert.match(universe, /universeEnterPlazaButton/);
+  assert.match(serviceWorker, /portal-plaza\.cpworld/);
+  assert.match(serviceWorker, /portal-online-play-1\.2\.4/);
+});
