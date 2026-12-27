@@ -164,3 +164,46 @@ body.portal-universe-ready .hero{display:none}
   .direct-message-composer .button{min-height:43px;padding:0 12px}
 }
 @media(prefers-reduced-motion:reduce){.direct-message-contact{transition:none}}
+
+
+/* Cross-world identity: the Portal Passport */
+.universe-passport-slot{display:grid;width:100%;gap:10px;margin-top:16px;padding:13px;border:1px solid rgba(168,155,242,.2);border-radius:13px;background:linear-gradient(145deg,rgba(88,72,155,.12),rgba(12,21,39,.62))}
+.universe-passport-heading{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.universe-passport-refresh{display:grid;width:26px;height:26px;place-items:center;border:1px solid rgba(168,155,242,.22);border-radius:8px;color:#c7bbff;background:rgba(127,102,211,.1);font:800 15px inherit;cursor:pointer}
+.universe-passport-refresh:hover{border-color:rgba(168,155,242,.55);background:rgba(127,102,211,.2)}
+.universe-passport-empty{display:grid;gap:5px;padding:10px;border:1px dashed rgba(160,177,219,.17);border-radius:9px}
+.universe-passport-empty strong{color:#e8eaff;font-size:10px}
+.universe-passport-empty p,.universe-passport-status{margin:0;color:#91a0bf;font-size:8px;line-height:1.55}
+.universe-passport-level-row{display:flex;align-items:center;gap:10px}
+.universe-passport-level-orb{display:grid;width:42px;height:42px;flex:none;place-items:center;border:1px solid rgba(187,167,255,.62);border-radius:13px;color:white;background:linear-gradient(145deg,#9b80f3,#5c4db5 58%,#267f98);box-shadow:0 0 22px rgba(113,91,209,.22);font-size:17px;font-weight:950}
+.universe-passport-level-copy{display:grid;gap:4px}
+.universe-passport-level-copy strong{color:#f2efff;font-size:11px;font-weight:900}
+.universe-passport-level-copy span{color:#9eabd0;font:800 7px ui-monospace,monospace;letter-spacing:.13em}
+.universe-passport-xp-line{display:flex;justify-content:space-between;gap:8px;color:#aaa1e8;font:800 7px ui-monospace,monospace}
+.universe-passport-xp-line span:last-child{color:#7f8eae}
+.universe-passport-progress{height:6px;overflow:hidden;border-radius:20px;background:rgba(4,8,21,.78);box-shadow:inset 0 1px 3px rgba(0,0,0,.4)}
+.universe-passport-progress span{display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,#7564df,#62d0db);box-shadow:0 0 12px rgba(107,177,222,.35);transition:width .35s ease}
+.universe-passport-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.universe-passport-metrics>div{display:flex;align-items:baseline;gap:7px;padding:8px;border:1px solid rgba(174,190,225,.1);border-radius:8px;background:rgba(255,255,255,.025)}
+.universe-passport-metrics strong{color:#f0f3ff;font-size:15px;font-weight:900}
+.universe-passport-metrics span{color:#7f90b2;font:800 6px ui-monospace,monospace;letter-spacing:.1em}
+.universe-passport-badges{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.universe-passport-badge{display:flex;min-width:0;align-items:center;gap:7px;padding:7px;border:1px solid rgba(155,171,210,.1);border-radius:8px;background:rgba(255,255,255,.018);opacity:.58}
+.universe-passport-badge.unlocked{border-color:rgba(119,205,202,.24);background:rgba(74,169,159,.075);opacity:1}
+.universe-passport-badge-icon{display:grid;width:26px;height:26px;flex:none;place-items:center;border:1px solid rgba(165,152,225,.2);border-radius:8px;color:#b9a7ff;background:rgba(124,102,205,.12);font-size:13px}
+.universe-passport-badge.unlocked .universe-passport-badge-icon{border-color:rgba(115,210,197,.3);color:#9ce7d8;background:rgba(74,169,159,.12)}
+.universe-passport-badge-copy{display:grid;min-width:0;gap:3px}
+.universe-passport-badge-copy strong{overflow:hidden;color:#e3e8fa;font-size:7px;text-overflow:ellipsis;white-space:nowrap}
+.universe-passport-badge-copy small{color:#8090b1;font:800 6px ui-monospace,monospace;letter-spacing:.08em}
+.universe-passport-subhead{display:block;margin-bottom:6px;color:#8f9dc0;font:800 6px ui-monospace,monospace;letter-spacing:.14em}
+.universe-passport-worlds{display:grid;gap:5px;padding-top:2px}
+.universe-passport-world{display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px solid rgba(174,190,225,.08);color:#dbe2f7;font-size:8px}
+.universe-passport-world:last-child{border-bottom:0}
+.universe-passport-world small{color:#8190b0;font:800 6px ui-monospace,monospace;white-space:nowrap}
+@media(max-width:700px){
+  .universe-passport-slot{gap:9px;margin-top:11px;padding:11px}
+  .universe-passport-badges{gap:5px}
+  .universe-passport-badge{padding:6px}
+  .universe-passport-badge-copy strong{font-size:7px}
+}
+@media(prefers-reduced-motion:reduce){.universe-passport-progress span{transition:none}}
