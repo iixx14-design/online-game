@@ -3,6 +3,8 @@ const $$ = (s, root = document) => [...root.querySelectorAll(s)];
 let state = { games: [], recentIds: [], favorites: [], username: "", isAdmin: false, currentGameId: "", currentGameTitle: "" };
 let live = new Map();
 let liveReady = false;
+let liveCatalogKey = null;
+let liveRequestKey = null;
 let gate;
 let transition;
 let refreshTimer;
@@ -141,6 +143,19 @@ function sync() {
 }
 async function refreshLive() {
   const list = games().slice(0, 30);
+  const key = list.map((game) => game.id).join("|");
+  if (key === liveCatalogKey && liveReady) return;
+  if (key === liveRequestKey) return;
+  liveCatalogKey = key;
+  liveRequestKey = key;
+  liveReady = false;
+  if (!list.length) {
+    live = new Map();
+    liveRequestKey = null;
+    liveReady = true;
+    render();
+    return;
+  }
   const results = await Promise.all(list.map(async (g) => {
     try {
       const response = await fetch("/api/servers?gameId=" + encodeURIComponent(g.id), { cache: "no-store" });
@@ -150,7 +165,11 @@ async function refreshLive() {
       return [g.id, { ok: true, servers: servers.length, players: servers.reduce((n, s) => n + (Number.isFinite(s.playerCount) ? s.playerCount : 0), 0) }];
     } catch { return [g.id, { ok: false, servers: 0, players: 0 }]; }
   }));
-  live = new Map(results); liveReady = true; render();
+  if (liveRequestKey !== key) return;
+  live = new Map(results);
+  liveRequestKey = null;
+  liveReady = true;
+  render();
 }
 function buildHub() {
   const browse = $("#browseView");
@@ -200,7 +219,7 @@ function start() {
       event.preventDefault(); gate.hidden ? openGate() : closeGate();
     }
   });
-  window.addEventListener("portal:catalog-updated", sync);
+  window.addEventListener("portal:catalog-updated", () => { sync(); void refreshLive(); });
   window.addEventListener("portal:library-updated", sync);
   window.addEventListener("portal:game-entered", sync);
   window.addEventListener("portal:game-left", sync);
