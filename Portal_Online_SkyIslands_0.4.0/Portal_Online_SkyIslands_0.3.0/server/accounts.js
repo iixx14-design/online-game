@@ -241,15 +241,6 @@ export async function initializeAccounts() {
       ON portal_experience_products(status, game_id, created_at DESC);
     CREATE INDEX IF NOT EXISTS portal_experience_products_creator_idx
       ON portal_experience_products(creator_id, updated_at DESC);
-    CREATE TABLE IF NOT EXISTS portal_experience_inventory (
-      account_id UUID NOT NULL REFERENCES portal_accounts(id) ON DELETE CASCADE,
-      product_id UUID NOT NULL REFERENCES portal_experience_products(id) ON DELETE CASCADE,
-      transaction_id UUID REFERENCES portal_bytes_transactions(id),
-      purchased_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-      PRIMARY KEY (account_id, product_id)
-    );
-    CREATE INDEX IF NOT EXISTS portal_experience_inventory_account_idx
-      ON portal_experience_inventory(account_id, purchased_at DESC);
     CREATE TABLE IF NOT EXISTS portal_bytes_wallets (
       account_id UUID PRIMARY KEY REFERENCES portal_accounts(id) ON DELETE CASCADE,
       balance BIGINT NOT NULL DEFAULT 1000 CHECK (balance >= 0),
@@ -283,6 +274,15 @@ export async function initializeAccounts() {
       account_id UUID NOT NULL UNIQUE REFERENCES portal_accounts(id) ON DELETE CASCADE,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
+    CREATE TABLE IF NOT EXISTS portal_experience_inventory (
+      account_id UUID NOT NULL REFERENCES portal_accounts(id) ON DELETE CASCADE,
+      product_id UUID NOT NULL REFERENCES portal_experience_products(id) ON DELETE CASCADE,
+      transaction_id UUID REFERENCES portal_bytes_transactions(id),
+      purchased_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      PRIMARY KEY (account_id, product_id)
+    );
+    CREATE INDEX IF NOT EXISTS portal_experience_inventory_account_idx
+      ON portal_experience_inventory(account_id, purchased_at DESC);
     CREATE TABLE IF NOT EXISTS portal_avatar_inventory (
       account_id UUID NOT NULL REFERENCES portal_accounts(id) ON DELETE CASCADE,
       item_id VARCHAR(80) NOT NULL,
