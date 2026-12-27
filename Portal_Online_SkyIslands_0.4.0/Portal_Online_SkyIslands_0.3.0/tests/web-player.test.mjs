@@ -341,16 +341,21 @@ test('camera reset restores default follow distance and first-person FOV', async
   assert.match(renderer, /fieldOfView = 76/);
 });
 
-test('Portal player avatar uses fifteen distinct blocky R15-style body parts', async () => {
+test('Portal player avatar uses organic R15-style articulated body meshes', async () => {
   const renderer = await readFile(new URL('../portal-web/js/renderer.js', import.meta.url), 'utf8');
-  assert.match(renderer, /R15 silhouette: head, neck, two torso sections/);
-  assert.ok(renderer.includes('headPart([0,.785,.005],[.50,.50,.50],skin'));
-  assert.match(renderer, /part\(\[0,\.305,0\],\[\.57,\.39,\.335\],shirt/);
+  assert.match(renderer, /const HUMAN_HEAD_PROFILE =/);
+  assert.match(renderer, /const HUMAN_TORSO_PROFILE =/);
+  assert.match(renderer, /const HUMAN_PELVIS_PROFILE =/);
+  assert.match(renderer, /const HUMAN_CAPSULE_PROFILE =/);
+  assert.match(renderer, /function profileMeshData\(profile, segments = 36\)/);
+  assert.match(renderer, /this\.avatarHead=createMesh\(gl,profileMeshData\(HUMAN_HEAD_PROFILE,40\)\)/);
+  assert.match(renderer, /this\.avatarTorso=createMesh\(gl,profileMeshData\(HUMAN_TORSO_PROFILE,40\)\)/);
+  assert.match(renderer, /drawPart\(this\.avatarTorso \|\| this\.avatarBeveledPart/);
+  assert.match(renderer, /drawPart\(this\.avatarCapsule \|\| this\.avatarBeveledPart/);
   assert.match(renderer, /const shoulder = \[side\*\.31,\.315,0\]/);
   assert.match(renderer, /const hip = \[side\*\.135,-\.145,0\]/);
   assert.match(renderer, /const segment = \(anchor,length,angle,width,depth,paint\)/);
-  assert.doesNotMatch(renderer, /function capsuleData\(\)/);
-  assert.doesNotMatch(renderer, /this\.capsule/);
+  assert.doesNotMatch(renderer, /part\(\[0,\.305,0\],\[\.57,\.39,\.335\],shirt/);
 });
 
 test('Portal mobile install is configured as a home-screen app on iOS and Android', async () => {
@@ -560,22 +565,27 @@ test('Portal admin controls work on touchscreens and the mobile navigation fits 
 });
 
 
-test('Portal renderer builds a detailed R15 avatar with distinct face, hair, outfit and accessory styles', async () => {
+test('Portal renderer builds an articulated avatar with sculpted body, face, hair, outfit and accessories', async () => {
   const renderer = await readFile(new URL('../portal-web/js/renderer.js', import.meta.url), 'utf8');
   const hub = await readFile(new URL('../server/room-hub.js', import.meta.url), 'utf8');
-  for (const piece of ['Neck','Head','Upper torso','Lower torso','Block palm','R15 legs']) {
-    assert.ok(renderer.includes(piece), 'missing R15 model component: ' + piece);
+  for (const component of [
+    'HUMAN_HEAD_PROFILE','HUMAN_TORSO_PROFILE','HUMAN_PELVIS_PROFILE',
+    'avatarHead','avatarTorso','avatarCapsule','avatarSmileCurve'
+  ]) {
+    assert.ok(renderer.includes(component), 'missing sculpted avatar component: ' + component);
   }
   for (const style of ['hair-spiky','hair-curly','face-cool','face-sleepy','torso-hoodie','torso-bomber','pants-cargo','pants-track','accessory-headphones','accessory-halo']) {
     assert.ok(renderer.includes(style), 'missing avatar style: ' + style);
   }
+  assert.match(renderer, /spherePart\(\[0,\.535,0\],\[\.145,\.17,\.135\],skin/);
+  assert.match(renderer, /drawCustomGeometry\('face'/);
+  assert.match(renderer, /drawCustomGeometry\('accessory'/);
   assert.match(hub, /'face-cool'.*'face-sleepy'/);
   assert.match(hub, /'hair-spiky'.*'hair-curly'/);
   assert.match(hub, /'torso-hoodie'.*'torso-bomber'/);
   assert.match(hub, /'pants-cargo'.*'pants-track'/);
   assert.match(hub, /'accessory-cap'.*'accessory-headphones'.*'accessory-halo'/);
 });
-
 
 test('Portal avatars smoothly transition between idle, walking, jumping, flying and landing poses', async () => {
   const renderer = await readFile(new URL('../portal-web/js/renderer.js', import.meta.url), 'utf8');
@@ -597,32 +607,32 @@ test('Portal avatars smoothly transition between idle, walking, jumping, flying 
 });
 
 
-test('Portal avatar uses a smooth spherical R15-style head and curved face details', async () => {
+test('Portal avatar uses a sculpted head profile and curved, surface-aware facial details', async () => {
   const renderer = await readFile(new URL('../portal-web/js/renderer.js', import.meta.url), 'utf8');
   const css = await readFile(new URL('../portal-web/css/portal.css', import.meta.url), 'utf8');
   const sw = await readFile(new URL('../portal-web/service-worker.js', import.meta.url), 'utf8');
 
-  assert.ok(renderer.includes('function roundedCubeData(radius = 0.075, subdivisions = 5)'));
+  assert.ok(renderer.includes('function profileMeshData(profile, segments = 36)'));
   assert.ok(renderer.includes('function sphereData('));
   assert.ok(renderer.includes('function hairCapData('));
   assert.ok(renderer.includes('function hairSpikeData('));
   assert.ok(renderer.includes('avatarPart=createMesh(gl,roundedCubeData(.075,9))'));
-  assert.ok(renderer.includes('drawPart(this.avatarSphere,offset,size,paint,rotationX,rotationZ)'));
+  assert.ok(renderer.includes('drawPart(this.avatarHead || this.avatarSphere,offset,size,paint,rotationX,rotationZ)'));
   assert.ok(renderer.includes('avatarHairCap=createMesh(gl,hairCapData())'));
   assert.ok(renderer.includes('avatarHairSpike=createMesh(gl,hairSpikeData())'));
   assert.ok(renderer.includes('avatarHairLock=createMesh(gl,hairLockData())'));
-  assert.ok(renderer.includes('headPart([0,.785,.005],[.50,.50,.50],skin'));
-  assert.ok(renderer.includes('Face details follow the spherical surface'));
+  assert.ok(renderer.includes('headPart([0,.785,.005],[.50,.50,.45],skin'));
+  assert.ok(renderer.includes('HUMAN_HEAD_PROFILE'));
+  assert.ok(renderer.includes('Facial details follow the sculpted jaw and cheek profile'));
   assert.ok(renderer.includes('Hairline follows the forehead and temples; broad swept locks create a proper fringe'));
   assert.ok(css.includes('The avatar editor uses the real in-game renderer'));
   assert.match(sw,/const CACHE_NAME = 'portal-online-play-1.2.2'/);
 });
 
-
-test('avatar head is spherical while hair styles use fitted strands around a shared scalp', async () => {
+test('avatar head uses a shaped profile while hair styles remain fitted around a shared scalp', async () => {
   const renderer = await readFile(new URL('../portal-web/js/renderer.js', import.meta.url), 'utf8');
-  assert.ok(renderer.includes('drawPart(this.avatarSphere,offset,size,paint,rotationX,rotationZ)'));
-  assert.ok(renderer.includes('headPart([0,.785,.005],[.50,.50,.50],skin'));
+  assert.ok(renderer.includes('drawPart(this.avatarHead || this.avatarSphere,offset,size,paint,rotationX,rotationZ)'));
+  assert.ok(renderer.includes('headPart([0,.785,.005],[.50,.50,.45],skin'));
   assert.ok(renderer.includes('hairCap([0,1.015,-.012],[.515,.30,.49],hair)'));
   assert.ok(renderer.includes('const hairSphere = (offset,size,rotationZ=0)'));
   assert.ok(renderer.includes('spherePart(offset,size,hair,headTilt,rotationZ)'));
@@ -632,7 +642,6 @@ test('avatar head is spherical while hair styles use fitted strands around a sha
   assert.ok(renderer.includes('hairSphere([0,1.095,.285],[.245,.12,.14])'));
   assert.match(renderer, /Short textured bangs: wide overlapping locks, not bead-like side pieces/);
   assert.match(renderer, /Hairline follows the forehead and temples; broad swept locks create a proper fringe/);
-  assert.match(renderer, /Five tiny rounded marks form a restrained U-shaped smile/);
   assert.ok(renderer.includes('renderAvatarPreview(avatar, yaw = 0, dt = 1 / 60)'));
 });
 
@@ -646,19 +655,20 @@ test('Portal halo accessory is a single circular 3D ring with no crossbars', asy
   assert.doesNotMatch(renderer, /part\(\[0,1\.11,0\],\[\.45,\.022,\.04\]/);
 });
 
-test('Portal head is a true round sphere and facial details follow its curved surface', async () => {
+test('Portal head contour guides face placement and the mouth is one continuous curve', async () => {
   const renderer = await readFile(new URL('../portal-web/js/renderer.js', import.meta.url), 'utf8');
-  assert.ok(renderer.includes('drawPart(this.avatarSphere,offset,size,paint,rotationX,rotationZ)'));
-  assert.ok(renderer.includes('headPart([0,.785,.005],[.50,.50,.50],skin,headTilt)'));
-  assert.ok(renderer.includes('const faceZ = (x, y, lift = .004) => {'));
-  assert.ok(renderer.includes('const headRadius = .25;'));
-  assert.ok(renderer.includes('spherePart([point[0],point[1],faceZ(point[0],point[1],.004)]'));
-
-  assert.doesNotMatch(renderer, /this\.avatarHead/);
+  assert.ok(renderer.includes('const faceZ = (x,y,lift=.004) => {'));
+  assert.ok(renderer.includes('let lower = HUMAN_HEAD_PROFILE[0], upper = HUMAN_HEAD_PROFILE'));
+  assert.ok(renderer.includes('const rx = lower[1] + (upper[1]-lower[1]) * amount'));
+  assert.ok(renderer.includes('const SMILE_CURVE_POINTS'));
+  assert.ok(renderer.includes('function facialCurveData(points, radius = .055, sides = 8)'));
+  assert.ok(renderer.includes('this.avatarSmileCurve=createMesh(gl,facialCurveData(SMILE_CURVE_POINTS,.055,10))'));
+  assert.ok(renderer.includes('drawPart(this.avatarSmileCurve || this.avatarBrowCurve || this.avatarSphere'));
+  assert.doesNotMatch(renderer, /Five tiny rounded marks form a restrained U-shaped smile/);
+  assert.doesNotMatch(renderer, /const headRadius = \.25/);
 });
 
-
-test('Portal avatars use smoother anatomy, layered facial features and realistic surface lighting', async () => {
+test('Portal avatars use softer anatomy, layered facial features and realistic surface lighting', async () => {
   const renderer = await readFile(new URL('../portal-web/js/renderer.js', import.meta.url), 'utf8');
   const sw = await readFile(new URL('../portal-web/service-worker.js', import.meta.url), 'utf8');
 
@@ -673,12 +683,12 @@ test('Portal avatars use smoother anatomy, layered facial features and realistic
   assert.match(renderer, /const irisColor =/);
   assert.match(renderer, /A soft nose bridge and tip/);
   assert.match(renderer, /Ears are part of the head silhouette/);
-  assert.match(renderer, /Raised toe panel, tongue and a small lace bar/);
-  assert.match(sw, /const CACHE_NAME = 'portal-online-play-1.2.2'/);
+  assert.match(renderer, /A rounded toe cap, tongue and restrained lace details/);
+  assert.match(sw, /const CACHE_NAME = 'portal-online-play-1\.2\.2'/);
   assert.match(sw, /portal-online-play-1\.1\.5/);
   assert.match(sw, /portal-online-play-1\.1\.4/);
-  assert.match(renderer, /const eyeOpen = Math.max\(\.12,1 - blinkAmount \* \.94\)/);
-  assert.match(renderer, /const breathing = Math.sin\(motion.time \* 2\.15\)/);
+  assert.match(renderer, /const eyeOpen = Math\.max\(\.12,1-blinkAmount\*\.94\)/);
+  assert.match(renderer, /const breathing = Math\.sin\(motion\.time \* 2\.15\)/);
 });
 
 test('Portal short fringe strands overlap the scalp instead of floating in front of the face', async () => {
