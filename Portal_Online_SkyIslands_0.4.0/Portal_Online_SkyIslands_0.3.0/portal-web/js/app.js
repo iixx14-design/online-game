@@ -1755,7 +1755,9 @@ function renderMyExperienceProducts(products = []) {
     const meta = document.createElement('small');
     const world = catalog.find((game) => game.id === product.gameId)?.title || 'Approved experience';
     meta.textContent = world + ' · ' + (product.productType === 'pass' ? 'PASS' : 'ITEM')
-      + ' · ' + formatByteBalance(product.priceBytes) + ' · ' + Number(product.owners || 0) + ' owners';
+      + ' · ' + formatByteBalance(product.priceBytes) + ' · ' + Number(product.owners || 0) + ' owners'
+      + ' · ' + Number(product.salesCount || 0) + ' sales'
+      + ' · ' + formatByteBalance(product.totalEarned || 0) + ' earned';
     details.append(title, meta);
     if (product.moderatorNote) {
       const note = document.createElement('small');
@@ -1767,6 +1769,24 @@ function renderMyExperienceProducts(products = []) {
     status.className = 'publish-status ' + product.status;
     status.textContent = product.status;
     row.append(details, status);
+    if (product.status === 'draft' || product.status === 'rejected') {
+      const edit = document.createElement('button');
+      edit.type = 'button';
+      edit.className = 'button button-secondary';
+      edit.textContent = 'Edit draft';
+      edit.addEventListener('click', () => {
+        $('#experienceProductId').value = product.id;
+        $('#experienceProductGame').value = product.gameId;
+        $('#experienceProductTitle').value = product.title;
+        $('#experienceProductDescription').value = product.description || '';
+        $('#experienceProductType').value = product.productType;
+        $('#experienceProductPrice').value = String(product.priceBytes);
+        $('#experienceProductSubmit').textContent = 'Save and resubmit for review';
+        $('#experienceProductStatus').textContent = 'Editing a private ' + product.status + ' product.';
+        $('#experienceProductForm').scrollIntoView({ behavior: 'smooth', block: 'center' });
+      });
+      row.append(edit);
+    }
     host.append(row);
   }
 }
@@ -1797,15 +1817,21 @@ async function submitExperienceProduct(event) {
   try {
     const draft = await creatorApi('/api/creator/experience-products', {
       method: 'POST',
-      body: JSON.stringify({ gameId, title, description, productType, priceBytes })
+      body: JSON.stringify({
+        id: $('#experienceProductId').value || undefined,
+        gameId, title, description, productType, priceBytes
+      })
     });
     const submitted = await creatorApi('/api/creator/experience-products/' + encodeURIComponent(draft.product.id) + '/submit', {
       method: 'POST',
       body: JSON.stringify({})
     });
     status.textContent = submitted.message || 'Product sent for moderation.';
+    $('#experienceProductId').value = '';
     $('#experienceProductTitle').value = '';
     $('#experienceProductDescription').value = '';
+    $('#experienceProductPrice').value = '100';
+    $('#experienceProductSubmit').textContent = 'Submit product for review';
     await loadCreatorExperienceData();
   } catch (error) {
     status.textContent = error.message || 'Could not submit that experience product.';
@@ -3953,6 +3979,18 @@ window.PortalExperienceBridge = Object.freeze({
     await accountRestorePromise;
     if (!portalAccountToken) throw new Error('Sign in to update your Portal event RSVP.');
     return creatorApi('/api/events/' + encodeURIComponent(eventId) + '/rsvp', { method: 'DELETE' });
+  },
+  loadExperienceInventory: async (gameId = '') => {
+    await accountRestorePromise;
+    if (!portalAccountToken) return [];
+    const query = gameId ? '?gameId=' + encodeURIComponent(gameId) : '';
+    const response = await fetch('/api/marketplace/inventory' + query, {
+      headers: { Authorization: 'Bearer ' + portalAccountToken },
+      cache: 'no-store'
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || 'Could not load your experience inventory.');
+    return Array.isArray(data.inventory) ? data.inventory : [];
   },
   loadPassport: async () => {
     await accountRestorePromise;
