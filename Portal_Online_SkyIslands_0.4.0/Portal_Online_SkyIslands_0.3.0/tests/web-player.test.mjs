@@ -979,3 +979,23 @@ test('Portal private messages are friend-only, stored server-side and responsive
   assert.match(accounts, /email addresses or phone numbers/);
   assert.match(accounts, /LIMIT 100/);
 });
+
+
+test('Portal Friends shows live friend worlds and only offers joins for public servers', async () => {
+  const app = await readFile(new URL('../portal-web/js/app.js', import.meta.url), 'utf8');
+  const accounts = await readFile(new URL('../server/accounts.js', import.meta.url), 'utf8');
+  const server = await readFile(new URL('../server/server.js', import.meta.url), 'utf8');
+  const roomHub = await readFile(new URL('../server/room-hub.js', import.meta.url), 'utf8');
+
+  assert.match(app, /function loadSocialPresence\(\)/);
+  assert.match(app, /function joinFriendPublicServer\(presence\)/);
+  assert.match(app, /presence\.isPublic && presence\.isJoinable && presence\.roomCode/);
+  assert.match(app, /\/api\/social\/presence/);
+  assert.match(accounts, /if \(pathname === '\/api\/social\/presence' && req\.method === 'GET'\)/);
+  assert.match(accounts, /roomHub\?\.listAccountPresence\?\.\(friendIds\)/);
+  assert.match(server, /handleAccountRequest\(req, res, pathname, hub\)/);
+  assert.match(roomHub, /listAccountPresence\(accountIds = \[\]\)/);
+  assert.match(roomHub, /roomCode: room\.isPublic \? room\.roomCode : null/);
+  assert.match(roomHub, /isJoinable: Boolean\(room\.isPublic/);
+  assert.match(roomHub, /if \(room\.adminOnly\) continue/);
+});
