@@ -2079,7 +2079,7 @@ export async function handleAccountRequest(req, res, pathname, roomHub = null) {
         profile: {
           username: profile.rows[0].username,
           memberSince: profile.rows[0].memberSince,
-          avatar: profile.rows[0].avatar || {},
+          avatar: profile.rows[0].avatar && Object.keys(profile.rows[0].avatar).length ? profile.rows[0].avatar : { face: 'face-classic', hair: 'hair-short', torso: 'torso-portal-tee', pants: 'pants-classic', accessory: 'accessory-none' },
           xp, level, title, totalVisits, uniqueWorlds,
           badges, worlds: worlds.rows
         }
