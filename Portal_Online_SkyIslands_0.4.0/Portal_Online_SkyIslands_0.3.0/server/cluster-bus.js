@@ -21,6 +21,7 @@ export class PortalClusterBus {
     this.stopping = false;
     this.heartbeatTimer = null;
     this.roomSyncTimer = null;
+    this.roomClaimTimer = null;
     this.reconnectTimer = null;
     this.reconnectPromise = null;
   }
@@ -39,8 +40,10 @@ export class PortalClusterBus {
     await this.heartbeat();
     this.heartbeatTimer = setInterval(() => { void this.heartbeat(); }, HEARTBEAT_MS);
     this.roomSyncTimer = setInterval(() => { void this.syncRooms(); }, ROOM_SYNC_MS);
+    this.roomClaimTimer = setInterval(() => { void this.#claimOrphanedRooms().catch((error) => console.error('Portal persistent world recovery failed:', error?.message || error)); }, 6000);
     this.heartbeatTimer.unref?.();
     this.roomSyncTimer.unref?.();
+    this.roomClaimTimer.unref?.();
   }
 
   setMessageHandler(handler) {
@@ -210,7 +213,7 @@ export class PortalClusterBus {
        FROM portal_cluster_rooms r
        LEFT JOIN portal_server_instances i ON i.instance_id=r.owner_instance_id
        WHERE r.room_code=$1
-         AND (r.persistent=TRUE OR i.last_seen_at > NOW() - ($2::int * INTERVAL '1 millisecond'))
+         AND i.last_seen_at > NOW() - ($2::int * INTERVAL '1 millisecond')
        LIMIT 1`,
       [roomCode, STALE_INSTANCE_MS]
     );
@@ -233,6 +236,16 @@ export class PortalClusterBus {
       [gameId, STALE_INSTANCE_MS]
     );
     return result.rows[0] || null;
+  }
+
+
+  async isInstanceAlive(instanceId) {
+    if (!instanceId) return false;
+    const result = await this.pool.query(
+      'SELECT 1 FROM portal_server_instances WHERE instance_id=$1 AND last_seen_at > NOW() - ($2::int * INTERVAL \'1 millisecond\') LIMIT 1',
+      [instanceId, STALE_INSTANCE_MS]
+    );
+    return result.rowCount > 0;
   }
 
   async listPublicRooms(gameId = '') {
@@ -302,6 +315,7 @@ export class PortalClusterBus {
     this.stopping = true;
     clearInterval(this.heartbeatTimer);
     clearInterval(this.roomSyncTimer);
+    clearInterval(this.roomClaimTimer);
     clearTimeout(this.reconnectTimer);
     try {
       await this.pool.query(
