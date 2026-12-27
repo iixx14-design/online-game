@@ -9,6 +9,11 @@ let gate;
 let transition;
 let refreshTimer;
 let started = false;
+let passport = null;
+let passportLoading = false;
+let passportLoaded = false;
+let passportError = "";
+let passportAccount = "";
 
 function api() { return window.PortalExperienceBridge || null; }
 function clean(value, fallback) { return typeof value === "string" && value.trim() ? value.trim() : fallback; }
@@ -82,6 +87,119 @@ function renderFeatured(world) {
   button.type = "button"; button.disabled = world.id === state.currentGameId; button.addEventListener("click", () => enter(world.id));
   body.append(button); feature.append(art, body); slot.append(feature);
 }
+
+function renderPassport() {
+  const slot = $("#universePassportSlot");
+  if (!slot) return;
+  slot.replaceChildren();
+  const header = make("div", "universe-passport-heading");
+  header.append(make("span", "universe-section-kicker", "PORTAL PASSPORT"));
+  const refresh = make("button", "universe-passport-refresh", "↻");
+  refresh.type = "button";
+  refresh.title = "Refresh your Portal Passport";
+  refresh.setAttribute("aria-label", "Refresh your Portal Passport");
+  refresh.addEventListener("click", () => void refreshPassport(true));
+  header.append(refresh);
+  slot.append(header);
+
+  if (!state.username) {
+    const empty = make("div", "universe-passport-empty");
+    empty.append(make("strong", "", "Your journey starts here"), make("p", "", "Sign in to save your level, world visits and achievements across devices."));
+    slot.append(empty);
+    return;
+  }
+  if (passportLoading) {
+    slot.append(make("p", "universe-passport-status", "Syncing your universe identity…"));
+    return;
+  }
+  if (passportError) {
+    const error = make("div", "universe-passport-empty");
+    error.append(make("strong", "", "Passport unavailable"), make("p", "", passportError));
+    slot.append(error);
+    return;
+  }
+  if (!passport) {
+    slot.append(make("p", "universe-passport-status", passportLoaded ? "Your Passport is ready for its first journey." : "Loading your universe identity…"));
+    return;
+  }
+
+  const levelRow = make("div", "universe-passport-level-row");
+  const levelOrb = make("div", "universe-passport-level-orb", String(passport.level || 1));
+  const levelCopy = make("div", "universe-passport-level-copy");
+  levelCopy.append(make("strong", "", clean(passport.title, "New Arrival")), make("span", "", "LEVEL " + String(passport.level || 1)));
+  levelRow.append(levelOrb, levelCopy);
+  const xpLine = make("div", "universe-passport-xp-line");
+  xpLine.append(make("span", "", (Number(passport.xp) || 0).toLocaleString() + " XP"), make("span", "", (Number(passport.xpToNextLevel) || 250) + " XP TO NEXT LEVEL"));
+  const track = make("div", "universe-passport-progress");
+  const fill = make("span", "");
+  fill.style.width = Math.max(0, Math.min(100, (Number(passport.xpIntoLevel) || 0) / 250 * 100)) + "%";
+  track.append(fill);
+  const metrics = make("div", "universe-passport-metrics");
+  metrics.append(
+    make("div", "", ""),
+    make("div", "", "")
+  );
+  metrics.children[0].append(make("strong", "", String(passport.uniqueWorlds || 0)), make("span", "", "WORLDS"));
+  metrics.children[1].append(make("strong", "", String(passport.totalVisits || 0)), make("span", "", "VISITS"));
+  const badges = make("div", "universe-passport-badges");
+  (passport.badges || []).forEach((badge) => {
+    const item = make("div", "universe-passport-badge" + (badge.unlocked ? " unlocked" : ""));
+    const icon = make("span", "universe-passport-badge-icon",
+      ({ "first-gate": "◈", "atlas-explorer": "✧", "nexus-regular": "◎", "world-hopper": "↗" })[badge.id] || "◇");
+    const copy = make("span", "universe-passport-badge-copy");
+    copy.append(make("strong", "", badge.name), make("small", "", badge.unlocked ? "UNLOCKED" : String(badge.progress || 0) + " / " + String(badge.goal || 1)));
+    item.append(icon, copy);
+    item.title = badge.description || badge.name;
+    badges.append(item);
+  });
+  const visited = make("div", "universe-passport-worlds");
+  visited.append(make("span", "universe-passport-subhead", "RECENTLY EXPLORED"));
+  const recentWorlds = (passport.worlds || []).slice(0, 3);
+  if (!recentWorlds.length) visited.append(make("p", "universe-passport-status", "Enter a public Portal world to add it to your Passport."));
+  recentWorlds.forEach((entry) => {
+    const world = games().find((game) => game.id === entry.gameId);
+    const line = make("div", "universe-passport-world");
+    line.append(make("span", "", clean(world?.title, entry.gameId)), make("small", "", String(entry.visitCount || 1) + " VISIT" + (Number(entry.visitCount) === 1 ? "" : "S")));
+    visited.append(line);
+  });
+  slot.append(levelRow, xpLine, track, metrics, badges, visited);
+}
+async function refreshPassport(force = false) {
+  if (passportLoading || (!force && passportLoaded)) return;
+  if (!state.username) {
+    passport = null; passportLoaded = true; passportError = "";
+    renderPassport();
+    return;
+  }
+  const bridge = api();
+  if (typeof bridge?.loadPassport !== "function") return;
+  passportLoading = true; passportError = "";
+  renderPassport();
+  try {
+    passport = await bridge.loadPassport();
+    passportLoaded = true;
+  } catch (error) {
+    passportError = error?.message || "Could not sync your Portal Passport.";
+    passportLoaded = true;
+  } finally {
+    passportLoading = false;
+    renderPassport();
+  }
+}
+async function recordPassportVisit(gameId) {
+  if (!state.username || !gameId || !games().some((world) => world.id === gameId)) return;
+  const bridge = api();
+  if (typeof bridge?.recordWorldVisit !== "function") return;
+  try {
+    const result = await bridge.recordWorldVisit(gameId);
+    if (!result?.recorded) return;
+    await refreshPassport(true);
+    if (Number(result.xpAwarded) > 0) notice("Portal Passport updated · +" + result.xpAwarded + " XP");
+  } catch (error) {
+    console.warn("Portal Passport visit could not be saved:", error);
+  }
+}
+
 function render() {
   const available = games();
   const greeting = $("#universeGreeting");
@@ -93,6 +211,7 @@ function render() {
   const preferred = ["portal-plaza", "portal-first-world", "portal-tag", "sky-islands-survival"];
   const featured = preferred.map((id) => available.find((g) => g.id === id)).find(Boolean) || available[0];
   renderFeatured(featured);
+  renderPassport();
   const recent = $("#universeRecentList");
   if (recent) {
     recent.replaceChildren();
@@ -132,6 +251,7 @@ function sync() {
   if (!bridge?.getSnapshot) return;
   try {
     const next = bridge.getSnapshot();
+    const previousUsername = state.username;
     state = {
       games: Array.isArray(next.games) ? next.games : [],
       recentIds: Array.isArray(next.recentIds) ? next.recentIds : [],
@@ -141,6 +261,13 @@ function sync() {
       currentGameId: clean(next.currentGameId, ""),
       currentGameTitle: clean(next.currentGameTitle, "")
     };
+    if (state.username !== previousUsername || state.username !== passportAccount) {
+      passportAccount = state.username;
+      passport = null;
+      passportLoaded = false;
+      passportError = "";
+      if (state.username) void refreshPassport(true);
+    }
     render();
   } catch (error) { console.warn("Portal Universe sync failed:", error); }
 }
@@ -176,7 +303,7 @@ function buildHub() {
   const hub = document.createElement("section");
   hub.id = "portalUniverseHub";
   hub.className = "universe-hub";
-  hub.innerHTML = '<div class="universe-arrival"><div class="universe-arrival-copy"><p class="universe-kicker"><span class="universe-kicker-dot"></span> PORTAL WORLD NETWORK</p><p class="universe-greeting" id="universeGreeting">WELCOME TO PORTAL</p><h1>Your world.<br><span>Beyond worlds.</span></h1><p class="universe-intro">One identity, many destinations. Explore player-made worlds, meet people along the way and build somewhere of your own.</p><div class="universe-arrival-actions"><button type="button" class="universe-primary-action" id="universeEnterPlazaButton">ENTER PORTAL PLAZA ↗</button><button type="button" class="universe-secondary-action" id="universeExploreButton">EXPLORE THE ATLAS</button><label class="universe-secondary-action universe-upload-action" for="sceneUploadBottom">OPEN WORLD FILE</label></div><div class="universe-network-line"><span class="universe-live-pulse"></span><span id="universeNetworkStatus">CONNECTING TO NETWORK</span><span class="universe-network-divider"></span><span>YOUR UNIVERSE STARTS HERE</span></div></div><div class="universe-arrival-art" aria-hidden="true"><div class="universe-starfield"></div><div class="universe-orbit universe-orbit-one"></div><div class="universe-orbit universe-orbit-two"></div><div class="universe-orbit universe-orbit-three"></div><div class="universe-gate-visual"><span class="universe-gate-halo"></span><span class="universe-gate-ring"></span><span class="universe-gate-inner"><img src="./icons/portal.svg" alt=""></span></div><span class="universe-star star-one"></span><span class="universe-star star-two"></span><span class="universe-star star-three"></span><span class="universe-coordinate coordinate-one">N 04.27 / WORLD 01</span><span class="universe-coordinate coordinate-two">GATE LINK / STABLE</span><span class="universe-orbit-label orbit-label-one">EXPLORE</span><span class="universe-orbit-label orbit-label-two">CREATE</span></div></div><div class="universe-stat-strip"><div><span>AVAILABLE WORLDS</span><strong id="universeWorldCount">—</strong></div><div><span>AVAILABLE PUBLIC SERVERS</span><strong id="universeServerCount">—</strong></div><div><span>PLAYERS IN AVAILABLE SERVERS</span><strong id="universePlayerCount">—</strong></div><div><span>SAVED DESTINATIONS</span><strong id="universeSavedCount">—</strong></div></div><div class="universe-personal-grid"><section class="universe-feature-panel"><div class="universe-section-topline"><div><p class="universe-section-kicker">A GOOD PLACE TO START</p><h2>Featured destination</h2></div><span class="universe-section-mark">01 / GATE</span></div><div id="universeFeatureSlot"></div></section><aside class="universe-companion-panel"><div class="universe-section-topline"><div><p class="universe-section-kicker">YOUR PORTAL ID</p><h2>Your identity</h2></div><span class="universe-identity-mark">◉</span></div><div class="universe-identity-orb">P</div><strong class="universe-identity-name" id="universeIdentity">Sign in to save your identity across devices</strong><p>Keep your avatar and experiences connected as Portal grows.</p><button type="button" class="universe-outline-action" id="universeIdentityButton">SIGN IN</button><div class="universe-shortcut-row"><button type="button" data-universe-view="avatar"><span>◉</span> Avatar</button><button type="button" data-universe-view="friends"><span>♧</span> Friends</button><button type="button" data-universe-view="creator"><span>✦</span> Create</button></div></aside></div><section class="universe-recent-panel"><div class="universe-section-topline"><div><p class="universe-section-kicker">PICK UP WHERE YOU LEFT OFF</p><h2>Continue your journey</h2></div><button type="button" class="universe-text-action" id="universeLibraryButton">OPEN LIBRARY ↗</button></div><div id="universeRecentList" class="universe-recent-list"></div></section><section class="universe-atlas-panel" id="universeAtlas"><div class="universe-section-topline"><div><p class="universe-section-kicker">FIND SOMEWHERE NEW</p><h2>World atlas</h2><p class="universe-section-description">Every destination has its own style, rules and community. Choose a gate and step inside.</p></div><span class="universe-section-mark" id="universeAtlasCount">WORLD INDEX</span></div><div class="universe-world-grid" id="universeWorldGrid"></div></section><div class="universe-notice" id="universeNotice" role="status" aria-live="polite"></div>';
+  hub.innerHTML = '<div class="universe-arrival"><div class="universe-arrival-copy"><p class="universe-kicker"><span class="universe-kicker-dot"></span> PORTAL WORLD NETWORK</p><p class="universe-greeting" id="universeGreeting">WELCOME TO PORTAL</p><h1>Your world.<br><span>Beyond worlds.</span></h1><p class="universe-intro">One identity, many destinations. Explore player-made worlds, meet people along the way and build somewhere of your own.</p><div class="universe-arrival-actions"><button type="button" class="universe-primary-action" id="universeEnterPlazaButton">ENTER PORTAL NEXUS ↗</button><button type="button" class="universe-secondary-action" id="universeExploreButton">EXPLORE THE ATLAS</button><label class="universe-secondary-action universe-upload-action" for="sceneUploadBottom">OPEN WORLD FILE</label></div><div class="universe-network-line"><span class="universe-live-pulse"></span><span id="universeNetworkStatus">CONNECTING TO NETWORK</span><span class="universe-network-divider"></span><span>YOUR UNIVERSE STARTS HERE</span></div></div><div class="universe-arrival-art" aria-hidden="true"><div class="universe-starfield"></div><div class="universe-orbit universe-orbit-one"></div><div class="universe-orbit universe-orbit-two"></div><div class="universe-orbit universe-orbit-three"></div><div class="universe-gate-visual"><span class="universe-gate-halo"></span><span class="universe-gate-ring"></span><span class="universe-gate-inner"><img src="./icons/portal.svg" alt=""></span></div><span class="universe-star star-one"></span><span class="universe-star star-two"></span><span class="universe-star star-three"></span><span class="universe-coordinate coordinate-one">N 04.27 / WORLD 01</span><span class="universe-coordinate coordinate-two">GATE LINK / STABLE</span><span class="universe-orbit-label orbit-label-one">EXPLORE</span><span class="universe-orbit-label orbit-label-two">CREATE</span></div></div><div class="universe-stat-strip"><div><span>AVAILABLE WORLDS</span><strong id="universeWorldCount">—</strong></div><div><span>AVAILABLE PUBLIC SERVERS</span><strong id="universeServerCount">—</strong></div><div><span>PLAYERS IN AVAILABLE SERVERS</span><strong id="universePlayerCount">—</strong></div><div><span>SAVED DESTINATIONS</span><strong id="universeSavedCount">—</strong></div></div><div class="universe-personal-grid"><section class="universe-feature-panel"><div class="universe-section-topline"><div><p class="universe-section-kicker">A GOOD PLACE TO START</p><h2>Featured destination</h2></div><span class="universe-section-mark">01 / GATE</span></div><div id="universeFeatureSlot"></div></section><aside class="universe-companion-panel"><div class="universe-section-topline"><div><p class="universe-section-kicker">YOUR PORTAL ID</p><h2>Your identity</h2></div><span class="universe-identity-mark">◉</span></div><div class="universe-identity-orb">P</div><strong class="universe-identity-name" id="universeIdentity">Sign in to save your identity across devices</strong><p>Keep your avatar and experiences connected as Portal grows.</p><button type="button" class="universe-outline-action" id="universeIdentityButton">SIGN IN</button><div class="universe-shortcut-row"><button type="button" data-universe-view="avatar"><span>◉</span> Avatar</button><button type="button" data-universe-view="friends"><span>♧</span> Friends</button><button type="button" data-universe-view="creator"><span>✦</span> Create</button></div><div class="universe-passport-slot" id="universePassportSlot"></div></aside></div><section class="universe-recent-panel"><div class="universe-section-topline"><div><p class="universe-section-kicker">PICK UP WHERE YOU LEFT OFF</p><h2>Continue your journey</h2></div><button type="button" class="universe-text-action" id="universeLibraryButton">OPEN LIBRARY ↗</button></div><div id="universeRecentList" class="universe-recent-list"></div></section><section class="universe-atlas-panel" id="universeAtlas"><div class="universe-section-topline"><div><p class="universe-section-kicker">FIND SOMEWHERE NEW</p><h2>World atlas</h2><p class="universe-section-description">Every destination has its own style, rules and community. Choose a gate and step inside.</p></div><span class="universe-section-mark" id="universeAtlasCount">WORLD INDEX</span></div><div class="universe-world-grid" id="universeWorldGrid"></div></section><div class="universe-notice" id="universeNotice" role="status" aria-live="polite"></div>';
   browse.insertBefore(hub, browse.querySelector(".hero") || browse.firstChild);
   document.body.classList.add("portal-universe-ready");
   $("#universeExploreButton", hub).addEventListener("click", () => $("#universeAtlas")?.scrollIntoView({ behavior: "smooth", block: "start" }));
@@ -230,7 +357,7 @@ function start() {
   });
   window.addEventListener("portal:catalog-updated", () => { sync(); void refreshLive(); });
   window.addEventListener("portal:library-updated", sync);
-  window.addEventListener("portal:game-entered", sync);
+  window.addEventListener("portal:game-entered", () => { sync(); if (state.currentGameId) void recordPassportVisit(state.currentGameId); });
   window.addEventListener("portal:game-left", sync);
   window.addEventListener("portal:bridge-ready", sync);
   const title = $("#sectionTitle");
