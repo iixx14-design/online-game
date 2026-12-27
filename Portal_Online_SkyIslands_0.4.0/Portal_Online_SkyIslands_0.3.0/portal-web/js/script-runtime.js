@@ -12,6 +12,9 @@ const SAFE_GLOBALS_BOOTSTRAP = [
   '}',
   'local bridgePrint = __portal_print',
   'local bridgeWarn = __portal_warn',
+  'local bridgeHasProduct = __portal_has_product',
+  'local bridgeHasPass = __portal_has_pass',
+  'local bridgeHasItem = __portal_has_item',
   'local bridgeSetColor = __portal_set_color',
   'local bridgeMoveTo = __portal_move_to',
   'local bridgeMoveBy = __portal_move_by',
@@ -30,10 +33,14 @@ const SAFE_GLOBALS_BOOTSTRAP = [
   'function part:Rotate(x, y, z) return bridgeRotate(x, y, z) end',
   'function part:SetSize(x, y, z) return bridgeSetSize(x, y, z) end',
   'function part:SetVisible(visible) return bridgeSetVisible(visible) end',
+  'local experience = {}',
+  'function experience:HasProduct(productId) return bridgeHasProduct(productId) end',
+  'function experience:HasPass(productId) return bridgeHasPass(productId) end',
+  'function experience:HasItem(productId) return bridgeHasItem(productId) end',
   'local environment = {',
   '  print = function(...) return bridgePrint(stringify(...)) end,',
   '  warn = function(...) return bridgeWarn(stringify(...)) end,',
-  '  part = part, script = { Parent = part }',
+  '  part = part, experience = experience, script = { Parent = part }',
   '}',
   'setmetatable(environment, { __index = safe })',
   'local chunk, compileError = load(__portal_source, "@PortalLua", "t", environment)',
@@ -119,9 +126,10 @@ export async function validatePortalLua(source) {
 }
 
 export class PortalScriptRuntime {
-  constructor(scene, { onLog = () => {} } = {}) {
+  constructor(scene, { onLog = () => {}, getPlayerInventory = () => [] } = {}) {
     this.scene = scene;
     this.onLog = onLog;
+    this.getPlayerInventory = typeof getPlayerInventory === 'function' ? getPlayerInventory : () => [];
     this.engine = null;
     this.instances = [];
     this.stopped = false;
@@ -182,6 +190,17 @@ export class PortalScriptRuntime {
     global.set("__portal_source", source);
     global.set("__portal_print", (message) => this.log(entity, message, false));
     global.set("__portal_warn", (message) => this.log(entity, "Warning: " + message, false));
+    const findOwnedProduct = (productId, productType = '') => {
+      if (typeof productId !== 'string' || productId.length < 1 || productId.length > 64) return false;
+      let inventory = [];
+      try { inventory = this.getPlayerInventory(); } catch { inventory = []; }
+      if (!Array.isArray(inventory)) return false;
+      return inventory.some((item) => item && item.id === productId
+        && (!productType || item.productType === productType));
+    };
+    global.set("__portal_has_product", (productId) => findOwnedProduct(productId));
+    global.set("__portal_has_pass", (productId) => findOwnedProduct(productId, "pass"));
+    global.set("__portal_has_item", (productId) => findOwnedProduct(productId, "item"));
     global.set("__portal_set_color", (color) => {
       if (typeof color !== "string" || !/^#[0-9a-f]{6}$/i.test(color)) {
         throw new Error('part:SetColor() expects a colour in "#RRGGBB" format.');
@@ -240,6 +259,9 @@ export class PortalScriptRuntime {
         "__portal_source = nil",
         "__portal_print = nil",
         "__portal_warn = nil",
+        "__portal_has_product = nil",
+        "__portal_has_pass = nil",
+        "__portal_has_item = nil",
         "__portal_set_color = nil",
         "__portal_move_to = nil",
         "__portal_move_by = nil",
