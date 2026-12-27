@@ -52,7 +52,7 @@ async function serveStatic(req, res) {
   let pathname;
   try { pathname = decodeURIComponent(new URL(req.url, 'http://portal.local').pathname); }
   catch { return sendJson(res, 400, { error: 'Bad URL.' }); }
-  if (pathname === '/healthz') return sendJson(res, 200, { ok: true, service: 'portal-online-play' });
+  if (pathname === '/healthz') return sendJson(res, 200, { ok: true, service: 'portal-online-play', cluster: clusterBus?.connected ? 'connected' : 'single-instance' });
   let requested = pathname === '/' ? '/index.html' : pathname;
   const filePath = path.resolve(WEB_ROOT, `.${requested}`);
   const relative = path.relative(WEB_ROOT, filePath);
@@ -111,14 +111,17 @@ const server = http.createServer(async (req, res) => {
     || pathname.startsWith('/api/social/') || pathname.startsWith('/api/bytes/')
     || pathname.startsWith('/api/creator/') || pathname.startsWith('/api/admin/')) {
     await accountsInitialization;
-    await handleAccountRequest(req, res, pathname, hub);
+    await handleAccountRequest(req, res, pathname, hub, clusterBus);
     return;
   }
   if (pathname === '/api/servers') {
     if (req.method !== 'GET') return sendJson(res, 405, { error: 'GET only.' });
     const url = new URL(req.url || '/', 'http://portal.local');
     const gameId = url.searchParams.get('gameId') || '';
-    return sendJson(res, 200, { servers: hub.listPublicRooms(gameId) });
+    const servers = clusterBus?.connected
+      ? await clusterBus.listPublicRooms(gameId).catch(() => hub.listPublicRooms(gameId))
+      : hub.listPublicRooms(gameId);
+    return sendJson(res, 200, { servers });
   }
   if (req.method !== 'GET' && req.method !== 'HEAD') return sendJson(res, 405, { error: 'GET only.' });
   if (req.method === 'HEAD') {
@@ -550,6 +553,14 @@ server.listen(PORT, HOST, async () => {
   try {
     const accountsReady = await accountsInitialization;
     console.log(accountsReady ? 'Portal account database connected.' : 'Portal accounts disabled: DATABASE_URL is not configured.');
+    if (accountsReady) {
+      try {
+        await startClusterRuntime();
+        console.log('Portal persistent-world cluster connected.');
+      } catch (clusterError) {
+        console.error('Portal cluster is running in single-instance fallback mode:', clusterError?.message || clusterError);
+      }
+    }
   } catch (error) {
     console.error('Portal account database initialization failed:', error);
   }
@@ -563,7 +574,7 @@ server.listen(PORT, HOST, async () => {
   if (process.env.RENDER_EXTERNAL_URL) console.log(`Public Portal URL: ${process.env.RENDER_EXTERNAL_URL}`);
   console.log('\nOpen the same public address on both devices after cloud deployment.');
   console.log('Create a room in a game and share its invite link.');
-  console.log('\nThis server stores active rooms in memory; restarts clear rooms.');
+  console.log('\nPublic world lobbies are persisted in PostgreSQL and can be re-hosted by another Portal instance after a host restart.');
   console.log('Press Ctrl+C to stop the server.\n');
 });
 
@@ -583,7 +594,10 @@ for (const signal of ['SIGINT', 'SIGTERM']) {
   process.on(signal, () => {
     clearInterval(gameTick);
     for (const peer of activePeers) peer.close(1001, 'server shutting down');
-    server.close(() => process.exit(0));
-    setTimeout(() => process.exit(0), 1500).unref();
+    const shutdown = Promise.resolve(clusterBus?.stop()).catch((error) => {
+      console.error('Portal cluster shutdown failed:', error?.message || error);
+    });
+    shutdown.finally(() => server.close(() => process.exit(0)));
+    setTimeout(() => process.exit(0), 5000).unref();
   });
 }
