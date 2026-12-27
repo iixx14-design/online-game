@@ -172,6 +172,8 @@ export class PortalClusterBus {
   }
 
   async #claimOrphanedRooms() {
+    const availableSlots = Math.max(0, Number(this.hub.maxRooms || 0) - this.hub.rooms.size);
+    if (!availableSlots) return;
     const client = await this.pool.connect();
     const adopted = [];
     try {
