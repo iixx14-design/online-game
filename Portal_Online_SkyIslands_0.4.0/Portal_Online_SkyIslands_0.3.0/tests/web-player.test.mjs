@@ -392,7 +392,7 @@ test('Portal logo uses a deep navy pixel frame and a purple pixel swirl', async 
   assert.ok(icon.includes('stroke="#c04bff"'));
   assert.ok(icon.includes('shape-rendering="crispEdges"'));
   assert.equal(manifest.icons[0].src, './icons/portal.svg');
-  assert.match(sw,/const CACHE_NAME = 'portal-online-play-1.2.2'/);
+  assert.match(sw,/const CACHE_NAME = 'portal-online-play-1.2.3'/);
 });
 
 
@@ -408,7 +408,7 @@ test('Portal home hero uses the shared pixel Nether portal logo', async () => {
   assert.ok(css.includes('background:rgba(95,25,180,.2)'));
   assert.ok(!css.includes('border-color: rgba(75,211,234,.5)'));
   assert.ok(css.includes('background:#55119c'));
-  assert.match(sw,/const CACHE_NAME = 'portal-online-play-1.2.2'/);
+  assert.match(sw,/const CACHE_NAME = 'portal-online-play-1.2.3'/);
 });
 
 
@@ -453,7 +453,7 @@ test('Portal public server browser and Roblox-style in-game menu expose their ac
   assert.ok(server.includes("pathname === '/api/servers'"));
   assert.ok(css.includes('.game-menu-overlay'));
   assert.ok(css.includes('.social-columns'));
-  assert.match(sw,/const CACHE_NAME = 'portal-online-play-1.2.2'/);
+  assert.match(sw,/const CACHE_NAME = 'portal-online-play-1.2.3'/);
 });
 
 test('Portal account service creates persistent friend request and friendship tables', async () => {
@@ -597,8 +597,19 @@ test('Portal avatars smoothly transition between idle, walking, jumping, flying 
   assert.match(renderer, /motion\.walk \+=/);
   assert.match(renderer, /motion\.air \+=/);
   assert.match(renderer, /motion\.landing/);
-  assert.match(renderer, /raisedAngle/);
+  assert.match(renderer, /armRaise/);
   assert.match(renderer, /kneeBend/);
+  assert.match(renderer, /const torsoPoint = offset => rotateAroundX\(offset,torsoPivot,bodyPitch\)/);
+  assert.match(renderer, /const headPoint = offset => torsoPoint\(rotateAroundX\(offset,headPivot,headTilt\)\)/);
+  assert.match(renderer, /const segmentBetween = \(start,end,width,depth,paint,material='fabric'\)/);
+  assert.match(renderer, /const armPoint = \(origin,length,raise,swing,side\)/);
+  assert.match(renderer, /const liftTarget = flying \? 1\.52 : 2\.62/);
+  assert.match(renderer, /segmentBetween\(shoulder,elbow/);
+  assert.match(renderer, /segmentBetween\(elbow,wrist/);
+  assert.match(renderer, /const palmTipLocal = armPoint\(wristLocal/);
+  assert.match(renderer, /landingSquash/);
+  assert.match(renderer, /drawHeadMesh/);
+  assert.match(renderer, /drawCustomGeometry\('accessory',\[0,1\.10,0\],'head'\)/);
   assert.match(renderer, /this\.avatarMotion\?\.clear\(\)/);
   assert.match(css, /portalAvatarPreviewIdle/);
   assert.match(css, /portalAvatarLeftArm/);
@@ -626,7 +637,7 @@ test('Portal avatar uses a sculpted head profile and curved, surface-aware facia
   assert.ok(renderer.includes('Facial details follow the sculpted jaw and cheek profile'));
   assert.ok(renderer.includes('Hairline follows the forehead and temples; broad swept locks create a proper fringe'));
   assert.ok(css.includes('The avatar editor uses the real in-game renderer'));
-  assert.match(sw,/const CACHE_NAME = 'portal-online-play-1.2.2'/);
+  assert.match(sw,/const CACHE_NAME = 'portal-online-play-1.2.3'/);
 });
 
 test('avatar head uses a shaped profile while hair styles remain fitted around a shared scalp', async () => {
