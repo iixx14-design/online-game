@@ -164,3 +164,91 @@ body.portal-universe-ready .hero{display:none}
   .direct-message-composer .button{min-height:43px;padding:0 12px}
 }
 @media(prefers-reduced-motion:reduce){.direct-message-contact{transition:none}}
+
+
+/* Cross-world identity: the Portal Passport */
+.universe-passport-slot{display:grid;width:100%;gap:10px;margin-top:16px;padding:13px;border:1px solid rgba(168,155,242,.2);border-radius:13px;background:linear-gradient(145deg,rgba(88,72,155,.12),rgba(12,21,39,.62))}
+.universe-passport-heading{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.universe-passport-refresh{display:grid;width:26px;height:26px;place-items:center;border:1px solid rgba(168,155,242,.22);border-radius:8px;color:#c7bbff;background:rgba(127,102,211,.1);font:800 15px inherit;cursor:pointer}
+.universe-passport-refresh:hover{border-color:rgba(168,155,242,.55);background:rgba(127,102,211,.2)}
+.universe-passport-empty{display:grid;gap:5px;padding:10px;border:1px dashed rgba(160,177,219,.17);border-radius:9px}
+.universe-passport-empty strong{color:#e8eaff;font-size:10px}
+.universe-passport-empty p,.universe-passport-status{margin:0;color:#91a0bf;font-size:8px;line-height:1.55}
+.universe-passport-level-row{display:flex;align-items:center;gap:10px}
+.universe-passport-level-orb{display:grid;width:42px;height:42px;flex:none;place-items:center;border:1px solid rgba(187,167,255,.62);border-radius:13px;color:white;background:linear-gradient(145deg,#9b80f3,#5c4db5 58%,#267f98);box-shadow:0 0 22px rgba(113,91,209,.22);font-size:17px;font-weight:950}
+.universe-passport-level-copy{display:grid;gap:4px}
+.universe-passport-level-copy strong{color:#f2efff;font-size:11px;font-weight:900}
+.universe-passport-level-copy span{color:#9eabd0;font:800 7px ui-monospace,monospace;letter-spacing:.13em}
+.universe-passport-xp-line{display:flex;justify-content:space-between;gap:8px;color:#aaa1e8;font:800 7px ui-monospace,monospace}
+.universe-passport-xp-line span:last-child{color:#7f8eae}
+.universe-passport-progress{height:6px;overflow:hidden;border-radius:20px;background:rgba(4,8,21,.78);box-shadow:inset 0 1px 3px rgba(0,0,0,.4)}
+.universe-passport-progress span{display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,#7564df,#62d0db);box-shadow:0 0 12px rgba(107,177,222,.35);transition:width .35s ease}
+.universe-passport-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.universe-passport-metrics>div{display:flex;align-items:baseline;gap:7px;padding:8px;border:1px solid rgba(174,190,225,.1);border-radius:8px;background:rgba(255,255,255,.025)}
+.universe-passport-metrics strong{color:#f0f3ff;font-size:15px;font-weight:900}
+.universe-passport-metrics span{color:#7f90b2;font:800 6px ui-monospace,monospace;letter-spacing:.1em}
+.universe-passport-badges{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.universe-passport-badge{display:flex;min-width:0;align-items:center;gap:7px;padding:7px;border:1px solid rgba(155,171,210,.1);border-radius:8px;background:rgba(255,255,255,.018);opacity:.58}
+.universe-passport-badge.unlocked{border-color:rgba(119,205,202,.24);background:rgba(74,169,159,.075);opacity:1}
+.universe-passport-badge-icon{display:grid;width:26px;height:26px;flex:none;place-items:center;border:1px solid rgba(165,152,225,.2);border-radius:8px;color:#b9a7ff;background:rgba(124,102,205,.12);font-size:13px}
+.universe-passport-badge.unlocked .universe-passport-badge-icon{border-color:rgba(115,210,197,.3);color:#9ce7d8;background:rgba(74,169,159,.12)}
+.universe-passport-badge-copy{display:grid;min-width:0;gap:3px}
+.universe-passport-badge-copy strong{overflow:hidden;color:#e3e8fa;font-size:7px;text-overflow:ellipsis;white-space:nowrap}
+.universe-passport-badge-copy small{color:#8090b1;font:800 6px ui-monospace,monospace;letter-spacing:.08em}
+.universe-passport-subhead{display:block;margin-bottom:6px;color:#8f9dc0;font:800 6px ui-monospace,monospace;letter-spacing:.14em}
+.universe-passport-worlds{display:grid;gap:5px;padding-top:2px}
+.universe-passport-world{display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px solid rgba(174,190,225,.08);color:#dbe2f7;font-size:8px}
+.universe-passport-world:last-child{border-bottom:0}
+.universe-passport-world small{color:#8190b0;font:800 6px ui-monospace,monospace;white-space:nowrap}
+@media(max-width:700px){
+  .universe-passport-slot{gap:9px;margin-top:11px;padding:11px}
+  .universe-passport-badges{gap:5px}
+  .universe-passport-badge{padding:6px}
+  .universe-passport-badge-copy strong{font-size:7px}
+}
+@media(prefers-reduced-motion:reduce){.universe-passport-progress span{transition:none}}
+
+
+/* Friend-only player Passport profiles */
+.friend-passport-panel{display:grid;gap:15px;margin-top:16px;padding:20px;border:1px solid rgba(168,155,242,.2);border-radius:16px;background:linear-gradient(145deg,rgba(23,31,56,.95),rgba(12,19,35,.95))}
+.friend-passport-panel[hidden]{display:none}
+.friend-passport-header{display:flex;align-items:flex-start;justify-content:space-between;gap:16px}
+.friend-passport-header h2{margin:5px 0;color:#f1f3ff;font-size:clamp(20px,3vw,27px);font-weight:900;letter-spacing:-.05em}
+.friend-passport-header .page-description{margin:4px 0 0;color:#99a8c7;font-size:9px}
+.friend-passport-content{display:grid;gap:13px}
+.friend-passport-identity{display:flex;align-items:center;gap:12px;padding:14px;border:1px solid rgba(172,157,244,.18);border-radius:12px;background:rgba(112,91,188,.09)}
+.friend-passport-orb{display:grid;width:58px;height:58px;flex:none;place-items:center;border:1px solid rgba(181,163,255,.55);border-radius:18px;color:#fff;background:linear-gradient(145deg,#9b80f3,#5c4db5 58%,#267f98);box-shadow:0 0 24px rgba(113,91,209,.22);font-size:23px;font-weight:950}
+.friend-passport-identity-copy{display:grid;min-width:0;gap:4px}
+.friend-passport-identity-copy strong{overflow:hidden;color:#f3f4ff;font-size:16px;font-weight:900;text-overflow:ellipsis}
+.friend-passport-identity-copy span{color:#b4a9f6;font:800 8px ui-monospace,monospace;letter-spacing:.11em}
+.friend-passport-identity-copy small{color:#8292b3;font:700 7px ui-monospace,monospace;letter-spacing:.06em}
+.friend-passport-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.friend-passport-stats>div{display:grid;gap:4px;padding:11px;border:1px solid rgba(174,190,225,.12);border-radius:10px;background:rgba(255,255,255,.025)}
+.friend-passport-stats strong{color:#f3f4ff;font-size:19px;font-weight:950}
+.friend-passport-stats span{color:#8493b2;font:800 7px ui-monospace,monospace;letter-spacing:.12em}
+.friend-passport-section{display:grid;gap:8px;padding:13px;border:1px solid rgba(174,190,225,.1);border-radius:11px;background:rgba(255,255,255,.018)}
+.friend-passport-section h3{margin:0;color:#e8ecfa;font-size:11px;font-weight:900}
+.friend-passport-badges{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.friend-passport-badge{display:grid;gap:4px;padding:9px;border:1px solid rgba(155,171,210,.12);border-radius:9px;background:rgba(255,255,255,.018);opacity:.58}
+.friend-passport-badge.unlocked{border-color:rgba(119,205,202,.24);background:rgba(74,169,159,.075);opacity:1}
+.friend-passport-badge strong{color:#e2e8fa;font-size:9px}
+.friend-passport-badge span{color:#aaa0ee;font:800 7px ui-monospace,monospace;letter-spacing:.08em}
+.friend-passport-badge.unlocked span{color:#8edbcf}
+.friend-passport-badge small{color:#8796b3;font-size:8px;line-height:1.45}
+.friend-passport-avatar{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:7px}
+.friend-passport-avatar>div{display:grid;min-width:0;gap:5px;padding:8px;border:1px solid rgba(174,190,225,.1);border-radius:8px;background:rgba(255,255,255,.02)}
+.friend-passport-avatar span{color:#8190b0;font:800 6px ui-monospace,monospace;letter-spacing:.1em}
+.friend-passport-avatar strong{overflow-wrap:anywhere;color:#dfe5f5;font-size:8px;text-transform:capitalize}
+.friend-passport-worlds{display:grid;gap:5px}
+.friend-passport-world{display:flex;justify-content:space-between;gap:8px;padding:7px 0;border-bottom:1px solid rgba(174,190,225,.08);color:#e0e6f7;font-size:8px}
+.friend-passport-world:last-child{border-bottom:0}
+.friend-passport-world span{color:#8393b2;font:800 7px ui-monospace,monospace;white-space:nowrap}
+@media(max-width:700px){
+ .friend-passport-panel{gap:11px;margin-top:12px;padding:13px;border-radius:14px}
+ .friend-passport-stats{gap:6px}
+ .friend-passport-stats>div{padding:9px}
+ .friend-passport-stats strong{font-size:16px}
+ .friend-passport-avatar{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .friend-passport-badges{gap:6px}
+ .friend-passport-header{gap:8px}
+}

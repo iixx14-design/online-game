@@ -1,5 +1,5 @@
 CODEPILOT_SCENE 3
-228
+441
 1 1 "Spawn" 0 0 34 0 0 0 1 1 1 sphere #A78BFA neon
 2 1 "Plaza foundation" 0 -0.65 0 0 0 0 120 1.3 120 block #111C34 smoothplastic
 3 1 "Arrival terrace" 0 0.08 14 0 0 0 54 0.18 30 block #1A2948 smoothplastic
@@ -228,6 +228,219 @@ CODEPILOT_SCENE 3
 226 1 "Plaza edge light south" 0 0.14 58 0 0 0 104 0.14 0.3 block #45AEC4 neon
 227 1 "Plaza edge light east" 58 0.14 0 0 0 0 0.3 0.14 104 block #45AEC4 neon
 228 1 "Plaza edge light west" -58 0.14 0 0 0 0 0.3 0.14 104 block #596ED0 neon
+229 1 "Nexus skyline upper tower" -48 21.5 -48 0 0 0 5.2 9 5.2 block #1C2A49 metal
+230 1 "Nexus skyline glass crown" -48 29 -48 0 0 0 4.2 7 4.2 block #263D63 smoothplastic
+231 1 "Nexus skyline roof deck" -48 33 -48 0 0 0 6.6 0.65 6.6 block #536B98 metal
+232 1 "Nexus skyline beacon mast" -48 38 -48 0 0 0 0.32 9 0.32 cylinder #67D9EC neon
+233 1 "Nexus skyline beacon core" -48 43 -48 0 0 0 1.4 1.4 1.4 sphere #8C72F4 neon
+234 1 "Nexus tower vertical light rail" -50.7 21 -50.7 0 0 0 0.16 17 0.16 block #67D9EC neon
+235 1 "Nexus tower vertical light rail" -45.3 21 -50.7 0 0 0 0.16 17 0.16 block #67D9EC neon
+236 1 "Nexus tower vertical light rail" -50.7 21 -45.3 0 0 0 0.16 17 0.16 block #67D9EC neon
+237 1 "Nexus tower vertical light rail" -45.3 21 -45.3 0 0 0 0.16 17 0.16 block #67D9EC neon
+238 1 "Nexus tower luminous window band" -48 17.5 -50.7 0 0 0 3.8 0.24 0.14 block #8C72F4 neon
+239 1 "Nexus tower luminous window band" -48 23.5 -50.7 0 0 0 3.8 0.24 0.14 block #8C72F4 neon
+240 1 "Nexus tower luminous window band" -48 29.5 -50.7 0 0 0 3.8 0.24 0.14 block #8C72F4 neon
+241 1 "Nexus tower floating crown ring" -48 34.2 -48 0 0 0 7.5 0.18 7.5 cylinder #5BC9E2 neon
+242 1 "Nexus skyline upper tower" 48 21.5 -48 0 0 0 5.2 9 5.2 block #1C2A49 metal
+243 1 "Nexus skyline glass crown" 48 29 -48 0 0 0 4.2 7 4.2 block #263D63 smoothplastic
+244 1 "Nexus skyline roof deck" 48 33 -48 0 0 0 6.6 0.65 6.6 block #536B98 metal
+245 1 "Nexus skyline beacon mast" 48 38 -48 0 0 0 0.32 9 0.32 cylinder #9D83FF neon
+246 1 "Nexus skyline beacon core" 48 43 -48 0 0 0 1.4 1.4 1.4 sphere #5AD5E5 neon
+247 1 "Nexus tower vertical light rail" 45.3 21 -50.7 0 0 0 0.16 17 0.16 block #9D83FF neon
+248 1 "Nexus tower vertical light rail" 50.7 21 -50.7 0 0 0 0.16 17 0.16 block #9D83FF neon
+249 1 "Nexus tower vertical light rail" 45.3 21 -45.3 0 0 0 0.16 17 0.16 block #9D83FF neon
+250 1 "Nexus tower vertical light rail" 50.7 21 -45.3 0 0 0 0.16 17 0.16 block #9D83FF neon
+251 1 "Nexus tower luminous window band" 48 17.5 -50.7 0 0 0 3.8 0.24 0.14 block #5AD5E5 neon
+252 1 "Nexus tower luminous window band" 48 23.5 -50.7 0 0 0 3.8 0.24 0.14 block #5AD5E5 neon
+253 1 "Nexus tower luminous window band" 48 29.5 -50.7 0 0 0 3.8 0.24 0.14 block #5AD5E5 neon
+254 1 "Nexus tower floating crown ring" 48 34.2 -48 0 0 0 7.5 0.18 7.5 cylinder #5BC9E2 neon
+255 1 "Nexus skyline upper tower" -48 21.5 43 0 0 0 5.2 9 5.2 block #1C2A49 metal
+256 1 "Nexus skyline glass crown" -48 29 43 0 0 0 4.2 7 4.2 block #263D63 smoothplastic
+257 1 "Nexus skyline roof deck" -48 33 43 0 0 0 6.6 0.65 6.6 block #536B98 metal
+258 1 "Nexus skyline beacon mast" -48 38 43 0 0 0 0.32 9 0.32 cylinder #63D5C4 neon
+259 1 "Nexus skyline beacon core" -48 43 43 0 0 0 1.4 1.4 1.4 sphere #7B81EA neon
+260 1 "Nexus tower vertical light rail" -50.7 21 40.3 0 0 0 0.16 17 0.16 block #63D5C4 neon
+261 1 "Nexus tower vertical light rail" -45.3 21 40.3 0 0 0 0.16 17 0.16 block #63D5C4 neon
+262 1 "Nexus tower vertical light rail" -50.7 21 45.7 0 0 0 0.16 17 0.16 block #63D5C4 neon
+263 1 "Nexus tower vertical light rail" -45.3 21 45.7 0 0 0 0.16 17 0.16 block #63D5C4 neon
+264 1 "Nexus tower luminous window band" -48 17.5 40.3 0 0 0 3.8 0.24 0.14 block #7B81EA neon
+265 1 "Nexus tower luminous window band" -48 23.5 40.3 0 0 0 3.8 0.24 0.14 block #7B81EA neon
+266 1 "Nexus tower luminous window band" -48 29.5 40.3 0 0 0 3.8 0.24 0.14 block #7B81EA neon
+267 1 "Nexus tower floating crown ring" -48 34.2 43 0 0 0 7.5 0.18 7.5 cylinder #5BC9E2 neon
+268 1 "Nexus skyline upper tower" 48 21.5 43 0 0 0 5.2 9 5.2 block #1C2A49 metal
+269 1 "Nexus skyline glass crown" 48 29 43 0 0 0 4.2 7 4.2 block #263D63 smoothplastic
+270 1 "Nexus skyline roof deck" 48 33 43 0 0 0 6.6 0.65 6.6 block #536B98 metal
+271 1 "Nexus skyline beacon mast" 48 38 43 0 0 0 0.32 9 0.32 cylinder #7E91F4 neon
+272 1 "Nexus skyline beacon core" 48 43 43 0 0 0 1.4 1.4 1.4 sphere #65D9E7 neon
+273 1 "Nexus tower vertical light rail" 45.3 21 40.3 0 0 0 0.16 17 0.16 block #7E91F4 neon
+274 1 "Nexus tower vertical light rail" 50.7 21 40.3 0 0 0 0.16 17 0.16 block #7E91F4 neon
+275 1 "Nexus tower vertical light rail" 45.3 21 45.7 0 0 0 0.16 17 0.16 block #7E91F4 neon
+276 1 "Nexus tower vertical light rail" 50.7 21 45.7 0 0 0 0.16 17 0.16 block #7E91F4 neon
+277 1 "Nexus tower luminous window band" 48 17.5 40.3 0 0 0 3.8 0.24 0.14 block #65D9E7 neon
+278 1 "Nexus tower luminous window band" 48 23.5 40.3 0 0 0 3.8 0.24 0.14 block #65D9E7 neon
+279 1 "Nexus tower luminous window band" 48 29.5 40.3 0 0 0 3.8 0.24 0.14 block #65D9E7 neon
+280 1 "Nexus tower floating crown ring" 48 34.2 43 0 0 0 7.5 0.18 7.5 cylinder #5BC9E2 neon
+281 1 "Nexus north skyway deck" 0 20 -48 0 0 0 91 0.7 3.6 block #273B61 metal
+282 1 "Nexus north skyway light lane" 0 20.42 -48 0 0 0 88 0.12 1.2 block #59D3E5 neon
+283 1 "Nexus north skyway left rail" 0 21.4 -49.9 0 0 0 91 1.7 0.22 block #526B99 metal
+284 1 "Nexus north skyway right rail" 0 21.4 -46.1 0 0 0 91 1.7 0.22 block #526B99 metal
+285 1 "Nexus south skyway deck" 0 18 44 0 0 0 91 0.7 3.6 block #273B61 metal
+286 1 "Nexus south skyway light lane" 0 18.42 44 0 0 0 88 0.12 1.2 block #9B7CF4 neon
+287 1 "Nexus south skyway left rail" 0 19.4 42.1 0 0 0 91 1.7 0.22 block #526B99 metal
+288 1 "Nexus south skyway right rail" 0 19.4 45.9 0 0 0 91 1.7 0.22 block #526B99 metal
+289 1 "Nexus atlas display foundation" 0 0.55 20 0 0 0 24 1.1 5 block #1C2B49 metal
+290 1 "Nexus atlas display left pylon" -10 5.4 18.4 0 0 0 0.65 9 0.65 cylinder #5B6E9B metal
+291 1 "Nexus atlas display right pylon" 10 5.4 18.4 0 0 0 0.65 9 0.65 cylinder #5B6E9B metal
+292 1 "Nexus atlas hologram screen" 0 6.2 18.6 0 0 0 18 8 0.35 block #6556D5 neon
+293 1 "Nexus atlas lower data strip" 0 1.5 18.35 0 0 0 18 0.24 0.22 block #5ED9E8 neon
+294 1 "Nexus atlas upper data strip" 0 10.6 18.35 0 0 0 18 0.24 0.22 block #9D83FF neon
+295 1 "Nexus atlas halo" 0 12.1 18.6 0 0 0 20 0.18 2.2 cylinder #5ED9E8 neon
+296 1 "Nexus destination console plinth" 0 0.5 -36 0 0 0 5.2 1 3.4 block #263958 metal
+297 1 "Nexus destination console pedestal" 0 1.7 -36 0 0 0 0.8 2 0.8 cylinder #7184AD metal
+298 1 "Nexus destination console hologram" 0 3 -36 0 0 0 3.6 1.2 0.22 block #65D7E8 neon
+299 1 "Nexus destination console light" 0 3.85 -36 0 0 0 1.2 0.18 0.3 block #A7A0FF neon
+300 1 "Nexus destination console plinth" -34 0.5 -6 0 0 0 5.2 1 3.4 block #263958 metal
+301 1 "Nexus destination console pedestal" -34 1.7 -6 0 0 0 0.8 2 0.8 cylinder #7184AD metal
+302 1 "Nexus destination console hologram" -34 3 -6 0 0 0 3.6 1.2 0.22 block #3BABC2 neon
+303 1 "Nexus destination console light" -34 3.85 -6 0 0 0 1.2 0.18 0.3 block #A7A0FF neon
+304 1 "Nexus destination console plinth" 34 0.5 -6 0 0 0 5.2 1 3.4 block #263958 metal
+305 1 "Nexus destination console pedestal" 34 1.7 -6 0 0 0 0.8 2 0.8 cylinder #7184AD metal
+306 1 "Nexus destination console hologram" 34 3 -6 0 0 0 3.6 1.2 0.22 block #9B7CF4 neon
+307 1 "Nexus destination console light" 34 3.85 -6 0 0 0 1.2 0.18 0.3 block #A7A0FF neon
+308 1 "Nexus floating wayfinding beacon base" -27 8 -43 0 0 0 1.8 0.35 1.8 cylinder #536B98 metal
+309 1 "Nexus floating wayfinding beacon" -27 11 -43 0 0 0 0.55 5 0.55 cylinder #5CD8E6 neon
+310 1 "Nexus wayfinding beacon halo" -27 14 -43 0 0 0 2.6 0.16 2.6 cylinder #89DDEB neon
+311 1 "Nexus floating wayfinding beacon base" 27 8 -43 0 0 0 1.8 0.35 1.8 cylinder #536B98 metal
+312 1 "Nexus floating wayfinding beacon" 27 11 -43 0 0 0 0.55 5 0.55 cylinder #9B7CF4 neon
+313 1 "Nexus wayfinding beacon halo" 27 14 -43 0 0 0 2.6 0.16 2.6 cylinder #89DDEB neon
+314 1 "Nexus floating wayfinding beacon base" -27 8 38 0 0 0 1.8 0.35 1.8 cylinder #536B98 metal
+315 1 "Nexus floating wayfinding beacon" -27 11 38 0 0 0 0.55 5 0.55 cylinder #65D5C5 neon
+316 1 "Nexus wayfinding beacon halo" -27 14 38 0 0 0 2.6 0.16 2.6 cylinder #89DDEB neon
+317 1 "Nexus floating wayfinding beacon base" 27 8 38 0 0 0 1.8 0.35 1.8 cylinder #536B98 metal
+318 1 "Nexus floating wayfinding beacon" 27 11 38 0 0 0 0.55 5 0.55 cylinder #8793F4 neon
+319 1 "Nexus wayfinding beacon halo" 27 14 38 0 0 0 2.6 0.16 2.6 cylinder #89DDEB neon
+320 1 "Nexus district tower foundation" -38 0.7 -25 0 0 0 12 1.4 12 block #263959 metal
+321 1 "Nexus district tower lower structure" -38 9.96 -25 0 0 0 9 17.92 9 block #1C2B49 metal
+322 1 "Nexus district tower glass facade" -38 9.96 -29.58 0 0 0 7 15.12 0.16 block #3A9CB9 neon
+323 1 "Nexus district tower roof" -38 29 -25 0 0 0 11 0.8 11 block #4B628E metal
+324 1 "Nexus district tower rooftop ring" -38 29.9 -25 0 0 0 12 0.18 12 cylinder #65D7E8 neon
+325 1 "Nexus district tower antenna" -38 32 -25 0 0 0 0.28 4.2 0.28 cylinder #65D7E8 neon
+326 1 "Nexus district tower antenna core" -38 34.4 -25 0 0 0 0.9 0.9 0.9 sphere #D7C8FF neon
+327 1 "Nexus district window belt" -38 5 -29.72 0 0 0 7 0.16 0.12 block #65D7E8 neon
+328 1 "Nexus district window belt" -38 11 -29.72 0 0 0 7 0.16 0.12 block #65D7E8 neon
+329 1 "Nexus district window belt" -38 17 -29.72 0 0 0 7 0.16 0.12 block #65D7E8 neon
+330 1 "Nexus district window belt" -38 23 -29.72 0 0 0 7 0.16 0.12 block #65D7E8 neon
+331 1 "Nexus district side light A" -42.65 9.96 -25 0 0 0 0.14 14.56 0.14 block #65D7E8 neon
+332 1 "Nexus district side light B" -33.35 9.96 -25 0 0 0 0.14 14.56 0.14 block #65D7E8 neon
+333 1 "Nexus district tower foundation" 38 0.7 -25 0 0 0 12 1.4 12 block #263959 metal
+334 1 "Nexus district tower lower structure" 38 11.88 -25 0 0 0 9 21.76 9 block #1C2B49 metal
+335 1 "Nexus district tower glass facade" 38 11.88 -29.58 0 0 0 7 18.36 0.16 block #4D469A neon
+336 1 "Nexus district tower roof" 38 35 -25 0 0 0 11 0.8 11 block #4B628E metal
+337 1 "Nexus district tower rooftop ring" 38 35.9 -25 0 0 0 12 0.18 12 cylinder #9A7DF2 neon
+338 1 "Nexus district tower antenna" 38 38 -25 0 0 0 0.28 4.2 0.28 cylinder #9A7DF2 neon
+339 1 "Nexus district tower antenna core" 38 40.4 -25 0 0 0 0.9 0.9 0.9 sphere #D7C8FF neon
+340 1 "Nexus district window belt" 38 5 -29.72 0 0 0 7 0.16 0.12 block #9A7DF2 neon
+341 1 "Nexus district window belt" 38 11 -29.72 0 0 0 7 0.16 0.12 block #9A7DF2 neon
+342 1 "Nexus district window belt" 38 17 -29.72 0 0 0 7 0.16 0.12 block #9A7DF2 neon
+343 1 "Nexus district window belt" 38 23 -29.72 0 0 0 7 0.16 0.12 block #9A7DF2 neon
+344 1 "Nexus district side light A" 33.35 11.88 -25 0 0 0 0.14 17.68 0.14 block #9A7DF2 neon
+345 1 "Nexus district side light B" 42.65 11.88 -25 0 0 0 0.14 17.68 0.14 block #9A7DF2 neon
+346 1 "Nexus district tower foundation" -38 0.7 27 0 0 0 12 1.4 12 block #263959 metal
+347 1 "Nexus district tower lower structure" -38 10.92 27 0 0 0 9 19.84 9 block #1C2B49 metal
+348 1 "Nexus district tower glass facade" -38 10.92 22.42 0 0 0 7 16.74 0.16 block #297E77 neon
+349 1 "Nexus district tower roof" -38 32 27 0 0 0 11 0.8 11 block #4B628E metal
+350 1 "Nexus district tower rooftop ring" -38 32.9 27 0 0 0 12 0.18 12 cylinder #62D6C4 neon
+351 1 "Nexus district tower antenna" -38 35 27 0 0 0 0.28 4.2 0.28 cylinder #62D6C4 neon
+352 1 "Nexus district tower antenna core" -38 37.4 27 0 0 0 0.9 0.9 0.9 sphere #D7C8FF neon
+353 1 "Nexus district window belt" -38 5 22.28 0 0 0 7 0.16 0.12 block #62D6C4 neon
+354 1 "Nexus district window belt" -38 11 22.28 0 0 0 7 0.16 0.12 block #62D6C4 neon
+355 1 "Nexus district window belt" -38 17 22.28 0 0 0 7 0.16 0.12 block #62D6C4 neon
+356 1 "Nexus district window belt" -38 23 22.28 0 0 0 7 0.16 0.12 block #62D6C4 neon
+357 1 "Nexus district side light A" -42.65 10.92 27 0 0 0 0.14 16.12 0.14 block #62D6C4 neon
+358 1 "Nexus district side light B" -33.35 10.92 27 0 0 0 0.14 16.12 0.14 block #62D6C4 neon
+359 1 "Nexus district tower foundation" 38 0.7 27 0 0 0 12 1.4 12 block #263959 metal
+360 1 "Nexus district tower lower structure" 38 9.32 27 0 0 0 9 16.64 9 block #1C2B49 metal
+361 1 "Nexus district tower glass facade" 38 9.32 22.42 0 0 0 7 14.04 0.16 block #394F9A neon
+362 1 "Nexus district tower roof" 38 27 27 0 0 0 11 0.8 11 block #4B628E metal
+363 1 "Nexus district tower rooftop ring" 38 27.9 27 0 0 0 12 0.18 12 cylinder #7D9BF1 neon
+364 1 "Nexus district tower antenna" 38 30 27 0 0 0 0.28 4.2 0.28 cylinder #7D9BF1 neon
+365 1 "Nexus district tower antenna core" 38 32.4 27 0 0 0 0.9 0.9 0.9 sphere #D7C8FF neon
+366 1 "Nexus district window belt" 38 5 22.28 0 0 0 7 0.16 0.12 block #7D9BF1 neon
+367 1 "Nexus district window belt" 38 11 22.28 0 0 0 7 0.16 0.12 block #7D9BF1 neon
+368 1 "Nexus district window belt" 38 17 22.28 0 0 0 7 0.16 0.12 block #7D9BF1 neon
+369 1 "Nexus district window belt" 38 23 22.28 0 0 0 7 0.16 0.12 block #7D9BF1 neon
+370 1 "Nexus district side light A" 33.35 9.32 27 0 0 0 0.14 13.52 0.14 block #7D9BF1 neon
+371 1 "Nexus district side light B" 42.65 9.32 27 0 0 0 0.14 13.52 0.14 block #7D9BF1 neon
+372 1 "Nexus hover shuttle hull" -28 11 -18 0 0 0 6 0.72 2.4 block #25395F metal
+373 1 "Nexus hover shuttle canopy" -28 11.58 -18 0 0 0 2.2 0.8 1.8 block #5A66A6 neon
+374 1 "Nexus hover shuttle nose" -24.8 11 -18 0 0 0 1.2 0.58 2.3 block #76DCE8 neon
+375 1 "Nexus hover shuttle engine left" -29.6 10.8 -16.5 0 0 0 0.65 0.55 0.65 sphere #5DD5E6 neon
+376 1 "Nexus hover shuttle engine right" -26.4 10.8 -19.5 0 0 0 0.65 0.55 0.65 sphere #5DD5E6 neon
+377 1 "Nexus hover shuttle underside glow" -28 10.45 -18 0 0 0 4.7 0.1 1.7 block #5DD5E6 neon
+378 1 "Nexus hover shuttle hull" 28 13 -18 0 0 0 6 0.72 2.4 block #25395F metal
+379 1 "Nexus hover shuttle canopy" 28 13.58 -18 0 0 0 2.2 0.8 1.8 block #5A66A6 neon
+380 1 "Nexus hover shuttle nose" 31.2 13 -18 0 0 0 1.2 0.58 2.3 block #76DCE8 neon
+381 1 "Nexus hover shuttle engine left" 26.4 12.8 -16.5 0 0 0 0.65 0.55 0.65 sphere #A184F5 neon
+382 1 "Nexus hover shuttle engine right" 29.6 12.8 -19.5 0 0 0 0.65 0.55 0.65 sphere #A184F5 neon
+383 1 "Nexus hover shuttle underside glow" 28 12.45 -18 0 0 0 4.7 0.1 1.7 block #A184F5 neon
+384 1 "Nexus hover shuttle hull" -28 15 12 0 3.142 0 6 0.72 2.4 block #25395F metal
+385 1 "Nexus hover shuttle canopy" -28 15.58 12 0 3.142 0 2.2 0.8 1.8 block #5A66A6 neon
+386 1 "Nexus hover shuttle nose" -31.2 15 12 0 3.142 0 1.2 0.58 2.3 block #76DCE8 neon
+387 1 "Nexus hover shuttle engine left" -29.6 14.8 10.5 0 3.142 0 0.65 0.55 0.65 sphere #69CFBE neon
+388 1 "Nexus hover shuttle engine right" -26.4 14.8 13.5 0 3.142 0 0.65 0.55 0.65 sphere #69CFBE neon
+389 1 "Nexus hover shuttle underside glow" -28 14.45 12 0 3.142 0 4.7 0.1 1.7 block #69CFBE neon
+390 1 "Nexus hover shuttle hull" 28 12 12 0 3.142 0 6 0.72 2.4 block #25395F metal
+391 1 "Nexus hover shuttle canopy" 28 12.58 12 0 3.142 0 2.2 0.8 1.8 block #5A66A6 neon
+392 1 "Nexus hover shuttle nose" 24.8 12 12 0 3.142 0 1.2 0.58 2.3 block #76DCE8 neon
+393 1 "Nexus hover shuttle engine left" 26.4 11.8 10.5 0 3.142 0 0.65 0.55 0.65 sphere #7E9BEE neon
+394 1 "Nexus hover shuttle engine right" 29.6 11.8 13.5 0 3.142 0 0.65 0.55 0.65 sphere #7E9BEE neon
+395 1 "Nexus hover shuttle underside glow" 28 11.45 12 0 3.142 0 4.7 0.1 1.7 block #7E9BEE neon
+396 1 "Nexus hover shuttle hull" 0 18 31 0 1.571 0 6 0.72 2.4 block #25395F metal
+397 1 "Nexus hover shuttle canopy" 0 18.58 31 0 1.571 0 2.2 0.8 1.8 block #5A66A6 neon
+398 1 "Nexus hover shuttle nose" 0 18 27.8 0 1.571 0 1.2 0.58 2.3 block #76DCE8 neon
+399 1 "Nexus hover shuttle engine left" -1.6 17.8 31 0 1.571 0 0.65 0.55 0.65 sphere #9D83FF neon
+400 1 "Nexus hover shuttle engine right" 1.6 17.8 31 0 1.571 0 0.65 0.55 0.65 sphere #9D83FF neon
+401 1 "Nexus hover shuttle underside glow" 0 17.45 31 0 1.571 0 4.7 0.1 1.7 block #9D83FF neon
+402 1 "Nexus hover shuttle hull" 0 16 -36 0 1.571 0 6 0.72 2.4 block #25395F metal
+403 1 "Nexus hover shuttle canopy" 0 16.58 -36 0 1.571 0 2.2 0.8 1.8 block #5A66A6 neon
+404 1 "Nexus hover shuttle nose" 0 16 -39.2 0 1.571 0 1.2 0.58 2.3 block #76DCE8 neon
+405 1 "Nexus hover shuttle engine left" -1.6 15.8 -36 0 1.571 0 0.65 0.55 0.65 sphere #5ED9E8 neon
+406 1 "Nexus hover shuttle engine right" 1.6 15.8 -36 0 1.571 0 0.65 0.55 0.65 sphere #5ED9E8 neon
+407 1 "Nexus hover shuttle underside glow" 0 15.45 -36 0 1.571 0 4.7 0.1 1.7 block #5ED9E8 neon
+408 1 "Nexus garden courtyard platform" 0 0.43 35 0 0 0 28 0.46 18 block #203250 metal
+409 1 "Nexus fountain outer basin" 0 0.9 35 0 0 0 11 0.55 11 cylinder #405A84 metal
+410 1 "Nexus fountain water surface" 0 1.2 35 0 0 0 9.3 0.16 9.3 cylinder #49A8C6 neon
+411 1 "Nexus fountain central column" 0 3.2 35 0 0 0 1.1 4 1.1 cylinder #86CFE3 metal
+412 1 "Nexus fountain upper ring" 0 5.4 35 0 0 0 4.6 0.24 4.6 cylinder #66D6E8 neon
+413 1 "Nexus fountain upper pool" 0 5.6 35 0 0 0 3.5 0.18 3.5 cylinder #3BABC2 neon
+414 1 "Nexus garden light pedestal" 9.2 0.8 35 0 0 0 0.8 1.2 0.8 cylinder #324A72 metal
+415 1 "Nexus garden light bloom" 9.2 1.7 35 0 0 0 1.1 0.35 1.1 sphere #5ED9E8 neon
+416 1 "Nexus garden light pedestal" 6.505 0.8 39.384 0 0 0 0.8 1.2 0.8 cylinder #324A72 metal
+417 1 "Nexus garden light bloom" 6.505 1.7 39.384 0 0 0 1.1 0.35 1.1 sphere #9B7CF4 neon
+418 1 "Nexus garden light pedestal" 0 0.8 41.2 0 0 0 0.8 1.2 0.8 cylinder #324A72 metal
+419 1 "Nexus garden light bloom" 0 1.7 41.2 0 0 0 1.1 0.35 1.1 sphere #5ED9E8 neon
+420 1 "Nexus garden light pedestal" -6.505 0.8 39.384 0 0 0 0.8 1.2 0.8 cylinder #324A72 metal
+421 1 "Nexus garden light bloom" -6.505 1.7 39.384 0 0 0 1.1 0.35 1.1 sphere #9B7CF4 neon
+422 1 "Nexus garden light pedestal" -9.2 0.8 35 0 0 0 0.8 1.2 0.8 cylinder #324A72 metal
+423 1 "Nexus garden light bloom" -9.2 1.7 35 0 0 0 1.1 0.35 1.1 sphere #5ED9E8 neon
+424 1 "Nexus garden light pedestal" -6.505 0.8 30.616 0 0 0 0.8 1.2 0.8 cylinder #324A72 metal
+425 1 "Nexus garden light bloom" -6.505 1.7 30.616 0 0 0 1.1 0.35 1.1 sphere #9B7CF4 neon
+426 1 "Nexus garden light pedestal" 0 0.8 28.8 0 0 0 0.8 1.2 0.8 cylinder #324A72 metal
+427 1 "Nexus garden light bloom" 0 1.7 28.8 0 0 0 1.1 0.35 1.1 sphere #5ED9E8 neon
+428 1 "Nexus garden light pedestal" 6.505 0.8 30.616 0 0 0 0.8 1.2 0.8 cylinder #324A72 metal
+429 1 "Nexus garden light bloom" 6.505 1.7 30.616 0 0 0 1.1 0.35 1.1 sphere #9B7CF4 neon
+430 1 "Nexus garden sculpture base" -12 0.8 27 0 0 0 2.2 1.2 2.2 cylinder #2C4166 metal
+431 1 "Nexus garden sculpture" -12 3 27 0 0 0 1.3 3.6 1.3 sphere #5ED9E8 neon
+432 1 "Nexus garden sculpture halo" -12 5.3 27 0 0 0 3.3 0.16 3.3 cylinder #8CCFEA neon
+433 1 "Nexus garden sculpture base" 12 0.8 27 0 0 0 2.2 1.2 2.2 cylinder #2C4166 metal
+434 1 "Nexus garden sculpture" 12 3 27 0 0 0 1.3 3.6 1.3 sphere #A184F5 neon
+435 1 "Nexus garden sculpture halo" 12 5.3 27 0 0 0 3.3 0.16 3.3 cylinder #8CCFEA neon
+436 1 "Nexus garden sculpture base" -12 0.8 43 0 0 0 2.2 1.2 2.2 cylinder #2C4166 metal
+437 1 "Nexus garden sculpture" -12 3 43 0 0 0 1.3 3.6 1.3 sphere #69CFBE neon
+438 1 "Nexus garden sculpture halo" -12 5.3 43 0 0 0 3.3 0.16 3.3 cylinder #8CCFEA neon
+439 1 "Nexus garden sculpture base" 12 0.8 43 0 0 0 2.2 1.2 2.2 cylinder #2C4166 metal
+440 1 "Nexus garden sculpture" 12 3 43 0 0 0 1.3 3.6 1.3 sphere #7E9BEE neon
+441 1 "Nexus garden sculpture halo" 12 5.3 43 0 0 0 3.3 0.16 3.3 cylinder #8CCFEA neon
 TERRAIN 0 17 17 2
 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0

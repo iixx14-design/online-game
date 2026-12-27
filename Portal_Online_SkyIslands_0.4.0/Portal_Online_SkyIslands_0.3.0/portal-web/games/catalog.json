@@ -3,10 +3,10 @@
   "games": [
     {
       "id": "portal-plaza",
-      "title": "Portal Plaza",
+      "title": "Portal Nexus",
       "creator": "Portal Team",
-      "category": "Social Hub",
-      "description": "The shared heart of Portal. Meet other players, explore the central plaza, chat and choose your next destination together.",
+      "category": "Social Universe",
+      "description": "Portal's shared universe gateway. Meet players, move through the neon-lit Nexus district, explore the world network and choose your next destination together.",
       "scene": "./games/portal-plaza.cpworld",
       "accent": "linear-gradient(135deg,#203b67,#6556d5 52%,#39a9bd)",
       "symbol": "◈",

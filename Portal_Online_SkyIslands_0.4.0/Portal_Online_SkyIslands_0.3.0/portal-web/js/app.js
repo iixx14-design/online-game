@@ -38,6 +38,7 @@ let selectedServerGame = null;
 let socialData = { friends: [], incoming: [], outgoing: [] };
 let socialPresence = new Map();
 let activeDirectMessageFriend = null;
+let activeFriendPassportId = '';
 let directMessages = [];
 let directMessageLoading = false;
 let directMessageReloadPending = false;
@@ -280,6 +281,8 @@ async function restorePortalAccount() {
     if (response.status === 401) {
       localStorage.removeItem(ACCOUNT_TOKEN_KEY);
       portalAccountToken = '';
+      portalAccount = null;
+      window.dispatchEvent(new Event('portal:account-updated'));
       return;
     }
     const data = await response.json();
@@ -288,6 +291,7 @@ async function restorePortalAccount() {
     }
     portalAccount = data.account;
     updateAccountButton();
+    window.dispatchEvent(new Event('portal:account-updated'));
     syncPlayerNameField();
     await syncPortalCharacter(true);
     updateAccountCharacterButton();
@@ -350,6 +354,7 @@ async function submitPortalAccount(event) {
     catch { throw new Error('This browser blocked local storage, so Portal could not save your sign-in.'); }
     portalAccountToken = data.session.token;
     portalAccount = data.account;
+    window.dispatchEvent(new Event('portal:account-updated'));
     updateAdminNavigation();
     $('#accountPassword').value = '';
     renderAccountDialog();
@@ -380,8 +385,11 @@ async function signOutPortalAccount() {
     localStorage.removeItem(ACCOUNT_TOKEN_KEY);
     portalAccountToken = '';
     portalAccount = null;
+    window.dispatchEvent(new Event('portal:account-updated'));
     socialPresence = new Map();
     activeDirectMessageFriend = null;
+    activeFriendPassportId = '';
+    $('#friendPassportPanel').hidden = true;
     directMessages = [];
     renderDirectMessageContacts();
     renderDirectMessages();
@@ -788,7 +796,7 @@ function startGame(scene, title = 'Imported Portal world', creator = 'Local file
   networkAccumulator = 0;
   $('#playingGameTitle').textContent = title;
   $('#playingGameSubtitle').textContent = gameId === 'portal-plaza'
-    ? 'Shared social hub · Public server'
+    ? 'Portal Nexus · Shared universe'
     : `By ${creator} · Browser preview`;
   $('#worldInfo').textContent = `${scene.entities.length} objects · ${gameId ? 'Portal preview' : 'local file'}`;
   $('#gameStatus').textContent = multiplayerRoomCode ? `ROOM ${multiplayerRoomCode}` : 'RUNNING LOCALLY';
@@ -1074,6 +1082,7 @@ async function loadSocialData() {
     $('#portalFriendList').replaceChildren();
     socialPresence = new Map();
     activeDirectMessageFriend = null;
+    closeFriendPassport();
     directMessages = [];
     renderDirectMessageContacts();
     renderDirectMessages();
@@ -1146,6 +1155,120 @@ async function joinFriendPublicServer(presence) {
   await joinPublicServer(presence.roomCode);
 }
 
+
+async function openFriendPassport(friend) {
+  const panel = $('#friendPassportPanel');
+  const content = $('#friendPassportContent');
+  if (!friend?.id || !portalAccountToken) {
+    $('#socialStatus').textContent = 'Sign in to view friend Passports.';
+    return;
+  }
+  activeFriendPassportId = friend.id;
+  panel.hidden = false;
+  $('#friendPassportTitle').textContent = friend.username + ' · Player Passport';
+  $('#friendPassportSubtitle').textContent = 'A friend-only look at their Portal identity and journey.';
+  content.replaceChildren(emptySocialMessage('Loading player Passport…'));
+  panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  try {
+    const response = await fetch('/api/social/profile?friend=' + encodeURIComponent(friend.id), {
+      headers: { Authorization: 'Bearer ' + portalAccountToken },
+      cache: 'no-store'
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || !data.profile) throw new Error(data.error || 'Could not load this player Passport.');
+    if (activeFriendPassportId !== friend.id) return;
+    const profile = data.profile;
+    content.replaceChildren();
+
+    const identity = document.createElement('div');
+    identity.className = 'friend-passport-identity';
+    const orb = document.createElement('div');
+    orb.className = 'friend-passport-orb';
+    orb.textContent = String(profile.username || friend.username).slice(0, 1).toUpperCase();
+    const copy = document.createElement('div');
+    copy.className = 'friend-passport-identity-copy';
+    const username = document.createElement('strong');
+    username.textContent = profile.username || friend.username;
+    const rank = document.createElement('span');
+    rank.textContent = 'LEVEL ' + String(profile.level || 1) + ' · ' + String(profile.title || 'New Arrival').toUpperCase();
+    const memberSince = document.createElement('small');
+    const joined = new Date(profile.memberSince);
+    memberSince.textContent = 'PORTAL MEMBER SINCE ' + (Number.isNaN(joined.getTime()) ? '—' : joined.toLocaleDateString());
+    copy.append(username, rank, memberSince);
+    identity.append(orb, copy);
+    content.append(identity);
+
+    const stats = document.createElement('div');
+    stats.className = 'friend-passport-stats';
+    for (const [label, value] of [
+      ['XP', Number(profile.xp || 0).toLocaleString()],
+      ['WORLDS', String(profile.uniqueWorlds || 0)],
+      ['VISITS', String(profile.totalVisits || 0)]
+    ]) {
+      const item = document.createElement('div');
+      const number = document.createElement('strong'); number.textContent = value;
+      const name = document.createElement('span'); name.textContent = label;
+      item.append(number, name); stats.append(item);
+    }
+    content.append(stats);
+
+    const badgeSection = document.createElement('section');
+    badgeSection.className = 'friend-passport-section';
+    const badgeTitle = document.createElement('h3'); badgeTitle.textContent = 'Achievements';
+    const badgeGrid = document.createElement('div'); badgeGrid.className = 'friend-passport-badges';
+    for (const badge of profile.badges || []) {
+      const item = document.createElement('div');
+      item.className = 'friend-passport-badge' + (badge.unlocked ? ' unlocked' : '');
+      const title = document.createElement('strong'); title.textContent = badge.name;
+      const progress = document.createElement('span');
+      progress.textContent = badge.unlocked ? 'UNLOCKED' : String(badge.progress || 0) + ' / ' + String(badge.goal || 1);
+      const description = document.createElement('small'); description.textContent = badge.description || '';
+      item.append(title, progress, description); badgeGrid.append(item);
+    }
+    badgeSection.append(badgeTitle, badgeGrid);
+    content.append(badgeSection);
+
+    const avatarSection = document.createElement('section');
+    avatarSection.className = 'friend-passport-section';
+    const avatarTitle = document.createElement('h3'); avatarTitle.textContent = 'Avatar loadout';
+    const avatarGrid = document.createElement('div'); avatarGrid.className = 'friend-passport-avatar';
+    const avatar = profile.avatar && typeof profile.avatar === 'object' ? profile.avatar : {};
+    for (const category of ['face', 'hair', 'torso', 'pants', 'accessory']) {
+      const rawId = typeof avatar[category] === 'string' ? avatar[category] : 'Not selected';
+      const catalogItem = avatarCatalogItems.find((item) => item.id === rawId);
+      const item = document.createElement('div');
+      const label = document.createElement('span'); label.textContent = category.toUpperCase();
+      const value = document.createElement('strong'); value.textContent = catalogItem?.name || rawId.replace(/^(face|hair|torso|pants|accessory)-/, '').replaceAll('-', ' ');
+      item.append(label, value); avatarGrid.append(item);
+    }
+    avatarSection.append(avatarTitle, avatarGrid);
+    content.append(avatarSection);
+
+    const worldSection = document.createElement('section');
+    worldSection.className = 'friend-passport-section';
+    const worldTitle = document.createElement('h3'); worldTitle.textContent = 'Recently explored';
+    const worldList = document.createElement('div'); worldList.className = 'friend-passport-worlds';
+    for (const entry of profile.worlds || []) {
+      const game = catalog.find((item) => item.id === entry.gameId);
+      const row = document.createElement('div'); row.className = 'friend-passport-world';
+      const title = document.createElement('strong'); title.textContent = game?.title || entry.gameId;
+      const visits = document.createElement('span'); visits.textContent = String(entry.visitCount || 1) + ' VISIT' + (Number(entry.visitCount) === 1 ? '' : 'S');
+      row.append(title, visits); worldList.append(row);
+    }
+    if (!worldList.children.length) worldList.append(emptySocialMessage('No world visits saved yet.'));
+    worldSection.append(worldTitle, worldList);
+    content.append(worldSection);
+  } catch (error) {
+    if (activeFriendPassportId === friend.id) content.replaceChildren(emptySocialMessage(error.message || 'Could not load this player Passport.'));
+  }
+}
+
+function closeFriendPassport() {
+  activeFriendPassportId = '';
+  const panel = $('#friendPassportPanel');
+  if (panel) panel.hidden = true;
+}
+
 function renderPortalFriendList() {
   const friends = $('#portalFriendList');
   friends.replaceChildren();
@@ -1159,6 +1282,10 @@ function renderPortalFriendList() {
         ? `Playing ${gameTitle} · Public server · ${presence.playerCount}/${presence.maxPlayers}`
         : `Playing ${gameTitle} · Private server`;
     const row = socialRow(friend.username, detail);
+    const profile = document.createElement('button');
+    profile.type = 'button'; profile.className = 'button button-secondary'; profile.textContent = 'Passport';
+    profile.addEventListener('click', () => void openFriendPassport(friend));
+    row.append(profile);
     if (presence?.isPublic && presence.isJoinable && presence.roomCode && game && !game.adminOnly) {
       const join = document.createElement('button');
       join.type = 'button'; join.className = 'button button-primary'; join.textContent = 'Join';
@@ -1399,6 +1526,7 @@ async function respondFriendRequest(requestId, action) {
 }
 
 async function removePortalFriend(friendId) {
+  if (activeFriendPassportId === friendId) closeFriendPassport();
   try {
     await socialRequest('/api/social/friends/' + encodeURIComponent(friendId), 'DELETE');
     await loadSocialData();
@@ -1413,6 +1541,7 @@ function wireSocial() {
   $('#refreshServersButton').addEventListener('click', refreshPublicServers);
   $('#createPublicServerButton').addEventListener('click', createPublicServer);
   $('#directMessageComposer').addEventListener('submit', sendDirectMessage);
+  $('#friendPassportClose').addEventListener('click', closeFriendPassport);
 
 }
 
@@ -2769,6 +2898,7 @@ async function handleMultiplayerMessage(message) {
     updateRoomDisplay(); startAdminVoiceForRoom([...adminVoicePlayers.values()]);
     setFriendsStatus(currentGame?.id === ADMIN_VOICE_GAME_ID ? 'Joined the private Admin Lounge. Enable your microphone to speak.' : (message.type === 'room_created' ? 'Room created! Share the invite link with your friend.' : 'Joined the room! You can see each other in the game.'));
     showToast(message.type === 'room_created' ? `Room ${multiplayerRoomCode} created.` : `Joined room ${multiplayerRoomCode}.`);
+    window.dispatchEvent(new Event('portal:world-session-ready'));
     if (supportPlaySession?.pending) {
       supportPlaySession.pending = false;
       renderSupportPlayBanner();
@@ -3368,6 +3498,33 @@ window.PortalExperienceBridge = Object.freeze({
   },
   navigate: (view) => {
     if (['discover', 'library', 'avatar', 'friends', 'creator', 'studio'].includes(view)) setView(view);
+  },
+  loadPassport: async () => {
+    await accountRestorePromise;
+    if (!portalAccountToken) return null;
+    const response = await fetch('/api/passport', {
+      headers: { Authorization: 'Bearer ' + portalAccountToken },
+      cache: 'no-store'
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || 'Could not load your Portal Passport.');
+    return data.passport || null;
+  },
+  recordWorldVisit: async (gameId) => {
+    await accountRestorePromise;
+    if (!portalAccountToken || !currentGame || currentGame.id !== gameId
+      || currentGame.adminOnly || currentGame.studioPlaytest || supportPlaySession) return null;
+    const response = await fetch('/api/passport/visit', {
+      method: 'POST',
+      headers: {
+        Authorization: 'Bearer ' + portalAccountToken,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({ gameId })
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || 'Could not save this world visit.');
+    return data;
   }
 });
 window.dispatchEvent(new Event('portal:bridge-ready'));

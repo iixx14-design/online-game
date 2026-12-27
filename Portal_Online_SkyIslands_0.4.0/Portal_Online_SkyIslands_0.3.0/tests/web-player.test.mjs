@@ -392,7 +392,7 @@ test('Portal logo uses a deep navy pixel frame and a purple pixel swirl', async 
   assert.ok(icon.includes('stroke="#c04bff"'));
   assert.ok(icon.includes('shape-rendering="crispEdges"'));
   assert.equal(manifest.icons[0].src, './icons/portal.svg');
-  assert.match(sw,/const CACHE_NAME = 'portal-online-play-1.2.4'/);
+  assert.match(sw,/const CACHE_NAME = 'portal-online-play-1.2.6'/);
 });
 
 
@@ -408,7 +408,7 @@ test('Portal home hero uses the shared pixel Nether portal logo', async () => {
   assert.ok(css.includes('background:rgba(95,25,180,.2)'));
   assert.ok(!css.includes('border-color: rgba(75,211,234,.5)'));
   assert.ok(css.includes('background:#55119c'));
-  assert.match(sw,/const CACHE_NAME = 'portal-online-play-1.2.4'/);
+  assert.match(sw,/const CACHE_NAME = 'portal-online-play-1.2.6'/);
 });
 
 
@@ -453,7 +453,7 @@ test('Portal public server browser and Roblox-style in-game menu expose their ac
   assert.ok(server.includes("pathname === '/api/servers'"));
   assert.ok(css.includes('.game-menu-overlay'));
   assert.ok(css.includes('.social-columns'));
-  assert.match(sw,/const CACHE_NAME = 'portal-online-play-1.2.4'/);
+  assert.match(sw,/const CACHE_NAME = 'portal-online-play-1.2.6'/);
 });
 
 test('Portal account service creates persistent friend request and friendship tables', async () => {
@@ -637,7 +637,7 @@ test('Portal avatar uses a sculpted head profile and curved, surface-aware facia
   assert.ok(renderer.includes('Facial details follow the sculpted jaw and cheek profile'));
   assert.ok(renderer.includes('Hairline follows the forehead and temples; broad swept locks create a proper fringe'));
   assert.ok(css.includes('The avatar editor uses the real in-game renderer'));
-  assert.match(sw,/const CACHE_NAME = 'portal-online-play-1.2.4'/);
+  assert.match(sw,/const CACHE_NAME = 'portal-online-play-1.2.6'/);
 });
 
 test('avatar head uses a shaped profile while hair styles remain fitted around a shared scalp', async () => {
@@ -695,7 +695,7 @@ test('Portal avatars use softer anatomy, layered facial features and realistic s
   assert.match(renderer, /A soft nose bridge and tip/);
   assert.match(renderer, /headSpherePart\(\[side\*\.235,\.785,\.006\],\[\.067,\.105,\.070\],skin/);
   assert.match(renderer, /A rounded toe cap, tongue and restrained lace details/);
-  assert.match(sw, /const CACHE_NAME = 'portal-online-play-1\.2\.4'/);
+  assert.match(sw, /const CACHE_NAME = 'portal-online-play-1\.2\.6'/);
   assert.match(sw, /portal-online-play-1\.1\.5/);
   assert.match(sw, /portal-online-play-1\.1\.4/);
   assert.match(renderer, /const eyeOpen = Math\.max\(\.12,1-blinkAmount\*\.94\)/);
@@ -902,7 +902,7 @@ test('Portal mobile player exposes responsive touch controls across phones and t
   assert.match(app, /document\.addEventListener\('visibilitychange'/);
   assert.match(app, /function clearTouchInputState\(\)/);
   assert.match(renderer, /const maxRatio = window\.matchMedia\?\.\('\(pointer: coarse\)'\)\.matches \? 1\.6 : 1\.8/);
-  assert.match(sw, /const CACHE_NAME = 'portal-online-play-1\.2\.4'/);
+  assert.match(sw, /const CACHE_NAME = 'portal-online-play-1\.2\.6'/);
 });
 
 
@@ -926,7 +926,7 @@ test('Portal Universe arrival hub and World Gate use real Portal destinations an
   assert.match(universe, /KeyG/);
   assert.match(universe, /refreshLive\(true\)/);
   assert.match(css, /@media\(max-width:700px\)/);
-  assert.match(serviceWorker, /portal-online-play-1\.2\.4/);
+  assert.match(serviceWorker, /portal-online-play-1\.2\.6/);
 });
 
 
@@ -952,7 +952,7 @@ test('Portal Plaza is a real multiplayer social hub with a valid playable scene'
   assert.match(universe, /snapshot\?\.currentGameId === "portal-plaza"/);
   assert.match(app, /playerPosition: Array\.isArray\(currentPlayer\?\.position\)/);
   assert.match(serviceWorker, /portal-plaza\.cpworld/);
-  assert.match(serviceWorker, /portal-online-play-1\.2\.4/);
+  assert.match(serviceWorker, /portal-online-play-1\.2\.6/);
   assert.ok(accounts.includes("'portal-tag','portal-plaza'].includes(gameId)"));
 });
 
@@ -1000,4 +1000,62 @@ test('Portal Friends shows live friend worlds and only offers joins for public s
   assert.match(roomHub, /roomCode: room\.isPublic \? room\.roomCode : null/);
   assert.match(roomHub, /isJoinable: Boolean\(room\.isPublic/);
   assert.match(roomHub, /if \(room\.adminOnly\) continue/);
+});
+
+
+test('Portal Nexus delivers a persistent cross-world Passport and an expanded shared-universe hub', async () => {
+  const catalogue = JSON.parse(await readFile(new URL('../portal-web/games/catalog.json', import.meta.url), 'utf8'));
+  const sceneSource = await readFile(new URL('../portal-web/games/portal-plaza.cpworld', import.meta.url), 'utf8');
+  const scene = parseScene(sceneSource);
+  const accounts = await readFile(new URL('../server/accounts.js', import.meta.url), 'utf8');
+  const app = await readFile(new URL('../portal-web/js/app.js', import.meta.url), 'utf8');
+  const universe = await readFile(new URL('../portal-web/js/universe-experience.js', import.meta.url), 'utf8');
+  const css = await readFile(new URL('../portal-web/css/portal-universe.css', import.meta.url), 'utf8');
+  const sw = await readFile(new URL('../portal-web/service-worker.js', import.meta.url), 'utf8');
+
+  const nexus = catalogue.games.find((game) => game.id === 'portal-plaza');
+  assert.equal(nexus.title, 'Portal Nexus');
+  assert.equal(nexus.category, 'Social Universe');
+  assert.ok(scene.entities.length >= 400, 'Portal Nexus should have a substantial authored city environment');
+  assert.ok(scene.entities.some((entity) => entity.name === 'Nexus north skyway deck'));
+  assert.ok(scene.entities.some((entity) => entity.name === 'Nexus atlas hologram screen'));
+  assert.ok(scene.entities.some((entity) => entity.name === 'Nexus hover shuttle hull'));
+  assert.ok(scene.entities.some((entity) => entity.name === 'Nexus fountain water surface'));
+
+  assert.ok(accounts.includes('CREATE TABLE IF NOT EXISTS portal_passports'));
+  assert.ok(accounts.includes('CREATE TABLE IF NOT EXISTS portal_passport_worlds'));
+  assert.ok(accounts.includes("pathname === '/api/passport' && req.method === 'GET'"));
+  assert.ok(accounts.includes("pathname === '/api/passport/visit' && req.method === 'POST'"));
+  assert.ok(accounts.includes("rateLimited(req, 'passport_visit')"));
+  assert.ok(accounts.includes('last_rewarded_at IS NULL'));
+  assert.ok(accounts.includes("AT TIME ZONE \\'UTC\\'"));
+  assert.ok(!accounts.includes("ORDER BY last_visited_at DESC LIMIT 100"));
+  assert.ok(accounts.includes("game.id === gameId && !game.adminOnly"));
+  assert.ok(accounts.includes("roomHub?.listAccountPresence?.([accountId]) || []"));
+  assert.ok(accounts.includes("Join this Portal world before recording it in your Passport."));
+  assert.ok(app.includes("portal:world-session-ready"));
+  assert.ok(app.includes("window.dispatchEvent(new Event('portal:world-session-ready'))"));
+  assert.ok(universe.includes('window.addEventListener("portal:world-session-ready"'));
+  assert.ok(app.includes('loadPassport: async () =>'));
+  assert.ok(app.includes('async function openFriendPassport(friend)'));
+  assert.ok(app.includes('/api/social/profile?friend='));
+  assert.ok(app.includes('friendPassportPanel'));
+  assert.ok(accounts.includes("pathname === '/api/social/profile' && req.method === 'GET'"));
+  assert.ok(accounts.includes('Player profiles are only available between accepted Portal friends.'));
+  assert.ok(accounts.includes('memberSince'));
+  const friendProfileRoute = accounts.slice(accounts.indexOf("pathname === '/api/social/profile'"), accounts.indexOf("pathname === '/api/social/presence'"));
+  assert.ok(!friendProfileRoute.includes('a.email'));
+  assert.ok(!friendProfileRoute.includes('password_hash'));
+  assert.ok(css.includes('.friend-passport-panel'));
+  assert.ok(css.includes('.friend-passport-avatar'));
+  assert.ok(app.includes('recordWorldVisit: async (gameId) =>'));
+  assert.ok(app.includes("portal:account-updated"));
+  assert.ok(universe.includes('window.addEventListener("portal:account-updated", sync);'));
+  assert.ok(universe.includes('function renderPassport()'));
+  assert.ok(universe.includes('function recordPassportVisit(gameId)'));
+  assert.ok(universe.includes('universePassportSlot'));
+  assert.ok(accounts.includes("name: 'First Gate'"));
+  assert.ok(css.includes('.universe-passport-slot'));
+  assert.ok(css.includes('@media(max-width:700px)'));
+  assert.ok(sw.includes('portal-online-play-1.2.6'));
 });
