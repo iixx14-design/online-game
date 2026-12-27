@@ -653,7 +653,6 @@ async function playGame(game) {
       getAuthToken: () => portalAccountToken
     });
     await multiplayerClient.quickJoinPublicRoom(getPlayerDisplayName(), game.id);
-    window.dispatchEvent(new Event('portal:world-session-ready'));
   } catch (error) {
     showToast(error.message || 'Could not join or create a server.');
   }
@@ -1053,7 +1052,6 @@ async function createPublicServer() {
     disconnectMultiplayer(false);
     multiplayerClient = new PortalMultiplayer({ onMessage: handleMultiplayerMessage, onStatus: handleNetworkStatus, getAuthToken: () => portalAccountToken });
     await multiplayerClient.createPublicRoom(getPlayerDisplayName(), currentGame.id);
-    window.dispatchEvent(new Event('portal:world-session-ready'));
   } catch (error) {
     showToast(error.message || 'Could not create a public server.');
   }
@@ -1068,7 +1066,6 @@ async function joinPublicServer(roomCode) {
     disconnectMultiplayer(false);
     multiplayerClient = new PortalMultiplayer({ onMessage: handleMultiplayerMessage, onStatus: handleNetworkStatus, getAuthToken: () => portalAccountToken });
     await multiplayerClient.joinRoom(roomCode, getPlayerDisplayName(), currentGame.id);
-    window.dispatchEvent(new Event('portal:world-session-ready'));
   } catch (error) {
     showToast(error.message || 'Could not join that server.');
   }
@@ -2777,6 +2774,7 @@ async function handleMultiplayerMessage(message) {
     updateRoomDisplay(); startAdminVoiceForRoom([...adminVoicePlayers.values()]);
     setFriendsStatus(currentGame?.id === ADMIN_VOICE_GAME_ID ? 'Joined the private Admin Lounge. Enable your microphone to speak.' : (message.type === 'room_created' ? 'Room created! Share the invite link with your friend.' : 'Joined the room! You can see each other in the game.'));
     showToast(message.type === 'room_created' ? `Room ${multiplayerRoomCode} created.` : `Joined room ${multiplayerRoomCode}.`);
+    window.dispatchEvent(new Event('portal:world-session-ready'));
     if (supportPlaySession?.pending) {
       supportPlaySession.pending = false;
       renderSupportPlayBanner();
