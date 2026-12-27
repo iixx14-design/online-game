@@ -968,7 +968,7 @@ test('Portal private messages are friend-only, stored server-side and responsive
   assert.match(app, /function loadDirectMessages\(silent = false\)/);
   assert.match(app, /function sendDirectMessage\(event\)/);
   assert.match(app, /\/api\/social\/messages\?with=/);
-  assert.match(app, /setInterval\(\(\) => \{\s*if \(activeView === 'friends' && activeDirectMessageFriend && portalAccountToken\) void loadDirectMessages\(true\);\s*\}, 10_000\)/);
+  assert.match(app, /setInterval\(\(\) => \{\s*if \(activeView === 'friends' && portalAccountToken\) \{\s*void loadSocialPresence\(\)\.then\(\(\) => renderPortalFriendList\(\)\);\s*if \(activeDirectMessageFriend\) void loadDirectMessages\(true\);\s*\}\s*\}, 10_000\)/);
   assert.match(css, /\.direct-message-panel/);
   assert.match(css, /@media\(max-width:700px\)/);
   assert.match(accounts, /CREATE TABLE IF NOT EXISTS portal_direct_messages/);
@@ -989,7 +989,7 @@ test('Portal Friends shows live friend worlds and only offers joins for public s
 
   assert.match(app, /function loadSocialPresence\(\)/);
   assert.match(app, /function joinFriendPublicServer\(presence\)/);
-  assert.match(app, /presence\.isPublic && presence\.isJoinable && presence\.roomCode/);
+  assert.match(app, /presence\?\.isPublic && presence\.isJoinable && presence\.roomCode/);
   assert.match(app, /\/api\/social\/presence/);
   assert.match(accounts, /if \(pathname === '\/api\/social\/presence' && req\.method === 'GET'\)/);
   assert.match(accounts, /roomHub\?\.listAccountPresence\?\.\(friendIds\)/);
