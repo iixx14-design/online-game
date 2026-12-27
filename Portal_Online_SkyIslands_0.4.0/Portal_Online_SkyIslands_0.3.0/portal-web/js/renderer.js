@@ -598,7 +598,8 @@ export class PortalRenderer {
   }
   resize() {
     const rect=this.canvas.getBoundingClientRect();
-    const ratio=Math.min(window.devicePixelRatio||1,1.8);
+    const maxRatio = window.matchMedia?.('(pointer: coarse)').matches ? 1.6 : 1.8;
+    const ratio = Math.min(window.devicePixelRatio || 1, maxRatio);
     const w=Math.max(1,Math.floor(rect.width*ratio)),h=Math.max(1,Math.floor(rect.height*ratio));
     if(this.canvas.width!==w||this.canvas.height!==h){this.canvas.width=w;this.canvas.height=h;}
     this.gl.viewport(0,0,w,h);
