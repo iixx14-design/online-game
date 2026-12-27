@@ -653,6 +653,7 @@ async function playGame(game) {
       getAuthToken: () => portalAccountToken
     });
     await multiplayerClient.quickJoinPublicRoom(getPlayerDisplayName(), game.id);
+    window.dispatchEvent(new Event('portal:world-session-ready'));
   } catch (error) {
     showToast(error.message || 'Could not join or create a server.');
   }
@@ -1052,6 +1053,7 @@ async function createPublicServer() {
     disconnectMultiplayer(false);
     multiplayerClient = new PortalMultiplayer({ onMessage: handleMultiplayerMessage, onStatus: handleNetworkStatus, getAuthToken: () => portalAccountToken });
     await multiplayerClient.createPublicRoom(getPlayerDisplayName(), currentGame.id);
+    window.dispatchEvent(new Event('portal:world-session-ready'));
   } catch (error) {
     showToast(error.message || 'Could not create a public server.');
   }
@@ -1066,6 +1068,7 @@ async function joinPublicServer(roomCode) {
     disconnectMultiplayer(false);
     multiplayerClient = new PortalMultiplayer({ onMessage: handleMultiplayerMessage, onStatus: handleNetworkStatus, getAuthToken: () => portalAccountToken });
     await multiplayerClient.joinRoom(roomCode, getPlayerDisplayName(), currentGame.id);
+    window.dispatchEvent(new Event('portal:world-session-ready'));
   } catch (error) {
     showToast(error.message || 'Could not join that server.');
   }
@@ -3388,7 +3391,7 @@ window.PortalExperienceBridge = Object.freeze({
   recordWorldVisit: async (gameId) => {
     await accountRestorePromise;
     if (!portalAccountToken || !currentGame || currentGame.id !== gameId
-      || currentGame.adminOnly || currentGame.studioPlaytest) return null;
+      || currentGame.adminOnly || currentGame.studioPlaytest || supportPlaySession) return null;
     const response = await fetch('/api/passport/visit', {
       method: 'POST',
       headers: {
