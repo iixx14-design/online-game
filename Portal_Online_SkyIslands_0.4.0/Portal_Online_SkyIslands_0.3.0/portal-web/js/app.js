@@ -788,7 +788,7 @@ function startGame(scene, title = 'Imported Portal world', creator = 'Local file
   networkAccumulator = 0;
   $('#playingGameTitle').textContent = title;
   $('#playingGameSubtitle').textContent = gameId === 'portal-plaza'
-    ? 'Shared social hub · Public server'
+    ? 'Portal Nexus · Shared universe'
     : `By ${creator} · Browser preview`;
   $('#worldInfo').textContent = `${scene.entities.length} objects · ${gameId ? 'Portal preview' : 'local file'}`;
   $('#gameStatus').textContent = multiplayerRoomCode ? `ROOM ${multiplayerRoomCode}` : 'RUNNING LOCALLY';
