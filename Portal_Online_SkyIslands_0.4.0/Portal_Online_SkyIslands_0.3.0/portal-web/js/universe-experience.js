@@ -141,10 +141,10 @@ function sync() {
     render();
   } catch (error) { console.warn("Portal Universe sync failed:", error); }
 }
-async function refreshLive() {
+async function refreshLive(force = false) {
   const list = games().slice(0, 30);
   const key = list.map((game) => game.id).join("|");
-  if (key === liveCatalogKey && liveReady) return;
+  if (!force && key === liveCatalogKey && liveReady) return;
   if (key === liveRequestKey) return;
   liveCatalogKey = key;
   liveRequestKey = key;
@@ -228,7 +228,7 @@ function start() {
   if (title && typeof MutationObserver !== "undefined") new MutationObserver(sync).observe(title, { childList: true, characterData: true, subtree: true });
   const button = $("#worldGateButton");
   if (button) { button.title = "Travel to another Portal world · G"; button.setAttribute("aria-label", "Open world gate and travel to another Portal world"); }
-  sync(); void refreshLive(); refreshTimer = setInterval(() => { void refreshLive(); }, 45000);
+  sync(); void refreshLive(); refreshTimer = setInterval(() => { void refreshLive(true); }, 45000);
 }
 if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start, { once: true }); else start();
 window.addEventListener("pagehide", () => { if (refreshTimer) clearInterval(refreshTimer); });
