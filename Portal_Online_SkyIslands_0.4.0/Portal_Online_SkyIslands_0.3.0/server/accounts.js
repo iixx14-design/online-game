@@ -2119,7 +2119,7 @@ export async function handleAccountRequest(req, res, pathname, roomHub = null) {
         );
         await client.query('SELECT account_id FROM portal_passports WHERE account_id=$1 FOR UPDATE', [accountId]);
         const previous = await client.query(
-          'SELECT (last_rewarded_at IS NULL OR last_rewarded_at < (date_trunc('day', NOW() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC')) AS "shouldReward" ' +
+          'SELECT (last_rewarded_at IS NULL OR last_rewarded_at < (date_trunc(\'day\', NOW() AT TIME ZONE \'UTC\') AT TIME ZONE \'UTC\')) AS "shouldReward" ' +
           'FROM portal_passport_worlds WHERE account_id=$1 AND game_id=$2 FOR UPDATE',
           [accountId, gameId]
         );
