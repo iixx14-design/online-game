@@ -517,6 +517,7 @@ function rememberRecentlyPlayed(gameId) {
   if (!gameId || supportPlaySession || currentGame?.studioPlaytest || gameId === ADMIN_VOICE_GAME_ID) return;
   gameLibrary = addRecentlyPlayedGame(gameLibrary, gameId);
   saveGameLibrary(gameLibrary);
+  window.dispatchEvent(new Event('portal:library-updated'));
 }
 
 function renderCatalog() {
@@ -602,6 +603,7 @@ function renderCatalog() {
   }
   if (browseButton) browseButton.hidden = !isLibraryView;
   emptyState.hidden = filtered.length !== 0;
+  window.dispatchEvent(new Event('portal:catalog-updated'));
 }
 
 async function loadGameScene(game) {
@@ -755,6 +757,7 @@ function startGame(scene, title = 'Imported Portal world', creator = 'Local file
   currentPlayer.avatar = { ...avatarSelections };
   currentGame = { title, creator, id: gameId, mode, adminOnly: gameId === ADMIN_VOICE_GAME_ID, studioPlaytest: Boolean(options.studioPlaytest) };
   rememberRecentlyPlayed(gameId);
+  window.dispatchEvent(new Event('portal:game-entered'));
   renderer.setCameraMode(mode === 'portal-tag');
   gamePaused = false;
   attachGameScripts(scene);
@@ -822,6 +825,7 @@ function leaveGame() {
   scriptRuntime?.stop();
   scriptRuntime = null;
   currentScene = currentPlayer = currentGame = null;
+  window.dispatchEvent(new Event('portal:game-left'));
   gamePaused = false;
   scriptPlaytestOutput = [];
   $('#studioPlaytestBar').hidden = true;
@@ -3120,6 +3124,31 @@ studioEditor = initPortalStudio({
   }
 });
 $('#playDemo')?.addEventListener('click', () => startGame(makeDemoScene(), 'Portal First World', 'Portal Team'));
+
+window.PortalExperienceBridge = Object.freeze({
+  getSnapshot: () => ({
+    games: catalog.filter((game) => !game.adminOnly || isPortalAdmin()),
+    recentIds: [...gameLibrary.recentlyPlayed],
+    favorites: [...gameLibrary.favorites],
+    username: portalAccount?.username || '',
+    isAdmin: isPortalAdmin(),
+    currentGameId: currentGame?.id || '',
+    currentGameTitle: currentGame?.title || ''
+  }),
+  launchWorld: (gameId) => {
+    const game = catalog.find((entry) => entry.id === gameId);
+    if (!game) {
+      showToast('That Portal world is no longer available.');
+      return Promise.resolve(false);
+    }
+    return playGame(game);
+  },
+  navigate: (view) => {
+    if (['discover', 'library', 'avatar', 'friends', 'creator', 'studio'].includes(view)) setView(view);
+  }
+});
+window.dispatchEvent(new Event('portal:bridge-ready'));
+
 loadCatalog();
 window.setInterval(() => {
   if (activeView === 'discover' && playerView.hidden) void refreshPublishedCatalog();
