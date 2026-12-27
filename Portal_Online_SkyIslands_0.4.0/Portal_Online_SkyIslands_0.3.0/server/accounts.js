@@ -897,11 +897,12 @@ async function ensureBytesWallet(db, accountId) {
   `, [accountId]);
 }
 
-export async function handleAccountRequest(req, res, pathname, roomHub = null) {
+export async function handleAccountRequest(req, res, pathname, roomHub = null, clusterBus = null) {
   if (pathname !== '/api/games' && !pathname.startsWith('/api/games/')
     && !pathname.startsWith('/api/accounts/') && !pathname.startsWith('/api/avatars/')
     && !pathname.startsWith('/api/social/') && !pathname.startsWith('/api/bytes/')
     && !pathname.startsWith('/api/creator/') && !pathname.startsWith('/api/admin/')
+    && !pathname.startsWith('/api/events') && !pathname.startsWith('/api/marketplace')
     && pathname !== '/api/passport' && !pathname.startsWith('/api/passport/')) return false;
   try {
     const db = await database();
@@ -2183,7 +2184,9 @@ export async function handleAccountRequest(req, res, pathname, roomHub = null) {
         [accountId]
       );
       const friendIds = friends.rows.map((row) => row.id);
-      const presence = roomHub?.listAccountPresence?.(friendIds) || [];
+      const presence = clusterBus?.listAccountPresence
+        ? await clusterBus.listAccountPresence(friendIds)
+        : (roomHub?.listAccountPresence?.(friendIds) || []);
       send(res, 200, { presence });
       return true;
     }
@@ -2259,9 +2262,12 @@ export async function handleAccountRequest(req, res, pathname, roomHub = null) {
         send(res, 404, { error: 'That destination is not an available public Portal world.' });
         return true;
       }
-      const activeWorld = (roomHub?.listAccountPresence?.([accountId]) || [])
-        .find((presence) => presence.gameId === gameId);
-      if (!activeWorld) {
+      const localActiveWorld = (roomHub?.listAccountPresence?.([accountId]) || [])
+        .some((presence) => presence.gameId === gameId);
+      const clusterActiveWorld = clusterBus?.isAccountInGame
+        ? await clusterBus.isAccountInGame(accountId, gameId).catch(() => false)
+        : false;
+      if (!localActiveWorld && !clusterActiveWorld) {
         send(res, 409, { error: 'Join this Portal world before recording it in your Passport.' });
         return true;
       }
