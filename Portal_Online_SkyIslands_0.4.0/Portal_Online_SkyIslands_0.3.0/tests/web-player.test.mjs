@@ -951,3 +951,29 @@ test('Portal Plaza is a real multiplayer social hub with a valid playable scene'
   assert.match(serviceWorker, /portal-plaza\.cpworld/);
   assert.match(serviceWorker, /portal-online-play-1\.2\.4/);
 });
+
+
+test('Portal private messages are friend-only, stored server-side and responsive in the Friends page', async () => {
+  const html = await readFile(new URL('../portal-web/index.html', import.meta.url), 'utf8');
+  const app = await readFile(new URL('../portal-web/js/app.js', import.meta.url), 'utf8');
+  const css = await readFile(new URL('../portal-web/css/portal-universe.css', import.meta.url), 'utf8');
+  const accounts = await readFile(new URL('../server/accounts.js', import.meta.url), 'utf8');
+
+  for (const id of ['directMessageContacts','directMessageThread','directMessageComposer','directMessageInput','directMessageSendButton']) {
+    assert.ok(html.includes('id="' + id + '"'), 'missing ' + id);
+  }
+  assert.match(app, /function renderDirectMessageContacts\(\)/);
+  assert.match(app, /function loadDirectMessages\(silent = false\)/);
+  assert.match(app, /function sendDirectMessage\(event\)/);
+  assert.match(app, /\/api\/social\/messages\?with=/);
+  assert.match(app, /setInterval\(\(\) => \{\s*if \(activeView === 'friends' && activeDirectMessageFriend && portalAccountToken\) void loadDirectMessages\(true\);\s*\}, 10_000\)/);
+  assert.match(css, /\.direct-message-panel/);
+  assert.match(css, /@media\(max-width:700px\)/);
+  assert.match(accounts, /CREATE TABLE IF NOT EXISTS portal_direct_messages/);
+  assert.match(accounts, /if \(pathname === '\/api\/social\/messages' && req\.method === 'GET'\)/);
+  assert.match(accounts, /if \(pathname === '\/api\/social\/messages' && req\.method === 'POST'\)/);
+  assert.match(accounts, /rateLimited\(req, 'direct_message'\)/);
+  assert.match(accounts, /Private messages are only available between Portal friends/);
+  assert.match(accounts, /email addresses or phone numbers/);
+  assert.match(accounts, /LIMIT 100/);
+});
