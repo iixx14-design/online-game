@@ -2024,6 +2024,69 @@ export async function handleAccountRequest(req, res, pathname, roomHub = null) {
     }
 
 
+
+    if (pathname === '/api/social/profile' && req.method === 'GET') {
+      const accountId = await authenticatedAccountId(db, req);
+      if (!accountId) { send(res, 401, { error: 'Sign in to view friend profiles.' }); return true; }
+      const url = new URL(req.url || '/', 'http://portal.local');
+      const friendId = url.searchParams.get('friend') || '';
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(friendId) || friendId === accountId) {
+        send(res, 400, { error: 'Choose a valid Portal friend.' }); return true;
+      }
+      const friendship = await db.query(
+        'SELECT 1 FROM portal_friends WHERE account_a=LEAST($1::uuid,$2::uuid) AND account_b=GREATEST($1::uuid,$2::uuid)',
+        [accountId, friendId]
+      );
+      if (!friendship.rowCount) {
+        send(res, 403, { error: 'Player profiles are only available between accepted Portal friends.' });
+        return true;
+      }
+      const [profile, summary, worlds] = await Promise.all([
+        db.query(
+          'SELECT a.username, a.created_at AS "memberSince", COALESCE(v.selections, \'{}\'::jsonb) AS avatar ' +
+          'FROM portal_accounts a LEFT JOIN portal_avatars v ON v.account_id=a.id WHERE a.id=$1',
+          [friendId]
+        ),
+        db.query(
+          'SELECT COALESCE(p.xp,0) AS xp, COALESCE(p.total_visits,0) AS "totalVisits", ' +
+          '(SELECT COUNT(*) FROM portal_passport_worlds w WHERE w.account_id=$1) AS "uniqueWorlds", ' +
+          '(SELECT COALESCE(w.visit_count,0) FROM portal_passport_worlds w WHERE w.account_id=$1 AND w.game_id=\'portal-plaza\') AS "nexusVisits" ' +
+          'FROM portal_accounts a LEFT JOIN portal_passports p ON p.account_id=a.id WHERE a.id=$1',
+          [friendId]
+        ),
+        db.query(
+          'SELECT game_id AS "gameId", last_visited_at AS "lastVisitedAt", visit_count AS "visitCount" ' +
+          'FROM portal_passport_worlds WHERE account_id=$1 ORDER BY last_visited_at DESC LIMIT 5',
+          [friendId]
+        )
+      ]);
+      if (!profile.rows[0]) { send(res, 404, { error: 'That Portal account could not be found.' }); return true; }
+      const row = summary.rows[0] || {};
+      const xp = Math.max(0, Number(row.xp) || 0);
+      const totalVisits = Math.max(0, Number(row.totalVisits) || 0);
+      const uniqueWorlds = Math.max(0, Number(row.uniqueWorlds) || 0);
+      const nexusVisits = Math.max(0, Number(row.nexusVisits) || 0);
+      const level = Math.floor(xp / 250) + 1;
+      const title = level >= 25 ? 'Portal Legend' : level >= 12 ? 'Nexus Vanguard'
+        : level >= 6 ? 'World Walker' : level >= 3 ? 'Gate Runner' : 'New Arrival';
+      const badges = [
+        { id: 'first-gate', name: 'First Gate', description: 'Enter your first Portal world.', progress: Math.min(uniqueWorlds, 1), goal: 1 },
+        { id: 'atlas-explorer', name: 'Atlas Explorer', description: 'Discover five different worlds.', progress: Math.min(uniqueWorlds, 5), goal: 5 },
+        { id: 'nexus-regular', name: 'Nexus Regular', description: 'Visit Portal Nexus three times.', progress: Math.min(nexusVisits, 3), goal: 3 },
+        { id: 'world-hopper', name: 'World Hopper', description: 'Make twenty world visits.', progress: Math.min(totalVisits, 20), goal: 20 }
+      ].map((badge) => ({ ...badge, unlocked: badge.progress >= badge.goal }));
+      send(res, 200, {
+        profile: {
+          username: profile.rows[0].username,
+          memberSince: profile.rows[0].memberSince,
+          avatar: profile.rows[0].avatar || {},
+          xp, level, title, totalVisits, uniqueWorlds,
+          badges, worlds: worlds.rows
+        }
+      });
+      return true;
+    }
+
     if (pathname === '/api/social/presence' && req.method === 'GET') {
       const accountId = await authenticatedAccountId(db, req);
       if (!accountId) { send(res, 401, { error: 'Sign in to see friend activity.' }); return true; }
