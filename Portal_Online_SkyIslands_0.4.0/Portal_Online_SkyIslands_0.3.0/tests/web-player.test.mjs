@@ -1104,4 +1104,14 @@ test('Portal adds a moderated world marketplace, creator products and a live eve
   assert.ok(accounts.includes("developerAmount,platformAmount"));
   assert.ok(accounts.includes("portal_experience_inventory"));
   assert.ok(accounts.includes("roomHub = null, clusterBus = null"));
+  assert.ok(accounts.includes("pathname === '/api/marketplace/inventory' && req.method === 'GET'"));
+  assert.ok(accounts.includes('i.account_id=$1 AND ($2=\'\' OR p.game_id=$2)'));
+  assert.ok(accounts.includes('AS "salesCount"'));
+  assert.ok(accounts.includes('AS "totalEarned"'));
+  assert.ok(accounts.includes('GROUP BY p.id,a.id,a.username'));
+  assert.ok(accounts.includes("SET game_id=$3,title=$4,description=$5,product_type=$6,price_bytes=$7"));
+  assert.ok(app.includes('loadExperienceInventory: async (gameId = \'\') =>'));
+  assert.ok(app.includes("experienceProductId"));
+  assert.ok(app.includes("Edit draft"));
+
 });
