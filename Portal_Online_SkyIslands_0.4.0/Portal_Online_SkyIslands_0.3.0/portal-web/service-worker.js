@@ -2,7 +2,7 @@
  // portal-online-play-1.1.4
  // portal-online-play-1.1.5
 // portal-online-play-1.2.1
-const CACHE_NAME = 'portal-online-play-1.2.7';
+const CACHE_NAME = 'portal-online-play-1.2.8';
 const APP_SHELL = [
   './', './index.html', './css/portal.css', './css/portal-refresh.css', './css/portal-universe.css', './js/app.js', './js/universe-experience.js', './js/scene.js',
   './js/player-runtime.js', './js/renderer.js', './js/multiplayer.js', './js/game-library.js', './js/avatar-creator.js', './js/avatar-item-workshop.js', './js/studio.js', './js/script-runtime.js', './vendor/portal-lua.js', './vendor/glue.wasm', './avatar-items.json', './manifest.webmanifest', './icons/portal.svg', './games/catalog.json', './games/portal-tag.cpworld', './games/portal-plaza.cpworld'
