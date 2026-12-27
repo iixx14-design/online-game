@@ -361,7 +361,8 @@ function start() {
   window.addEventListener("portal:catalog-updated", () => { sync(); void refreshLive(); });
   window.addEventListener("portal:library-updated", sync);
   window.addEventListener("portal:account-updated", sync);
-  window.addEventListener("portal:game-entered", () => { sync(); if (state.currentGameId) void recordPassportVisit(state.currentGameId); });
+  window.addEventListener("portal:game-entered", sync);
+  window.addEventListener("portal:world-session-ready", () => { sync(); if (state.currentGameId) void recordPassportVisit(state.currentGameId); });
   window.addEventListener("portal:game-left", sync);
   window.addEventListener("portal:bridge-ready", sync);
   const title = $("#sectionTitle");
