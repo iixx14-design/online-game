@@ -1156,8 +1156,8 @@ function renderPortalFriendList() {
     const detail = !presence
       ? 'Not currently in a live world'
       : presence.isPublic
-        ? \`Playing \${gameTitle} · Public server · \${presence.playerCount}/\${presence.maxPlayers}\`
-        : \`Playing \${gameTitle} · Private server\`;
+        ? `Playing ${gameTitle} · Public server · ${presence.playerCount}/${presence.maxPlayers}`
+        : `Playing ${gameTitle} · Private server`;
     const row = socialRow(friend.username, detail);
     if (presence?.isPublic && presence.isJoinable && presence.roomCode && game && !game.adminOnly) {
       const join = document.createElement('button');
