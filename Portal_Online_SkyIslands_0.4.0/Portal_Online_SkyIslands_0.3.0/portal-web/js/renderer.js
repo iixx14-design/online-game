@@ -1255,12 +1255,12 @@ export class PortalRenderer {
 
     // Accessories are mounted above the fitted hair rather than through the skull.
     if (accessoryStyle === 'headband') {
-      headBlockPart([0,1.075,-.01],[.535,.035,.49],accessoryPaint,headTilt);
-      headBlockPart([0,1.075,.235],[.535,.035,.018],accessoryAccent,headTilt);
+      headBlockPart([0,1.075,-.01],[.535,.035,.49],accessoryPaint);
+      headBlockPart([0,1.075,.235],[.535,.035,.018],accessoryAccent);
     } else if (accessoryStyle === 'cap') {
       headHairCap([0,1.055,-.012],[.575,.34,.545],accessoryPaint);
-      headBlockPart([0,1.005,.265],[.49,.035,.20],accessoryAccent,headTilt);
-      headBlockPart([0,.990,.275],[.28,.014,.06],accessoryPaint,headTilt);
+      headBlockPart([0,1.005,.265],[.49,.035,.20],accessoryAccent);
+      headBlockPart([0,.990,.275],[.28,.014,.06],accessoryPaint);
     } else if (accessoryStyle === 'headphones') {
       headBlockPart([-.255,.78,0],[.062,.22,.23],dark);
       headBlockPart([.255,.78,0],[.062,.22,.23],dark);
