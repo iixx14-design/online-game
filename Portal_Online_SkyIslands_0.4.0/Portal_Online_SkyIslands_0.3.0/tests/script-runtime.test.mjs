@@ -159,7 +159,7 @@ test('Portal Lua exposes only the current player inventory for product, pass and
       '  assert(not experience:HasPass("bad"))',
       '  print("experience inventory ok")',
       'end'
-    ].join('\\n')
+    ].join('\n')
   };
   const runtime = new PortalScriptRuntime({ entities: [entity] }, {
     getPlayerInventory: () => [
@@ -170,7 +170,7 @@ test('Portal Lua exposes only the current player inventory for product, pass and
   });
   await runtime.ready;
 
-  assert.equal(runtime.instances.length, 1);
+  assert.equal(runtime.instances.length, 1, JSON.stringify(logs));
   assert.ok(logs.some((entry) => entry.message.includes('experience inventory ok') && !entry.isError));
   assert.equal(logs.some((entry) => entry.isError), false);
   runtime.stop();
