@@ -1786,7 +1786,7 @@ export async function handleAccountRequest(req, res, pathname, roomHub = null, c
       const result = await db.query(
         `SELECT p.id,p.game_id AS "gameId",p.title,p.description,
                 p.product_type AS "productType",p.price_bytes AS "priceBytes",
-                a.username AS creator,p.created_at AS "createdAt",
+                a.id AS "creatorAccountId",a.username AS creator,p.created_at AS "createdAt",
                 COUNT(i.account_id)::int AS "owners",
                 EXISTS(SELECT 1 FROM portal_experience_inventory mine
                        WHERE mine.product_id=p.id AND mine.account_id=$3::uuid) AS owned
