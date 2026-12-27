@@ -792,7 +792,7 @@ async function ensureBytesWallet(db, accountId) {
   `, [accountId]);
 }
 
-export async function handleAccountRequest(req, res, pathname) {
+export async function handleAccountRequest(req, res, pathname, roomHub = null) {
   if (pathname !== '/api/games' && !pathname.startsWith('/api/games/')
     && !pathname.startsWith('/api/accounts/') && !pathname.startsWith('/api/avatars/')
     && !pathname.startsWith('/api/social/') && !pathname.startsWith('/api/bytes/')
@@ -2004,6 +2004,20 @@ export async function handleAccountRequest(req, res, pathname) {
       return true;
     }
 
+
+    if (pathname === '/api/social/presence' && req.method === 'GET') {
+      const accountId = await authenticatedAccountId(db, req);
+      if (!accountId) { send(res, 401, { error: 'Sign in to see friend activity.' }); return true; }
+      const friends = await db.query(
+        'SELECT CASE WHEN account_a=$1 THEN account_b ELSE account_a END AS id ' +
+        'FROM portal_friends WHERE account_a=$1 OR account_b=$1 ORDER BY id LIMIT 250',
+        [accountId]
+      );
+      const friendIds = friends.rows.map((row) => row.id);
+      const presence = roomHub?.listAccountPresence?.(friendIds) || [];
+      send(res, 200, { presence });
+      return true;
+    }
 
     if (pathname === '/api/social/messages' && req.method === 'GET') {
       const accountId = await authenticatedAccountId(db, req);
