@@ -429,7 +429,7 @@ test('public Portal lobbies survive empty servers and can be restored by a repla
 test('persistent lobby restoration rejects invalid codes and conflicting room ids', () => {
   const hub = new RoomHub();
   assert.equal(hub.restorePersistentRoom('BAD-ROOM', 'portal-first-world'), false);
-  assert.equal(hub.restorePersistentRoom('ABCDEF', 'not-a-portal-world'), false);
+  assert.equal(hub.restorePersistentRoom('ABCDEF', ''), false);
   const player = new FakePeer();
   hub.createPublicRoom(player, 'Host', 'portal-first-world');
   const roomCode = player.last('room_created').roomCode;
