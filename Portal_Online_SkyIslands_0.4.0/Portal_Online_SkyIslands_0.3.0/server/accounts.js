@@ -128,6 +128,24 @@ export async function initializeAccounts() {
       ON portal_direct_messages(sender_id, recipient_id, created_at DESC);
     CREATE INDEX IF NOT EXISTS portal_direct_messages_recipient_idx
       ON portal_direct_messages(recipient_id, sender_id, created_at DESC);
+    CREATE TABLE IF NOT EXISTS portal_passports (
+      account_id UUID PRIMARY KEY REFERENCES portal_accounts(id) ON DELETE CASCADE,
+      xp BIGINT NOT NULL DEFAULT 0 CHECK (xp >= 0),
+      total_visits BIGINT NOT NULL DEFAULT 0 CHECK (total_visits >= 0),
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+    CREATE TABLE IF NOT EXISTS portal_passport_worlds (
+      account_id UUID NOT NULL REFERENCES portal_accounts(id) ON DELETE CASCADE,
+      game_id VARCHAR(100) NOT NULL,
+      first_visited_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      last_visited_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      visit_count INTEGER NOT NULL DEFAULT 1 CHECK (visit_count >= 1),
+      last_rewarded_at TIMESTAMPTZ,
+      PRIMARY KEY (account_id, game_id)
+    );
+    CREATE INDEX IF NOT EXISTS portal_passport_worlds_recent_idx
+      ON portal_passport_worlds(account_id, last_visited_at DESC);
     CREATE TABLE IF NOT EXISTS portal_bytes_wallets (
       account_id UUID PRIMARY KEY REFERENCES portal_accounts(id) ON DELETE CASCADE,
       balance BIGINT NOT NULL DEFAULT 1000 CHECK (balance >= 0),
@@ -425,7 +443,7 @@ function rateLimited(req, route) {
   if (attempts.size > 5000) {
     for (const [k, v] of attempts) if (now - v.startedAt > 15 * 60_000) attempts.delete(k);
   }
-  return item.count > (route === 'register' ? 8 : 20);
+  return item.count > (route === 'register' ? 8 : route === 'passport_visit' ? 60 : 20);
 }
 
 async function passwordHash(password, salt = randomBytes(16)) {
@@ -796,7 +814,8 @@ export async function handleAccountRequest(req, res, pathname, roomHub = null) {
   if (pathname !== '/api/games' && !pathname.startsWith('/api/games/')
     && !pathname.startsWith('/api/accounts/') && !pathname.startsWith('/api/avatars/')
     && !pathname.startsWith('/api/social/') && !pathname.startsWith('/api/bytes/')
-    && !pathname.startsWith('/api/creator/') && !pathname.startsWith('/api/admin/')) return false;
+    && !pathname.startsWith('/api/creator/') && !pathname.startsWith('/api/admin/')
+    && !pathname.startsWith('/api/passport/')) return false;
   try {
     const db = await database();
     if (!db) {
@@ -2016,6 +2035,123 @@ export async function handleAccountRequest(req, res, pathname, roomHub = null) {
       const friendIds = friends.rows.map((row) => row.id);
       const presence = roomHub?.listAccountPresence?.(friendIds) || [];
       send(res, 200, { presence });
+      return true;
+    }
+
+
+    if (pathname === '/api/passport' && req.method === 'GET') {
+      const accountId = await authenticatedAccountId(db, req);
+      if (!accountId) { send(res, 401, { error: 'Sign in to view your Portal Passport.' }); return true; }
+      await db.query(
+        'INSERT INTO portal_passports (account_id) VALUES ($1) ON CONFLICT (account_id) DO NOTHING',
+        [accountId]
+      );
+      const [summary, worlds] = await Promise.all([
+        db.query('SELECT xp, total_visits AS "totalVisits" FROM portal_passports WHERE account_id=$1', [accountId]),
+        db.query(
+          'SELECT game_id AS "gameId", first_visited_at AS "firstVisitedAt", ' +
+          'last_visited_at AS "lastVisitedAt", visit_count AS "visitCount" ' +
+          'FROM portal_passport_worlds WHERE account_id=$1 ORDER BY last_visited_at DESC LIMIT 100',
+          [accountId]
+        )
+      ]);
+      const row = summary.rows[0] || { xp: 0, totalVisits: 0 };
+      const xp = Math.max(0, Number(row.xp) || 0);
+      const totalVisits = Math.max(0, Number(row.totalVisits) || 0);
+      const uniqueWorlds = worlds.rows.length;
+      const nexusVisits = Number(worlds.rows.find((world) => world.gameId === 'portal-plaza')?.visitCount || 0);
+      const level = Math.floor(xp / 250) + 1;
+      const title = level >= 25 ? 'Portal Legend' : level >= 12 ? 'Nexus Vanguard'
+        : level >= 6 ? 'World Walker' : level >= 3 ? 'Gate Runner' : 'New Arrival';
+      const badges = [
+        { id: 'first-gate', name: 'First Gate', description: 'Enter your first Portal world.', progress: Math.min(uniqueWorlds, 1), goal: 1 },
+        { id: 'atlas-explorer', name: 'Atlas Explorer', description: 'Discover five different worlds.', progress: Math.min(uniqueWorlds, 5), goal: 5 },
+        { id: 'nexus-regular', name: 'Nexus Regular', description: 'Visit Portal Nexus three times.', progress: Math.min(nexusVisits, 3), goal: 3 },
+        { id: 'world-hopper', name: 'World Hopper', description: 'Make twenty world visits.', progress: Math.min(totalVisits, 20), goal: 20 }
+      ].map((badge) => ({ ...badge, unlocked: badge.progress >= badge.goal }));
+      send(res, 200, {
+        passport: {
+          xp, level, title, xpIntoLevel: xp % 250, xpToNextLevel: 250 - (xp % 250),
+          totalVisits, uniqueWorlds, worlds: worlds.rows, badges
+        }
+      });
+      return true;
+    }
+
+    if (pathname === '/api/passport/visit' && req.method === 'POST') {
+      const accountId = await authenticatedAccountId(db, req);
+      if (!accountId) { send(res, 401, { error: 'Sign in to save your Portal journey.' }); return true; }
+      if (rateLimited(req, 'passport_visit')) {
+        send(res, 429, { error: 'Too many world visits were recorded. Try again shortly.' });
+        return true;
+      }
+      const body = await readJson(req, 2048);
+      const gameId = typeof body.gameId === 'string' ? body.gameId.trim() : '';
+      if (!/^[a-z0-9][a-z0-9_-]{1,99}$/i.test(gameId)) {
+        send(res, 400, { error: 'Choose a valid Portal destination.' }); return true;
+      }
+      const catalog = JSON.parse(await readFile(new URL('../portal-web/games/catalog.json', import.meta.url), 'utf8'));
+      const builtIn = (Array.isArray(catalog.games) ? catalog.games : [])
+        .some((game) => game.id === gameId && !game.adminOnly);
+      let approvedCommunityWorld = false;
+      const publishedMatch = /^published_([0-9a-f]{32})$/i.exec(gameId);
+      if (!builtIn && publishedMatch) {
+        const compact = publishedMatch[1];
+        const publishedId = compact.slice(0, 8) + '-' + compact.slice(8, 12) + '-'
+          + compact.slice(12, 16) + '-' + compact.slice(16, 20) + '-' + compact.slice(20);
+        const approved = await db.query(
+          "SELECT 1 FROM portal_publish_requests WHERE id=$1::uuid AND status='approved' LIMIT 1",
+          [publishedId]
+        );
+        approvedCommunityWorld = approved.rowCount > 0;
+      }
+      if (!builtIn && !approvedCommunityWorld) {
+        send(res, 404, { error: 'That destination is not an available public Portal world.' });
+        return true;
+      }
+
+      const client = await db.connect();
+      try {
+        await client.query('BEGIN');
+        await client.query(
+          'INSERT INTO portal_passports (account_id) VALUES ($1) ON CONFLICT (account_id) DO NOTHING',
+          [accountId]
+        );
+        await client.query('SELECT account_id FROM portal_passports WHERE account_id=$1 FOR UPDATE', [accountId]);
+        const previous = await client.query(
+          'SELECT (last_rewarded_at IS NULL OR last_rewarded_at < date_trunc(\'day\', NOW())) AS "shouldReward" ' +
+          'FROM portal_passport_worlds WHERE account_id=$1 AND game_id=$2 FOR UPDATE',
+          [accountId, gameId]
+        );
+        const firstVisit = previous.rowCount === 0;
+        const shouldReward = firstVisit || Boolean(previous.rows[0]?.shouldReward);
+        const xpAwarded = firstVisit ? 50 : shouldReward ? 10 : 0;
+        await client.query(
+          'INSERT INTO portal_passport_worlds ' +
+          '(account_id, game_id, first_visited_at, last_visited_at, visit_count, last_rewarded_at) ' +
+          'VALUES ($1,$2,NOW(),NOW(),1,NOW()) ' +
+          'ON CONFLICT (account_id,game_id) DO UPDATE SET last_visited_at=NOW(), ' +
+          'visit_count=portal_passport_worlds.visit_count+1, ' +
+          'last_rewarded_at=CASE WHEN $3::boolean THEN NOW() ELSE portal_passport_worlds.last_rewarded_at END',
+          [accountId, gameId, shouldReward]
+        );
+        const updated = await client.query(
+          'UPDATE portal_passports SET xp=xp+$2, total_visits=total_visits+1, updated_at=NOW() ' +
+          'WHERE account_id=$1 RETURNING xp, total_visits AS "totalVisits"',
+          [accountId, xpAwarded]
+        );
+        await client.query('COMMIT');
+        const xp = Number(updated.rows[0]?.xp || 0);
+        const totalVisits = Number(updated.rows[0]?.totalVisits || 0);
+        send(res, 200, {
+          recorded: true, gameId, xpAwarded, xp, level: Math.floor(xp / 250) + 1, totalVisits
+        });
+      } catch (error) {
+        await client.query('ROLLBACK').catch(() => {});
+        throw error;
+      } finally {
+        client.release();
+      }
       return true;
     }
 
