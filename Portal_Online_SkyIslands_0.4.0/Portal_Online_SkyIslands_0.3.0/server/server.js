@@ -128,6 +128,158 @@ const server = http.createServer(async (req, res) => {
   void serveStatic(req, res);
 });
 
+
+function remotePeerKey(instanceId, peerId) {
+  return String(instanceId) + ':' + String(peerId);
+}
+
+function createRemotePeer(instanceId, peerId) {
+  return {
+    portalAccount: null,
+    portalSessionToken: '',
+    send(raw) {
+      void clusterBus?.sendTo(instanceId, { kind: 'peer_frame', peerId, raw });
+    }
+  };
+}
+
+async function handleRemotePeerOpen(envelope) {
+  if (!clusterBus?.connected || typeof envelope.from !== 'string'
+    || typeof envelope.peerId !== 'string' || !/^[0-9a-f-]{36}$/i.test(envelope.peerId)) return;
+  const key = remotePeerKey(envelope.from, envelope.peerId);
+  if (remotePeers.has(key)) return;
+  const message = envelope.message;
+  if (!message || message.type !== 'join' || typeof message.roomCode !== 'string') return;
+  let account = null;
+  let playerName = typeof message.name === 'string' ? message.name : 'Player';
+  const token = typeof envelope.accountToken === 'string' ? envelope.accountToken : '';
+  try {
+    await accountsInitialization;
+    if (token) {
+      account = await authenticateMultiplayerToken(token);
+      if (!account) {
+        await clusterBus.sendTo(envelope.from, {
+          kind: 'peer_frame', peerId: envelope.peerId,
+          raw: JSON.stringify({ type: 'error', message: 'Your Portal session has expired. Please sign in again.' })
+        });
+        return;
+      }
+      playerName = account.username;
+    } else if (await isRegisteredPortalUsername(playerName)) {
+      await clusterBus.sendTo(envelope.from, {
+        kind: 'peer_frame', peerId: envelope.peerId,
+        raw: JSON.stringify({ type: 'error', message: 'That name belongs to a Portal account. Sign in to use it, or choose another nickname.' })
+      });
+      return;
+    }
+  } catch (error) {
+    console.error('Remote Portal player authentication failed:', error?.message || error);
+    return;
+  }
+  const proxy = createRemotePeer(envelope.from, envelope.peerId);
+  proxy.portalSessionToken = token;
+  proxy.portalAccount = account;
+  remotePeers.set(key, proxy);
+  const joined = hub.joinRoom(proxy, message.roomCode, playerName, message.gameId, account);
+  if (!joined) remotePeers.delete(key);
+  void clusterBus.syncRooms();
+}
+
+async function handleRemotePeerMessage(envelope) {
+  const proxy = remotePeers.get(remotePeerKey(envelope.from, envelope.peerId));
+  if (!proxy || !envelope.message || typeof envelope.message.type !== 'string') return;
+  const message = envelope.message;
+  switch (message.type) {
+    case 'state': hub.updateState(proxy, message.state); break;
+    case 'chat': hub.sendChat(proxy, message.text); break;
+    case 'open_cache': hub.openNearestCache(proxy); break;
+    case 'build_bridge': hub.buildBridgeBlock(proxy); break;
+    case 'place_portal': hub.placeTagPortal(proxy, message.color); break;
+    case 'voice_signal':
+      if (!proxy.portalAccount?.isAdmin && !['admin', 'owner'].includes(proxy.portalAccount?.role)) {
+        proxy.send(JSON.stringify({ type: 'error', message: 'Admin access is required for voice chat.' }));
+        break;
+      }
+      hub.relayVoiceSignal(proxy, message.targetPlayerId, message.signal);
+      break;
+    case 'leave':
+      hub.disconnect(proxy);
+      proxy.send(JSON.stringify({ type: 'left_room' }));
+      remotePeers.delete(remotePeerKey(envelope.from, envelope.peerId));
+      break;
+    default:
+      proxy.send(JSON.stringify({ type: 'error', message: 'Unknown multiplayer command.' }));
+  }
+  void clusterBus.syncRooms();
+}
+
+async function handleRemotePeerPing(envelope) {
+  const proxy = remotePeers.get(remotePeerKey(envelope.from, envelope.peerId));
+  if (!proxy || typeof envelope.accountToken !== 'string') return;
+  try {
+    const refreshed = await authenticateMultiplayerToken(envelope.accountToken);
+    if (!refreshed) {
+      proxy.send(JSON.stringify({ type: 'error', message: 'Your Portal session is no longer active.' }));
+      hub.disconnect(proxy);
+      remotePeers.delete(remotePeerKey(envelope.from, envelope.peerId));
+      return;
+    }
+    proxy.portalAccount = refreshed;
+    hub.refreshPlayerPermissions(proxy, refreshed);
+    if (hub.isAdminOnlyMember(proxy) && !refreshed.isAdmin) {
+      hub.disconnect(proxy);
+      proxy.send(JSON.stringify({ type: 'error', message: 'Your admin access was removed. You have been removed from the Admin Voice Lounge.' }));
+      remotePeers.delete(remotePeerKey(envelope.from, envelope.peerId));
+    }
+  } catch {
+    proxy.send(JSON.stringify({ type: 'error', message: 'Portal could not verify your account right now.' }));
+  }
+}
+
+async function handleClusterMessage(envelope) {
+  if (!envelope || typeof envelope !== 'object') return;
+  if (envelope.kind === 'peer_frame') {
+    const peer = localPeersById.get(envelope.peerId);
+    if (peer && typeof envelope.raw === 'string') peer.send(envelope.raw);
+    return;
+  }
+  if (envelope.kind === 'peer_close') {
+    const peer = localPeersById.get(envelope.peerId);
+    if (peer) peer.close(1012, 'Portal world host restarted');
+    return;
+  }
+  if (envelope.kind === 'peer_open') return handleRemotePeerOpen(envelope);
+  if (envelope.kind === 'peer_message') return handleRemotePeerMessage(envelope);
+  if (envelope.kind === 'peer_ping') return handleRemotePeerPing(envelope);
+  if (envelope.kind === 'peer_disconnect') {
+    const key = remotePeerKey(envelope.from, envelope.peerId);
+    const proxy = remotePeers.get(key);
+    if (proxy) hub.disconnect(proxy);
+    remotePeers.delete(key);
+    void clusterBus?.syncRooms();
+  }
+}
+
+async function startClusterRuntime() {
+  const pool = await getPortalDatabase();
+  if (!pool) return false;
+  clusterBus = new PortalClusterBus({
+    pool,
+    hub,
+    onMessage: handleClusterMessage,
+    onOffline: () => {
+      for (const peer of activePeers) {
+        if (!peer.clusterRoute) continue;
+        peer.send(JSON.stringify({ type: 'error', message: 'The shared Portal world link was interrupted. Rejoin the world to continue.' }));
+        peer.close(1012, 'Portal cluster connection interrupted');
+      }
+    }
+  });
+  clusterBus.setMessageHandler(handleClusterMessage);
+  await clusterBus.start();
+  return true;
+}
+
 server.on('upgrade', (req, socket, head) => {
   const url = new URL(req.url || '/', 'http://portal.local');
   if (url.pathname !== '/multiplayer' || String(req.headers.upgrade || '').toLowerCase() !== 'websocket') {
