@@ -280,6 +280,8 @@ async function restorePortalAccount() {
     if (response.status === 401) {
       localStorage.removeItem(ACCOUNT_TOKEN_KEY);
       portalAccountToken = '';
+      portalAccount = null;
+      window.dispatchEvent(new Event('portal:account-updated'));
       return;
     }
     const data = await response.json();
@@ -288,6 +290,7 @@ async function restorePortalAccount() {
     }
     portalAccount = data.account;
     updateAccountButton();
+    window.dispatchEvent(new Event('portal:account-updated'));
     syncPlayerNameField();
     await syncPortalCharacter(true);
     updateAccountCharacterButton();
@@ -350,6 +353,7 @@ async function submitPortalAccount(event) {
     catch { throw new Error('This browser blocked local storage, so Portal could not save your sign-in.'); }
     portalAccountToken = data.session.token;
     portalAccount = data.account;
+    window.dispatchEvent(new Event('portal:account-updated'));
     updateAdminNavigation();
     $('#accountPassword').value = '';
     renderAccountDialog();
@@ -380,6 +384,7 @@ async function signOutPortalAccount() {
     localStorage.removeItem(ACCOUNT_TOKEN_KEY);
     portalAccountToken = '';
     portalAccount = null;
+    window.dispatchEvent(new Event('portal:account-updated'));
     socialPresence = new Map();
     activeDirectMessageFriend = null;
     directMessages = [];
