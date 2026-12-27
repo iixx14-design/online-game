@@ -685,6 +685,42 @@
         <div class="social-list" id="portalFriendList"></div>
       </section>
     </div>
+    <section class="direct-message-panel" aria-labelledby="directMessagesTitle">
+      <div class="direct-message-heading">
+        <div>
+          <p class="eyebrow">FRIEND-ONLY MESSAGING</p>
+          <h2 id="directMessagesTitle">Private messages</h2>
+          <p class="page-description">Choose an accepted Portal friend to open your conversation.</p>
+        </div>
+        <span class="direct-message-lock" aria-hidden="true">▣ PRIVATE</span>
+      </div>
+      <div class="direct-message-layout">
+        <aside class="direct-message-contacts-panel" aria-label="Message contacts">
+          <h3>Your friends</h3>
+          <div class="direct-message-contacts" id="directMessageContacts">
+            <p class="social-empty">Sign in and add a friend to start messaging.</p>
+          </div>
+        </aside>
+        <section class="direct-message-thread-panel" aria-label="Private conversation">
+          <header class="direct-message-thread-heading">
+            <div>
+              <p class="eyebrow">PRIVATE CONVERSATION</p>
+              <h3 id="directMessageThreadTitle">Choose a friend</h3>
+            </div>
+            <span id="directMessageThreadStatus" role="status" aria-live="polite">Messages are visible only to the two friends.</span>
+          </header>
+          <div class="direct-message-thread" id="directMessageThread" role="log" aria-live="polite" aria-relevant="additions">
+            <p class="social-empty">Your private conversations will appear here.</p>
+          </div>
+          <form class="direct-message-composer" id="directMessageComposer" hidden>
+            <label class="sr-only" for="directMessageInput">Message your friend</label>
+            <textarea id="directMessageInput" maxlength="500" rows="2" placeholder="Write a message…" autocomplete="off"></textarea>
+            <button class="button button-primary" id="directMessageSendButton" type="submit">Send</button>
+          </form>
+        </section>
+      </div>
+      <p class="social-safety-note">Portal messages are stored securely and available to accepted friends only. Do not share passwords, contact details or other personal information.</p>
+    </section>
     <p class="social-safety-note">Only use usernames here. Don't share your email, phone number, address or other personal information in game chat.</p>
   </main>
 
