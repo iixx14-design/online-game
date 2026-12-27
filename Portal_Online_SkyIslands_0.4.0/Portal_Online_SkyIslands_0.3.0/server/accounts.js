@@ -1777,6 +1777,295 @@ export async function handleAccountRequest(req, res, pathname, roomHub = null, c
       return true;
     }
 
+
+    if (pathname === '/api/marketplace' && req.method === 'GET') {
+      const url = new URL(req.url || '/', 'http://portal.local');
+      const gameId = url.searchParams.get('gameId') || '';
+      const search = (url.searchParams.get('q') || '').trim().slice(0,80);
+      const result = await db.query(
+        `SELECT p.id,p.game_id AS "gameId",p.title,p.description,
+                p.product_type AS "productType",p.price_bytes AS "priceBytes",
+                a.username AS creator,p.created_at AS "createdAt",
+                COUNT(i.account_id)::int AS "owners"
+         FROM portal_experience_products p
+         JOIN portal_accounts a ON a.id=p.creator_id
+         LEFT JOIN portal_experience_inventory i ON i.product_id=p.id
+         WHERE p.status='approved'
+           AND ($1='' OR p.game_id=$1)
+           AND ($2='' OR p.title ILIKE '%' || $2 || '%' OR p.description ILIKE '%' || $2 || '%')
+         GROUP BY p.id,a.username
+         ORDER BY p.created_at DESC LIMIT 100`,
+        [gameId,search]
+      );
+      send(res,200,{products:result.rows.map((row)=>({...row,priceBytes:Number(row.priceBytes)}))});
+      return true;
+    }
+
+    if (pathname === '/api/creator/experience-products' && req.method === 'GET') {
+      const accountId = await authenticatedAccountId(db, req);
+      if (!accountId) { send(res,401,{error:'Sign in to manage your experience products.'}); return true; }
+      const result = await db.query(
+        `SELECT p.id,p.game_id AS "gameId",p.title,p.description,
+                p.product_type AS "productType",p.price_bytes AS "priceBytes",
+                p.status,p.moderator_note AS "moderatorNote",
+                p.submitted_at AS "submittedAt",p.created_at AS "createdAt",
+                COUNT(i.account_id)::int AS "owners"
+         FROM portal_experience_products p
+         LEFT JOIN portal_experience_inventory i ON i.product_id=p.id
+         WHERE p.creator_id=$1
+         GROUP BY p.id ORDER BY p.updated_at DESC LIMIT 100`,
+        [accountId]
+      );
+      send(res,200,{products:result.rows.map((row)=>({...row,priceBytes:Number(row.priceBytes)}))});
+      return true;
+    }
+
+    if (pathname === '/api/creator/experience-products' && req.method === 'POST') {
+      const accountId = await authenticatedAccountId(db, req);
+      if (!accountId) { send(res,401,{error:'Sign in before creating a marketplace listing.'}); return true; }
+      const body = await readJson(req,12_000);
+      const gameId = typeof body.gameId === 'string' ? body.gameId.trim() : '';
+      const title = typeof body.title === 'string' ? body.title.trim() : '';
+      const description = typeof body.description === 'string' ? body.description.trim() : '';
+      const productType = body.productType === 'item' ? 'item' : body.productType === 'pass' ? 'pass' : '';
+      const priceBytes = Number(body.priceBytes);
+      if (!/^published_[0-9a-f]{32}$/i.test(gameId)) {
+        send(res,400,{error:'Marketplace products must belong to one of your approved published experiences.'});
+        return true;
+      }
+      const compact = gameId.slice('published_'.length);
+      const publishId = compact.slice(0,8)+'-'+compact.slice(8,12)+'-'+compact.slice(12,16)+'-'+compact.slice(16,20)+'-'+compact.slice(20);
+      const ownedGame = await db.query(
+        "SELECT 1 FROM portal_publish_requests WHERE id=$1::uuid AND account_id=$2 AND status='approved' LIMIT 1",
+        [publishId,accountId]
+      );
+      if (!ownedGame.rowCount) { send(res,403,{error:'You can only list products for your own approved Portal experiences.'}); return true; }
+      if (title.length < 3 || title.length > 80) { send(res,400,{error:'Product title must be between 3 and 80 characters.'}); return true; }
+      if (description.length > 600) { send(res,400,{error:'Product description cannot exceed 600 characters.'}); return true; }
+      if (!productType) { send(res,400,{error:'Choose a pass or item product type.'}); return true; }
+      if (!Number.isSafeInteger(priceBytes) || priceBytes < 1 || priceBytes > 1000000) {
+        send(res,400,{error:'Price must be between 1 and 1,000,000 Bytes.'}); return true;
+      }
+      const productId = typeof body.id === 'string' && /^[0-9a-f-]{36}$/i.test(body.id) ? body.id : '';
+      if (productId) {
+        const updated = await db.query(
+          `UPDATE portal_experience_products
+           SET game_id=$3,title=$4,description=$5,product_type=$6,price_bytes=$7,
+               status='draft',moderator_note='',submitted_at=NULL,reviewed_at=NULL,
+               reviewed_by=NULL,updated_at=NOW()
+           WHERE id=$1 AND creator_id=$2 AND status IN ('draft','rejected')
+           RETURNING id,game_id AS "gameId",title,description,product_type AS "productType",
+                     price_bytes AS "priceBytes",status`,
+          [productId,accountId,gameId,title,description,productType,priceBytes]
+        );
+        if (!updated.rowCount) { send(res,404,{error:'That draft is unavailable or has already been submitted for review.'}); return true; }
+        send(res,200,{product:{...updated.rows[0],priceBytes:Number(updated.rows[0].priceBytes)}});
+        return true;
+      }
+      const created = await db.query(
+        `INSERT INTO portal_experience_products
+           (creator_id,game_id,title,description,product_type,price_bytes,status)
+         VALUES ($1,$2,$3,$4,$5,$6,'draft')
+         RETURNING id,game_id AS "gameId",title,description,product_type AS "productType",
+                   price_bytes AS "priceBytes",status`,
+        [accountId,gameId,title,description,productType,priceBytes]
+      );
+      send(res,201,{product:{...created.rows[0],priceBytes:Number(created.rows[0].priceBytes)},message:'Draft saved. It will remain private until it passes Portal moderation.'});
+      return true;
+    }
+
+    const experienceSubmit = pathname.match(/^\/api\/creator\/experience-products\/([0-9a-f-]{36})\/submit$/i);
+    if (experienceSubmit && req.method === 'POST') {
+      const accountId = await authenticatedAccountId(db, req);
+      if (!accountId) { send(res,401,{error:'Sign in before submitting a marketplace product.'}); return true; }
+      const updated = await db.query(
+        `UPDATE portal_experience_products
+         SET status='pending',submitted_at=NOW(),moderator_note='',updated_at=NOW()
+         WHERE id=$1 AND creator_id=$2 AND status IN ('draft','rejected')
+         RETURNING id,title,status,submitted_at AS "submittedAt"`,
+        [experienceSubmit[1],accountId]
+      );
+      if (!updated.rowCount) { send(res,404,{error:'That product draft was not found or is already under review.'}); return true; }
+      send(res,200,{product:updated.rows[0],message:'Your product is queued for moderation. It will not be purchasable until approved.'});
+      return true;
+    }
+
+    if (pathname === '/api/creator/moderation/experience-products' && req.method === 'GET') {
+      const moderator = await moderatorAccountId(db,req);
+      if (!moderator) { send(res,403,{error:'Moderator access is required to review marketplace products.'}); return true; }
+      const result = await db.query(
+        `SELECT p.id,p.game_id AS "gameId",p.title,p.description,p.product_type AS "productType",
+                p.price_bytes AS "priceBytes",p.submitted_at AS "submittedAt",a.username AS creator
+         FROM portal_experience_products p
+         JOIN portal_accounts a ON a.id=p.creator_id
+         WHERE p.status='pending' ORDER BY p.submitted_at ASC LIMIT 100`
+      );
+      send(res,200,{products:result.rows.map((row)=>({...row,priceBytes:Number(row.priceBytes)}))});
+      return true;
+    }
+
+    const experienceReview = pathname.match(/^\/api\/creator\/moderation\/experience-products\/([0-9a-f-]{36})\/(approve|reject)$/i);
+    if (experienceReview && req.method === 'POST') {
+      const moderator = await getAdminActor(db,req);
+      if (!moderator) { send(res,403,{error:'Moderator access is required to review marketplace products.'}); return true; }
+      const body = await readJson(req);
+      const action = experienceReview[2].toLowerCase();
+      const note = typeof body.note === 'string' ? body.note.trim().slice(0,500) : '';
+      if (action === 'reject' && !note) { send(res,400,{error:'Add a short reason before rejecting a marketplace product.'}); return true; }
+      const updated = await db.query(
+        `UPDATE portal_experience_products
+         SET status=$2,moderator_note=$3,reviewed_at=NOW(),reviewed_by=$4,updated_at=NOW()
+         WHERE id=$1 AND status='pending'
+         RETURNING id,title,status,moderator_note AS "moderatorNote"`,
+        [experienceReview[1],action === 'approve' ? 'approved' : 'rejected',note,moderator.id]
+      );
+      if (!updated.rowCount) { send(res,404,{error:'That pending marketplace product was not found.'}); return true; }
+      await recordAdminAction(db,moderator,null,'experience_product_'+action,{productId:updated.rows[0].id,title:updated.rows[0].title});
+      send(res,200,{product:updated.rows[0],message:action === 'approve' ? 'Approved. The experience product is now listed in the Portal Marketplace.' : 'Rejected. The creator can revise and resubmit the draft.'});
+      return true;
+    }
+
+    if (pathname === '/api/marketplace/purchase' && req.method === 'POST') {
+      const buyerId = await authenticatedAccountId(db,req);
+      if (!buyerId) { send(res,401,{error:'Sign in before purchasing a Portal experience product.'}); return true; }
+      if (rateLimited(req,'marketplace_purchase')) { send(res,429,{error:'Too many marketplace purchase attempts. Try again shortly.'}); return true; }
+      const body = await readJson(req,4096);
+      const productId = typeof body.productId === 'string' && /^[0-9a-f-]{36}$/i.test(body.productId) ? body.productId : '';
+      const requestId = typeof body.requestId === 'string' && /^[A-Za-z0-9_-]{12,60}$/.test(body.requestId) ? 'experience_'+body.requestId : '';
+      if (!productId || !requestId) { send(res,400,{error:'A valid marketplace item and purchase request ID are required.'}); return true; }
+
+      const buyerAdmin = await getAdminActor(db,req);
+      const unlimitedBuyer = buyerAdmin?.role === 'owner';
+      const client = await db.connect();
+      try {
+        await client.query('BEGIN');
+        const found = await client.query(
+          `SELECT p.id,p.creator_id AS "creatorId",p.title,p.price_bytes AS "priceBytes",
+                  p.status,p.game_id AS "gameId"
+           FROM portal_experience_products p WHERE p.id=$1 FOR UPDATE`,
+          [productId]
+        );
+        const product = found.rows[0];
+        if (!product || product.status !== 'approved') {
+          await client.query('ROLLBACK');
+          send(res,404,{error:'That experience product is not available in the Portal Marketplace.'});
+          return true;
+        }
+        if (product.creatorId === buyerId) {
+          await client.query('ROLLBACK');
+          send(res,400,{error:'You cannot purchase your own Portal Marketplace product.'});
+          return true;
+        }
+        const price = Number(product.priceBytes);
+        const description = 'Experience product: '+product.id;
+        const priorOwnership = await client.query(
+          'SELECT 1 FROM portal_experience_inventory WHERE account_id=$1 AND product_id=$2',
+          [buyerId,product.id]
+        );
+        if (priorOwnership.rowCount) {
+          const balance = unlimitedBuyer ? null : await client.query('SELECT balance FROM portal_bytes_wallets WHERE account_id=$1',[buyerId]);
+          await client.query('COMMIT');
+          send(res,200,{alreadyOwned:true,productId:product.id,productTitle:product.title,balance:unlimitedBuyer ? null : Number(balance?.rows[0]?.balance ?? 0),unlimited:unlimitedBuyer});
+          return true;
+        }
+
+        const priorRequest = await client.query(
+          'SELECT id,buyer_id,developer_id,gross_amount,description FROM portal_bytes_transactions WHERE request_key=$1',
+          [requestId]
+        );
+        if (priorRequest.rowCount) {
+          const prior = priorRequest.rows[0];
+          await client.query('ROLLBACK');
+          if (prior.buyer_id !== buyerId || prior.developer_id !== product.creatorId
+            || Number(prior.gross_amount) !== price || prior.description !== description) {
+            send(res,409,{error:'That marketplace purchase request ID has already been used.'});
+            return true;
+          }
+          send(res,409,{error:'The purchase was recorded but ownership could not be confirmed. Contact Portal support before retrying.'});
+          return true;
+        }
+
+        if (unlimitedBuyer) {
+          await client.query(
+            'INSERT INTO portal_experience_inventory (account_id,product_id,transaction_id) VALUES ($1,$2,NULL)',
+            [buyerId,product.id]
+          );
+          await recordAdminAction(client,buyerAdmin,buyerId,'owner_experience_comp',{productId:product.id});
+          await client.query('COMMIT');
+          send(res,200,{purchased:true,productId:product.id,productTitle:product.title,spent:0,balance:null,unlimited:true});
+          return true;
+        }
+
+        await ensureBytesWallet(client,buyerId);
+        await client.query(
+          'INSERT INTO portal_bytes_wallets (account_id,balance) VALUES ($1,0) ON CONFLICT (account_id) DO NOTHING',
+          [product.creatorId]
+        );
+        const wallets = await client.query(
+          'SELECT account_id,balance FROM portal_bytes_wallets WHERE account_id=ANY($1::uuid[]) ORDER BY account_id FOR UPDATE',
+          [[buyerId,product.creatorId]]
+        );
+        const buyerWallet = wallets.rows.find((row)=>row.account_id===buyerId);
+        const currentBalance = Number(buyerWallet?.balance || 0);
+        const debit = await client.query(
+          'UPDATE portal_bytes_wallets SET balance=balance-$2,updated_at=NOW() WHERE account_id=$1 AND balance >= $2 RETURNING balance',
+          [buyerId,price]
+        );
+        if (!debit.rowCount) {
+          await client.query('ROLLBACK');
+          send(res,402,{error:'Not enough Bytes. '+product.title+' costs '+price+' B.'});
+          return true;
+        }
+        const inserted = await client.query(
+          `INSERT INTO portal_bytes_transactions
+             (request_key,buyer_id,developer_id,gross_amount,developer_amount,platform_amount,description)
+           VALUES ($1,$2,$3,$4,0,0,$5) ON CONFLICT (request_key) DO NOTHING RETURNING id`,
+          [requestId,buyerId,product.creatorId,price,description]
+        );
+        if (!inserted.rowCount) {
+          await client.query('ROLLBACK');
+          send(res,409,{error:'That purchase is already being processed. Refresh your wallet and check your inventory.'});
+          return true;
+        }
+        const {developerAmount,platformAmount}=calculateByteSplit(price);
+        const credit = await client.query(
+          'UPDATE portal_bytes_wallets SET balance=balance+$2,updated_at=NOW() WHERE account_id=$1 RETURNING balance',
+          [product.creatorId,developerAmount]
+        );
+        if (!credit.rowCount) throw new Error('The creator wallet could not be credited.');
+        const transactionId=inserted.rows[0].id;
+        await client.query(
+          'INSERT INTO portal_experience_inventory (account_id,product_id,transaction_id) VALUES ($1,$2,$3)',
+          [buyerId,product.id,transactionId]
+        );
+        await client.query(
+          'UPDATE portal_bytes_transactions SET developer_amount=$2,platform_amount=$3 WHERE id=$1',
+          [transactionId,developerAmount,platformAmount]
+        );
+        await client.query(
+          `INSERT INTO portal_bytes_ledger
+             (account_id,amount,balance_after,entry_type,description,transaction_id)
+           VALUES
+             ($1,$2,$3,'experience_purchase',$4,$5),
+             ($6,$7,$8,'developer_earnings',$9,$5)`,
+          [buyerId,-price,Number(debit.rows[0].balance),'Bought '+product.title,transactionId,
+           product.creatorId,developerAmount,Number(credit.rows[0].balance),'Marketplace sale: '+product.title+' (80% creator share)']
+        );
+        await client.query('COMMIT');
+        send(res,200,{
+          purchased:true,productId:product.id,productTitle:product.title,
+          spent:price,developerEarned:developerAmount,platformShare:platformAmount,
+          balance:Number(debit.rows[0].balance),unlimited:false
+        });
+      } catch(error) {
+        await client.query('ROLLBACK').catch(()=>{});
+        throw error;
+      } finally {
+        client.release();
+      }
+      return true;
+    }
+
     if (pathname === '/api/creator/publish-requests' && req.method === 'GET') {
       const accountId = await authenticatedAccountId(db, req);
       if (!accountId) { send(res, 401, { error: 'Sign in to view your publishing requests.' }); return true; }
