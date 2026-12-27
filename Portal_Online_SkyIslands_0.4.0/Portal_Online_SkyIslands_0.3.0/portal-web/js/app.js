@@ -3943,6 +3943,7 @@ window.PortalExperienceBridge = Object.freeze({
   navigate: (view) => {
     if (['discover', 'library', 'avatar', 'friends', 'creator', 'marketplace', 'studio'].includes(view)) setView(view);
   },
+  openAccount: () => openAccountDialog(),
   rsvpEvent: async (eventId) => {
     await accountRestorePromise;
     if (!portalAccountToken) throw new Error('Sign in to RSVP to Portal events.');
