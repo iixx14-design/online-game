@@ -1782,13 +1782,16 @@ function renderMyExperienceProducts(products = []) {
     details.className = 'experience-product-row-details';
     const title = document.createElement('strong');
     title.textContent = product.title;
+    const productId = document.createElement('small');
+    productId.className = 'experience-product-id';
+    productId.textContent = 'PRODUCT ID · ' + product.id;
     const meta = document.createElement('small');
     const world = catalog.find((game) => game.id === product.gameId)?.title || 'Approved experience';
     meta.textContent = world + ' · ' + (product.productType === 'pass' ? 'PASS' : 'ITEM')
       + ' · ' + formatByteBalance(product.priceBytes) + ' · ' + Number(product.owners || 0) + ' owners'
       + ' · ' + Number(product.salesCount || 0) + ' sales'
       + ' · ' + formatByteBalance(product.totalEarned || 0) + ' earned';
-    details.append(title, meta);
+    details.append(title, productId, meta);
     if (product.moderatorNote) {
       const note = document.createElement('small');
       note.className = 'experience-product-note';
