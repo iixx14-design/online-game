@@ -40,6 +40,23 @@ export async function getPortalDatabase() {
   return database();
 }
 
+
+export async function maintainPortalEvents() {
+  const db = await database();
+  if (!db) return 0;
+  const result = await db.query(
+    `UPDATE portal_live_events
+     SET status=CASE WHEN ends_at<=NOW() THEN 'ended'
+                     WHEN starts_at<=NOW() THEN 'live'
+                     ELSE status END,
+         updated_at=NOW()
+     WHERE status IN ('scheduled','live')
+       AND ((status='scheduled' AND starts_at<=NOW()) OR (status='live' AND ends_at<=NOW()))
+     RETURNING id`
+  );
+  return result.rowCount;
+}
+
 export async function initializeAccounts() {
   const db = await database();
   if (!db) return false;
