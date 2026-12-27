@@ -140,3 +140,38 @@ test('Portal Lua WebAssembly bundle and engine binary are generated locally for 
   assert.ok(bundle.length > 10000);
   assert.ok(wasm.size > 100000);
 });
+
+
+test('Portal Lua exposes only the current player inventory for product, pass and item checks', async () => {
+  const logs = [];
+  const entity = {
+    id: 8, active: true, name: 'Experience entitlement check', color: '#ffffff',
+    position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1],
+    scriptSource: [
+      'function onStart()',
+      '  assert(experience:HasProduct("pass-uuid"))',
+      '  assert(experience:HasPass("pass-uuid"))',
+      '  assert(experience:HasProduct("item-uuid"))',
+      '  assert(experience:HasItem("item-uuid"))',
+      '  assert(not experience:HasPass("item-uuid"))',
+      '  assert(not experience:HasItem("pass-uuid"))',
+      '  assert(not experience:HasProduct("not-owned"))',
+      '  assert(not experience:HasPass("bad"))',
+      '  print("experience inventory ok")',
+      'end'
+    ].join('\\n')
+  };
+  const runtime = new PortalScriptRuntime({ entities: [entity] }, {
+    getPlayerInventory: () => [
+      { id: 'pass-uuid', productType: 'pass' },
+      { id: 'item-uuid', productType: 'item' }
+    ],
+    onLog: (message, isError) => logs.push({ message, isError })
+  });
+  await runtime.ready;
+
+  assert.equal(runtime.instances.length, 1);
+  assert.ok(logs.some((entry) => entry.message.includes('experience inventory ok') && !entry.isError));
+  assert.equal(logs.some((entry) => entry.isError), false);
+  runtime.stop();
+});
