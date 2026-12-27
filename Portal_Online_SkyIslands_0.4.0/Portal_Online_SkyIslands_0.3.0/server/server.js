@@ -3,10 +3,11 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readFile, stat } from 'node:fs/promises';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { RoomHub } from './room-hub.js';
 import { WebSocketPeer } from './websocket-peer.js';
-import { authenticateMultiplayerToken, handleAccountRequest, initializeAccounts, isRegisteredPortalUsername } from './accounts.js';
+import { authenticateMultiplayerToken, getPortalDatabase, handleAccountRequest, initializeAccounts, isRegisteredPortalUsername } from './accounts.js';
+import { PortalClusterBus } from './cluster-bus.js';
 import { applySecurityHeaders, isAllowedWebSocketOrigin } from './security.js';
 import { generateVoiceTurnCredentials } from './voice-turn.js';
 const accountsInitialization = initializeAccounts().catch((error) => {
@@ -19,6 +20,9 @@ const WEB_ROOT = path.join(ROOT, 'portal-web');
 const PORT = Number.parseInt(process.env.PORTAL_PORT || process.env.PORT || '8080', 10);
 const HOST = process.env.PORTAL_HOST || '0.0.0.0';
 const hub = new RoomHub();
+let clusterBus = null;
+const remotePeers = new Map();
+const localPeersById = new Map();
 const activePeers = new Set();
 const serverStartedAt = Date.now();
 const MAX_ACTIVE_PEERS = (() => {
