@@ -1112,6 +1112,10 @@ test('Portal adds a moderated world marketplace, creator products and a live eve
   assert.ok(accounts.includes("SET game_id=$3,title=$4,description=$5,product_type=$6,price_bytes=$7"));
   assert.ok(app.includes('loadExperienceInventory: async (gameId = \'\') =>'));
   assert.ok(app.includes("experienceProductId"));
+  assert.ok(app.includes("loadExperienceInventoryFor(game.id)"));
+  assert.ok(app.includes("loadExperienceInventoryFor(selectedServerGame.id)"));
+  assert.ok(app.includes("getPlayerInventory: () => currentExperienceInventory"));
+  assert.ok(app.includes("'PRODUCT ID · ' + product.id"));
   assert.ok(app.includes("Edit draft"));
 
 });
