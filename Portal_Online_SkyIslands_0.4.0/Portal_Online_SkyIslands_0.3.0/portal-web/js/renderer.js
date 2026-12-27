@@ -875,11 +875,11 @@ export class PortalRenderer {
     const phase = motion.phase;
     const stride = Math.sin(phase) * walk;
     const idleSway = Math.sin(motion.time * 1.25);
-    const breathing = Math.sin(motion.time * 2.15) * .003 * (1 - walk) * (1 - air);
-    const bodyBob = walk * (.008 + Math.abs(Math.sin(phase * 2)) * .016)
-      + idleSway * .0035 * (1 - walk) * (1 - air) - motion.landing * .018 + breathing;
-    const bodyPitch = -stride * .018 + air * .018;
-    const headTilt = idleSway * .012 * (1 - walk) * (1 - air) - stride * .012;
+    const breathing = Math.sin(motion.time * 2.15) * .004 * (1 - walk) * (1 - air);
+    const bodyBob = walk * (.010 + Math.abs(Math.sin(phase * 2)) * .014)
+      + idleSway * .0025 * (1 - walk) * (1 - air) - motion.landing * .024 + breathing;
+    const bodyPitch = -stride * .048 + air * .025 - motion.landing * .045;
+    const headTilt = idleSway * .018 * (1 - walk) * (1 - air) - stride * .016 - air * .025;
 
     const avatar = player.avatar || {};
     const hairId = avatar.hair || 'hair-short';
@@ -946,6 +946,15 @@ export class PortalRenderer {
       x * Math.cos(yaw) + z * Math.sin(yaw),
       -x * Math.sin(yaw) + z * Math.cos(yaw)
     ];
+    const rotateAroundX = (point,pivot,angle) => {
+      const dy = point[1]-pivot[1], dz = point[2]-pivot[2];
+      const cosine = Math.cos(angle), sine = Math.sin(angle);
+      return [point[0],pivot[1]+dy*cosine-dz*sine,pivot[2]+dy*sine+dz*cosine];
+    };
+    const torsoPivot = [0,.245,0];
+    const headPivot = [0,.785,.005];
+    const torsoPoint = offset => rotateAroundX(offset,torsoPivot,bodyPitch);
+    const headPoint = offset => torsoPoint(rotateAroundX(offset,headPivot,headTilt));
     const worldPosition = offset => {
       const [x,z] = rotate(offset[0],offset[2]);
       return [p[0] + x,p[1] + offset[1] + bodyBob,p[2] + z];
@@ -959,8 +968,6 @@ export class PortalRenderer {
     const part = (offset,size,paint,rotationX=0,rotationZ=0,material=null) =>
       drawPart(this.avatarBeveledPart || this.avatarPart || this.cube,offset,size,paint,rotationX,rotationZ,0,material);
     // Always use the shared UV sphere. There is deliberately no cuboid fallback for the head.
-    const headPart = (offset,size,paint,rotationX=0,rotationZ=0) =>
-      drawPart(this.avatarHead || this.avatarSphere,offset,size,paint,rotationX,rotationZ);
     const spherePart = (offset,size,paint,rotationX=0,rotationZ=0,material=null) =>
       drawPart(this.avatarSphere || this.avatarPart || this.cube,offset,size,paint,rotationX,rotationZ,0,material);
     const hairCap = (offset,size,paint) =>
@@ -969,6 +976,59 @@ export class PortalRenderer {
       drawPart(this.avatarHairSpike || this.avatarPart || this.cube,offset,size,paint,rotationX,rotationZ);
     const hairLock = (offset,size,rotationZ=0) =>
       drawPart(this.avatarHairLock || this.avatarSphere || this.avatarPart || this.cube,offset,size,hair,headTilt,rotationZ);
+    const torsoPart = (mesh,offset,size,paint,rotationX=0,rotationZ=0,material=null) =>
+      drawPart(mesh,torsoPoint(offset),size,paint,bodyPitch+rotationX,rotationZ,0,material);
+    const torsoBlockPart = (offset,size,paint,rotationX=0,rotationZ=0,material=null) =>
+      torsoPart(this.avatarBeveledPart || this.avatarPart || this.cube,offset,size,paint,rotationX,rotationZ,material);
+    const torsoSpherePart = (offset,size,paint,rotationX=0,rotationZ=0,material=null) =>
+      torsoPart(this.avatarSphere || this.avatarPart || this.cube,offset,size,paint,rotationX,rotationZ,material);
+    const headPart = (offset,size,paint,rotationX=0,rotationZ=0) =>
+      drawPart(this.avatarHead || this.avatarSphere,headPoint(offset),size,paint,bodyPitch+headTilt+rotationX,rotationZ);
+    const headSpherePart = (offset,size,paint,rotationX=0,rotationZ=0,material=null) =>
+      drawPart(this.avatarSphere || this.avatarPart || this.cube,headPoint(offset),size,paint,bodyPitch+headTilt+rotationX,rotationZ,0,material);
+    const headBlockPart = (offset,size,paint,rotationX=0,rotationZ=0,material=null) =>
+      drawPart(this.avatarBeveledPart || this.avatarPart || this.cube,headPoint(offset),size,paint,bodyPitch+headTilt+rotationX,rotationZ,0,material);
+    const headHairCap = (offset,size,paint) =>
+      drawPart(this.avatarHairCap || this.avatarPart || this.cube,headPoint(offset),size,paint,bodyPitch+headTilt);
+    const headSpike = (offset,size,paint,rotationX=0,rotationZ=0) =>
+      drawPart(this.avatarHairSpike || this.avatarPart || this.cube,headPoint(offset),size,paint,bodyPitch+headTilt+rotationX,rotationZ);
+    const headHairLock = (offset,size,rotationZ=0) =>
+      drawPart(this.avatarHairLock || this.avatarSphere || this.avatarPart || this.cube,headPoint(offset),size,hair,bodyPitch+headTilt,rotationZ);
+    const segmentBetween = (start,end,width,depth,paint,material='fabric') => {
+      const startWorld = worldPosition(start), endWorld = worldPosition(end);
+      const delta = [endWorld[0]-startWorld[0],endWorld[1]-startWorld[1],endWorld[2]-startWorld[2]];
+      const length = Math.hypot(...delta);
+      if (length < .0001) return end;
+      const axisY = delta.map(value=>value/length);
+      const reference = Math.abs(axisY[1]) > .94 ? [0,0,1] : [0,1,0];
+      let axisX = [
+        reference[1]*axisY[2]-reference[2]*axisY[1],
+        reference[2]*axisY[0]-reference[0]*axisY[2],
+        reference[0]*axisY[1]-reference[1]*axisY[0]
+      ];
+      const axisXLength = Math.hypot(...axisX) || 1;
+      axisX = axisX.map(value=>value/axisXLength);
+      const axisZ = [
+        axisX[1]*axisY[2]-axisX[2]*axisY[1],
+        axisX[2]*axisY[0]-axisX[0]*axisY[2],
+        axisX[0]*axisY[1]-axisX[1]*axisY[0]
+      ];
+      const model = identity(mat4());
+      model[0]=axisX[0]*width; model[1]=axisX[1]*width; model[2]=axisX[2]*width;
+      model[4]=axisY[0]*length; model[5]=axisY[1]*length; model[6]=axisY[2]*length;
+      model[8]=axisZ[0]*depth; model[9]=axisZ[1]*depth; model[10]=axisZ[2]*depth;
+      model[12]=(startWorld[0]+endWorld[0])*.5;
+      model[13]=(startWorld[1]+endWorld[1])*.5;
+      model[14]=(startWorld[2]+endWorld[2])*.5;
+      const surfaceMaterial = material || (paint===skin || paint===skinShadow ? 'skin' : paint===hair ? 'hair' : 'fabric');
+      this.draw(this.avatarCapsule || this.avatarBeveledPart || this.cube,vp,model,paint,surfaceMaterial);
+      return end;
+    };
+    const armPoint = (origin,length,raise,swing,side) => [
+      origin[0] + side*Math.sin(raise)*length,
+      origin[1] - Math.cos(raise)*Math.cos(swing)*length,
+      origin[2] + Math.cos(raise)*Math.sin(swing)*length
+    ];
     const segment = (anchor,length,angle,width,depth,paint) => {
       const end = [
         anchor[0],
@@ -992,33 +1052,60 @@ export class PortalRenderer {
       spherePart([side*.235,.785,.006],[.067,.105,.070],skin,0,0,'skin');
       spherePart([side*.248,.785,.052],[.020,.060,.015],skinShadow,0,0,'skin');
     }
-    drawPart(this.avatarPelvis || this.avatarSphere,[0,-.13,0],[.55,.30,.34],pants,0,0,0,'fabric');
-    drawPart(this.avatarTorso || this.avatarBeveledPart,[0,.245,0],[.60,.64,.36],shirt,bodyPitch,0,0,'fabric');
+    const landingSquash = Math.max(0,Math.min(1,motion.landing));
+    drawPart(this.avatarPelvis || this.avatarSphere,[0,-.13,0],[.55,.30*(1-landingSquash*.055),.34*(1+landingSquash*.015)],pants,0,0,0,'fabric');
+    drawPart(this.avatarTorso || this.avatarBeveledPart,[0,.245,0],[.60,.64*(1-landingSquash*.045),.36*(1+landingSquash*.018)],shirt,bodyPitch,0,0,'fabric');
 
-    // The shoulder transition is one subtle join, not oversized shoulder pads.
+    // Shoulder pivots sit on the sloped shoulder seam of the reshaped torso.
+    // Arm lift uses an outward/upward shoulder arc; the forearm follows its own
+    // elbow angle, so jump and flight poses no longer swing both arms through the chest.
     for (const side of [-1,1]) {
-      const shoulder = [side*.31,.315,0];
       const sidePhase = side === -1 ? 0 : Math.PI;
       const swing = Math.sin(phase + sidePhase);
-      const idle = Math.sin(motion.time*1.1 + (side===-1?0:Math.PI)) * .018 * (1-walk) * (1-air);
-      const walkAngle = -swing * .56 * walk + idle;
-      const raisedAngle = flying ? 1.05 : 1.68 + Math.max(0,motion.verticalSpeed) * .009;
-      const upperAngle = walkAngle + raisedAngle * air;
-      const elbowBend = .035 + Math.max(0,swing) * .10 * walk + (flying?.12:.25) * air;
-      spherePart([side*.295,.325,0],[.185,.16,.19],shirt,bodyPitch,0,'fabric');
-      const elbow = segment(shoulder,.285,upperAngle,.175,.19,shirt);
-      spherePart(elbow,[.145,.125,.15],longSleeves?shirt:skin,-upperAngle,0,longSleeves?'fabric':'skin');
-      const forearmPaint = longSleeves ? shirt : skin;
-      const wrist = segment(elbow,.255,upperAngle-elbowBend,.155,.17,forearmPaint);
+      const idle = Math.sin(motion.time*1.1 + (side===-1?0:Math.PI)) * .025 * (1-walk) * (1-air);
+      const armSwing = -swing*.40*walk + idle;
+      const liftTarget = flying ? 1.52 : 2.62 + Math.max(0,Math.min(8,motion.verticalSpeed))*.014;
+      const armRaise = air*liftTarget + motion.landing*.035;
+      const elbowBend = Math.min(.62,.10 + walk*.10 + air*.28 + motion.landing*.12);
+      const forearmRaise = Math.min(Math.PI-.07,armRaise + elbowBend*.78);
+      const forearmSwing = armSwing*.60;
+      const shoulderLocal = [side*.285,.405,0];
+      const elbowLocal = armPoint(shoulderLocal,.285,armRaise,armSwing,side);
+      const wristLocal = armPoint(elbowLocal,.255,forearmRaise,forearmSwing,side);
+      const shoulder = torsoPoint(shoulderLocal);
+      const elbow = torsoPoint(elbowLocal);
+      const wrist = torsoPoint(wristLocal);
+
+      torsoSpherePart(shoulderLocal,[.15,.16,.15],shirt,0,0,'fabric');
+      segmentBetween(shoulder,elbow,.155,.16,shirt,'fabric');
+      spherePart(elbow,[.128,.128,.132],longSleeves?shirt:skin,0,0,longSleeves?'fabric':'skin');
+      segmentBetween(elbow,wrist,.138,.145,longSleeves?shirt:skin,longSleeves?'fabric':'skin');
+
+      const palmTipLocal = armPoint(wristLocal,.070,forearmRaise,forearmSwing,side);
+      const palmCenterLocal = [(wristLocal[0]+palmTipLocal[0])*.5,
+        (wristLocal[1]+palmTipLocal[1])*.5,(wristLocal[2]+palmTipLocal[2])*.5];
+      const palmCenter = torsoPoint(palmCenterLocal);
+      const palmTip = torsoPoint(palmTipLocal);
       if (longSleeves) {
-        part([wrist[0],wrist[1]+.035,wrist[2]],[.16,.035,.18],accent,-upperAngle+elbowBend);
+        const cuffCenter = [(wrist[0]+palmTip[0])*.5,(wrist[1]+palmTip[1])*.5,(wrist[2]+palmTip[2])*.5];
+        spherePart(cuffCenter,[.148,.045,.15],accent,0,0,'fabric');
       }
-      // A soft palm, separate thumb and four short fingers give the hand a natural outline.
-      spherePart([wrist[0],wrist[1]-.045,wrist[2]+.012],[.125,.105,.12],skin,-upperAngle+elbowBend,0,'skin');
-      spherePart([wrist[0]+side*.061,wrist[1]-.073,wrist[2]+.048],[.047,.067,.045],skin,-upperAngle+elbowBend,side*.18,'skin');
-      for (const [fingerOffset,fingerLength] of [[-.043,.060],[-.014,.074],[.015,.071],[.043,.056]]) {
-        drawPart(this.avatarCapsule || this.avatarSphere,[wrist[0]+fingerOffset,wrist[1]-.125,wrist[2]+.025],
-          [.023,fingerLength,.023],skin,-upperAngle+elbowBend,0,0,'skin');
+      spherePart(palmCenter,[.105,.105,.092],skin,0,0,'skin');
+      const thumbLocal = [
+        palmTipLocal[0]+side*.047,
+        palmTipLocal[1]-.006,
+        palmTipLocal[2]+.012
+      ];
+      const thumbEndLocal = [
+        thumbLocal[0]+side*.035,
+        thumbLocal[1]-.018,
+        thumbLocal[2]+.045
+      ];
+      segmentBetween(torsoPoint(thumbLocal),torsoPoint(thumbEndLocal),.035,.035,skin,'skin');
+      for (const [fingerOffset,fingerLength] of [[-.037,.055],[-.012,.067],[.013,.064],[.037,.050]]) {
+        const fingerStartLocal=[palmTipLocal[0]+fingerOffset,palmTipLocal[1],palmTipLocal[2]+.006];
+        const fingerEndLocal=armPoint(fingerStartLocal,fingerLength,forearmRaise,forearmSwing,side);
+        segmentBetween(torsoPoint(fingerStartLocal),torsoPoint(fingerEndLocal),.021,.021,skin,'skin');
       }
     }
 
@@ -1043,26 +1130,26 @@ export class PortalRenderer {
       part([ankle[0],ankle[1]+.031,ankle[2]+.118],[.070,.008,.018],[.88,.89,.94,1],-lowerAngle*.25);
     }
 
-    // The clothing is deliberately clean: broad fabric panels first, small accents second.
+    // Shirt details share the torso pivot, so the collar, seams and badge move
+    // exactly with the fabric instead of hovering while the chest leans.
     if (torsoStyle === 'hoodie') {
-      part([0,.12,.171],[.28,.085,.025],accent);
-      part([-.045,.315,.174],[.018,.14,.018],accent);
-      part([.045,.315,.174],[.018,.14,.018],accent);
-      part([0,.43,.17],[.24,.055,.025],shirt);
+      torsoBlockPart([0,.12,.171],[.28,.085,.025],accent);
+      torsoBlockPart([-.045,.315,.174],[.018,.14,.018],accent);
+      torsoBlockPart([.045,.315,.174],[.018,.14,.018],accent);
+      torsoBlockPart([0,.43,.17],[.24,.055,.025],shirt);
     } else if (torsoStyle === 'bomber') {
-      part([0,.305,.178],[.018,.32,.022],accent);
-      part([-.20,.39,.16],[.055,.065,.025],accent);
-      part([.20,.39,.16],[.055,.065,.025],accent);
-      part([0,.12,.17],[.29,.025,.02],accent);
+      torsoBlockPart([0,.305,.178],[.018,.32,.022],accent);
+      torsoBlockPart([-.20,.39,.16],[.055,.065,.025],accent);
+      torsoBlockPart([.20,.39,.16],[.055,.065,.025],accent);
+      torsoBlockPart([0,.12,.17],[.29,.025,.02],accent);
     } else {
-      // Tiny chest badge; no scattered decorative blocks.
-      part([-.19,.34,.173],[.055,.065,.018],accent);
-      part([-.19,.34,.185],[.02,.04,.01],dark);
+      torsoBlockPart([-.19,.34,.173],[.055,.065,.018],accent);
+      torsoBlockPart([-.19,.34,.185],[.02,.04,.01],dark);
     }
-    // A fitted collar and shoulder stitching make the shirt read as fabric.
-    part([0,.485,.164],[.205,.034,.027],accent);
-    part([-.224,.443,.139],[.095,.012,.018],accent);
-    part([.224,.443,.139],[.095,.012,.018],accent);
+    torsoBlockPart([0,.485,.164],[.205,.034,.027],accent);
+    torsoBlockPart([-.224,.443,.139],[.095,.012,.018],accent);
+    torsoBlockPart([.224,.443,.139],[.095,.012,.018],accent);
+
     if (pantsStyle === 'cargo') {
       part([-.155,-.34,.126],[.09,.12,.022],accent);
       part([.155,-.34,.126],[.09,.12,.022],accent);
@@ -1075,9 +1162,11 @@ export class PortalRenderer {
 
     // Hairline follows the forehead and temples; broad swept locks create a proper fringe.
     const hairSphere = (offset,size,rotationZ=0) =>
-      spherePart(offset,size,hair,headTilt,rotationZ);
+      headSpherePart(offset,size,hair,0,rotationZ,'hair');
     const hairSpike = (offset,size,rotationX=0,rotationZ=0) =>
-      spike(offset,size,hair,headTilt+rotationX,rotationZ);
+      headSpike(offset,size,hair,rotationX,rotationZ);
+    const hairCap = (offset,size,paint) => headHairCap(offset,size,paint);
+    const hairLock = (offset,size,rotationZ=0) => headHairLock(offset,size,rotationZ);
     hairCap([0,1.015,-.012],[.515,.30,.49],hair);
 
       if (hairStyle === 'swept') {
@@ -1131,22 +1220,22 @@ export class PortalRenderer {
     const irisColor = [.28,.19,.145,1];
     const eyeHighlight = [1,1,1,1];
     const drawEye = eyeX => {
-      spherePart([eyeX,eyeY,faceZ(eyeX,eyeY,.006)],[.046,.034*eyeOpen,.014],eyeWhite);
-      spherePart([eyeX-.003,eyeY,faceZ(eyeX,eyeY,.022)],[.019,.024*eyeOpen,.009],irisColor);
-      spherePart([eyeX-.006,eyeY,faceZ(eyeX,eyeY,.032)],[.009,.016*eyeOpen,.006],dark);
-      spherePart([eyeX-.011,eyeY+.010,faceZ(eyeX-.011,eyeY+.010,.039)],[.005,.006,.003],eyeHighlight);
+      headSpherePart([eyeX,eyeY,faceZ(eyeX,eyeY,.006)],[.046,.034*eyeOpen,.014],eyeWhite);
+      headSpherePart([eyeX-.003,eyeY,faceZ(eyeX,eyeY,.022)],[.019,.024*eyeOpen,.009],irisColor);
+      headSpherePart([eyeX-.006,eyeY,faceZ(eyeX,eyeY,.032)],[.009,.016*eyeOpen,.006],dark);
+      headSpherePart([eyeX-.011,eyeY+.010,faceZ(eyeX-.011,eyeY+.010,.039)],[.005,.006,.003],eyeHighlight);
       drawPart(this.avatarBrowCurve || this.avatarSmileCurve || this.avatarSphere,
         [eyeX,.868,faceZ(eyeX,.868,.007)],[.087,.026,.010],hair,headTilt,0,0,'hair');
     };
     if (faceStyle === 'cool') {
       for (const eyeX of [-.102,.102]) {
-        spherePart([eyeX,.813,faceZ(eyeX,.813,.012)],[.086,.052,.018],dark);
-        spherePart([eyeX,.813,faceZ(eyeX,.813,.024)],[.068,.036,.009],accessoryAccent);
+        headSpherePart([eyeX,.813,faceZ(eyeX,.813,.012)],[.086,.052,.018],dark);
+        headSpherePart([eyeX,.813,faceZ(eyeX,.813,.024)],[.068,.036,.009],accessoryAccent);
       }
-      part([0,.813,faceZ(0,.813,.020)],[.045,.014,.012],dark);
+      headBlockPart([0,.813,faceZ(0,.813,.020)],[.045,.014,.012],dark);
     } else if (faceStyle === 'sleepy') {
       for (const eyeX of [-.102,.102]) {
-        spherePart([eyeX,.812,faceZ(eyeX,.812,.010)],[.050,.018,.012],dark);
+        headSpherePart([eyeX,.812,faceZ(eyeX,.812,.010)],[.050,.018,.012],dark);
         drawPart(this.avatarBrowCurve || this.avatarSmileCurve,[eyeX,.867,faceZ(eyeX,.867,.008)],
           [.084,.020,.008],hair,headTilt,0,0,'hair');
       }
@@ -1161,31 +1250,31 @@ export class PortalRenderer {
       drawEye(.102);
     }
     // A soft nose bridge and tip add depth without an exaggerated cartoon button nose.
-    spherePart([0,.754,faceZ(0,.754,.010)],[.025,.046,.022],skin,0,0,'skin');
-    spherePart([0,.733,faceZ(0,.733,.014)],[.030,.020,.020],skin,0,0,'skin');
+    headSpherePart([0,.754,faceZ(0,.754,.010)],[.025,.046,.022],skin,0,0,'skin');
+    headSpherePart([0,.733,faceZ(0,.733,.014)],[.030,.020,.020],skin,0,0,'skin');
     drawPart(this.avatarSmileCurve || this.avatarBrowCurve || this.avatarSphere,
       [0,.689,faceZ(0,.689,.008)],[.14,.058,.014],dark,headTilt,0,0,'hair');
 
     // Accessories are mounted above the fitted hair rather than through the skull.
     if (accessoryStyle === 'headband') {
-      part([0,1.075,-.01],[.535,.035,.49],accessoryPaint,headTilt);
-      part([0,1.075,.235],[.535,.035,.018],accessoryAccent,headTilt);
+      headBlockPart([0,1.075,-.01],[.535,.035,.49],accessoryPaint,headTilt);
+      headBlockPart([0,1.075,.235],[.535,.035,.018],accessoryAccent,headTilt);
     } else if (accessoryStyle === 'cap') {
-      hairCap([0,1.055,-.012],[.575,.34,.545],accessoryPaint);
-      part([0,1.005,.265],[.49,.035,.20],accessoryAccent,headTilt);
-      part([0,.990,.275],[.28,.014,.06],accessoryPaint,headTilt);
+      headHairCap([0,1.055,-.012],[.575,.34,.545],accessoryPaint);
+      headBlockPart([0,1.005,.265],[.49,.035,.20],accessoryAccent,headTilt);
+      headBlockPart([0,.990,.275],[.28,.014,.06],accessoryPaint,headTilt);
     } else if (accessoryStyle === 'headphones') {
-      part([-.255,.78,0],[.062,.22,.23],dark);
-      part([.255,.78,0],[.062,.22,.23],dark);
-      spherePart([-.265,.78,.014],[.072,.14,.17],accessoryPaint);
-      spherePart([.265,.78,.014],[.072,.14,.17],accessoryPaint);
-      part([0,1.025,-.012],[.39,.035,.15],accessoryAccent);
+      headBlockPart([-.255,.78,0],[.062,.22,.23],dark);
+      headBlockPart([.255,.78,0],[.062,.22,.23],dark);
+      headSpherePart([-.265,.78,.014],[.072,.14,.17],accessoryPaint);
+      headSpherePart([.265,.78,.014],[.072,.14,.17],accessoryPaint);
+      headBlockPart([0,1.025,-.012],[.39,.035,.15],accessoryAccent);
     } else if (accessoryStyle === 'halo') {
       // One continuous horizontal ring floating above every hairstyle.
       // No crossbars, spokes, or angular extensions.
       drawPart(
         this.avatarHaloRing || this.avatarSphere || this.avatarPart || this.cube,
-        [0,1.375,0],
+        headPoint([0,1.375,0]),
         [.68,.45,.60],
         accessoryPaint
       );
@@ -1194,7 +1283,7 @@ export class PortalRenderer {
     // Creator-made geometry is additive: it sits on top of the standard R15
     // head, hair, clothes and accessories. A single added shape must never
     // remove the character's normal face or body styling.
-    const drawCustomGeometry = (category, anchor) => {
+    const drawCustomGeometry = (category, anchor, attachment='root') => {
       const pieces = geometryFor(category);
       if (!Array.isArray(pieces)) return;
       const meshes = {
@@ -1218,14 +1307,18 @@ export class PortalRenderer {
           anchor[1] + position[1],
           anchor[2] + position[2]
         ];
-        drawPart(meshes[piece.type],offset,dimensions,color(piece.color),rotation[0],rotation[2],rotation[1],piece.material || 'plastic');
+        const attachedOffset = attachment === 'head' ? headPoint(offset)
+          : attachment === 'torso' ? torsoPoint(offset) : offset;
+        const parentPitch = attachment === 'head' ? bodyPitch+headTilt
+          : attachment === 'torso' ? bodyPitch : 0;
+        drawPart(meshes[piece.type],attachedOffset,dimensions,color(piece.color),rotation[0]+parentPitch,rotation[2],rotation[1],piece.material || 'plastic');
       }
     };
-    drawCustomGeometry('face',[0,.785,.252]);
-    drawCustomGeometry('hair',[0,1.005,0]);
-    drawCustomGeometry('torso',[0,.20,.16]);
+    drawCustomGeometry('face',[0,.785,.252],'head');
+    drawCustomGeometry('hair',[0,1.005,0],'head');
+    drawCustomGeometry('torso',[0,.20,.16],'torso');
     drawCustomGeometry('pants',[0,-.34,.12]);
-    drawCustomGeometry('accessory',[0,1.10,0]);
+    drawCustomGeometry('accessory',[0,1.10,0],'head');
 
   }
 }
