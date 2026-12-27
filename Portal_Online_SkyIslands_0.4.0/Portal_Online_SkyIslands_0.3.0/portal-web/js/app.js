@@ -6,6 +6,10 @@ import { initAvatarCreator } from './avatar-creator.js';
 import { initAvatarItemWorkshop } from './avatar-item-workshop.js';
 import { initPortalStudio, serializeStudioScene } from './studio.js';
 import { PortalScriptRuntime } from './script-runtime.js';
+import {
+  addRecentlyPlayedGame, getFavoriteGames, getRecentlyPlayedGames,
+  loadGameLibrary, saveGameLibrary, toggleFavoriteGame
+} from './game-library.js';
 
 const $ = (selector) => document.querySelector(selector);
 const browseView = $('#browseView');
@@ -85,6 +89,7 @@ const adminVoicePlayers = new Map();
 let adminPageReady = false;
 let adminPageWired = false;
 let activeView = 'discover';
+let gameLibrary = loadGameLibrary();
 
 function showToast(message) {
   toast.textContent = message;
@@ -499,13 +504,39 @@ async function loadCatalog() {
   }
 }
 
+function toggleGameFavorite(game) {
+  const wasSaved = gameLibrary.favorites.includes(game.id);
+  gameLibrary = toggleFavoriteGame(gameLibrary, game.id);
+  const persisted = saveGameLibrary(gameLibrary);
+  showToast(wasSaved ? 'Removed from your Library.' : 'Added to your Library.');
+  if (!persisted) showToast('Browser storage is blocked, so this Library change will not survive a refresh.');
+  renderCatalog();
+}
+
+function rememberRecentlyPlayed(gameId) {
+  if (!gameId || supportPlaySession || currentGame?.studioPlaytest || gameId === ADMIN_VOICE_GAME_ID) return;
+  gameLibrary = addRecentlyPlayedGame(gameLibrary, gameId);
+  saveGameLibrary(gameLibrary);
+}
+
 function renderCatalog() {
   const query = $('#searchInput').value.trim().toLowerCase();
-  const filtered = catalog.filter((game) => !game.adminOnly || isPortalAdmin()).filter((game) => {
-    const categoryMatch = activeCategory === 'All' || game.category === activeCategory;
-    const text = `${game.title} ${game.creator || ''} ${game.description || ''}`.toLowerCase();
-    return categoryMatch && text.includes(query);
-  });
+  const isLibraryView = activeView === 'library';
+  const recentGames = getRecentlyPlayedGames(catalog, gameLibrary);
+  const recentIds = new Set(recentGames.map((game) => game.id));
+  const recentOrder = new Map(recentGames.map((game, index) => [game.id, index]));
+  const sourceGames = isLibraryView ? getFavoriteGames(catalog, gameLibrary) : catalog;
+  const filtered = sourceGames
+    .filter((game) => !game.adminOnly || isPortalAdmin())
+    .filter((game) => {
+      const categoryMatch = activeCategory === 'All'
+        || (activeCategory === 'Recently played' ? recentIds.has(game.id) : game.category === activeCategory);
+      const text = `${game.title} ${game.creator || ''} ${game.description || ''}`.toLowerCase();
+      return categoryMatch && text.includes(query);
+    });
+  if (activeCategory === 'Recently played') {
+    filtered.sort((a, b) => (recentOrder.get(a.id) ?? 999) - (recentOrder.get(b.id) ?? 999));
+  }
   gameGrid.replaceChildren();
   for (const game of filtered) {
     const card = document.createElement('article');
@@ -516,7 +547,20 @@ function renderCatalog() {
     const symbol = document.createElement('span');
     symbol.className = 'cover-symbol';
     symbol.textContent = game.symbol || '◈';
-    cover.append(symbol);
+    const saved = gameLibrary.favorites.includes(game.id);
+    const libraryButton = document.createElement('button');
+    libraryButton.type = 'button';
+    libraryButton.className = 'game-library-toggle' + (saved ? ' saved' : '');
+    libraryButton.textContent = saved ? '★' : '☆';
+    libraryButton.title = saved ? 'Remove from Library' : 'Add to Library';
+    libraryButton.setAttribute('aria-label', libraryButton.title + ': ' + game.title);
+    libraryButton.setAttribute('aria-pressed', String(saved));
+    libraryButton.addEventListener('click', (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      toggleGameFavorite(game);
+    });
+    cover.append(symbol, libraryButton);
     const body = document.createElement('div');
     body.className = 'game-card-body';
     const title = document.createElement('h3'); title.textContent = game.title;
@@ -547,6 +591,16 @@ function renderCatalog() {
     }
     footer.append(tag, actions); body.append(title, description, footer); card.append(cover, body); gameGrid.append(card);
   }
+  const message = $('#emptyStateMessage');
+  const browseButton = $('#browseFromLibraryButton');
+  if (message) {
+    message.textContent = isLibraryView && gameLibrary.favorites.length === 0
+      ? 'Your Library is empty. Press ☆ on any game to save it here.'
+      : activeCategory === 'Recently played' && recentGames.length === 0
+        ? 'You have not played any Portal games yet.'
+        : 'No games match that search.';
+  }
+  if (browseButton) browseButton.hidden = !isLibraryView;
   emptyState.hidden = filtered.length !== 0;
 }
 
@@ -700,6 +754,7 @@ function startGame(scene, title = 'Imported Portal world', creator = 'Local file
   currentPlayer = createPlayer(scene, currentSpawnIndex);
   currentPlayer.avatar = { ...avatarSelections };
   currentGame = { title, creator, id: gameId, mode, adminOnly: gameId === ADMIN_VOICE_GAME_ID, studioPlaytest: Boolean(options.studioPlaytest) };
+  rememberRecentlyPlayed(gameId);
   renderer.setCameraMode(mode === 'portal-tag');
   gamePaused = false;
   attachGameScripts(scene);
@@ -1935,6 +1990,10 @@ function setView(view) {
     view = 'discover';
   }
   if (view === 'admin' && !isPortalAdmin()) { showToast('Admin access is required.'); view = 'discover'; }
+  if (view === 'discover' || view === 'library') {
+    activeCategory = 'All';
+    document.querySelectorAll('[data-category]').forEach((chip) => chip.classList.toggle('selected', chip.dataset.category === 'All'));
+  }
   activeView = view;
   if (view !== 'admin' && adminPageReady) clearAdminPage();
   const browse = view === 'discover' || view === 'library';
@@ -1951,8 +2010,7 @@ function setView(view) {
   document.body.style.overflow = '';
   $('#sectionTitle').textContent = view === 'library' ? 'Your library' : view === 'creator' ? 'Creator dashboard' : 'Discover games';
   document.querySelectorAll('[data-view]').forEach((button) => button.classList.toggle('active', button.dataset.view === view));
-  if (view === 'library') showToast('Your saved worlds are stored on this device in this preview.');
-  if (view === 'discover') void refreshPublishedCatalog();
+  if (view === 'discover' || view === 'library') void refreshPublishedCatalog();
   studioEditor?.setVisible(view === 'studio');
   if (view === 'avatar') void avatarCreator?.open();
   if (view === 'friends') void loadSocialData();
@@ -1983,6 +2041,7 @@ function wireNavigation() {
   });
   $('#publishRequestForm').addEventListener('submit', submitPublishRequest);
   $('#searchInput').addEventListener('input', renderCatalog);
+  $('#browseFromLibraryButton').addEventListener('click', () => setView('discover'));
   $('#categoryRow').addEventListener('click', (event) => {
     const button = event.target.closest('[data-category]');
     if (!button) return;

@@ -80,9 +80,13 @@
         <button class="category-chip" data-category="Obby">Obby</button>
         <button class="category-chip" data-category="Sandbox">Sandbox</button>
         <button class="category-chip" data-category="Showcase">Showcase</button>
+        <button class="category-chip" data-category="Recently played">Recently played</button>
       </div>
       <div id="gameGrid" class="game-grid" aria-live="polite"></div>
-      <p class="empty-state" id="emptyState" hidden>No games match that search yet.</p>
+      <div class="empty-state" id="emptyState" hidden>
+        <p id="emptyStateMessage">No games match that search.</p>
+        <button id="browseFromLibraryButton" class="button button-secondary" type="button" hidden>Discover games</button>
+      </div>
     </section>
 
     <section class="creator-callout">
@@ -90,7 +94,7 @@
       <div>
         <p class="eyebrow">Made something?</p>
         <h2>Bring your world to Portal.</h2>
-        <p>Open a saved <code>.cpworld</code> scene here to try the browser player. Sign in with a Portal account and try available preview worlds. Publishing and creator tools are still in development.</p>
+        <p>Build worlds in Portal Studio, playtest them in the Player, and submit finished projects for review before they appear in the public catalogue. You can also open a saved <code>.cpworld</code> scene directly.</p>
       </div>
       <label class="button button-secondary" for="sceneUploadBottom">Open scene</label>
       <input id="sceneUploadBottom" class="visually-hidden" type="file" accept=".cpworld,.world,text/plain">

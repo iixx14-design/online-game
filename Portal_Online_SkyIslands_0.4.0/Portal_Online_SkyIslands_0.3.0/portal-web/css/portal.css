@@ -1616,3 +1616,31 @@ code { color:#c8baff; }
   .avatar-geometry-part-row small { grid-column:2; }
   .avatar-quick-controls label { font-size:14px; }
 }
+
+
+/* Library save control and empty-state actions */
+.game-library-toggle {
+  position: absolute;
+  z-index: 3;
+  top: 10px;
+  right: 10px;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 1px solid rgba(255,255,255,.34);
+  border-radius: 50%;
+  background: rgba(8,12,24,.72);
+  color: #f0edff;
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+  backdrop-filter: blur(8px);
+  transition: transform .16s ease, background .16s ease, color .16s ease;
+}
+.game-library-toggle:hover { transform: scale(1.08); background: rgba(8,12,24,.92); }
+.game-library-toggle.saved { color: #ffdf8a; border-color: rgba(255,223,138,.7); }
+.game-library-toggle:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+.empty-state p { margin: 0 0 14px; }
+.empty-state .button { min-height: 40px; }

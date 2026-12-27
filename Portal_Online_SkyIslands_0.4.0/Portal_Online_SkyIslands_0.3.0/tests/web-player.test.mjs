@@ -4,6 +4,10 @@ import { readFile } from 'node:fs/promises';
 import { parseScene, makeDemoScene, formatBytesBalance } from '../portal-web/js/scene.js';
 import { createPlayer, stepPlayer } from '../portal-web/js/player-runtime.js';
 import { PortalRenderer, transformPortalPoint } from '../portal-web/js/renderer.js';
+import {
+  addRecentlyPlayedGame, getFavoriteGames, getRecentlyPlayedGames,
+  loadGameLibrary, saveGameLibrary, toggleFavoriteGame
+} from '../portal-web/js/game-library.js';
 
 const demo = makeDemoScene();
 const baseScene = (extra = '') => parseScene(`CODEPILOT_SCENE 2
@@ -795,4 +799,65 @@ test('Admin Voice Lounge is hidden from regular users and gates WebRTC voice rel
   assert.match(multiplayer,/type: 'ready_ack'/);
   assert.match(hub,/ADMIN_VOICE_GAME_ID/);assert.match(hub,/relayVoiceSignal/);
   assert.match(server,/case 'voice_signal'/);assert.match(sw,/portal-online-play-1\.1\.4/);
+});
+
+
+test('Portal Library stores favourites and keeps the most recent games in order', () => {
+  const storage = {
+    value: null,
+    getItem(key) { assert.equal(key, 'portal.player.library.v1'); return this.value; },
+    setItem(key, value) { assert.equal(key, 'portal.player.library.v1'); this.value = value; }
+  };
+  let library = loadGameLibrary(storage);
+  library = toggleFavoriteGame(library, 'sky-islands-survival');
+  library = toggleFavoriteGame(library, 'portal-tag');
+  library = toggleFavoriteGame(library, 'sky-islands-survival');
+  library = toggleFavoriteGame(library, 'sky-islands-survival');
+  library = addRecentlyPlayedGame(library, 'portal-tag');
+  library = addRecentlyPlayedGame(library, 'sky-platforms');
+  library = addRecentlyPlayedGame(library, 'portal-tag');
+
+  assert.deepEqual(library.favorites, ['sky-islands-survival', 'portal-tag']);
+  assert.deepEqual(library.recentlyPlayed, ['portal-tag', 'sky-platforms']);
+  assert.equal(saveGameLibrary(library, storage), true);
+  assert.deepEqual(loadGameLibrary(storage), library);
+
+  const games = [
+    { id: 'sky-islands-survival', title: 'Sky Islands' },
+    { id: 'portal-tag', title: 'Portal Tag' },
+    { id: 'sky-platforms', title: 'Sky Platforms' }
+  ];
+  assert.deepEqual(getFavoriteGames(games, library).map((game) => game.id), ['sky-islands-survival', 'portal-tag']);
+  assert.deepEqual(getRecentlyPlayedGames(games, library).map((game) => game.id), ['portal-tag', 'sky-platforms']);
+});
+
+test('Portal Library safely ignores corrupt, duplicate and invalid saved game IDs', () => {
+  const storage = {
+    getItem() { return '{not valid json'; },
+    setItem() { throw new Error('storage is disabled'); }
+  };
+  assert.deepEqual(loadGameLibrary(storage), { favorites: [], recentlyPlayed: [] });
+  const clean = loadGameLibrary({
+    getItem() {
+      return JSON.stringify({
+        favorites: ['portal-tag', 'portal-tag', '../private', 42],
+        recentlyPlayed: ['sky-platforms', 'sky-platforms', '']
+      });
+    }
+  });
+  assert.deepEqual(clean, { favorites: ['portal-tag'], recentlyPlayed: ['sky-platforms'] });
+  assert.equal(saveGameLibrary(clean, storage), false);
+});
+
+test('Portal Discover and Library expose saved favourites and recently played filters', async () => {
+  const html = await readFile(new URL('../portal-web/index.html', import.meta.url), 'utf8');
+  const app = await readFile(new URL('../portal-web/js/app.js', import.meta.url), 'utf8');
+  const serviceWorker = await readFile(new URL('../portal-web/service-worker.js', import.meta.url), 'utf8');
+  assert.match(html, /data-category="Recently played"/);
+  assert.match(html, /id="browseFromLibraryButton"/);
+  assert.match(app, /getFavoriteGames\(catalog, gameLibrary\)/);
+  assert.match(app, /toggleFavoriteGame\(gameLibrary, game\.id\)/);
+  assert.match(app, /rememberRecentlyPlayed\(gameId\)/);
+  assert.match(serviceWorker, /portal-online-play-1\.2\.1/);
+  assert.match(serviceWorker, /\.\/js\/game-library\.js/);
 });
