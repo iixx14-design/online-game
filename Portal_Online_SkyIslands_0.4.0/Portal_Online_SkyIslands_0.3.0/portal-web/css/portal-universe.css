@@ -336,3 +336,5 @@ body.portal-universe-ready .hero{display:none}
  .marketplace-heading{align-items:flex-start}
  .marketplace-product-footer{gap:10px}
 }
+
+.experience-product-id{color:#a7a0dd;font:700 6px ui-monospace,monospace;letter-spacing:.04em;overflow-wrap:anywhere}
