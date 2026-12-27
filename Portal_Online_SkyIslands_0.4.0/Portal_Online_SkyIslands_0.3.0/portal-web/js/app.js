@@ -1256,6 +1256,7 @@ function renderDirectMessages() {
   const title = $('#directMessageThreadTitle');
   const status = $('#directMessageThreadStatus');
   if (!host || !composer || !title || !status) return;
+  const shouldStickToBottom = host.scrollHeight - host.scrollTop - host.clientHeight < 48;
   host.replaceChildren();
   if (!activeDirectMessageFriend || !portalAccountToken) {
     title.textContent = 'Choose a friend';
@@ -1286,7 +1287,7 @@ function renderDirectMessages() {
     row.append(meta, text);
     host.append(row);
   }
-  host.scrollTop = host.scrollHeight;
+  if (shouldStickToBottom) host.scrollTop = host.scrollHeight;
 }
 
 async function loadDirectMessages(silent = false) {
