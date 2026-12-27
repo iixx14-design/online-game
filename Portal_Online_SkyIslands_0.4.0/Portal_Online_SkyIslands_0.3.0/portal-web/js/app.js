@@ -1146,28 +1146,9 @@ async function joinFriendPublicServer(presence) {
   await joinPublicServer(presence.roomCode);
 }
 
-function renderSocialData() {
-  const incoming = $('#incomingFriendRequests');
-  const outgoing = $('#outgoingFriendRequests');
+function renderPortalFriendList() {
   const friends = $('#portalFriendList');
-  incoming.replaceChildren();
-  outgoing.replaceChildren();
   friends.replaceChildren();
-  $('#socialStatus').textContent = socialData.friends.length + ' friend' + (socialData.friends.length === 1 ? '' : 's')
-    + ' · ' + socialData.incoming.length + ' incoming request' + (socialData.incoming.length === 1 ? '' : 's');
-  for (const request of socialData.incoming) {
-    const row = socialRow(request.username, 'Wants to be your friend');
-    for (const [label, action] of [['Accept', 'accept'], ['Decline', 'decline']]) {
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.className = action === 'accept' ? 'button button-primary' : 'button button-quiet';
-      button.textContent = label;
-      button.addEventListener('click', () => respondFriendRequest(request.id, action));
-      row.append(button);
-    }
-    incoming.append(row);
-  }
-  for (const request of socialData.outgoing) outgoing.append(socialRow(request.username, 'Request sent'));
   for (const friend of socialData.friends) {
     const presence = socialPresence.get(friend.id);
     const game = presence ? catalog.find((item) => item.id === presence.gameId) : null;
@@ -1175,8 +1156,8 @@ function renderSocialData() {
     const detail = !presence
       ? 'Not currently in a live world'
       : presence.isPublic
-        ? `Playing ${gameTitle} · Public server · ${presence.playerCount}/${presence.maxPlayers}`
-        : `Playing ${gameTitle} · Private server`;
+        ? \`Playing \${gameTitle} · Public server · \${presence.playerCount}/\${presence.maxPlayers}\`
+        : \`Playing \${gameTitle} · Private server\`;
     const row = socialRow(friend.username, detail);
     if (presence?.isPublic && presence.isJoinable && presence.roomCode && game && !game.adminOnly) {
       const join = document.createElement('button');
@@ -1193,13 +1174,36 @@ function renderSocialData() {
     row.append(message, remove);
     friends.append(row);
   }
+  if (!friends.children.length) friends.append(emptySocialMessage('Your friend list is empty for now.'));
+}
+
+function renderSocialData() {
+  const incoming = $('#incomingFriendRequests');
+  const outgoing = $('#outgoingFriendRequests');
+  incoming.replaceChildren();
+  outgoing.replaceChildren();
+  $('#socialStatus').textContent = socialData.friends.length + ' friend' + (socialData.friends.length === 1 ? '' : 's')
+    + ' · ' + socialData.incoming.length + ' incoming request' + (socialData.incoming.length === 1 ? '' : 's');
+  for (const request of socialData.incoming) {
+    const row = socialRow(request.username, 'Wants to be your friend');
+    for (const [label, action] of [['Accept', 'accept'], ['Decline', 'decline']]) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = action === 'accept' ? 'button button-primary' : 'button button-quiet';
+      button.textContent = label;
+      button.addEventListener('click', () => respondFriendRequest(request.id, action));
+      row.append(button);
+    }
+    incoming.append(row);
+  }
+  for (const request of socialData.outgoing) outgoing.append(socialRow(request.username, 'Request sent'));
   if (!incoming.children.length) incoming.append(emptySocialMessage('No incoming requests.'));
   if (!outgoing.children.length) outgoing.append(emptySocialMessage('No pending sent requests.'));
-  if (!friends.children.length) friends.append(emptySocialMessage('Your friend list is empty for now.'));
   if (activeDirectMessageFriend && !socialData.friends.some((friend) => friend.id === activeDirectMessageFriend.id)) {
     activeDirectMessageFriend = null;
     directMessages = [];
   }
+  renderPortalFriendList();
   renderDirectMessageContacts();
   renderDirectMessages();
 }
@@ -3373,7 +3377,7 @@ window.setInterval(() => {
 }, 30_000);
 window.setInterval(() => {
   if (activeView === 'friends' && portalAccountToken) {
-    void loadSocialPresence().then(() => renderSocialData());
+    void loadSocialPresence().then(() => renderPortalFriendList());
     if (activeDirectMessageFriend) void loadDirectMessages(true);
   }
 }, 10_000);
