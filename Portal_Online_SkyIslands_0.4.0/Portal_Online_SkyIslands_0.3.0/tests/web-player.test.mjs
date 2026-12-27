@@ -1029,6 +1029,10 @@ test('Portal Nexus delivers a persistent cross-world Passport and an expanded sh
   assert.ok(accounts.includes("AT TIME ZONE \\'UTC\\'"));
   assert.ok(!accounts.includes("ORDER BY last_visited_at DESC LIMIT 100"));
   assert.ok(accounts.includes("game.id === gameId && !game.adminOnly"));
+  assert.ok(accounts.includes("roomHub?.listAccountPresence?.([accountId]) || []"));
+  assert.ok(accounts.includes("Join this Portal world before recording it in your Passport."));
+  assert.ok(app.includes("portal:world-session-ready"));
+  assert.ok(universe.includes('window.addEventListener("portal:world-session-ready"'));
   assert.ok(app.includes('loadPassport: async () =>'));
   assert.ok(app.includes('recordWorldVisit: async (gameId) =>'));
   assert.ok(app.includes("portal:account-updated"));
