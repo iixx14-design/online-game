@@ -392,7 +392,7 @@ test('Portal logo uses a deep navy pixel frame and a purple pixel swirl', async 
   assert.ok(icon.includes('stroke="#c04bff"'));
   assert.ok(icon.includes('shape-rendering="crispEdges"'));
   assert.equal(manifest.icons[0].src, './icons/portal.svg');
-  assert.match(sw,/const CACHE_NAME = 'portal-online-play-1.2.6'/);
+  assert.match(sw,/const CACHE_NAME = 'portal-online-play-1.2.7'/);
 });
 
 
@@ -408,7 +408,7 @@ test('Portal home hero uses the shared pixel Nether portal logo', async () => {
   assert.ok(css.includes('background:rgba(95,25,180,.2)'));
   assert.ok(!css.includes('border-color: rgba(75,211,234,.5)'));
   assert.ok(css.includes('background:#55119c'));
-  assert.match(sw,/const CACHE_NAME = 'portal-online-play-1.2.6'/);
+  assert.match(sw,/const CACHE_NAME = 'portal-online-play-1.2.7'/);
 });
 
 
@@ -453,7 +453,7 @@ test('Portal public server browser and Roblox-style in-game menu expose their ac
   assert.ok(server.includes("pathname === '/api/servers'"));
   assert.ok(css.includes('.game-menu-overlay'));
   assert.ok(css.includes('.social-columns'));
-  assert.match(sw,/const CACHE_NAME = 'portal-online-play-1.2.6'/);
+  assert.match(sw,/const CACHE_NAME = 'portal-online-play-1.2.7'/);
 });
 
 test('Portal account service creates persistent friend request and friendship tables', async () => {
@@ -637,7 +637,7 @@ test('Portal avatar uses a sculpted head profile and curved, surface-aware facia
   assert.ok(renderer.includes('Facial details follow the sculpted jaw and cheek profile'));
   assert.ok(renderer.includes('Hairline follows the forehead and temples; broad swept locks create a proper fringe'));
   assert.ok(css.includes('The avatar editor uses the real in-game renderer'));
-  assert.match(sw,/const CACHE_NAME = 'portal-online-play-1.2.6'/);
+  assert.match(sw,/const CACHE_NAME = 'portal-online-play-1.2.7'/);
 });
 
 test('avatar head uses a shaped profile while hair styles remain fitted around a shared scalp', async () => {
@@ -1057,5 +1057,51 @@ test('Portal Nexus delivers a persistent cross-world Passport and an expanded sh
   assert.ok(accounts.includes("name: 'First Gate'"));
   assert.ok(css.includes('.universe-passport-slot'));
   assert.ok(css.includes('@media(max-width:700px)'));
-  assert.ok(sw.includes('portal-online-play-1.2.6'));
+  assert.ok(sw.includes('portal-online-play-1.2.7'));
+});
+
+
+test('Portal adds a moderated world marketplace, creator products and a live events calendar', async () => {
+  const html = await readFile(new URL('../portal-web/index.html', import.meta.url), 'utf8');
+  const app = await readFile(new URL('../portal-web/js/app.js', import.meta.url), 'utf8');
+  const universe = await readFile(new URL('../portal-web/js/universe-experience.js', import.meta.url), 'utf8');
+  const css = await readFile(new URL('../portal-web/css/portal-universe.css', import.meta.url), 'utf8');
+  const sw = await readFile(new URL('../portal-web/service-worker.js', import.meta.url), 'utf8');
+  const accounts = await readFile(new URL('../server/accounts.js', import.meta.url), 'utf8');
+
+  for (const id of ['marketplaceView','marketplaceGrid','marketplaceSearch','experienceProductForm',
+    'experienceProductGame','experienceProductSubmit','myExperienceProducts','experienceProductModerationPanel',
+    'eventManagerPanel','eventScheduleForm','eventManagerEvents']) {
+    assert.ok(html.includes('id="' + id + '"'), 'missing ' + id);
+  }
+  assert.ok(html.includes('data-view="marketplace"'));
+  assert.ok(app.includes("marketplaceView.hidden = view !== 'marketplace'"));
+  assert.ok(app.includes("function loadMarketplace()"));
+  assert.ok(app.includes("function submitExperienceProduct(event)"));
+  assert.ok(app.includes("function loadExperienceProductModeration()"));
+  assert.ok(app.includes("function submitPortalEvent(event)"));
+  assert.ok(app.includes("rsvpEvent: async (eventId) =>"));
+  assert.ok(app.includes("cancelEventRsvp: async (eventId) =>"));
+  assert.ok(app.includes("function purchaseMarketplaceProduct(product)"));
+  assert.ok(universe.includes("function renderEvents()"));
+  assert.ok(universe.includes("function updateEventRsvp(event, cancel)"));
+  assert.ok(universe.includes("id=\"universeEventsList\""));
+  assert.ok(universe.includes("portal:events-updated"));
+  assert.ok(css.includes(".marketplace-product-card"));
+  assert.ok(css.includes(".universe-event-card"));
+  assert.ok(css.includes("@media(max-width:640px)"));
+  assert.ok(sw.includes("portal-online-play-1.2.7"));
+
+  assert.ok(accounts.includes("CREATE TABLE IF NOT EXISTS portal_live_events"));
+  assert.ok(accounts.includes("CREATE TABLE IF NOT EXISTS portal_live_event_attendees"));
+  assert.ok(accounts.includes("pathname === '/api/events' && req.method === 'POST'"));
+  assert.ok(accounts.includes("pathname === '/api/events' && req.method === 'GET'"));
+  assert.ok(accounts.includes("pathname === '/api/marketplace' && req.method === 'GET'"));
+  assert.ok(accounts.includes("pathname === '/api/marketplace/purchase' && req.method === 'POST'"));
+  assert.ok(accounts.includes("portal_experience_products"));
+  assert.ok(accounts.includes("status='approved'"));
+  assert.ok(accounts.includes("calculateByteSplit(price)"));
+  assert.ok(accounts.includes("developerAmount,platformAmount"));
+  assert.ok(accounts.includes("portal_experience_inventory"));
+  assert.ok(accounts.includes("roomHub, clusterBus"));
 });
