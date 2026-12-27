@@ -945,6 +945,9 @@ test('Portal Plaza is a real multiplayer social hub with a valid playable scene'
   assert.match(app, /quickJoinPublicRoom\(getPlayerDisplayName\(\), game\.id\)/);
   assert.match(universe, /const preferred = \["portal-plaza"/);
   assert.match(universe, /universeEnterPlazaButton/);
+  assert.match(universe, /event\.code === "KeyE"/);
+  assert.match(universe, /snapshot\.currentGameId === "portal-plaza"/);
+  assert.match(app, /playerPosition: Array\.isArray\(currentPlayer\?\.position\)/);
   assert.match(serviceWorker, /portal-plaza\.cpworld/);
   assert.match(serviceWorker, /portal-online-play-1\.2\.4/);
 });
