@@ -14,6 +14,7 @@ let passportLoading = false;
 let passportLoaded = false;
 let passportError = "";
 let passportAccount = "";
+let passportRefreshAgain = false;
 
 function api() { return window.PortalExperienceBridge || null; }
 function clean(value, fallback) { return typeof value === "string" && value.trim() ? value.trim() : fallback; }
@@ -165,7 +166,8 @@ function renderPassport() {
   slot.append(levelRow, xpLine, track, metrics, badges, visited);
 }
 async function refreshPassport(force = false) {
-  if (passportLoading || (!force && passportLoaded)) return;
+  if (passportLoading) { if (force) passportRefreshAgain = true; return; }
+  if (!force && passportLoaded) return;
   if (!state.username) {
     passport = null; passportLoaded = true; passportError = "";
     renderPassport();
@@ -184,6 +186,7 @@ async function refreshPassport(force = false) {
   } finally {
     passportLoading = false;
     renderPassport();
+    if (passportRefreshAgain) { passportRefreshAgain = false; void refreshPassport(true); }
   }
 }
 async function recordPassportVisit(gameId) {
@@ -357,6 +360,7 @@ function start() {
   });
   window.addEventListener("portal:catalog-updated", () => { sync(); void refreshLive(); });
   window.addEventListener("portal:library-updated", sync);
+  window.addEventListener("portal:account-updated", sync);
   window.addEventListener("portal:game-entered", () => { sync(); if (state.currentGameId) void recordPassportVisit(state.currentGameId); });
   window.addEventListener("portal:game-left", sync);
   window.addEventListener("portal:bridge-ready", sync);
