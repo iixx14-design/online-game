@@ -1160,6 +1160,7 @@ export class PortalRenderer {
       drawEye(-.102);
       drawEye(.102);
     }
+    // A soft nose bridge and tip add depth without an exaggerated cartoon button nose.
     spherePart([0,.754,faceZ(0,.754,.010)],[.025,.046,.022],skin,0,0,'skin');
     spherePart([0,.733,faceZ(0,.733,.014)],[.030,.020,.020],skin,0,0,'skin');
     drawPart(this.avatarSmileCurve || this.avatarBrowCurve || this.avatarSphere,
