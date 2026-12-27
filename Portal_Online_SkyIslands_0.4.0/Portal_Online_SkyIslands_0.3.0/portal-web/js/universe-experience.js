@@ -216,6 +216,15 @@ function start() {
   $("#worldGateButton")?.addEventListener("click", openGate);
   window.addEventListener("keydown", (event) => {
     if (event.code === "Escape" && gate && !gate.hidden) { event.preventDefault(); closeGate(); return; }
+    if (event.code === "KeyE" && !event.repeat && !$("#playerView")?.hidden) {
+      const snapshot = api()?.getSnapshot?.();
+      if (snapshot?.currentGameId === "portal-plaza" && Array.isArray(snapshot.playerPosition)) {
+        const [px, , pz] = snapshot.playerPosition;
+        const nearbyGate = [[0, -49], [-48, -6], [48, -6]]
+          .some(([gx, gz]) => Math.hypot(px - gx, pz - gz) <= 8);
+        if (nearbyGate) { event.preventDefault(); openGate(); return; }
+      }
+    }
     if (event.code === "KeyG" && !$("#playerView")?.hidden && !event.repeat && !["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName) && $("#gameChatOverlay")?.hidden && $("#gameMenuOverlay")?.hidden) {
       event.preventDefault(); gate.hidden ? openGate() : closeGate();
     }
