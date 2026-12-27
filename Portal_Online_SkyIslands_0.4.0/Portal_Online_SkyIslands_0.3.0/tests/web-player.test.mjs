@@ -1032,6 +1032,7 @@ test('Portal Nexus delivers a persistent cross-world Passport and an expanded sh
   assert.ok(accounts.includes("roomHub?.listAccountPresence?.([accountId]) || []"));
   assert.ok(accounts.includes("Join this Portal world before recording it in your Passport."));
   assert.ok(app.includes("portal:world-session-ready"));
+  assert.ok(app.includes("window.dispatchEvent(new Event('portal:world-session-ready'))"));
   assert.ok(universe.includes('window.addEventListener("portal:world-session-ready"'));
   assert.ok(app.includes('loadPassport: async () =>'));
   assert.ok(app.includes('recordWorldVisit: async (gameId) =>'));
