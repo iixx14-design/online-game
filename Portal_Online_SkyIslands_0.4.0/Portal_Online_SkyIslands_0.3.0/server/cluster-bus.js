@@ -29,7 +29,8 @@ export class PortalClusterBus {
   async start() {
     if (this.started) return;
     this.started = true;
-    await this.#connectListener();
+    try { await this.#connectListener(); }
+    catch (error) { console.error('Portal cluster LISTEN connection will retry:', error?.message || error); }
     await this.pool.query(
       'INSERT INTO portal_server_instances (instance_id, hostname, process_id, last_seen_at) VALUES ($1,$2,$3,NOW()) ' +
       'ON CONFLICT (instance_id) DO UPDATE SET last_seen_at=NOW()',
@@ -182,8 +183,8 @@ export class PortalClusterBus {
          WHERE r.persistent=TRUE
            AND (r.owner_instance_id IS NULL OR i.instance_id IS NULL OR i.last_seen_at < NOW() - ($1::int * INTERVAL '1 millisecond'))
          ORDER BY r.created_at ASC
-         FOR UPDATE OF r SKIP LOCKED
-         LIMIT 128`,
+         LIMIT 128
+         FOR UPDATE OF r SKIP LOCKED`,
         [STALE_INSTANCE_MS]
       );
       for (const room of found.rows) {
