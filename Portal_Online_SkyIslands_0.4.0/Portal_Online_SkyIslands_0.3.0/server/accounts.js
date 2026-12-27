@@ -36,6 +36,10 @@ async function database() {
   return poolPromise;
 }
 
+export async function getPortalDatabase() {
+  return database();
+}
+
 export async function initializeAccounts() {
   const db = await database();
   if (!db) return false;
@@ -146,6 +150,89 @@ export async function initializeAccounts() {
     );
     CREATE INDEX IF NOT EXISTS portal_passport_worlds_recent_idx
       ON portal_passport_worlds(account_id, last_visited_at DESC);
+    CREATE TABLE IF NOT EXISTS portal_server_instances (
+      instance_id UUID PRIMARY KEY,
+      hostname VARCHAR(120) NOT NULL DEFAULT '',
+      process_id INTEGER NOT NULL DEFAULT 0,
+      last_seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      active_connections INTEGER NOT NULL DEFAULT 0 CHECK (active_connections >= 0),
+      active_rooms INTEGER NOT NULL DEFAULT 0 CHECK (active_rooms >= 0)
+    );
+    CREATE INDEX IF NOT EXISTS portal_server_instances_heartbeat_idx
+      ON portal_server_instances(last_seen_at DESC);
+    CREATE TABLE IF NOT EXISTS portal_cluster_rooms (
+      room_code VARCHAR(6) PRIMARY KEY,
+      owner_instance_id UUID,
+      game_id VARCHAR(100) NOT NULL,
+      is_public BOOLEAN NOT NULL DEFAULT FALSE,
+      admin_only BOOLEAN NOT NULL DEFAULT FALSE,
+      persistent BOOLEAN NOT NULL DEFAULT FALSE,
+      player_count INTEGER NOT NULL DEFAULT 0 CHECK (player_count >= 0),
+      max_players INTEGER NOT NULL DEFAULT 8 CHECK (max_players BETWEEN 1 AND 64),
+      phase VARCHAR(16) NOT NULL DEFAULT 'waiting',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      players JSONB NOT NULL DEFAULT '[]'::jsonb
+    );
+    CREATE INDEX IF NOT EXISTS portal_cluster_rooms_match_idx
+      ON portal_cluster_rooms(game_id, is_public, player_count DESC, created_at ASC);
+    CREATE INDEX IF NOT EXISTS portal_cluster_rooms_owner_idx
+      ON portal_cluster_rooms(owner_instance_id, updated_at DESC);
+    CREATE TABLE IF NOT EXISTS portal_live_events (
+      id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+      created_by UUID NOT NULL REFERENCES portal_accounts(id) ON DELETE RESTRICT,
+      game_id VARCHAR(100) NOT NULL,
+      title VARCHAR(80) NOT NULL,
+      description VARCHAR(1000) NOT NULL DEFAULT '',
+      starts_at TIMESTAMPTZ NOT NULL,
+      ends_at TIMESTAMPTZ NOT NULL,
+      capacity INTEGER NOT NULL DEFAULT 1000 CHECK (capacity BETWEEN 2 AND 10000),
+      status VARCHAR(12) NOT NULL DEFAULT 'scheduled'
+        CHECK (status IN ('scheduled','live','ended','cancelled')),
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      CHECK (ends_at > starts_at)
+    );
+    CREATE INDEX IF NOT EXISTS portal_live_events_schedule_idx
+      ON portal_live_events(status, starts_at ASC, ends_at ASC);
+    CREATE TABLE IF NOT EXISTS portal_live_event_attendees (
+      event_id UUID NOT NULL REFERENCES portal_live_events(id) ON DELETE CASCADE,
+      account_id UUID NOT NULL REFERENCES portal_accounts(id) ON DELETE CASCADE,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      PRIMARY KEY (event_id, account_id)
+    );
+    CREATE INDEX IF NOT EXISTS portal_live_event_attendees_account_idx
+      ON portal_live_event_attendees(account_id, created_at DESC);
+    CREATE TABLE IF NOT EXISTS portal_experience_products (
+      id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+      creator_id UUID NOT NULL REFERENCES portal_accounts(id) ON DELETE CASCADE,
+      game_id VARCHAR(100) NOT NULL,
+      title VARCHAR(80) NOT NULL,
+      description VARCHAR(600) NOT NULL DEFAULT '',
+      product_type VARCHAR(12) NOT NULL CHECK (product_type IN ('pass','item')),
+      price_bytes BIGINT NOT NULL CHECK (price_bytes BETWEEN 1 AND 1000000),
+      status VARCHAR(12) NOT NULL DEFAULT 'draft'
+        CHECK (status IN ('draft','pending','approved','rejected')),
+      moderator_note VARCHAR(500) NOT NULL DEFAULT '',
+      submitted_at TIMESTAMPTZ,
+      reviewed_at TIMESTAMPTZ,
+      reviewed_by UUID REFERENCES portal_accounts(id) ON DELETE SET NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+    CREATE INDEX IF NOT EXISTS portal_experience_products_public_idx
+      ON portal_experience_products(status, game_id, created_at DESC);
+    CREATE INDEX IF NOT EXISTS portal_experience_products_creator_idx
+      ON portal_experience_products(creator_id, updated_at DESC);
+    CREATE TABLE IF NOT EXISTS portal_experience_inventory (
+      account_id UUID NOT NULL REFERENCES portal_accounts(id) ON DELETE CASCADE,
+      product_id UUID NOT NULL REFERENCES portal_experience_products(id) ON DELETE CASCADE,
+      transaction_id UUID REFERENCES portal_bytes_transactions(id),
+      purchased_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      PRIMARY KEY (account_id, product_id)
+    );
+    CREATE INDEX IF NOT EXISTS portal_experience_inventory_account_idx
+      ON portal_experience_inventory(account_id, purchased_at DESC);
     CREATE TABLE IF NOT EXISTS portal_bytes_wallets (
       account_id UUID PRIMARY KEY REFERENCES portal_accounts(id) ON DELETE CASCADE,
       balance BIGINT NOT NULL DEFAULT 1000 CHECK (balance >= 0),
