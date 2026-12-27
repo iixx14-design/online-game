@@ -922,7 +922,7 @@ test('Portal Universe arrival hub and World Gate use real Portal destinations an
   assert.match(universe, /\/api\/servers\?gameId=/);
   assert.match(universe, /launchWorld/);
   assert.match(universe, /KeyG/);
-  assert.match(universe, /refreshLive\\(true\\)/);
+  assert.match(universe, /refreshLive\(true\)/);
   assert.match(css, /@media\(max-width:700px\)/);
   assert.match(serviceWorker, /portal-online-play-1\.2\.4/);
 });
