@@ -2109,6 +2109,12 @@ export async function handleAccountRequest(req, res, pathname, roomHub = null) {
         send(res, 404, { error: 'That destination is not an available public Portal world.' });
         return true;
       }
+      const activeWorld = roomHub?.listAccountPresence?.([accountId])
+        .find((presence) => presence.gameId === gameId);
+      if (!activeWorld) {
+        send(res, 409, { error: 'Join this Portal world before recording it in your Passport.' });
+        return true;
+      }
 
       const client = await db.connect();
       try {
