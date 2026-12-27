@@ -1,0 +1,98 @@
+# Portal shared worlds, events and experience marketplace
+
+This document describes the current implementation and the steps required to operate it safely.
+
+## 1. Shared-world cluster
+
+Portal keeps live WebSocket connections and active player simulation in a RoomHub on each Node process. The PostgreSQL cluster directory coordinates which process owns each public room.
+
+### PostgreSQL tables
+
+- `portal_server_instances`: one heartbeat lease per running Node process, including its current connection and room counts.
+- `portal_cluster_rooms`: public room directory, ownership, player count, phase and player account-presence metadata.
+- `portal_live_events` and `portal_live_event_attendees`: durable event schedule and RSVP records.
+- `portal_experience_products` and `portal_experience_inventory`: creator listings and buyer entitlements.
+
+Account initialization creates these tables and indexes. Existing accounts, Bytes wallets and balances are not reset.
+
+### WebSocket routing
+
+A browser connects to one Portal web process. If its requested public room belongs to a different process, the entry process forwards the join to that room's owner through PostgreSQL `LISTEN/NOTIFY`. Player state, chat and supported multiplayer actions are relayed through the same owner. The room owner remains authoritative for simulation, capacity, game rules and admin permissions.
+
+The cluster listener reconnects after a database connection interruption. A heartbeat lease is refreshed every four seconds; hosts older than the 15-second lease are considered stale. A replacement process claims orphaned public lobby records using row locks and restores the public room code as an empty lobby. An abandoned remote proxy is expired after 65 seconds without a client heartbeat.
+
+### Configure each instance
+
+Every instance must use the same PostgreSQL database URL:
+
+- `DATABASE_URL`: required for account persistence and shared-world routing.
+- `PORTAL_MAX_WEBSOCKET_CONNECTIONS`: optional per-process WebSocket limit. The current default is 250, with a supported range of 10–1,000.
+
+The `/healthz` endpoint reports `cluster: "connected"` when the shared database listener is active or `"single-instance"` when it is not. Keep the existing Render health check pointed at `/healthz`.
+
+Do not point different instances at separate databases. That creates independent player accounts, room directories and Byte ledgers rather than one universe.
+
+### Current recovery guarantee and limits
+
+Public room codes and empty public lobbies can survive a process restart and be re-hosted by another instance. Active player connections are not kept alive through a host crash. Players must reconnect. Active match state (positions, round progress, temporary objects, chat history and game-specific simulation state) is not written as a durable snapshot, so a failed host restores the lobby rather than the in-progress round.
+
+The current relay uses PostgreSQL notifications and deliberately rejects messages above 7,800 bytes. Room-directory snapshots are only rewritten when they change or at a periodic refresh, while process leases and connection counts update separately. This is a practical multi-instance foundation for Portal's present traffic, not a high-throughput MMO transport. PostgreSQL should not become the hot path for every movement packet at large scale.
+
+For a much larger fleet, migrate the realtime relay to a dedicated low-latency transport such as NATS or Redis Pub/Sub, partition rooms into explicit shards, add dedicated simulation workers, and persist game state snapshots/events only where each game's recovery model requires it. Keep PostgreSQL as the system of record for accounts, marketplace transactions, events, and the room directory.
+
+## 2. Live events
+
+The Universe home page loads `GET /api/events` and refreshes the schedule periodically. Signed-in users can RSVP or cancel an RSVP. The server serializes capacity checks by locking the event row, so simultaneous RSVP requests cannot exceed the configured capacity.
+
+Only OWNER and ADMIN 2 can create or cancel events. An event must target a built-in non-staff world or a published experience with approved publishing status. Start times must be at least one minute in the future, event start must be within one year, duration must be between one minute and six hours, and capacity is 2–10,000.
+
+The web service advances scheduled events to live and ended every 30 seconds. The API also computes a live status from timestamps when it returns the schedule, so a delayed status-maintenance tick does not block the UI.
+
+## 3. Experience marketplace
+
+Creators can submit a pass or item for one of their own approved published experiences. New entries remain private drafts until submitted. Only moderator-approved products appear in `GET /api/marketplace`. Rejected and draft products can be edited and resubmitted.
+
+Marketplace purchases are a single PostgreSQL transaction:
+
+1. Lock and validate the approved product.
+2. Reject a purchase by the product's creator.
+3. Check whether the player already owns it.
+4. Lock buyer and creator wallets and debit the buyer only if the balance is sufficient.
+5. Record an idempotent Byte transaction.
+6. Credit 80% to the creator, record 20% as the platform share, write both ledger entries and add buyer inventory.
+7. Commit the entire purchase together.
+
+The OWNER's existing unlimited administrative purchase capability is retained and audited. Normal ADMIN 2 and player purchases still use their actual Byte balance.
+
+The buyer's inventory is available through `GET /api/marketplace/inventory` and the player bridge's `loadExperienceInventory(gameId)`. Games can use that data to decide what an owned pass or item unlocks. The current system records entitlement; a common, enforced entitlement contract for every custom game has not yet been added.
+
+Bytes marketplace purchases are internal credits only. This release does not add real-money Byte top-ups, payment-provider setup, creator cashout, refunds or tax handling.
+
+## 4. Operations and rollout
+
+Before enabling more than one live instance:
+
+1. Verify `DATABASE_URL` is set and points to the same production database on every instance.
+2. Confirm `/healthz` reports `cluster: "connected"` on each instance.
+3. Join the same public world through two different instance endpoints and confirm both players appear in the same room.
+4. Stop the host process in a staging environment; after the stale-host lease expires, confirm the room code is restored and a player can rejoin.
+5. Confirm the deployment plan and database connection limits can support the desired replica count. Do not scale beyond PostgreSQL's available connection budget.
+
+The current Portal Render service has not been moved off its existing single Free instance by this code change. The shared-world code is cluster-ready, but this deployment currently has one web process; cross-instance traffic only becomes active when additional instances run this same code against the same database. Actual replica count, paid compute capacity, high-availability PostgreSQL, dedicated realtime transport and load testing must be configured before describing Portal as a large-scale always-on universe.
+
+### Use entitlements in Portal Lua scripts
+
+Creators can copy the product ID shown in their Creator product list and check ownership from a world's Lua scripts:
+
+```lua
+local VIP_PASS_ID = "paste-your-product-uuid"
+
+function onStart()
+  if experience:HasPass(VIP_PASS_ID) then
+    print("This player owns the VIP pass.")
+    part:SetColor("#d6b3ff")
+  end
+end
+```
+
+Use `experience:HasItem(productId)` for an item and `experience:HasProduct(productId)` for either product type. The functions return a boolean, are read-only and use only the signed-in player's inventory for the currently loaded experience. They do not award, remove or transfer ownership.

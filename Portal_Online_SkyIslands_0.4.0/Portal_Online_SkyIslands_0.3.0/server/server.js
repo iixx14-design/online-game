@@ -3,10 +3,11 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readFile, stat } from 'node:fs/promises';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { RoomHub } from './room-hub.js';
 import { WebSocketPeer } from './websocket-peer.js';
-import { authenticateMultiplayerToken, handleAccountRequest, initializeAccounts, isRegisteredPortalUsername } from './accounts.js';
+import { authenticateMultiplayerToken, getPortalDatabase, handleAccountRequest, initializeAccounts, isRegisteredPortalUsername, maintainPortalEvents } from './accounts.js';
+import { PortalClusterBus } from './cluster-bus.js';
 import { applySecurityHeaders, isAllowedWebSocketOrigin } from './security.js';
 import { generateVoiceTurnCredentials } from './voice-turn.js';
 const accountsInitialization = initializeAccounts().catch((error) => {
@@ -19,14 +20,33 @@ const WEB_ROOT = path.join(ROOT, 'portal-web');
 const PORT = Number.parseInt(process.env.PORTAL_PORT || process.env.PORT || '8080', 10);
 const HOST = process.env.PORTAL_HOST || '0.0.0.0';
 const hub = new RoomHub();
+let clusterBus = null;
+const remotePeers = new Map();
+const localPeersById = new Map();
 const activePeers = new Set();
+const remotePeerSweepTimer = setInterval(() => {
+  const cutoff = Date.now() - 65_000;
+  let changed = false;
+  for (const [key, proxy] of remotePeers) {
+    if (Number(proxy.lastHeartbeatAt || 0) >= cutoff) continue;
+    hub.disconnect(proxy);
+    remotePeers.delete(key);
+    changed = true;
+  }
+  if (changed) void clusterBus?.syncRooms();
+}, 10_000);
+remotePeerSweepTimer.unref?.();
 const serverStartedAt = Date.now();
 const MAX_ACTIVE_PEERS = (() => {
   const configured = Number.parseInt(process.env.PORTAL_MAX_WEBSOCKET_CONNECTIONS || '250', 10);
   return Number.isFinite(configured) ? Math.max(10, Math.min(1000, configured)) : 250;
 })();
 const gameTick = setInterval(() => hub.tick(), 1000);
+const eventMaintenanceTimer = setInterval(() => {
+  void maintainPortalEvents().catch((error) => console.error('Portal event maintenance failed:', error?.message || error));
+}, 30_000);
 gameTick.unref?.();
+eventMaintenanceTimer.unref?.();
 const MIME = new Map([
   ['.html', 'text/html; charset=utf-8'], ['.css', 'text/css; charset=utf-8'],
   ['.js', 'text/javascript; charset=utf-8'], ['.json', 'application/json; charset=utf-8'],
@@ -48,7 +68,7 @@ async function serveStatic(req, res) {
   let pathname;
   try { pathname = decodeURIComponent(new URL(req.url, 'http://portal.local').pathname); }
   catch { return sendJson(res, 400, { error: 'Bad URL.' }); }
-  if (pathname === '/healthz') return sendJson(res, 200, { ok: true, service: 'portal-online-play' });
+  if (pathname === '/healthz') return sendJson(res, 200, { ok: true, service: 'portal-online-play', cluster: clusterBus?.connected ? 'connected' : 'single-instance' });
   let requested = pathname === '/' ? '/index.html' : pathname;
   const filePath = path.resolve(WEB_ROOT, `.${requested}`);
   const relative = path.relative(WEB_ROOT, filePath);
@@ -107,14 +127,17 @@ const server = http.createServer(async (req, res) => {
     || pathname.startsWith('/api/social/') || pathname.startsWith('/api/bytes/')
     || pathname.startsWith('/api/creator/') || pathname.startsWith('/api/admin/')) {
     await accountsInitialization;
-    await handleAccountRequest(req, res, pathname, hub);
+    await handleAccountRequest(req, res, pathname, hub, clusterBus);
     return;
   }
   if (pathname === '/api/servers') {
     if (req.method !== 'GET') return sendJson(res, 405, { error: 'GET only.' });
     const url = new URL(req.url || '/', 'http://portal.local');
     const gameId = url.searchParams.get('gameId') || '';
-    return sendJson(res, 200, { servers: hub.listPublicRooms(gameId) });
+    const servers = clusterBus?.connected
+      ? await clusterBus.listPublicRooms(gameId).catch(() => hub.listPublicRooms(gameId))
+      : hub.listPublicRooms(gameId);
+    return sendJson(res, 200, { servers });
   }
   if (req.method !== 'GET' && req.method !== 'HEAD') return sendJson(res, 405, { error: 'GET only.' });
   if (req.method === 'HEAD') {
@@ -124,6 +147,172 @@ const server = http.createServer(async (req, res) => {
   void serveStatic(req, res);
 });
 
+
+function remotePeerKey(instanceId, peerId) {
+  return String(instanceId) + ':' + String(peerId);
+}
+
+function createRemotePeer(instanceId, peerId) {
+  return {
+    portalAccount: null,
+    portalSessionToken: '',
+    send(raw) {
+      void clusterBus?.sendTo(instanceId, { kind: 'peer_frame', peerId, raw });
+    }
+  };
+}
+
+async function handleRemotePeerOpen(envelope) {
+  if (!clusterBus?.connected || typeof envelope.from !== 'string'
+    || typeof envelope.peerId !== 'string' || !/^[0-9a-f-]{36}$/i.test(envelope.peerId)) return;
+  const key = remotePeerKey(envelope.from, envelope.peerId);
+  if (remotePeers.has(key)) return;
+  const message = envelope.message;
+  if (!message || message.type !== 'join' || typeof message.roomCode !== 'string') return;
+  if (activePeers.size + remotePeers.size >= MAX_ACTIVE_PEERS) {
+    await clusterBus.sendTo(envelope.from, {
+      kind: 'peer_frame', peerId: envelope.peerId,
+      raw: JSON.stringify({ type: 'error', message: 'This Portal world host is at its connection limit. Try another public server.' })
+    });
+    return;
+  }
+  let account = null;
+  let playerName = typeof message.name === 'string' ? message.name : 'Player';
+  const token = typeof envelope.accountToken === 'string' ? envelope.accountToken : '';
+  try {
+    await accountsInitialization;
+    if (token) {
+      account = await authenticateMultiplayerToken(token);
+      if (!account) {
+        await clusterBus.sendTo(envelope.from, {
+          kind: 'peer_frame', peerId: envelope.peerId,
+          raw: JSON.stringify({ type: 'error', message: 'Your Portal session has expired. Please sign in again.' })
+        });
+        return;
+      }
+      playerName = account.username;
+    } else if (await isRegisteredPortalUsername(playerName)) {
+      await clusterBus.sendTo(envelope.from, {
+        kind: 'peer_frame', peerId: envelope.peerId,
+        raw: JSON.stringify({ type: 'error', message: 'That name belongs to a Portal account. Sign in to use it, or choose another nickname.' })
+      });
+      return;
+    }
+  } catch (error) {
+    console.error('Remote Portal player authentication failed:', error?.message || error);
+    return;
+  }
+  const proxy = createRemotePeer(envelope.from, envelope.peerId);
+  proxy.portalSessionToken = token;
+  proxy.portalAccount = account;
+  proxy.lastHeartbeatAt = Date.now();
+  remotePeers.set(key, proxy);
+  const joined = hub.joinRoom(proxy, message.roomCode, playerName, message.gameId, account);
+  if (!joined) remotePeers.delete(key);
+  void clusterBus.syncRooms();
+}
+
+async function handleRemotePeerMessage(envelope) {
+  const proxy = remotePeers.get(remotePeerKey(envelope.from, envelope.peerId));
+  if (!proxy || !envelope.message || typeof envelope.message.type !== 'string') return;
+  const message = envelope.message;
+  proxy.lastHeartbeatAt = Date.now();
+  let membershipChanged = false;
+  switch (message.type) {
+    case 'state': hub.updateState(proxy, message.state); break;
+    case 'chat': hub.sendChat(proxy, message.text); break;
+    case 'open_cache': hub.openNearestCache(proxy); break;
+    case 'build_bridge': hub.buildBridgeBlock(proxy); break;
+    case 'place_portal': hub.placeTagPortal(proxy, message.color); break;
+    case 'voice_signal':
+      if (!proxy.portalAccount?.isAdmin && !['admin', 'owner'].includes(proxy.portalAccount?.role)) {
+        proxy.send(JSON.stringify({ type: 'error', message: 'Admin access is required for voice chat.' }));
+        break;
+      }
+      hub.relayVoiceSignal(proxy, message.targetPlayerId, message.signal);
+      break;
+    case 'leave':
+      hub.disconnect(proxy);
+      membershipChanged = true;
+      proxy.send(JSON.stringify({ type: 'left_room' }));
+      remotePeers.delete(remotePeerKey(envelope.from, envelope.peerId));
+      break;
+    default:
+      proxy.send(JSON.stringify({ type: 'error', message: 'Unknown multiplayer command.' }));
+  }
+  if (membershipChanged) void clusterBus.syncRooms();
+}
+
+async function handleRemotePeerPing(envelope) {
+  const proxy = remotePeers.get(remotePeerKey(envelope.from, envelope.peerId));
+  if (!proxy || typeof envelope.accountToken !== 'string') return;
+  proxy.lastHeartbeatAt = Date.now();
+  if (!envelope.accountToken) return;
+  try {
+    const refreshed = await authenticateMultiplayerToken(envelope.accountToken);
+    if (!refreshed) {
+      proxy.send(JSON.stringify({ type: 'error', message: 'Your Portal session is no longer active.' }));
+      hub.disconnect(proxy);
+      remotePeers.delete(remotePeerKey(envelope.from, envelope.peerId));
+      return;
+    }
+    proxy.portalAccount = refreshed;
+    hub.refreshPlayerPermissions(proxy, refreshed);
+    if (hub.isAdminOnlyMember(proxy) && !refreshed.isAdmin) {
+      hub.disconnect(proxy);
+      proxy.send(JSON.stringify({ type: 'error', message: 'Your admin access was removed. You have been removed from the Admin Voice Lounge.' }));
+      remotePeers.delete(remotePeerKey(envelope.from, envelope.peerId));
+    }
+  } catch {
+    proxy.send(JSON.stringify({ type: 'error', message: 'Portal could not verify your account right now.' }));
+  }
+}
+
+async function handleClusterMessage(envelope) {
+  if (!envelope || typeof envelope !== 'object') return;
+  if (envelope.kind === 'peer_frame') {
+    const peer = localPeersById.get(envelope.peerId);
+    if (peer && typeof envelope.raw === 'string') peer.send(envelope.raw);
+    return;
+  }
+  if (envelope.kind === 'peer_close') {
+    const peer = localPeersById.get(envelope.peerId);
+    if (peer) peer.close(1012, 'Portal world host restarted');
+    return;
+  }
+  if (envelope.kind === 'peer_open') return handleRemotePeerOpen(envelope);
+  if (envelope.kind === 'peer_message') return handleRemotePeerMessage(envelope);
+  if (envelope.kind === 'peer_ping') return handleRemotePeerPing(envelope);
+  if (envelope.kind === 'peer_disconnect') {
+    const key = remotePeerKey(envelope.from, envelope.peerId);
+    const proxy = remotePeers.get(key);
+    if (proxy) hub.disconnect(proxy);
+    remotePeers.delete(key);
+    void clusterBus?.syncRooms();
+  }
+}
+
+async function startClusterRuntime() {
+  const pool = await getPortalDatabase();
+  if (!pool) return false;
+  clusterBus = new PortalClusterBus({
+    pool,
+    hub,
+    getActiveConnections: () => activePeers.size + remotePeers.size,
+    onMessage: handleClusterMessage,
+    onOffline: () => {
+      for (const peer of activePeers) {
+        if (!peer.clusterRoute) continue;
+        peer.send(JSON.stringify({ type: 'error', message: 'The shared Portal world link was interrupted. Rejoin the world to continue.' }));
+        peer.close(1012, 'Portal cluster connection interrupted');
+      }
+    }
+  });
+  clusterBus.setMessageHandler(handleClusterMessage);
+  await clusterBus.start();
+  return true;
+}
+
 server.on('upgrade', (req, socket, head) => {
   const url = new URL(req.url || '/', 'http://portal.local');
   if (url.pathname !== '/multiplayer' || String(req.headers.upgrade || '').toLowerCase() !== 'websocket') {
@@ -131,7 +320,7 @@ server.on('upgrade', (req, socket, head) => {
     socket.destroy();
     return;
   }
-  if (activePeers.size >= MAX_ACTIVE_PEERS) {
+  if (activePeers.size + remotePeers.size >= MAX_ACTIVE_PEERS) {
     socket.write('HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\nRetry-After: 10\r\n\r\n');
     socket.destroy();
     return;
@@ -157,6 +346,8 @@ server.on('upgrade', (req, socket, head) => {
     `Sec-WebSocket-Accept: ${accept}`, '\r\n'
   ].join('\r\n'));
   const peer = new WebSocketPeer(socket, head);
+  peer.clusterPeerId = randomUUID();
+  localPeersById.set(peer.clusterPeerId, peer);
   peer.rateWindowAt = Date.now();
   peer.rateCount = 0;
   peer.messageWindowAt = Date.now();
@@ -203,6 +394,17 @@ server.on('upgrade', (req, socket, head) => {
           return;
         }
       }
+      if (peer.clusterRoute && clusterBus?.connected) {
+        const ownerAlive = await clusterBus.isInstanceAlive(peer.clusterRoute.ownerInstanceId).catch(() => false);
+        if (!ownerAlive) {
+          peer.send(JSON.stringify({ type: 'error', message: 'That shared world server restarted. Rejoin to reconnect to its persistent lobby.' }));
+          peer.close(1012, 'shared world host unavailable');
+          return;
+        }
+        void clusterBus.sendTo(peer.clusterRoute.ownerInstanceId, {
+          kind: 'peer_ping', peerId: peer.clusterRoute.peerId, accountToken: peer.portalSessionToken || ''
+        });
+      }
       peer.send(JSON.stringify({ type: 'heartbeat_ack', serverTime: Date.now() }));
       return;
     }
@@ -220,6 +422,30 @@ server.on('upgrade', (req, socket, head) => {
       peer.rateCount += 1;
       if (peer.rateCount > 18) { peer.send(JSON.stringify({ type: 'error', message: 'Too many actions. Please slow down.' })); return; }
     }
+
+    if (peer.clusterRoute) {
+      if (message.type === 'voice_signal'
+        && !peer.portalAccount?.isAdmin && !['admin', 'owner'].includes(peer.portalAccount?.role)) {
+        peer.send(JSON.stringify({ type: 'error', message: 'Admin access is required for voice chat.' }));
+        return;
+      }
+      if (message.type === 'leave') {
+        const route = peer.clusterRoute;
+        peer.clusterRoute = null;
+        void clusterBus?.sendTo(route.ownerInstanceId, { kind: 'peer_disconnect', peerId: route.peerId });
+        peer.send(JSON.stringify({ type: 'left_room' }));
+        return;
+      }
+      const sent = await clusterBus?.sendTo(peer.clusterRoute.ownerInstanceId, {
+        kind: 'peer_message', peerId: peer.clusterRoute.peerId, message
+      });
+      if (!sent) {
+        peer.send(JSON.stringify({ type: 'error', message: 'The shared world connection is unavailable. Rejoin this world.' }));
+        peer.close(1012, 'shared world unavailable');
+      }
+      return;
+    }
+
     if (message.type === 'support_takeover') {
       if (typeof message.accountToken !== 'string') {
         peer.send(JSON.stringify({type:'error',message:'A valid staff play session is required.'}));
@@ -284,6 +510,36 @@ server.on('upgrade', (req, socket, head) => {
         }
       }
     }
+
+    if (clusterBus?.connected && ['join', 'quick_join_public'].includes(message.type)) {
+      let destination = null;
+      if (message.type === 'join' && !hub.rooms.has(message.roomCode)) {
+        destination = await clusterBus.findRoom(message.roomCode);
+      } else if (message.type === 'quick_join_public') {
+        destination = await clusterBus.findAvailableRoom(message.gameId);
+      }
+      if (destination && destination.ownerInstanceId !== clusterBus.instanceId) {
+        const route = { ownerInstanceId: destination.ownerInstanceId, peerId: peer.clusterPeerId };
+        peer.clusterRoute = route;
+        const forwarded = await clusterBus.sendTo(route.ownerInstanceId, {
+          kind: 'peer_open',
+          peerId: route.peerId,
+          accountToken: peer.portalSessionToken || '',
+          message: {
+            type: 'join',
+            roomCode: destination.roomCode,
+            gameId: message.gameId,
+            name: playerName
+          }
+        });
+        if (!forwarded) {
+          peer.clusterRoute = null;
+          peer.send(JSON.stringify({ type: 'error', message: 'Portal could not reach that world server. Please try again.' }));
+        }
+        return;
+      }
+    }
+
     switch (message.type) {
       case 'create': hub.createRoom(peer, playerName, message.gameId, false, peer.portalAccount); break;
       case 'create_public': hub.createPublicRoom(peer, playerName, message.gameId, peer.portalAccount); break;
@@ -305,7 +561,12 @@ server.on('upgrade', (req, socket, head) => {
       default: peer.send(JSON.stringify({ type: 'error', message: 'Unknown multiplayer command.' }));
     }
   });
-  peer.on('close', () => { hub.disconnect(peer); activePeers.delete(peer); });
+  peer.on('close', () => {
+    if (peer.clusterRoute) void clusterBus?.sendTo(peer.clusterRoute.ownerInstanceId, { kind: 'peer_disconnect', peerId: peer.clusterRoute.peerId });
+    hub.disconnect(peer);
+    activePeers.delete(peer);
+    localPeersById.delete(peer.clusterPeerId);
+  });
 });
 
 function lanAddresses() {
@@ -322,6 +583,14 @@ server.listen(PORT, HOST, async () => {
   try {
     const accountsReady = await accountsInitialization;
     console.log(accountsReady ? 'Portal account database connected.' : 'Portal accounts disabled: DATABASE_URL is not configured.');
+    if (accountsReady) {
+      try {
+        await startClusterRuntime();
+        console.log('Portal persistent-world cluster connected.');
+      } catch (clusterError) {
+        console.error('Portal cluster is running in single-instance fallback mode:', clusterError?.message || clusterError);
+      }
+    }
   } catch (error) {
     console.error('Portal account database initialization failed:', error);
   }
@@ -335,7 +604,7 @@ server.listen(PORT, HOST, async () => {
   if (process.env.RENDER_EXTERNAL_URL) console.log(`Public Portal URL: ${process.env.RENDER_EXTERNAL_URL}`);
   console.log('\nOpen the same public address on both devices after cloud deployment.');
   console.log('Create a room in a game and share its invite link.');
-  console.log('\nThis server stores active rooms in memory; restarts clear rooms.');
+  console.log('\nPublic world lobbies are persisted in PostgreSQL and can be re-hosted by another Portal instance after a host restart.');
   console.log('Press Ctrl+C to stop the server.\n');
 });
 
@@ -354,8 +623,13 @@ server.on('error', (error) => {
 for (const signal of ['SIGINT', 'SIGTERM']) {
   process.on(signal, () => {
     clearInterval(gameTick);
+    clearInterval(eventMaintenanceTimer);
+    clearInterval(remotePeerSweepTimer);
     for (const peer of activePeers) peer.close(1001, 'server shutting down');
-    server.close(() => process.exit(0));
-    setTimeout(() => process.exit(0), 1500).unref();
+    const shutdown = Promise.resolve(clusterBus?.stop()).catch((error) => {
+      console.error('Portal cluster shutdown failed:', error?.message || error);
+    });
+    shutdown.finally(() => server.close(() => process.exit(0)));
+    setTimeout(() => process.exit(0), 5000).unref();
   });
 }

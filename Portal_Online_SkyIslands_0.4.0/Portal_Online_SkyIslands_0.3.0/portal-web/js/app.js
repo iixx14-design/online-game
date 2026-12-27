@@ -18,6 +18,7 @@ const avatarView = $('#avatarView');
 const friendsView = $('#friendsView');
 const serversView = $('#serversView');
 const studioView = $('#studioView');
+const marketplaceView = $('#marketplaceView');
 const gameGrid = $('#gameGrid');
 const emptyState = $('#emptyState');
 const toast = $('#toast');
@@ -31,6 +32,7 @@ let currentScene = null;
 let currentPlayer = null;
 let renderer = null;
 let currentGame = null;
+let currentExperienceInventory = [];
 let scriptRuntime = null;
 let gamePaused = false;
 let scriptPlaytestOutput = [];
@@ -95,6 +97,7 @@ const adminVoicePlayers = new Map();
 let adminPageReady = false;
 let adminPageWired = false;
 let activeView = 'discover';
+let marketplaceSearchTimer = null;
 let gameLibrary = loadGameLibrary();
 
 function showToast(message) {
@@ -410,6 +413,14 @@ async function signOutPortalAccount() {
   }
 }
 
+window.addEventListener('portal:account-updated', () => {
+  if (currentGame?.id && !currentGame.adminOnly && !currentGame.studioPlaytest && !supportPlaySession) {
+    void loadExperienceInventoryFor(currentGame.id);
+  } else {
+    currentExperienceInventory = [];
+  }
+});
+
 function wireAccount() {
   $('#accountButton').addEventListener('click', openAccountDialog);
   $('#closeAccountButton').addEventListener('click', closeAccountDialog);
@@ -647,6 +658,7 @@ async function playGame(game) {
     }
     showToast(game.adminOnly ? 'Joining the Admin Lounge…' : 'Joining a public server…');
     const scene = await loadGameScene(game);
+    await loadExperienceInventoryFor(game.id);
     disconnectMultiplayer(false);
     startGame(scene, game.title, game.creator || 'Portal creator', game.id, game.mode || '');
     if (!currentScene || playerView.hidden) return;
@@ -669,16 +681,39 @@ async function openCatalogGame(game) {
   try {
     showToast('Loading world…');
     const scene = await loadGameScene(game);
+    await loadExperienceInventoryFor(game.id);
     startGame(scene, game.title, game.creator || 'Portal creator', game.id, game.mode || '');
   } catch (error) {
     showToast(error.message || 'Could not open this game.');
   }
 }
 
+
+async function loadExperienceInventoryFor(gameId) {
+  currentExperienceInventory = [];
+  await accountRestorePromise;
+  if (!gameId || !portalAccountToken || gameId === ADMIN_VOICE_GAME_ID) return currentExperienceInventory;
+  try {
+    const response = await fetch('/api/marketplace/inventory?gameId=' + encodeURIComponent(gameId), {
+      headers: { Authorization: 'Bearer ' + portalAccountToken },
+      cache: 'no-store'
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || 'Could not load experience inventory.');
+    currentExperienceInventory = Array.isArray(data.inventory) ? data.inventory : [];
+  } catch (error) {
+    console.warn('Portal experience inventory is unavailable:', error?.message || error);
+    currentExperienceInventory = [];
+    showToast('Your owned passes and items could not be loaded for this world.');
+  }
+  return currentExperienceInventory;
+}
+
 function attachGameScripts(scene) {
   scriptRuntime?.stop();
   scriptPlaytestOutput = [];
   const runtime = new PortalScriptRuntime(scene, {
+    getPlayerInventory: () => currentExperienceInventory,
     onLog: (message, isError) => {
       if (currentGame?.studioPlaytest) {
         scriptPlaytestOutput.push((isError ? 'ERROR: ' : '') + message);
@@ -769,6 +804,7 @@ function startGame(scene, title = 'Imported Portal world', creator = 'Local file
   $('#cameraCrosshair').hidden = true;
   $('#gameStage').classList.remove('camera-pointer-locked');
   currentScene = scene;
+  if (!gameId || gameId === ADMIN_VOICE_GAME_ID || options.studioPlaytest) currentExperienceInventory = [];
   if (renderer) renderer.resetCamera();
   currentSpawnIndex = 0;
   currentPlayer = createPlayer(scene, currentSpawnIndex);
@@ -845,6 +881,7 @@ function leaveGame() {
   scriptRuntime?.stop();
   scriptRuntime = null;
   currentScene = currentPlayer = currentGame = null;
+  currentExperienceInventory = [];
   window.dispatchEvent(new Event('portal:game-left'));
   gamePaused = false;
   scriptPlaytestOutput = [];
@@ -1051,6 +1088,7 @@ async function createPublicServer() {
   try {
     await accountRestorePromise;
     const scene = await loadSelectedServerScene();
+    await loadExperienceInventoryFor(selectedServerGame.id);
     startGame(scene, selectedServerGame.title, selectedServerGame.creator || 'Portal creator', selectedServerGame.id, selectedServerGame.mode || '');
     disconnectMultiplayer(false);
     multiplayerClient = new PortalMultiplayer({ onMessage: handleMultiplayerMessage, onStatus: handleNetworkStatus, getAuthToken: () => portalAccountToken });
@@ -1065,6 +1103,7 @@ async function joinPublicServer(roomCode) {
   try {
     await accountRestorePromise;
     const scene = await loadSelectedServerScene();
+    await loadExperienceInventoryFor(selectedServerGame.id);
     startGame(scene, selectedServerGame.title, selectedServerGame.creator || 'Portal creator', selectedServerGame.id, selectedServerGame.mode || '');
     disconnectMultiplayer(false);
     multiplayerClient = new PortalMultiplayer({ onMessage: handleMultiplayerMessage, onStatus: handleNetworkStatus, getAuthToken: () => portalAccountToken });
@@ -1685,6 +1724,462 @@ function renderModerationQueue(requests = []) {
   }
 }
 
+
+function populateExperienceSelect(select, games, placeholder, keepValue = true) {
+  if (!select) return;
+  const previous = keepValue ? select.value : '';
+  select.replaceChildren();
+  const first = document.createElement('option');
+  first.value = '';
+  first.textContent = placeholder;
+  select.append(first);
+  for (const game of games) {
+    const option = document.createElement('option');
+    option.value = game.id;
+    option.textContent = game.title;
+    select.append(option);
+  }
+  if (previous && games.some((game) => game.id === previous)) select.value = previous;
+}
+
+async function loadCreatorExperienceData() {
+  if (!portalAccountToken) return;
+  const host = $('#myExperienceProducts');
+  const gameSelect = $('#experienceProductGame');
+  try {
+    const [products, games] = await Promise.all([
+      creatorApi('/api/creator/experience-products'),
+      creatorApi('/api/creator/experience-games')
+    ]);
+    renderMyExperienceProducts(products.products || []);
+    populateExperienceSelect(gameSelect, games.games || [], 'Choose an approved experience');
+    if (!games.games?.length) {
+      $('#experienceProductStatus').textContent = 'Publish and receive approval for an experience before listing products.';
+      $('#experienceProductSubmit').disabled = true;
+    } else {
+      $('#experienceProductSubmit').disabled = false;
+    }
+  } catch (error) {
+    host.textContent = error.message || 'Could not load experience products.';
+    if (gameSelect) {
+      gameSelect.replaceChildren();
+      const option = document.createElement('option');
+      option.value = '';
+      option.textContent = 'No approved experiences available';
+      gameSelect.append(option);
+    }
+  }
+}
+
+function renderMyExperienceProducts(products = []) {
+  const host = $('#myExperienceProducts');
+  if (!host) return;
+  host.replaceChildren();
+  if (!products.length) {
+    const empty = document.createElement('p');
+    empty.className = 'creator-muted';
+    empty.textContent = 'No experience products yet. Make a pass or item for one of your approved worlds.';
+    host.append(empty);
+    return;
+  }
+  for (const product of products) {
+    const row = document.createElement('div');
+    row.className = 'experience-product-row';
+    const details = document.createElement('div');
+    details.className = 'experience-product-row-details';
+    const title = document.createElement('strong');
+    title.textContent = product.title;
+    const productId = document.createElement('small');
+    productId.className = 'experience-product-id';
+    productId.textContent = 'PRODUCT ID · ' + product.id;
+    const meta = document.createElement('small');
+    const world = catalog.find((game) => game.id === product.gameId)?.title || 'Approved experience';
+    meta.textContent = world + ' · ' + (product.productType === 'pass' ? 'PASS' : 'ITEM')
+      + ' · ' + formatByteBalance(product.priceBytes) + ' · ' + Number(product.owners || 0) + ' owners'
+      + ' · ' + Number(product.salesCount || 0) + ' sales'
+      + ' · ' + formatByteBalance(product.totalEarned || 0) + ' earned';
+    details.append(title, productId, meta);
+    if (product.moderatorNote) {
+      const note = document.createElement('small');
+      note.className = 'experience-product-note';
+      note.textContent = product.moderatorNote;
+      details.append(note);
+    }
+    const status = document.createElement('span');
+    status.className = 'publish-status ' + product.status;
+    status.textContent = product.status;
+    row.append(details, status);
+    if (product.status === 'draft' || product.status === 'rejected') {
+      const edit = document.createElement('button');
+      edit.type = 'button';
+      edit.className = 'button button-secondary';
+      edit.textContent = 'Edit draft';
+      edit.addEventListener('click', () => {
+        $('#experienceProductId').value = product.id;
+        $('#experienceProductGame').value = product.gameId;
+        $('#experienceProductTitle').value = product.title;
+        $('#experienceProductDescription').value = product.description || '';
+        $('#experienceProductType').value = product.productType;
+        $('#experienceProductPrice').value = String(product.priceBytes);
+        $('#experienceProductSubmit').textContent = 'Save and resubmit for review';
+        $('#experienceProductStatus').textContent = 'Editing a private ' + product.status + ' product.';
+        $('#experienceProductForm').scrollIntoView({ behavior: 'smooth', block: 'center' });
+      });
+      row.append(edit);
+    }
+    host.append(row);
+  }
+}
+
+async function submitExperienceProduct(event) {
+  event.preventDefault();
+  const status = $('#experienceProductStatus');
+  if (!portalAccountToken) {
+    openAccountDialog();
+    setAccountStatus('Sign in before creating a marketplace product.');
+    status.textContent = 'Sign in to list experience products.';
+    return;
+  }
+  const gameId = $('#experienceProductGame').value;
+  const title = $('#experienceProductTitle').value.trim();
+  const description = $('#experienceProductDescription').value.trim();
+  const productType = $('#experienceProductType').value;
+  const priceBytes = Number($('#experienceProductPrice').value);
+  if (!gameId) { status.textContent = 'Choose one of your approved experiences.'; return; }
+  if (title.length < 3 || title.length > 80) { status.textContent = 'Product name must be between 3 and 80 characters.'; return; }
+  if (!Number.isSafeInteger(priceBytes) || priceBytes < 1 || priceBytes > 1_000_000) {
+    status.textContent = 'Choose a price between 1 and 1,000,000 Bytes.';
+    return;
+  }
+  const submit = $('#experienceProductSubmit');
+  submit.disabled = true;
+  status.textContent = 'Saving your listing and sending it for review…';
+  try {
+    const draft = await creatorApi('/api/creator/experience-products', {
+      method: 'POST',
+      body: JSON.stringify({
+        id: $('#experienceProductId').value || undefined,
+        gameId, title, description, productType, priceBytes
+      })
+    });
+    const submitted = await creatorApi('/api/creator/experience-products/' + encodeURIComponent(draft.product.id) + '/submit', {
+      method: 'POST',
+      body: JSON.stringify({})
+    });
+    status.textContent = submitted.message || 'Product sent for moderation.';
+    $('#experienceProductId').value = '';
+    $('#experienceProductTitle').value = '';
+    $('#experienceProductDescription').value = '';
+    $('#experienceProductPrice').value = '100';
+    $('#experienceProductSubmit').textContent = 'Submit product for review';
+    await loadCreatorExperienceData();
+  } catch (error) {
+    status.textContent = error.message || 'Could not submit that experience product.';
+  } finally {
+    submit.disabled = false;
+  }
+}
+
+async function loadExperienceProductModeration() {
+  const panel = $('#experienceProductModerationPanel');
+  const host = $('#experienceProductModerationQueue');
+  if (!panel || !host) return;
+  panel.hidden = !isPortalAdmin();
+  if (!isPortalAdmin()) return;
+  try {
+    const data = await creatorApi('/api/creator/moderation/experience-products');
+    host.replaceChildren();
+    const products = data.products || [];
+    if (!products.length) {
+      const empty = document.createElement('p');
+      empty.className = 'creator-muted';
+      empty.textContent = 'No experience products are waiting for review.';
+      host.append(empty);
+      return;
+    }
+    for (const product of products) {
+      const row = document.createElement('article');
+      row.className = 'experience-review-card';
+      const title = document.createElement('strong');
+      title.textContent = product.title;
+      const meta = document.createElement('small');
+      meta.textContent = product.creator + ' · ' + (catalog.find((game) => game.id === product.gameId)?.title || 'Experience')
+        + ' · ' + (product.productType === 'pass' ? 'Pass' : 'Item') + ' · ' + formatByteBalance(product.priceBytes);
+      const description = document.createElement('p');
+      description.textContent = product.description || 'No description supplied.';
+      const note = document.createElement('input');
+      note.type = 'text';
+      note.maxLength = 500;
+      note.placeholder = 'Reason required if rejecting';
+      note.setAttribute('aria-label', 'Moderation note for ' + product.title);
+      const actions = document.createElement('div');
+      actions.className = 'experience-review-actions';
+      const approve = document.createElement('button');
+      approve.type = 'button'; approve.className = 'button button-primary'; approve.textContent = 'Approve';
+      approve.addEventListener('click', () => void reviewExperienceProduct(product, 'approve', note.value));
+      const reject = document.createElement('button');
+      reject.type = 'button'; reject.className = 'button button-quiet'; reject.textContent = 'Reject';
+      reject.addEventListener('click', () => void reviewExperienceProduct(product, 'reject', note.value));
+      actions.append(approve, reject);
+      row.append(title, meta, description, note, actions);
+      host.append(row);
+    }
+  } catch (error) {
+    host.textContent = error.message || 'The marketplace review queue is unavailable.';
+  }
+}
+
+async function reviewExperienceProduct(product, action, note) {
+  try {
+    await creatorApi('/api/creator/moderation/experience-products/' + encodeURIComponent(product.id) + '/' + action, {
+      method: 'POST',
+      body: JSON.stringify({ note })
+    });
+    showToast(action === 'approve' ? 'Marketplace product approved.' : 'Marketplace product rejected.');
+    await loadExperienceProductModeration();
+  } catch (error) {
+    showToast(error.message || 'Could not review that marketplace product.');
+  }
+}
+
+function populateMarketplaceGameFilter() {
+  const select = $('#marketplaceGameFilter');
+  if (!select) return;
+  const previous = select.value;
+  select.replaceChildren();
+  const all = document.createElement('option');
+  all.value = '';
+  all.textContent = 'All experiences';
+  select.append(all);
+  const added = new Set();
+  for (const game of catalog.filter((entry) => !entry.adminOnly)) {
+    if (added.has(game.id)) continue;
+    added.add(game.id);
+    const option = document.createElement('option');
+    option.value = game.id;
+    option.textContent = game.title;
+    select.append(option);
+  }
+  if (added.has(previous)) select.value = previous;
+}
+
+async function loadMarketplace() {
+  const host = $('#marketplaceGrid');
+  const status = $('#marketplaceStatus');
+  if (!host || !status) return;
+  populateMarketplaceGameFilter();
+  host.replaceChildren();
+  status.textContent = 'Loading approved experience products…';
+  const params = new URLSearchParams();
+  const query = $('#marketplaceSearch')?.value.trim() || '';
+  const gameId = $('#marketplaceGameFilter')?.value || '';
+  if (query) params.set('q', query);
+  if (gameId) params.set('gameId', gameId);
+  try {
+    const response = await fetch('/api/marketplace' + (params.size ? '?' + params.toString() : ''), { cache: 'no-store' });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || 'The Portal Marketplace could not be loaded.');
+    const products = Array.isArray(data.products) ? data.products : [];
+    status.textContent = products.length + ' approved product' + (products.length === 1 ? '' : 's');
+    if (!products.length) {
+      const empty = document.createElement('p');
+      empty.className = 'creator-muted marketplace-empty';
+      empty.textContent = 'No approved products match this search yet. Creators can submit passes and items for review from the Creator page.';
+      host.append(empty);
+      return;
+    }
+    for (const product of products) {
+      const card = document.createElement('article');
+      card.className = 'marketplace-product-card';
+      const art = document.createElement('div');
+      art.className = 'marketplace-product-art';
+      art.textContent = product.productType === 'pass' ? '✦' : '◇';
+      const category = document.createElement('span');
+      category.className = 'marketplace-product-type';
+      category.textContent = product.productType === 'pass' ? 'EXPERIENCE PASS' : 'IN-WORLD ITEM';
+      const title = document.createElement('h2');
+      title.textContent = product.title;
+      const desc = document.createElement('p');
+      desc.textContent = product.description || 'A creator-made product for this Portal experience.';
+      const world = document.createElement('span');
+      world.className = 'marketplace-product-world';
+      world.textContent = catalog.find((game) => game.id === product.gameId)?.title || 'Portal experience';
+      const creator = document.createElement('span');
+      creator.className = 'marketplace-product-creator';
+      creator.textContent = 'By ' + product.creator + ' · ' + Number(product.owners || 0) + ' owners';
+      const footer = document.createElement('div');
+      footer.className = 'marketplace-product-footer';
+      const price = document.createElement('strong');
+      price.textContent = formatByteBalance(product.priceBytes);
+      const action = document.createElement('button');
+      action.type = 'button';
+      action.className = 'button ' + (product.owned ? 'button-secondary' : 'button-primary');
+      if (product.owned) {
+        action.textContent = 'Owned';
+        action.disabled = true;
+      } else if (portalAccount?.id && product.creatorAccountId === portalAccount.id) {
+        action.textContent = 'Your listing';
+        action.disabled = true;
+      } else {
+        action.textContent = portalAccountToken ? 'Buy with Bytes' : 'Sign in to buy';
+        action.addEventListener('click', () => portalAccountToken
+          ? void purchaseMarketplaceProduct(product)
+          : openAccountDialog());
+      }
+      footer.append(price, action);
+      card.append(art, category, title, desc, world, creator, footer);
+      host.append(card);
+    }
+  } catch (error) {
+    status.textContent = error.message || 'Marketplace unavailable.';
+    const empty = document.createElement('p');
+    empty.className = 'creator-muted marketplace-empty';
+    empty.textContent = 'The Marketplace is temporarily unavailable. Please try again.';
+    host.append(empty);
+  }
+}
+
+async function purchaseMarketplaceProduct(product) {
+  if (!portalAccountToken) { openAccountDialog(); return; }
+  try {
+    const requestId = 'experience_' + crypto.randomUUID().replaceAll('-', '');
+    const result = await creatorApi('/api/marketplace/purchase', {
+      method: 'POST',
+      body: JSON.stringify({ productId: product.id, requestId: requestId.replace('experience_', '') })
+    });
+    showToast(result.alreadyOwned ? 'You already own this product.' : 'Purchased ' + (result.productTitle || product.title) + ' with Bytes.');
+    await loadMarketplace();
+    if (activeView === 'creator') await loadCreatorDashboard();
+  } catch (error) {
+    showToast(error.message || 'Marketplace purchase failed.');
+  }
+}
+
+function localDateTimeValue(date) {
+  const offset = date.getTimezoneOffset() * 60_000;
+  return new Date(date.getTime() - offset).toISOString().slice(0,16);
+}
+
+function populateEventGameSelect() {
+  const select = $('#eventGameId');
+  if (!select) return;
+  const previous = select.value;
+  const options = catalog.filter((game) => !game.adminOnly);
+  populateExperienceSelect(select, options, 'Choose an approved Portal world');
+  if (previous && options.some((game) => game.id === previous)) select.value = previous;
+}
+
+async function loadEventManager() {
+  const panel = $('#eventManagerPanel');
+  const host = $('#eventManagerEvents');
+  if (!panel || !host) return;
+  panel.hidden = !isPortalAdmin();
+  if (!isPortalAdmin()) return;
+  populateEventGameSelect();
+  const start = $('#eventStartsAt');
+  const end = $('#eventEndsAt');
+  if (start && !start.value) {
+    const begins = new Date(Date.now() + 30 * 60_000);
+    const finishes = new Date(begins.getTime() + 60 * 60_000);
+    start.value = localDateTimeValue(begins);
+    end.value = localDateTimeValue(finishes);
+    start.min = localDateTimeValue(new Date(Date.now() + 60_000));
+    end.min = start.value;
+  }
+  try {
+    const response = await fetch('/api/events', { cache: 'no-store' });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || 'Could not load the event schedule.');
+    host.replaceChildren();
+    const events = Array.isArray(data.events) ? data.events : [];
+    if (!events.length) {
+      const empty = document.createElement('p'); empty.className = 'creator-muted';
+      empty.textContent = 'No upcoming events are scheduled.';
+      host.append(empty);
+      return;
+    }
+    for (const event of events) {
+      const row = document.createElement('div');
+      row.className = 'event-manager-row';
+      const details = document.createElement('div');
+      const title = document.createElement('strong'); title.textContent = event.title;
+      const meta = document.createElement('small');
+      meta.textContent = new Date(event.startsAt).toLocaleString() + ' · ' + (catalog.find((game)=>game.id===event.gameId)?.title || 'Portal world') + ' · ' + event.attendeeCount + '/' + event.capacity;
+      details.append(title, meta);
+      const status = document.createElement('span');
+      status.className = 'publish-status ' + event.status;
+      status.textContent = event.status;
+      row.append(details, status);
+      if (event.status === 'scheduled' || event.status === 'live') {
+        const cancel = document.createElement('button');
+        cancel.type = 'button'; cancel.className = 'button button-quiet'; cancel.textContent = 'Cancel';
+        cancel.addEventListener('click', () => void cancelPortalEvent(event));
+        row.append(cancel);
+      }
+      host.append(row);
+    }
+  } catch (error) {
+    host.textContent = error.message || 'Could not load the event schedule.';
+  }
+}
+
+async function submitPortalEvent(event) {
+  event.preventDefault();
+  if (!portalAccountToken || !isPortalAdmin()) {
+    openAccountDialog();
+    $('#eventScheduleStatus').textContent = 'Sign in with a Portal moderator account to schedule events.';
+    return;
+  }
+  const startValue = $('#eventStartsAt').value;
+  const endValue = $('#eventEndsAt').value;
+  const startsAt = new Date(startValue);
+  const endsAt = new Date(endValue);
+  if (!startValue || !endValue || !Number.isFinite(startsAt.getTime()) || !Number.isFinite(endsAt.getTime())) {
+    $('#eventScheduleStatus').textContent = 'Choose both a start time and an end time.';
+    return;
+  }
+  const button = $('#eventScheduleButton');
+  button.disabled = true;
+  $('#eventScheduleStatus').textContent = 'Scheduling your event…';
+  try {
+    const result = await creatorApi('/api/events', {
+      method: 'POST',
+      body: JSON.stringify({
+        gameId: $('#eventGameId').value,
+        title: $('#eventTitle').value.trim(),
+        description: $('#eventDescription').value.trim(),
+        startsAt: startsAt.toISOString(),
+        endsAt: endsAt.toISOString(),
+        capacity: Number($('#eventCapacity').value)
+      })
+    });
+    $('#eventTitle').value = '';
+    $('#eventDescription').value = '';
+    $('#eventScheduleStatus').textContent = result.message || 'Event scheduled.';
+    await loadEventManager();
+    window.dispatchEvent(new Event('portal:events-updated'));
+  } catch (error) {
+    $('#eventScheduleStatus').textContent = error.message || 'Could not schedule this event.';
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function cancelPortalEvent(event) {
+  if (!isPortalAdmin()) return;
+  try {
+    await creatorApi('/api/events/' + encodeURIComponent(event.id) + '/cancel', {
+      method: 'POST',
+      body: JSON.stringify({})
+    });
+    showToast('Event cancelled.');
+    await loadEventManager();
+    window.dispatchEvent(new Event('portal:events-updated'));
+  } catch (error) {
+    showToast(error.message || 'Could not cancel this event.');
+  }
+}
+
 async function loadCreatorDashboard() {
   const balance = $('#bytesBalance');
   const bytesStatus = $('#bytesStatus');
@@ -1694,6 +2189,11 @@ async function loadCreatorDashboard() {
     $('#myPublishRequests').textContent = 'Sign in to view your requests.';
     $('#bytesLedger').textContent = 'Sign in to view wallet activity.';
     $('#creatorModerationPanel').hidden = true;
+    $('#experienceProductModerationPanel').hidden = true;
+    $('#eventManagerPanel').hidden = true;
+    $('#myExperienceProducts').textContent = 'Sign in to manage your experience products.';
+    $('#experienceProductGame').replaceChildren();
+    $('#experienceProductStatus').textContent = 'Sign in to list a product.';
     return;
   }
   try {
@@ -1717,6 +2217,9 @@ async function loadCreatorDashboard() {
   } catch {
     $('#creatorModerationPanel').hidden = true;
   }
+  await loadCreatorExperienceData();
+  await loadExperienceProductModeration();
+  await loadEventManager();
 }
 
 async function runAdminAction(account, action, body = {}) {
@@ -2353,6 +2856,7 @@ function setView(view) {
   if (view !== 'admin' && adminPageReady) clearAdminPage();
   const browse = view === 'discover' || view === 'library';
   browseView.hidden = !browse;
+  marketplaceView.hidden = view !== 'marketplace';
   avatarView.hidden = view !== 'avatar';
   friendsView.hidden = view !== 'friends';
   serversView.hidden = view !== 'servers';
@@ -2374,6 +2878,7 @@ function setView(view) {
     void avatarItemWorkshop?.refresh();
   }
   if (view === 'admin') void loadAdminPanel();
+  if (view === 'marketplace') void loadMarketplace();
   if (browse) renderCatalog();
 }
 
@@ -2395,6 +2900,11 @@ function wireNavigation() {
     }
   });
   $('#publishRequestForm').addEventListener('submit', submitPublishRequest);
+  $('#experienceProductForm').addEventListener('submit', submitExperienceProduct);
+  $('#eventScheduleForm').addEventListener('submit', submitPortalEvent);
+  $('#refreshMarketplaceButton').addEventListener('click', loadMarketplace);
+  $('#marketplaceSearch').addEventListener('input', () => { if (marketplaceSearchTimer) clearTimeout(marketplaceSearchTimer); marketplaceSearchTimer = setTimeout(loadMarketplace, 220); });
+  $('#marketplaceGameFilter').addEventListener('change', loadMarketplace);
   $('#searchInput').addEventListener('input', renderCatalog);
   $('#browseFromLibraryButton').addEventListener('click', () => setView('discover'));
   $('#categoryRow').addEventListener('click', (event) => {
@@ -2802,6 +3312,7 @@ async function handleMultiplayerMessage(message) {
       if (!supportPlaySession) return;
       supportPlaySession.pending = false;
       remotePlayers.clear();
+      currentExperienceInventory = [];
       startGame(scene,game.title,game.creator || 'Portal creator',game.id,game.mode || '');
       await handleMultiplayerMessage({...message,type:'room_joined'});
       renderSupportPlayBanner();
@@ -3497,7 +4008,30 @@ window.PortalExperienceBridge = Object.freeze({
     return playGame(game);
   },
   navigate: (view) => {
-    if (['discover', 'library', 'avatar', 'friends', 'creator', 'studio'].includes(view)) setView(view);
+    if (['discover', 'library', 'avatar', 'friends', 'creator', 'marketplace', 'studio'].includes(view)) setView(view);
+  },
+  openAccount: () => openAccountDialog(),
+  rsvpEvent: async (eventId) => {
+    await accountRestorePromise;
+    if (!portalAccountToken) throw new Error('Sign in to RSVP to Portal events.');
+    return creatorApi('/api/events/' + encodeURIComponent(eventId) + '/rsvp', { method: 'POST', body: JSON.stringify({}) });
+  },
+  cancelEventRsvp: async (eventId) => {
+    await accountRestorePromise;
+    if (!portalAccountToken) throw new Error('Sign in to update your Portal event RSVP.');
+    return creatorApi('/api/events/' + encodeURIComponent(eventId) + '/rsvp', { method: 'DELETE' });
+  },
+  loadExperienceInventory: async (gameId = '') => {
+    await accountRestorePromise;
+    if (!portalAccountToken) return [];
+    const query = gameId ? '?gameId=' + encodeURIComponent(gameId) : '';
+    const response = await fetch('/api/marketplace/inventory' + query, {
+      headers: { Authorization: 'Bearer ' + portalAccountToken },
+      cache: 'no-store'
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || 'Could not load your experience inventory.');
+    return Array.isArray(data.inventory) ? data.inventory : [];
   },
   loadPassport: async () => {
     await accountRestorePromise;
