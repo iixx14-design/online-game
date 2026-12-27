@@ -1800,7 +1800,7 @@ export async function handleAccountRequest(req, res, pathname, roomHub = null, c
          ORDER BY p.created_at DESC LIMIT 100`,
         [gameId,search,viewerId]
       );
-      send(res,200,{products:result.rows.map((row)=>({...row,priceBytes:Number(row.priceBytes),salesCount:Number(row.salesCount||0),totalEarned:Number(row.totalEarned||0)}))});
+      send(res,200,{products:result.rows.map((row)=>({...row,priceBytes:Number(row.priceBytes)}))});
       return true;
     }
 
@@ -1858,7 +1858,7 @@ export async function handleAccountRequest(req, res, pathname, roomHub = null, c
          GROUP BY p.id ORDER BY p.updated_at DESC LIMIT 100`,
         [accountId]
       );
-      send(res,200,{products:result.rows.map((row)=>({...row,priceBytes:Number(row.priceBytes)}))});
+      send(res,200,{products:result.rows.map((row)=>({...row,priceBytes:Number(row.priceBytes),salesCount:Number(row.salesCount||0),totalEarned:Number(row.totalEarned||0)}))});
       return true;
     }
 
