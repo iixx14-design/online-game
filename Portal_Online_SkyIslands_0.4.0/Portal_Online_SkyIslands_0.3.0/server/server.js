@@ -313,6 +313,8 @@ server.on('upgrade', (req, socket, head) => {
     `Sec-WebSocket-Accept: ${accept}`, '\r\n'
   ].join('\r\n'));
   const peer = new WebSocketPeer(socket, head);
+  peer.clusterPeerId = randomUUID();
+  localPeersById.set(peer.clusterPeerId, peer);
   peer.rateWindowAt = Date.now();
   peer.rateCount = 0;
   peer.messageWindowAt = Date.now();
@@ -359,6 +361,11 @@ server.on('upgrade', (req, socket, head) => {
           return;
         }
       }
+      if (peer.clusterRoute && clusterBus?.connected) {
+        void clusterBus.sendTo(peer.clusterRoute.ownerInstanceId, {
+          kind: 'peer_ping', peerId: peer.clusterRoute.peerId, accountToken: peer.portalSessionToken || ''
+        });
+      }
       peer.send(JSON.stringify({ type: 'heartbeat_ack', serverTime: Date.now() }));
       return;
     }
@@ -376,6 +383,30 @@ server.on('upgrade', (req, socket, head) => {
       peer.rateCount += 1;
       if (peer.rateCount > 18) { peer.send(JSON.stringify({ type: 'error', message: 'Too many actions. Please slow down.' })); return; }
     }
+
+    if (peer.clusterRoute) {
+      if (message.type === 'voice_signal'
+        && !peer.portalAccount?.isAdmin && !['admin', 'owner'].includes(peer.portalAccount?.role)) {
+        peer.send(JSON.stringify({ type: 'error', message: 'Admin access is required for voice chat.' }));
+        return;
+      }
+      if (message.type === 'leave') {
+        const route = peer.clusterRoute;
+        peer.clusterRoute = null;
+        void clusterBus?.sendTo(route.ownerInstanceId, { kind: 'peer_disconnect', peerId: route.peerId });
+        peer.send(JSON.stringify({ type: 'left_room' }));
+        return;
+      }
+      const sent = await clusterBus?.sendTo(peer.clusterRoute.ownerInstanceId, {
+        kind: 'peer_message', peerId: peer.clusterRoute.peerId, message
+      });
+      if (!sent) {
+        peer.send(JSON.stringify({ type: 'error', message: 'The shared world connection is unavailable. Rejoin this world.' }));
+        peer.close(1012, 'shared world unavailable');
+      }
+      return;
+    }
+
     if (message.type === 'support_takeover') {
       if (typeof message.accountToken !== 'string') {
         peer.send(JSON.stringify({type:'error',message:'A valid staff play session is required.'}));
@@ -440,6 +471,36 @@ server.on('upgrade', (req, socket, head) => {
         }
       }
     }
+
+    if (clusterBus?.connected && ['join', 'quick_join_public'].includes(message.type)) {
+      let destination = null;
+      if (message.type === 'join' && !hub.rooms.has(message.roomCode)) {
+        destination = await clusterBus.findRoom(message.roomCode);
+      } else if (message.type === 'quick_join_public') {
+        destination = await clusterBus.findAvailableRoom(message.gameId);
+      }
+      if (destination && destination.ownerInstanceId !== clusterBus.instanceId) {
+        const route = { ownerInstanceId: destination.ownerInstanceId, peerId: peer.clusterPeerId };
+        peer.clusterRoute = route;
+        const forwarded = await clusterBus.sendTo(route.ownerInstanceId, {
+          kind: 'peer_open',
+          peerId: route.peerId,
+          accountToken: peer.portalSessionToken || '',
+          message: {
+            type: 'join',
+            roomCode: destination.roomCode,
+            gameId: message.gameId,
+            name: playerName
+          }
+        });
+        if (!forwarded) {
+          peer.clusterRoute = null;
+          peer.send(JSON.stringify({ type: 'error', message: 'Portal could not reach that world server. Please try again.' }));
+        }
+        return;
+      }
+    }
+
     switch (message.type) {
       case 'create': hub.createRoom(peer, playerName, message.gameId, false, peer.portalAccount); break;
       case 'create_public': hub.createPublicRoom(peer, playerName, message.gameId, peer.portalAccount); break;
@@ -461,7 +522,12 @@ server.on('upgrade', (req, socket, head) => {
       default: peer.send(JSON.stringify({ type: 'error', message: 'Unknown multiplayer command.' }));
     }
   });
-  peer.on('close', () => { hub.disconnect(peer); activePeers.delete(peer); });
+  peer.on('close', () => {
+    if (peer.clusterRoute) void clusterBus?.sendTo(peer.clusterRoute.ownerInstanceId, { kind: 'peer_disconnect', peerId: peer.clusterRoute.peerId });
+    hub.disconnect(peer);
+    activePeers.delete(peer);
+    localPeersById.delete(peer.clusterPeerId);
+  });
 });
 
 function lanAddresses() {
