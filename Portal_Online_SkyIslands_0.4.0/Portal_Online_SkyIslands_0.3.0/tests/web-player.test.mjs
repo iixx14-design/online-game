@@ -995,7 +995,7 @@ test('Portal Friends shows live friend worlds and only offers joins for public s
   assert.match(app, /\/api\/social\/presence/);
   assert.match(accounts, /if \(pathname === '\/api\/social\/presence' && req\.method === 'GET'\)/);
   assert.match(accounts, /roomHub\?\.listAccountPresence\?\.\(friendIds\)/);
-  assert.match(server, /handleAccountRequest\(req, res, pathname, hub\)/);
+  assert.match(server, /handleAccountRequest\(req, res, pathname, hub, clusterBus\)/);
   assert.match(roomHub, /listAccountPresence\(accountIds = \[\]\)/);
   assert.match(roomHub, /roomCode: room\.isPublic \? room\.roomCode : null/);
   assert.match(roomHub, /isJoinable: Boolean\(room\.isPublic/);
