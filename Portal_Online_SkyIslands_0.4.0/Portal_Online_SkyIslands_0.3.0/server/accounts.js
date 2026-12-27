@@ -815,7 +815,7 @@ export async function handleAccountRequest(req, res, pathname, roomHub = null) {
     && !pathname.startsWith('/api/accounts/') && !pathname.startsWith('/api/avatars/')
     && !pathname.startsWith('/api/social/') && !pathname.startsWith('/api/bytes/')
     && !pathname.startsWith('/api/creator/') && !pathname.startsWith('/api/admin/')
-    && !pathname.startsWith('/api/passport/')) return false;
+    && pathname !== '/api/passport' && !pathname.startsWith('/api/passport/')) return false;
   try {
     const db = await database();
     if (!db) {
