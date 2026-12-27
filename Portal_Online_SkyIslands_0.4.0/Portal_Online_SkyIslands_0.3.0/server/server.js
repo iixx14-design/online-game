@@ -107,7 +107,7 @@ const server = http.createServer(async (req, res) => {
     || pathname.startsWith('/api/social/') || pathname.startsWith('/api/bytes/')
     || pathname.startsWith('/api/creator/') || pathname.startsWith('/api/admin/')) {
     await accountsInitialization;
-    await handleAccountRequest(req, res, pathname);
+    await handleAccountRequest(req, res, pathname, hub);
     return;
   }
   if (pathname === '/api/servers') {
