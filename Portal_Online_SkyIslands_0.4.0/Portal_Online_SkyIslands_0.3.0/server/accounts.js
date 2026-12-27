@@ -1796,11 +1796,30 @@ export async function handleAccountRequest(req, res, pathname, roomHub = null, c
          WHERE p.status='approved'
            AND ($1='' OR p.game_id=$1)
            AND ($2='' OR p.title ILIKE '%' || $2 || '%' OR p.description ILIKE '%' || $2 || '%')
-         GROUP BY p.id,a.username
+         GROUP BY p.id,a.id,a.username
          ORDER BY p.created_at DESC LIMIT 100`,
         [gameId,search,viewerId]
       );
-      send(res,200,{products:result.rows.map((row)=>({...row,priceBytes:Number(row.priceBytes)}))});
+      send(res,200,{products:result.rows.map((row)=>({...row,priceBytes:Number(row.priceBytes),salesCount:Number(row.salesCount||0),totalEarned:Number(row.totalEarned||0)}))});
+      return true;
+    }
+
+
+    if (pathname === '/api/marketplace/inventory' && req.method === 'GET') {
+      const accountId = await authenticatedAccountId(db, req);
+      if (!accountId) { send(res,401,{error:'Sign in to see your purchased experience products.'}); return true; }
+      const url = new URL(req.url || '/', 'http://portal.local');
+      const gameId = url.searchParams.get('gameId') || '';
+      const result = await db.query(
+        `SELECT p.id,p.game_id AS "gameId",p.title,p.product_type AS "productType",
+                i.purchased_at AS "purchasedAt"
+         FROM portal_experience_inventory i
+         JOIN portal_experience_products p ON p.id=i.product_id
+         WHERE i.account_id=$1 AND ($2='' OR p.game_id=$2)
+         ORDER BY i.purchased_at DESC LIMIT 200`,
+        [accountId,gameId]
+      );
+      send(res,200,{inventory:result.rows});
       return true;
     }
 
@@ -1828,7 +1847,11 @@ export async function handleAccountRequest(req, res, pathname, roomHub = null, c
                 p.product_type AS "productType",p.price_bytes AS "priceBytes",
                 p.status,p.moderator_note AS "moderatorNote",
                 p.submitted_at AS "submittedAt",p.created_at AS "createdAt",
-                COUNT(i.account_id)::int AS "owners"
+                COUNT(i.account_id)::int AS "owners",
+                (SELECT COUNT(*)::int FROM portal_bytes_transactions t
+                 WHERE t.developer_id=p.creator_id AND t.description='Experience product: ' || p.id::text) AS "salesCount",
+                (SELECT COALESCE(SUM(t.developer_amount),0) FROM portal_bytes_transactions t
+                 WHERE t.developer_id=p.creator_id AND t.description='Experience product: ' || p.id::text) AS "totalEarned"
          FROM portal_experience_products p
          LEFT JOIN portal_experience_inventory i ON i.product_id=p.id
          WHERE p.creator_id=$1
