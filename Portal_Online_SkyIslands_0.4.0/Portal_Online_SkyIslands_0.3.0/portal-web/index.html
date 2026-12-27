@@ -34,6 +34,7 @@
       <button class="nav-link" data-view="avatar">Avatar</button>
       <button class="nav-link" data-view="friends">Friends</button>
       <button class="nav-link" data-view="creator">Creator</button>
+      <button class="nav-link" data-view="marketplace">Marketplace</button>
       <button class="nav-link studio-nav-link" id="studioNavButton" data-view="studio">Studio</button>
       <button class="nav-link" id="adminNavButton" data-view="admin" hidden>Admin</button>
     </nav>
@@ -296,6 +297,104 @@
       <p class="creator-muted">Only configured Portal moderators can see this queue and approve or reject submissions.</p>
       <div id="moderationQueue"><p class="creator-muted">No pending requests.</p></div>
     </section>
+
+    <section class="creator-panel experience-products-panel" aria-labelledby="experienceProductsTitle">
+      <div class="creator-panel-heading">
+        <div>
+          <p class="eyebrow">PORTAL EXPERIENCE MARKETPLACE</p>
+          <h2 id="experienceProductsTitle">Create a world product</h2>
+          <p class="creator-muted">List passes and items for your own approved experiences. Drafts are private until moderation approves them.</p>
+        </div>
+      </div>
+      <form class="creator-form experience-product-form" id="experienceProductForm">
+        <label for="experienceProductGame">Approved experience</label>
+        <select id="experienceProductGame" required>
+          <option value="">Loading your approved experiences…</option>
+        </select>
+        <label for="experienceProductTitle">Product name</label>
+        <input id="experienceProductTitle" maxlength="80" minlength="3" placeholder="VIP access" required>
+        <label for="experienceProductDescription">Description</label>
+        <textarea id="experienceProductDescription" rows="2" maxlength="600" placeholder="Describe what this unlocks."></textarea>
+        <div class="experience-product-fields">
+          <label for="experienceProductType">Product type
+            <select id="experienceProductType" required>
+              <option value="pass">Experience pass</option>
+              <option value="item">In-world item</option>
+            </select>
+          </label>
+          <label for="experienceProductPrice">Price in Bytes
+            <input id="experienceProductPrice" type="number" min="1" max="1000000" step="1" value="100" required>
+          </label>
+        </div>
+        <button class="button button-primary" id="experienceProductSubmit" type="submit">Submit product for review</button>
+        <p class="creator-muted" id="experienceProductStatus" role="status" aria-live="polite"></p>
+      </form>
+      <div class="creator-ledger">
+        <h3>Your experience products</h3>
+        <div id="myExperienceProducts"><p class="creator-muted">Sign in to manage your products.</p></div>
+      </div>
+    </section>
+
+    <section class="creator-panel moderation-panel" id="experienceProductModerationPanel" hidden>
+      <p class="eyebrow">MARKETPLACE REVIEW</p>
+      <h2>Experience products awaiting approval</h2>
+      <p class="creator-muted">Only OWNER and ADMIN 2 moderators can approve or reject creator marketplace listings.</p>
+      <div id="experienceProductModerationQueue"><p class="creator-muted">No experience products are waiting for review.</p></div>
+    </section>
+
+    <section class="creator-panel moderation-panel" id="eventManagerPanel" hidden>
+      <p class="eyebrow">PORTAL LIVE EVENTS</p>
+      <h2>Schedule a universe event</h2>
+      <p class="creator-muted">Create a public meetup, launch event or community session in an approved Portal world. Players can RSVP from the Universe home page.</p>
+      <form class="creator-form event-schedule-form" id="eventScheduleForm">
+        <label for="eventGameId">Destination world</label>
+        <select id="eventGameId" required>
+          <option value="">Loading Portal worlds…</option>
+        </select>
+        <label for="eventTitle">Event name</label>
+        <input id="eventTitle" maxlength="80" minlength="3" placeholder="Portal community meetup" required>
+        <label for="eventDescription">Event description</label>
+        <textarea id="eventDescription" rows="2" maxlength="1000" placeholder="What will happen at this event?"></textarea>
+        <div class="experience-product-fields">
+          <label for="eventStartsAt">Starts
+            <input id="eventStartsAt" type="datetime-local" required>
+          </label>
+          <label for="eventEndsAt">Ends
+            <input id="eventEndsAt" type="datetime-local" required>
+          </label>
+        </div>
+        <label for="eventCapacity">Maximum attendees
+          <input id="eventCapacity" type="number" min="2" max="10000" value="1000" step="1" required>
+        </label>
+        <button class="button button-primary" id="eventScheduleButton" type="submit">Schedule event</button>
+        <p class="creator-muted" id="eventScheduleStatus" role="status" aria-live="polite"></p>
+      </form>
+    </section>
+  </main>
+
+  <main id="marketplaceView" class="browse-view portal-subpage marketplace-page" hidden>
+    <div class="page-heading marketplace-heading">
+      <div>
+        <p class="eyebrow">PORTAL EXPERIENCE MARKETPLACE</p>
+        <h1>Make every world yours.</h1>
+        <p class="page-description">Discover creator-made passes and items for approved Portal experiences. Purchases use Bytes and stay connected to your account.</p>
+      </div>
+      <button class="button button-quiet" id="refreshMarketplaceButton" type="button">Refresh</button>
+    </div>
+    <div class="marketplace-toolbar">
+      <label class="marketplace-search" for="marketplaceSearch">
+        <span aria-hidden="true">⌕</span>
+        <input id="marketplaceSearch" type="search" maxlength="80" placeholder="Search passes and items" autocomplete="off">
+      </label>
+      <select id="marketplaceGameFilter" aria-label="Filter by experience">
+        <option value="">All experiences</option>
+      </select>
+    </div>
+    <p class="page-status" id="marketplaceStatus" role="status" aria-live="polite">Loading approved experience products…</p>
+    <div class="marketplace-grid" id="marketplaceGrid" aria-live="polite">
+      <p class="creator-muted">Loading the Portal Marketplace…</p>
+    </div>
+    <p class="marketplace-safety-note">Only products approved by Portal moderators are listed. Bytes are beta credits, not real money; real-money purchases and cashouts are not enabled.</p>
   </main>
 
   <main id="studioView" class="browse-view portal-subpage studio-page" hidden>
@@ -877,6 +976,7 @@
     <button class="mobile-nav-item" data-view="avatar"><span>◉</span>Avatar</button>
     <button class="mobile-nav-item" data-view="friends"><span>♧</span>Friends</button>
     <button class="mobile-nav-item" data-view="creator"><span>◈</span>Creator</button>
+    <button class="mobile-nav-item" data-view="marketplace"><span>◇</span>Market</button>
     <button class="mobile-nav-item" id="adminMobileNavButton" data-view="admin" hidden><span>⚙</span>Admin</button>
   </nav>
 
