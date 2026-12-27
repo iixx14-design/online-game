@@ -953,7 +953,7 @@ test('Portal Plaza is a real multiplayer social hub with a valid playable scene'
   assert.match(app, /playerPosition: Array\.isArray\(currentPlayer\?\.position\)/);
   assert.match(serviceWorker, /portal-plaza\.cpworld/);
   assert.match(serviceWorker, /portal-online-play-1\.2\.4/);
-  assert.match(accounts, /'portal-tag','portal-plaza'\\]\\.includes\\(gameId\\)/);
+  assert.ok(accounts.includes("'portal-tag','portal-plaza'].includes(gameId)"));
 });
 
 
