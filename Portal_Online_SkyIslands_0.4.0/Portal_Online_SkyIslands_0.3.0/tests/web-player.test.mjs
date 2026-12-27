@@ -352,9 +352,9 @@ test('Portal player avatar uses organic R15-style articulated body meshes', asyn
   assert.match(renderer, /this\.avatarTorso=createMesh\(gl,profileMeshData\(HUMAN_TORSO_PROFILE,40\)\)/);
   assert.match(renderer, /drawPart\(this\.avatarTorso \|\| this\.avatarBeveledPart/);
   assert.match(renderer, /drawPart\(this\.avatarCapsule \|\| this\.avatarBeveledPart/);
-  assert.match(renderer, /const shoulder = \[side\*\.31,\.315,0\]/);
+  assert.match(renderer, /const shoulderLocal = \[side\*\.285,\.405,0\]/);
   assert.match(renderer, /const hip = \[side\*\.135,-\.145,0\]/);
-  assert.match(renderer, /const segment = \(anchor,length,angle,width,depth,paint\)/);
+  assert.match(renderer, /const segmentBetween = \(start,end,width,depth,paint,material='fabric'\)/);
   assert.doesNotMatch(renderer, /part\(\[0,\.305,0\],\[\.57,\.39,\.335\],shirt/);
 });
 
@@ -577,7 +577,7 @@ test('Portal renderer builds an articulated avatar with sculpted body, face, hai
   for (const style of ['hair-spiky','hair-curly','face-cool','face-sleepy','torso-hoodie','torso-bomber','pants-cargo','pants-track','accessory-headphones','accessory-halo']) {
     assert.ok(renderer.includes(style), 'missing avatar style: ' + style);
   }
-  assert.match(renderer, /spherePart\(\[0,\.535,0\],\[\.145,\.17,\.135\],skin/);
+  assert.match(renderer, /torsoSpherePart\(\[0,\.535,0\],\[\.145,\.17,\.135\],skin/);
   assert.match(renderer, /drawCustomGeometry\('face'/);
   assert.match(renderer, /drawCustomGeometry\('accessory'/);
   assert.match(hub, /'face-cool'.*'face-sleepy'/);
@@ -628,7 +628,7 @@ test('Portal avatar uses a sculpted head profile and curved, surface-aware facia
   assert.ok(renderer.includes('function hairCapData('));
   assert.ok(renderer.includes('function hairSpikeData('));
   assert.ok(renderer.includes('avatarPart=createMesh(gl,roundedCubeData(.075,9))'));
-  assert.ok(renderer.includes('drawPart(this.avatarHead || this.avatarSphere,offset,size,paint,rotationX,rotationZ)'));
+  assert.ok(renderer.includes('drawPart(this.avatarHead || this.avatarSphere,headPoint(offset),size,paint,bodyPitch+headTilt+rotationX,rotationZ)'));
   assert.ok(renderer.includes('avatarHairCap=createMesh(gl,hairCapData())'));
   assert.ok(renderer.includes('avatarHairSpike=createMesh(gl,hairSpikeData())'));
   assert.ok(renderer.includes('avatarHairLock=createMesh(gl,hairLockData())'));
@@ -642,11 +642,11 @@ test('Portal avatar uses a sculpted head profile and curved, surface-aware facia
 
 test('avatar head uses a shaped profile while hair styles remain fitted around a shared scalp', async () => {
   const renderer = await readFile(new URL('../portal-web/js/renderer.js', import.meta.url), 'utf8');
-  assert.ok(renderer.includes('drawPart(this.avatarHead || this.avatarSphere,offset,size,paint,rotationX,rotationZ)'));
+  assert.ok(renderer.includes('drawPart(this.avatarHead || this.avatarSphere,headPoint(offset),size,paint,bodyPitch+headTilt+rotationX,rotationZ)'));
   assert.ok(renderer.includes('headPart([0,.785,.005],[.50,.50,.45],skin'));
   assert.ok(renderer.includes('hairCap([0,1.015,-.012],[.515,.30,.49],hair)'));
   assert.ok(renderer.includes('const hairSphere = (offset,size,rotationZ=0)'));
-  assert.ok(renderer.includes('spherePart(offset,size,hair,headTilt,rotationZ)'));
+  assert.ok(renderer.includes('headSpherePart(offset,size,hair,0,rotationZ,\'hair\')'));
   assert.ok(renderer.includes('hairLock([-.085,.935,.235],[.35,.235,.14],-.15)'));
   assert.ok(renderer.includes('function hairLockData(radialSegments = 12)'));
   assert.ok(renderer.includes('hairSpike([-.035,1.17,-.02]'));
@@ -674,7 +674,7 @@ test('Portal head contour guides face placement and the mouth is one continuous 
   assert.ok(renderer.includes('const SMILE_CURVE_POINTS'));
   assert.ok(renderer.includes('function facialCurveData(points, radius = .055, sides = 8)'));
   assert.ok(renderer.includes('this.avatarSmileCurve=createMesh(gl,facialCurveData(SMILE_CURVE_POINTS,.055,10))'));
-  assert.ok(renderer.includes('drawPart(this.avatarSmileCurve || this.avatarBrowCurve || this.avatarSphere'));
+  assert.ok(renderer.includes('drawHeadMesh(this.avatarSmileCurve || this.avatarBrowCurve || this.avatarSphere'));
   assert.doesNotMatch(renderer, /Five tiny rounded marks form a restrained U-shaped smile/);
   assert.doesNotMatch(renderer, /const headRadius = \.25/);
 });
@@ -693,9 +693,9 @@ test('Portal avatars use softer anatomy, layered facial features and realistic s
   assert.match(renderer, /const eyeWhite =/);
   assert.match(renderer, /const irisColor =/);
   assert.match(renderer, /A soft nose bridge and tip/);
-  assert.match(renderer, /spherePart\(\[side\*\.235,\.785,\.006\],\[\.067,\.105,\.070\],skin/);
+  assert.match(renderer, /headSpherePart\(\[side\*\.235,\.785,\.006\],\[\.067,\.105,\.070\],skin/);
   assert.match(renderer, /A rounded toe cap, tongue and restrained lace details/);
-  assert.match(sw, /const CACHE_NAME = 'portal-online-play-1\.2\.2'/);
+  assert.match(sw, /const CACHE_NAME = 'portal-online-play-1\.2\.3'/);
   assert.match(sw, /portal-online-play-1\.1\.5/);
   assert.match(sw, /portal-online-play-1\.1\.4/);
   assert.match(renderer, /const eyeOpen = Math\.max\(\.12,1-blinkAmount\*\.94\)/);
@@ -902,5 +902,5 @@ test('Portal mobile player exposes responsive touch controls across phones and t
   assert.match(app, /document\.addEventListener\('visibilitychange'/);
   assert.match(app, /function clearTouchInputState\(\)/);
   assert.match(renderer, /const maxRatio = window\.matchMedia\?\.\('\(pointer: coarse\)'\)\.matches \? 1\.6 : 1\.8/);
-  assert.match(sw, /const CACHE_NAME = 'portal-online-play-1\.2\.2'/);
+  assert.match(sw, /const CACHE_NAME = 'portal-online-play-1\.2\.3'/);
 });
