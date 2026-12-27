@@ -80,3 +80,20 @@ Before enabling more than one live instance:
 5. Confirm the deployment plan and database connection limits can support the desired replica count. Do not scale beyond PostgreSQL's available connection budget.
 
 The current Portal Render service has not been moved off its existing single Free instance by this code change. Actual replica count, paid compute capacity, high-availability PostgreSQL, dedicated realtime transport and load testing must be configured before describing Portal as a large-scale always-on universe.
+
+### Use entitlements in Portal Lua scripts
+
+Creators can copy the product ID shown in their Creator product list and check ownership from a world's Lua scripts:
+
+```lua
+local VIP_PASS_ID = "paste-your-product-uuid"
+
+function onStart()
+  if experience:HasPass(VIP_PASS_ID) then
+    print("This player owns the VIP pass.")
+    part:SetColor("#d6b3ff")
+  end
+end
+```
+
+Use `experience:HasItem(productId)` for an item and `experience:HasProduct(productId)` for either product type. The functions return a boolean, are read-only and use only the signed-in player's inventory for the currently loaded experience. They do not award, remove or transfer ownership.
