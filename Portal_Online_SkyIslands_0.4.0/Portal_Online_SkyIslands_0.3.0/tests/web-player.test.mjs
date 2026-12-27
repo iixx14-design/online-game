@@ -919,7 +919,9 @@ test('Portal Universe arrival hub and World Gate use real Portal destinations an
   assert.match(app, /window\.PortalExperienceBridge = Object\.freeze/);
   assert.match(app, /portal:catalog-updated/);
   assert.match(app, /portal:game-entered/);
-  assert.match(universe, /\/api\/servers\?gameId=/);
+  assert.match(universe, /fetch\("\/api\/servers"/);
+  assert.match(universe, /available\.forEach\(\(g\) => grid\.append\(tile\(g, false\)\)\)/);
+  assert.doesNotMatch(universe, /slice\(0, 12\)/);
   assert.match(universe, /launchWorld/);
   assert.match(universe, /KeyG/);
   assert.match(universe, /refreshLive\(true\)/);
