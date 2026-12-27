@@ -24,6 +24,18 @@ let clusterBus = null;
 const remotePeers = new Map();
 const localPeersById = new Map();
 const activePeers = new Set();
+const remotePeerSweepTimer = setInterval(() => {
+  const cutoff = Date.now() - 65_000;
+  let changed = false;
+  for (const [key, proxy] of remotePeers) {
+    if (Number(proxy.lastHeartbeatAt || 0) >= cutoff) continue;
+    hub.disconnect(proxy);
+    remotePeers.delete(key);
+    changed = true;
+  }
+  if (changed) void clusterBus?.syncRooms();
+}, 10_000);
+remotePeerSweepTimer.unref?.();
 const serverStartedAt = Date.now();
 const MAX_ACTIVE_PEERS = (() => {
   const configured = Number.parseInt(process.env.PORTAL_MAX_WEBSOCKET_CONNECTIONS || '250', 10);
@@ -186,6 +198,7 @@ async function handleRemotePeerOpen(envelope) {
   const proxy = createRemotePeer(envelope.from, envelope.peerId);
   proxy.portalSessionToken = token;
   proxy.portalAccount = account;
+  proxy.lastHeartbeatAt = Date.now();
   remotePeers.set(key, proxy);
   const joined = hub.joinRoom(proxy, message.roomCode, playerName, message.gameId, account);
   if (!joined) remotePeers.delete(key);
@@ -196,6 +209,7 @@ async function handleRemotePeerMessage(envelope) {
   const proxy = remotePeers.get(remotePeerKey(envelope.from, envelope.peerId));
   if (!proxy || !envelope.message || typeof envelope.message.type !== 'string') return;
   const message = envelope.message;
+  proxy.lastHeartbeatAt = Date.now();
   let membershipChanged = false;
   switch (message.type) {
     case 'state': hub.updateState(proxy, message.state); break;
@@ -224,7 +238,9 @@ async function handleRemotePeerMessage(envelope) {
 
 async function handleRemotePeerPing(envelope) {
   const proxy = remotePeers.get(remotePeerKey(envelope.from, envelope.peerId));
-  if (!proxy || typeof envelope.accountToken !== 'string' || !envelope.accountToken) return;
+  if (!proxy || typeof envelope.accountToken !== 'string') return;
+  proxy.lastHeartbeatAt = Date.now();
+  if (!envelope.accountToken) return;
   try {
     const refreshed = await authenticateMultiplayerToken(envelope.accountToken);
     if (!refreshed) {
@@ -600,6 +616,7 @@ for (const signal of ['SIGINT', 'SIGTERM']) {
   process.on(signal, () => {
     clearInterval(gameTick);
     clearInterval(eventMaintenanceTimer);
+    clearInterval(remotePeerSweepTimer);
     for (const peer of activePeers) peer.close(1001, 'server shutting down');
     const shutdown = Promise.resolve(clusterBus?.stop()).catch((error) => {
       console.error('Portal cluster shutdown failed:', error?.message || error);
