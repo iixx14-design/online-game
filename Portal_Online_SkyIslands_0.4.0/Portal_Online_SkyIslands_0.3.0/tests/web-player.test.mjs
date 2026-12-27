@@ -682,7 +682,7 @@ test('Portal avatars use softer anatomy, layered facial features and realistic s
   assert.match(renderer, /const eyeWhite =/);
   assert.match(renderer, /const irisColor =/);
   assert.match(renderer, /A soft nose bridge and tip/);
-  assert.match(renderer, /Ears are part of the head silhouette/);
+  assert.match(renderer, /spherePart\(\[side\*\.235,\.785,\.006\],\[\.067,\.105,\.070\],skin/);
   assert.match(renderer, /A rounded toe cap, tongue and restrained lace details/);
   assert.match(sw, /const CACHE_NAME = 'portal-online-play-1\.2\.2'/);
   assert.match(sw, /portal-online-play-1\.1\.5/);
