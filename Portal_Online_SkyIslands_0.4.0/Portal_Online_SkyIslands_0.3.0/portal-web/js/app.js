@@ -3368,6 +3368,33 @@ window.PortalExperienceBridge = Object.freeze({
   },
   navigate: (view) => {
     if (['discover', 'library', 'avatar', 'friends', 'creator', 'studio'].includes(view)) setView(view);
+  },
+  loadPassport: async () => {
+    await accountRestorePromise;
+    if (!portalAccountToken) return null;
+    const response = await fetch('/api/passport', {
+      headers: { Authorization: 'Bearer ' + portalAccountToken },
+      cache: 'no-store'
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || 'Could not load your Portal Passport.');
+    return data.passport || null;
+  },
+  recordWorldVisit: async (gameId) => {
+    await accountRestorePromise;
+    if (!portalAccountToken || !currentGame || currentGame.id !== gameId
+      || currentGame.adminOnly || currentGame.studioPlaytest) return null;
+    const response = await fetch('/api/passport/visit', {
+      method: 'POST',
+      headers: {
+        Authorization: 'Bearer ' + portalAccountToken,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({ gameId })
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || 'Could not save this world visit.');
+    return data;
   }
 });
 window.dispatchEvent(new Event('portal:bridge-ready'));
