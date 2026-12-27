@@ -36,6 +36,7 @@ let gamePaused = false;
 let scriptPlaytestOutput = [];
 let selectedServerGame = null;
 let socialData = { friends: [], incoming: [], outgoing: [] };
+let socialPresence = new Map();
 let activeDirectMessageFriend = null;
 let directMessages = [];
 let directMessageLoading = false;
@@ -379,6 +380,7 @@ async function signOutPortalAccount() {
     localStorage.removeItem(ACCOUNT_TOKEN_KEY);
     portalAccountToken = '';
     portalAccount = null;
+    socialPresence = new Map();
     activeDirectMessageFriend = null;
     directMessages = [];
     renderDirectMessageContacts();
@@ -1070,6 +1072,7 @@ async function loadSocialData() {
     $('#incomingFriendRequests').replaceChildren();
     $('#outgoingFriendRequests').replaceChildren();
     $('#portalFriendList').replaceChildren();
+    socialPresence = new Map();
     activeDirectMessageFriend = null;
     directMessages = [];
     renderDirectMessageContacts();
@@ -1089,6 +1092,7 @@ async function loadSocialData() {
       incoming: Array.isArray(data.incoming) ? data.incoming : [],
       outgoing: Array.isArray(data.outgoing) ? data.outgoing : []
     };
+    await loadSocialPresence();
     renderSocialData();
   } catch (error) {
     $('#socialStatus').textContent = error.message || 'Could not load friends.';
@@ -1105,6 +1109,41 @@ function socialRow(primary, secondary = '') {
   details.append(title, subtitle);
   row.append(details);
   return row;
+}
+
+
+async function loadSocialPresence() {
+  if (!portalAccountToken) { socialPresence = new Map(); return; }
+  try {
+    const response = await fetch('/api/social/presence', {
+      headers: { Authorization: 'Bearer ' + portalAccountToken },
+      cache: 'no-store'
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || 'Friend activity is unavailable.');
+    socialPresence = new Map(
+      (Array.isArray(data.presence) ? data.presence : [])
+        .filter((item) => item && typeof item.accountId === 'string')
+        .map((item) => [item.accountId, item])
+    );
+  } catch (error) {
+    socialPresence = new Map();
+    console.warn('Portal friend presence could not be refreshed:', error);
+  }
+}
+
+async function joinFriendPublicServer(presence) {
+  if (!presence?.isPublic || !presence?.isJoinable || !presence.roomCode) {
+    showToast('That friend server is no longer available to join.');
+    return;
+  }
+  const game = catalog.find((item) => item.id === presence.gameId && !item.adminOnly);
+  if (!game) {
+    showToast('That Portal world is not available in the current catalogue.');
+    return;
+  }
+  selectedServerGame = game;
+  await joinPublicServer(presence.roomCode);
 }
 
 function renderSocialData() {
@@ -1130,11 +1169,28 @@ function renderSocialData() {
   }
   for (const request of socialData.outgoing) outgoing.append(socialRow(request.username, 'Request sent'));
   for (const friend of socialData.friends) {
-    const row = socialRow(friend.username, 'Portal friend');
+    const presence = socialPresence.get(friend.id);
+    const game = presence ? catalog.find((item) => item.id === presence.gameId) : null;
+    const gameTitle = game?.title || (presence ? 'a Portal world' : '');
+    const detail = !presence
+      ? 'Not currently in a live world'
+      : presence.isPublic
+        ? `Playing ${gameTitle} · Public server · ${presence.playerCount}/${presence.maxPlayers}`
+        : `Playing ${gameTitle} · Private server`;
+    const row = socialRow(friend.username, detail);
+    if (presence?.isPublic && presence.isJoinable && presence.roomCode && game && !game.adminOnly) {
+      const join = document.createElement('button');
+      join.type = 'button'; join.className = 'button button-primary'; join.textContent = 'Join';
+      join.addEventListener('click', () => joinFriendPublicServer(presence));
+      row.append(join);
+    }
+    const message = document.createElement('button');
+    message.type = 'button'; message.className = 'button button-secondary'; message.textContent = 'Message';
+    message.addEventListener('click', () => selectDirectMessageFriend(friend));
     const remove = document.createElement('button');
     remove.type = 'button'; remove.className = 'button button-quiet'; remove.textContent = 'Remove';
     remove.addEventListener('click', () => removePortalFriend(friend.id));
-    row.append(remove);
+    row.append(message, remove);
     friends.append(row);
   }
   if (!incoming.children.length) incoming.append(emptySocialMessage('No incoming requests.'));
@@ -3316,5 +3372,8 @@ window.setInterval(() => {
   if (activeView === 'discover' && playerView.hidden) void refreshPublishedCatalog();
 }, 30_000);
 window.setInterval(() => {
-  if (activeView === 'friends' && activeDirectMessageFriend && portalAccountToken) void loadDirectMessages(true);
+  if (activeView === 'friends' && portalAccountToken) {
+    void loadSocialPresence().then(() => renderSocialData());
+    if (activeDirectMessageFriend) void loadDirectMessages(true);
+  }
 }, 10_000);
