@@ -394,3 +394,44 @@ test('friend presence shares join codes only for available public worlds', () =>
   assert.equal(privateStatus.isJoinable, false);
   assert.equal(privateStatus.roomCode, null, 'private room join codes must never be disclosed');
 });
+
+
+test('public Portal lobbies survive empty servers and can be restored by a replacement instance', () => {
+  const first = new RoomHub();
+  const host = new FakePeer();
+  first.createPublicRoom(host, 'Host', 'portal-first-world');
+  const roomCode = host.last('room_created').roomCode;
+  const directoryRecord = first.listClusterRooms().find((room) => room.room_code === roomCode);
+
+  assert.ok(directoryRecord);
+  assert.equal(directoryRecord.persistent, true);
+  assert.equal(directoryRecord.is_public, true);
+  assert.equal(directoryRecord.player_count, 1);
+
+  first.disconnect(host);
+  const emptyRecord = first.listClusterRooms().find((room) => room.room_code === roomCode);
+  assert.ok(emptyRecord, 'a public lobby remains after the last player leaves');
+  assert.equal(emptyRecord.player_count, 0);
+  assert.equal(first.getStats().rooms, 1);
+
+  // Simulate a process restart: the new RoomHub starts empty and rebuilds the lobby from the shared directory record.
+  const replacement = new RoomHub();
+  assert.equal(replacement.restorePersistentRoom(directoryRecord.room_code, directoryRecord.game_id, directoryRecord.created_at), true);
+  assert.equal(replacement.getStats().rooms, 1);
+  assert.equal(replacement.listPublicRooms('portal-first-world').length, 1);
+
+  const returningPlayer = new FakePeer();
+  replacement.joinRoom(returningPlayer, roomCode, 'Returning Player', 'portal-first-world');
+  assert.equal(returningPlayer.last('room_joined').roomCode, roomCode);
+  assert.equal(returningPlayer.last('room_joined').players.length, 1);
+});
+
+test('persistent lobby restoration rejects invalid codes and conflicting room ids', () => {
+  const hub = new RoomHub();
+  assert.equal(hub.restorePersistentRoom('BAD-ROOM', 'portal-first-world'), false);
+  assert.equal(hub.restorePersistentRoom('ABCDEF', 'not-a-portal-world'), false);
+  const player = new FakePeer();
+  hub.createPublicRoom(player, 'Host', 'portal-first-world');
+  const roomCode = player.last('room_created').roomCode;
+  assert.equal(hub.restorePersistentRoom(roomCode, 'portal-first-world'), false);
+});
