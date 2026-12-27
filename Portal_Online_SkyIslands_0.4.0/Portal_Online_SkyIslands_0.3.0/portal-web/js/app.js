@@ -60,6 +60,7 @@ let touchJumpPressed = false;
 let portalAccount = null;
 let portalAccountToken = '';
 let supportPlaySession = null;
+let supportPlayCountdownTimer = null;
 let accountMode = 'login';
 let accountBusy = false;
 let accountRestorePromise = Promise.resolve();
@@ -1559,6 +1560,7 @@ async function createAdminSupportPlaySession(supportView) {
     pending:true
   };
   avatarSelections = {...DEFAULT_AVATAR,...(created.account?.avatarSelections || account.avatarSelections || {})};
+  renderSupportPlayBanner();
   return created;
 }
 
@@ -1601,8 +1603,21 @@ async function startAdminSupportPlay(supportView) {
   }
 }
 
+function formatSupportPlayTimeLeft(expiresAt) {
+  const expiry = Date.parse(expiresAt);
+  if (!Number.isFinite(expiry)) return 'TIME-LIMITED SESSION';
+  const secondsLeft = Math.max(0, Math.ceil((expiry - Date.now()) / 1000));
+  const minutes = Math.floor(secondsLeft / 60);
+  const seconds = secondsLeft % 60;
+  return 'ENDS IN ' + String(minutes).padStart(2, '0') + ':' + String(seconds).padStart(2, '0');
+}
+
 function renderSupportPlayBanner() {
   if (!supportPlaySession) return;
+  if (supportPlayCountdownTimer !== null) {
+    clearInterval(supportPlayCountdownTimer);
+    supportPlayCountdownTimer = null;
+  }
   let banner = $('#supportPlayBanner');
   if (!banner) {
     banner = document.createElement('div');
@@ -1612,19 +1627,42 @@ function renderSupportPlayBanner() {
   }
   banner.replaceChildren();
   const label = document.createElement('span');
-  label.textContent = 'STAFF CONTROL · PLAYING AS ' + supportPlaySession.targetUsername;
+  label.textContent = (supportPlaySession.pending ? 'STAFF SESSION · JOINING AS ' : 'STAFF CONTROL · PLAYING AS ') + supportPlaySession.targetUsername;
+  const countdown = document.createElement('span');
+  countdown.style.cssText = 'font:800 11px/1 system-ui,sans-serif;white-space:nowrap;color:#ffd69a';
+  const sessionId = supportPlaySession.sessionId;
+  const updateCountdown = () => {
+    if (!supportPlaySession || supportPlaySession.sessionId !== sessionId) {
+      if (supportPlayCountdownTimer !== null) clearInterval(supportPlayCountdownTimer);
+      supportPlayCountdownTimer = null;
+      return;
+    }
+    countdown.textContent = formatSupportPlayTimeLeft(supportPlaySession.expiresAt);
+    const expiry = Date.parse(supportPlaySession.expiresAt);
+    if (Number.isFinite(expiry) && expiry <= Date.now()) {
+      if (supportPlayCountdownTimer !== null) clearInterval(supportPlayCountdownTimer);
+      supportPlayCountdownTimer = null;
+      void finishAdminSupportPlay({message:'The 15-minute staff play session expired.'});
+    }
+  };
+  updateCountdown();
+  if (supportPlaySession) supportPlayCountdownTimer = setInterval(updateCountdown, 1000);
   const end = document.createElement('button');
   end.type = 'button';
   end.textContent = 'END SESSION';
   end.style.cssText = 'border:1px solid rgba(255,255,255,.25);border-radius:8px;padding:8px 10px;background:#8b4b22;color:white;font:800 10px system-ui;cursor:pointer';
   end.addEventListener('click',()=>void finishAdminSupportPlay({message:'Staff play session ended.'}));
-  banner.append(label,end);
+  banner.append(label,countdown,end);
   banner.hidden = false;
 }
 
 async function finishAdminSupportPlay({message='Staff play session ended.'}={}) {
   const session = supportPlaySession;
   if (!session) return;
+  if (supportPlayCountdownTimer !== null) {
+    clearInterval(supportPlayCountdownTimer);
+    supportPlayCountdownTimer = null;
+  }
   supportPlaySession = null;
   try {
     if (portalAccountToken && session.sessionId) {
@@ -1756,11 +1794,11 @@ function mountAdminPage() {
       </div>
       <p class="creator-muted" id="adminStatus" role="status" aria-live="polite">Loading admin permissions…</p>
       <div class="admin-account-list" id="adminAccountList"></div>
-      <p class="admin-privacy-note">Private information is deliberately excluded. Support views never expose passwords or email addresses and never sign in as the player.</p>
+      <p class="admin-privacy-note">Private information is deliberately excluded. Play-as uses a temporary, audited multiplayer-only session; it never reveals passwords or email addresses or grants access to wallet and account controls.</p>
     </section>
     <section class="creator-panel admin-panel" id="adminSupportRequestsPanel" hidden>
       <h2 id="adminSupportRequestsHeading">Support access</h2>
-      <p class="creator-muted">ADMIN 2 requests need OWNER approval. Approved access is read-only and expires after 15 minutes. OWNER can open support views directly.</p>
+      <p class="creator-muted">ADMIN 2 requests need OWNER approval. Approved access lasts up to 15 minutes and allows restricted game support. OWNER can open support views directly. Every play-as session is recorded and visibly marked.</p>
       <div class="admin-account-list" id="adminSupportRequestsList"></div>
     </section>
     <section class="creator-panel admin-panel" id="adminSupportViewPanel" hidden>
@@ -1851,7 +1889,7 @@ async function loadAdminPanel() {
     renderAdminAccounts(data.accounts || [], Boolean(info.canManageAdmins && info.isOwner),
       Boolean(info.canDeleteAccounts && info.isOwner), Boolean(info.canManageBytes),
       Boolean(info.canResetPasswords), supportRequests, Boolean(info.isOwner));
-    status.textContent = `Showing ${(data.accounts || []).length} account(s). Support views are read-only; passwords and email addresses remain hidden.`;
+    status.textContent = `Showing ${(data.accounts || []).length} account(s). Staff play is limited to the multiplayer game session, is visible to players, and expires after 15 minutes. Passwords and email addresses remain hidden.`;
   } catch (error) {
     clearAdminPage();
     updateAdminNavigation();

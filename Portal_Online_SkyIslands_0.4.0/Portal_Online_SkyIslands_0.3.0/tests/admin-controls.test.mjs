@@ -446,3 +446,14 @@ test('account deletion is owner-only, confirmation-gated, and protects internal 
   assert.match(app, /window\.confirm\(warning\)/);
   assert.match(app, /window\.prompt\(\`Type \$\{account\.username\}/);
 });
+
+
+test('staff play mode shows a live expiry countdown and describes limited access accurately', async () => {
+  const app = await readFile(new URL('portal-web/js/app.js', root), 'utf8');
+  assert.match(app, /function formatSupportPlayTimeLeft/);
+  assert.match(app, /ENDS IN/);
+  assert.match(app, /supportPlayCountdownTimer/);
+  assert.match(app, /Staff play is limited to the multiplayer game session/);
+  assert.doesNotMatch(app, /Support views are read-only/);
+  assert.doesNotMatch(app, /never sign in as the player/);
+});
