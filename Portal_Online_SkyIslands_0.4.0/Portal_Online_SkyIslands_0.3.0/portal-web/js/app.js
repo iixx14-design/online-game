@@ -1082,6 +1082,7 @@ async function loadSocialData() {
     $('#portalFriendList').replaceChildren();
     socialPresence = new Map();
     activeDirectMessageFriend = null;
+    closeFriendPassport();
     directMessages = [];
     renderDirectMessageContacts();
     renderDirectMessages();
