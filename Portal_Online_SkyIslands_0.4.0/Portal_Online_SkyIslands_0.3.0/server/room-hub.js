@@ -561,9 +561,14 @@ export class RoomHub {
     if (now - player.lastStateAt < STATE_INTERVAL_MS) return false;
     const state = safeState(rawState, room.gameId);
     if (!state) return false;
-    if (state.vehicleId && state.vehicleId !== player.state?.vehicleId) {
+    const boardingVehicle = Boolean(state.vehicleId && state.vehicleId !== player.state?.vehicleId);
+    if (boardingVehicle) {
       const seatX = state.vehicleId === 'portal-pulse-courier' ? -4 : 4;
-      if (Math.hypot(state.position[0] - seatX, state.position[2] - 8) > 3.2 || Math.abs(state.position[1] - 1.05) > 2.2) return false;
+      const seat = [seatX, 8];
+      const isAtSeat = Math.hypot(state.position[0] - seat[0], state.position[2] - seat[1]) <= 3.2
+        && Math.abs(state.position[1] - 1.05) <= 2.2;
+      const approachedSeat = !player.hasReceivedState || distanceXZ(player.state.position, seat) <= 8;
+      if (!isAtSeat || !approachedSeat) return false;
     }
     const authorizedFlight = Boolean(player.canFly && state.flying);
     if (player.hasReceivedState) {
@@ -575,7 +580,7 @@ export class RoomHub {
       const portalPairs = Object.values(room.tag?.portalsByPlayer || {});
       const nearGate = (position, gate) => gate && distanceXZ(position, [gate.x, gate.y, gate.z]) < 3.8;
       const usedPortal = portalPairs.some((pair) => (nearGate(player.state.position, pair.blue) && nearGate(state.position, pair.orange)) || (nearGate(player.state.position, pair.orange) && nearGate(state.position, pair.blue)));
-      if (!usedPortal && (horizontalTravel > horizontalLimit || verticalTravel > verticalLimit)) return false;
+      if (!usedPortal && !boardingVehicle && (horizontalTravel > horizontalLimit || verticalTravel > verticalLimit)) return false;
     }
     state.flying = authorizedFlight;
     player.state = state;
