@@ -2712,7 +2712,15 @@ export async function handleAccountRequest(req, res, pathname, roomHub = null, c
     if (pathname === '/api/universe/location' && req.method === 'POST') {
       const accountId = await authenticatedAccountId(db, req);
       if (!accountId) { send(res, 401, { error: 'Sign in to save your place in the Portal universe.' }); return true; }
-      if (rateLimited(req, 'universe_location')) { send(res, 429, { error: 'Portal is saving your location too quickly. Try again shortly.' }); return true; }
+      const locationRateKey = 'universe_location:' + accountId;
+      const locationNow = Date.now();
+      let locationBudget = attempts.get(locationRateKey);
+      if (!locationBudget || locationNow - locationBudget.startedAt > 15 * 60_000) {
+        locationBudget = { startedAt: locationNow, count: 0 };
+        attempts.set(locationRateKey, locationBudget);
+      }
+      locationBudget.count += 1;
+      if (locationBudget.count > 160) { send(res, 429, { error: 'Portal is saving your location too quickly. Try again shortly.' }); return true; }
       const body = await readJson(req, 2048);
       const gameId = typeof body.gameId === 'string' ? body.gameId.trim() : '';
       const position = body.position;
@@ -2825,7 +2833,7 @@ export async function handleAccountRequest(req, res, pathname, roomHub = null, c
           [accountId, planet.gameId]
         );
         await client.query('COMMIT');
-        send(res, 200, { travelled: true, planet, method, chargedBytes: cost, balance: unlimited ? null : balance });
+        send(res, 200, { travelled: true, planet, method, chargedBytes: unlimited ? 0 : cost, balance: unlimited ? null : balance });
       } catch (error) {
         await client.query('ROLLBACK').catch(() => {});
         throw error;
