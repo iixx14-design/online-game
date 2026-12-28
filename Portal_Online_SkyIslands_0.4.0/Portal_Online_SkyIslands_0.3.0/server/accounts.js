@@ -2720,7 +2720,7 @@ export async function handleAccountRequest(req, res, pathname, roomHub = null, c
         attempts.set(locationRateKey, locationBudget);
       }
       locationBudget.count += 1;
-      if (locationBudget.count > 160) { send(res, 429, { error: 'Portal is saving your location too quickly. Try again shortly.' }); return true; }
+      if (locationBudget.count > 240) { send(res, 429, { error: 'Portal is saving your location too quickly. Try again shortly.' }); return true; }
       const body = await readJson(req, 2048);
       const gameId = typeof body.gameId === 'string' ? body.gameId.trim() : '';
       const position = body.position;
