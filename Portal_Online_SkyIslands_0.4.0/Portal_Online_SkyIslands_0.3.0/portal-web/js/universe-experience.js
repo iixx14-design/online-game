@@ -1,6 +1,6 @@
 const $ = (s, root = document) => root.querySelector(s);
 const $$ = (s, root = document) => [...root.querySelectorAll(s)];
-let state = { games: [], recentIds: [], favorites: [], username: "", isAdmin: false, currentGameId: "", currentGameTitle: "" };
+let state = { games: [], recentIds: [], favorites: [], username: "", isAdmin: false, currentGameId: "", currentGameTitle: "", vehicle: null };
 let live = new Map();
 let liveReady = false;
 let liveFailed = false;
@@ -41,13 +41,13 @@ function notice(message) {
   clearTimeout(el._timer);
   el._timer = setTimeout(() => el.classList.remove("visible"), 3000);
 }
-function enter(id) {
+function enter(id, method = "teleport") {
   const world = games().find((g) => g.id === id);
   if (!world) { notice("That destination is no longer available. Refresh Portal and try again."); sync(); return; }
   if (id === state.currentGameId) { closeGate(); notice("You are already in this world."); return; }
   closeGate();
   if (transition) {
-    $("#universeTravelTitle", transition).textContent = "Entering " + clean(world.title, "new world");
+    $("#universeTravelTitle", transition).textContent = method === "lightspeed" ? "LIGHTSPEED TO " + clean(world.title, "new world").toUpperCase() : (world.mode === "planet" ? "Teleporting to " : "Entering ") + clean(world.title, "new world");
     transition.hidden = false;
     transition.classList.remove("is-leaving");
     void transition.offsetWidth;
@@ -55,9 +55,11 @@ function enter(id) {
   }
   setTimeout(() => {
     try {
-      const result = api()?.launchWorld?.(id);
-      Promise.resolve(result).catch(() => notice("Portal could not open that world. Please try again.")).finally(hideTransition);
-    } catch { hideTransition(); notice("Portal could not open that world. Please try again."); }
+      const result = world.mode === "planet"
+        ? api()?.travelToPlanet?.(world.planetId, method)
+        : api()?.launchWorld?.(id);
+      Promise.resolve(result).catch((error) => notice(error?.message || "Portal could not complete that journey.")).finally(hideTransition);
+    } catch { hideTransition(); notice("Portal could not complete that journey."); }
   }, 210);
 }
 function hideTransition() {
@@ -72,12 +74,22 @@ function tile(world, compact) {
   art.style.setProperty("--world-accent", clean(world.accent, "linear-gradient(135deg,#4559a8,#805ce8)"));
   art.append(make("span", "universe-world-symbol", clean(world.symbol, "◈")), make("span", "universe-world-tag", clean(world.category, "WORLD").toUpperCase()));
   const body = make("div", "universe-world-body");
+  const isPlanet = world.mode === "planet";
+  const alreadyThere = world.id === state.currentGameId;
   body.append(make("h3", "", clean(world.title, "Untitled world")), make("p", "", clean(world.description, "A world in the Portal universe.")), make("span", "universe-world-activity", activity(world.id)));
-  const button = make("button", "universe-world-enter", world.id === state.currentGameId ? "CURRENT WORLD" : "ENTER WORLD");
+  const button = make("button", "universe-world-enter", alreadyThere ? "CURRENT WORLD" : isPlanet ? "TELEPORT · " + Number(world.travelCostBytes || 0) + " B" : "ENTER WORLD");
   button.type = "button";
-  button.disabled = world.id === state.currentGameId;
-  button.addEventListener("click", () => enter(world.id));
-  body.append(button); card.append(art, body); return card;
+  button.disabled = alreadyThere;
+  button.addEventListener("click", () => enter(world.id, "teleport"));
+  body.append(button);
+  if (isPlanet) {
+    const warp = make("button", "universe-world-warp", state.vehicle?.lightSpeed ? "LIGHTSPEED · FREE" : "LIGHTSPEED · PULSE COURIER REQUIRED");
+    warp.type = "button";
+    warp.disabled = alreadyThere || !state.vehicle?.lightSpeed;
+    warp.addEventListener("click", () => enter(world.id, "lightspeed"));
+    body.append(warp, make("span", "universe-planet-cost", "Teleport fare · " + Number(world.travelCostBytes || 0) + " Bytes"));
+  }
+  card.append(art, body); return card;
 }
 function renderFeatured(world) {
   const slot = $("#universeFeatureSlot");
@@ -393,7 +405,8 @@ function sync() {
       username: clean(next.username, ""),
       isAdmin: Boolean(next.isAdmin),
       currentGameId: clean(next.currentGameId, ""),
-      currentGameTitle: clean(next.currentGameTitle, "")
+      currentGameTitle: clean(next.currentGameTitle, ""),
+      vehicle: next.vehicle && typeof next.vehicle.id === "string" ? { id: next.vehicle.id, lightSpeed: Boolean(next.vehicle.lightSpeed) } : null
     };
     if (state.username !== previousUsername || state.username !== passportAccount) {
       passportAccount = state.username;
@@ -451,7 +464,7 @@ function createGate() {
   gate.id = "portalWorldGate";
   gate.className = "universe-gate-modal";
   gate.hidden = true;
-  gate.innerHTML = '<button class="universe-gate-backdrop" type="button" data-gate-close aria-label="Close world gate"></button><section class="universe-gate-dialog" role="dialog" aria-modal="true" aria-labelledby="universeGateTitle"><header class="universe-gate-header"><div><p class="universe-section-kicker">PORTAL TRANSIT NETWORK</p><h2 id="universeGateTitle">Choose your next world</h2><p>Travel to another Portal destination. Your current server connection will be left when you enter.</p></div><button type="button" class="universe-gate-close" data-gate-close aria-label="Close">×</button></header><div class="universe-gate-current" id="universeGateCurrent">CURRENT LOCATION · Portal</div><div class="universe-gate-world-grid" id="universeGateWorldGrid"></div><footer class="universe-gate-footer"><span>YOUR AVATAR TRAVELS WITH YOU IN SUPPORTED WORLDS</span><span>PRESS G TO OPEN THE GATE</span></footer></section>';
+  gate.innerHTML = '<button class="universe-gate-backdrop" type="button" data-gate-close aria-label="Close world gate"></button><section class="universe-gate-dialog" role="dialog" aria-modal="true" aria-labelledby="universeGateTitle"><header class="universe-gate-header"><div><p class="universe-section-kicker">OASIS PLANETARY TRANSIT</p><h2 id="universeGateTitle">Choose a planet</h2><p>Teleportation costs Bytes. Board a Pulse Courier to cross the system at lightspeed without a teleport fare.</p></div><button type="button" class="universe-gate-close" data-gate-close aria-label="Close">×</button></header><div class="universe-gate-current" id="universeGateCurrent">CURRENT LOCATION · Portal</div><div class="universe-gate-world-grid" id="universeGateWorldGrid"></div><footer class="universe-gate-footer"><span>PLANETARY GATES · BYTE-CHARGED TELEPORTS</span><span>LIGHTSPEED · PULSE COURIER ONLY</span></footer></section>';
   document.body.append(gate);
   gate.addEventListener("click", (event) => { if (event.target.closest("[data-gate-close]")) closeGate(); });
 }
@@ -500,7 +513,7 @@ function start() {
   const title = $("#sectionTitle");
   if (title && typeof MutationObserver !== "undefined") new MutationObserver(sync).observe(title, { childList: true, characterData: true, subtree: true });
   const button = $("#worldGateButton");
-  if (button) { button.title = "Travel to another Portal world · G"; button.setAttribute("aria-label", "Open world gate and travel to another Portal world"); }
+  if (button) { button.title = "Open the Portal planetary atlas · G"; button.setAttribute("aria-label", "Open the Portal planetary atlas"); }
   sync(); void refreshLive(); void refreshEvents(true);
   refreshTimer = setInterval(() => { void refreshLive(true); }, 45000);
   eventsTimer = setInterval(() => { eventsLoaded = false; void refreshEvents(true); }, 60000);

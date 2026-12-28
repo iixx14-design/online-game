@@ -338,3 +338,29 @@ body.portal-universe-ready .hero{display:none}
 }
 
 .experience-product-id{color:#a7a0dd;font:700 6px ui-monospace,monospace;letter-spacing:.04em;overflow-wrap:anywhere}
+
+
+/* OASIS planetary travel and vehicle controls */
+.universe-world-warp{min-height:31px;justify-self:start;padding:0 10px;border:1px solid rgba(111,221,238,.28);border-radius:8px;color:#b8f1f5;background:linear-gradient(100deg,rgba(49,151,179,.16),rgba(115,89,222,.15));font:inherit;font-size:7px;font-weight:900;letter-spacing:.06em;cursor:pointer}
+.universe-world-warp:hover:not(:disabled){border-color:rgba(143,235,248,.58);background:rgba(63,164,188,.23)}
+.universe-world-warp:disabled{opacity:.42;cursor:default}
+.universe-planet-cost{color:#8f9fbd;font:700 7px ui-monospace,monospace;letter-spacing:.04em}
+.universe-gate-dialog{background:radial-gradient(ellipse at 86% 0,rgba(116,76,197,.2),transparent 38%),linear-gradient(145deg,#151d36,#0d1428 75%)}
+.universe-gate-header .universe-section-kicker{color:#a99aff}
+.universe-gate-world-grid .universe-world-tile[data-world-type="planet"]{border-color:rgba(121,188,225,.2)}
+.portal-vehicle-hud{position:absolute;z-index:95;right:16px;bottom:142px;display:grid;min-width:190px;gap:6px;padding:10px;border:1px solid rgba(168,149,255,.32);border-radius:13px;background:linear-gradient(145deg,rgba(17,26,52,.94),rgba(8,15,32,.92));box-shadow:0 12px 35px rgba(0,0,0,.32),inset 0 1px 0 rgba(255,255,255,.06);backdrop-filter:blur(12px)}
+.portal-vehicle-hud[hidden]{display:none}
+.portal-vehicle-caption{color:#b7aaff;font:900 7px ui-monospace,monospace;letter-spacing:.13em}
+.portal-vehicle-action{min-height:34px;padding:0 10px;border:1px solid rgba(164,147,244,.28);border-radius:8px;color:#eeeaff;background:rgba(124,102,211,.16);font:800 7px ui-monospace,monospace;letter-spacing:.045em;cursor:pointer}
+.portal-vehicle-action:hover:not(:disabled){border-color:rgba(183,167,255,.65);background:rgba(124,102,211,.28)}
+.portal-vehicle-action:disabled{opacity:.46;cursor:default}
+.portal-vehicle-warp{border-color:rgba(105,220,238,.36);color:#c3f6fa;background:linear-gradient(100deg,rgba(38,150,181,.18),rgba(106,83,205,.18))}
+@media(max-width:640px){
+ .universe-world-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .universe-gate-modal{padding:8px}
+ .universe-gate-dialog{max-height:calc(100dvh - 16px);padding:13px;border-radius:15px}
+ .universe-gate-world-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+ .universe-gate-footer{font-size:6px;line-height:1.5}
+ .portal-vehicle-hud{right:10px;bottom:clamp(112px,17vh,155px);min-width:165px;padding:8px}
+ .portal-vehicle-action{min-height:38px;font-size:6px}
+}

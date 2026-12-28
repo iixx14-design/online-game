@@ -10,7 +10,7 @@ const PI = Math.PI;
 const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
 const half = (value) => Math.max(0.001, Math.abs(value) * 0.5);
 const isSpawnMarker = (name) => /^Spawn(?:\s+\d+)?$/i.test(String(name || ''));
-const solid = (e) => e.active && !isSpawnMarker(e.name) && !e.name.startsWith('Player ');
+const solid = (e) => e.active && !isSpawnMarker(e.name) && !e.name.startsWith('Player ') && !e.name.startsWith('Vehicle:');
 
 export function createPlayer(scene, spawnIndex = 0) {
   const spawnIndexSafe = Math.max(0, Math.trunc(Number(spawnIndex) || 0));
@@ -33,6 +33,27 @@ export function createPlayer(scene, spawnIndex = 0) {
     }
   }
   return state;
+}
+
+export function restorePlayerLocation(scene, player, location) {
+  if (!player || !scene || !Array.isArray(location?.position) || location.position.length !== 3
+    || !location.position.every((value) => Number.isFinite(Number(value)))) return player;
+  const position = location.position.map(Number);
+  if (Math.abs(position[0]) > WORLD_LIMIT || Math.abs(position[2]) > WORLD_LIMIT
+    || position[1] < -100 || position[1] > WORLD_LIMIT) return player;
+  const restored = {
+    ...player,
+    position,
+    velocity: [0, 0, 0],
+    yaw: Number.isFinite(Number(location.yaw)) ? Number(location.yaw) : player.yaw,
+    facingYaw: Number.isFinite(Number(location.facingYaw)) ? Number(location.facingYaw) : player.facingYaw,
+    grounded: false,
+    flying: false,
+    jumpLatch: false
+  };
+  if (overlaps(scene, restored.position)) return player;
+  restored.grounded = Math.abs(restored.position[1] - GROUND_Y) < 0.15;
+  return restored;
 }
 
 function overlaps(scene, p) {

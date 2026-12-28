@@ -1,0 +1,91 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { parseScene } from '../portal-web/js/scene.js';
+import { createPlayer, restorePlayerLocation } from '../portal-web/js/player-runtime.js';
+
+const root = new URL('../', import.meta.url);
+
+async function source(path) {
+  return readFile(new URL(path, root), 'utf8');
+}
+
+test('every OASIS planet has a parseable world and both parked vehicles', async () => {
+  const planets = [
+    ['planet-vesper', 'ember', 50],
+    ['planet-verdant', 'verdant', 70],
+    ['planet-cryostation', 'frost', 90],
+    ['planet-solara', 'solara', 120]
+  ];
+  const catalog = JSON.parse(await source('portal-web/games/catalog.json'));
+  for (const [gameId, planetId, cost] of planets) {
+    const game = catalog.games.find((entry) => entry.id === gameId);
+    assert.ok(game, gameId + ' must be in the Portal catalogue');
+    assert.equal(game.mode, 'planet');
+    assert.equal(game.planetId, planetId);
+    assert.equal(game.travelCostBytes, cost);
+    const scene = parseScene(await source('portal-web/games/' + gameId + '.cpworld'));
+    assert.ok(scene.entities.some((entity) => entity.name === 'Spawn'));
+    assert.ok(scene.entities.some((entity) => entity.name === 'Player Vehicle Seat:nexus-drift-skiff'));
+    assert.ok(scene.entities.some((entity) => entity.name === 'Player Vehicle Seat:portal-pulse-courier'));
+    assert.ok(scene.entities.some((entity) => entity.name.startsWith('Vehicle:portal-pulse-courier:')));
+  }
+});
+
+test('saved player positions restore into the selected world and reset movement velocity', () => {
+  const scene = parseScene(`CODEPILOT_SCENE 2
+2
+1 1 "Spawn" 0 0 0 0 0 0 1 1 1
+2 1 "Baseplate" 0 -0.5 0 0 0 0 64 1 64
+TERRAIN 0 17 17 2
+${Array.from({ length: 17 }, () => Array(17).fill('0').join(' ')).join('\n')}
+`);
+  const original = createPlayer(scene);
+  const restored = restorePlayerLocation(scene, original, {
+    position: [8, 0.9, -6], yaw: 1.2, facingYaw: 1.1
+  });
+  assert.deepEqual(restored.position, [8, 0.9, -6]);
+  assert.equal(restored.yaw, 1.2);
+  assert.equal(restored.facingYaw, 1.1);
+  assert.deepEqual(restored.velocity, [0, 0, 0]);
+  assert.equal(restored.grounded, true);
+});
+
+test('saved positions reject unsafe coordinates and collision overlaps', () => {
+  const scene = parseScene(`CODEPILOT_SCENE 2
+2
+1 1 "Spawn" 0 0 0 0 0 0 1 1 1
+2 1 "Baseplate" 0 -0.5 0 0 0 0 64 1 64
+TERRAIN 0 17 17 2
+${Array.from({ length: 17 }, () => Array(17).fill('0').join(' ')).join('\n')}
+`);
+  const original = createPlayer(scene);
+  assert.equal(restorePlayerLocation(scene, original, { position: [9000, 0.9, 0], yaw: 0 }), original);
+  assert.equal(restorePlayerLocation(scene, original, { position: [0, 0.2, 0], yaw: 0 }), original);
+});
+
+test('server exposes authenticated location saves and server-priced, transactional planet travel', async () => {
+  const server = await source('server/accounts.js');
+  assert.match(server, /CREATE TABLE IF NOT EXISTS portal_player_locations/);
+  assert.match(server, /pathname === '\/api\/universe\/location'/);
+  assert.match(server, /pathname === '\/api\/universe\/travel'/);
+  assert.match(server, /FOR UPDATE/);
+  assert.match(server, /planet_travel/);
+  assert.match(server, /portal-pulse-courier/);
+  assert.match(server, /teleportCost: 50/);
+  assert.match(server, /teleportCost: 120/);
+});
+
+test('client requires an account, automatically restores the saved world, and autosaves location', async () => {
+  const app = await source('portal-web/js/app.js');
+  const universe = await source('portal-web/js/universe-experience.js');
+  assert.match(app, /Sign in or create a Portal account before entering the universe/);
+  assert.match(app, /function maybeSpawnPortalPlayer/);
+  assert.match(app, /fetch\('\/api\/universe\/location'/);
+  assert.match(app, /function savePlayerLocation/);
+  assert.match(app, /Date\.now\(\) - lastLocationSaveAt > 8000/);
+  assert.match(app, /travelToPlanet: async/);
+  assert.match(app, /currentVehicle\?\.lightSpeed/);
+  assert.match(universe, /TELEPORT · /);
+  assert.match(universe, /LIGHTSPEED · FREE/);
+});
