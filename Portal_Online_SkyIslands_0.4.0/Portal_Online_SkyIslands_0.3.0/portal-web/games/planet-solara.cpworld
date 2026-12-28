@@ -1,0 +1,56 @@
+CODEPILOT_SCENE 3
+36
+1 1 "Spawn" 0 0 12 0 0 0 1 1 1 sphere #A88AFF neon
+2 1 "Arrival platform" 0 -0.55 0 0 0 0 96 1.1 96 block #61402d smoothplastic
+3 1 "Landing ring" 0 0.08 8 0 0 0 19 0.25 19 cylinder #a46a42 metal
+4 1 "Landing pad" 0 0.23 8 0 0 0 13 0.12 13 cylinder #edba73 neon
+5 1 "Transit beacon" 0 5 -12 0 0 0 1.3 10 1.3 cylinder #ffd98d neon
+6 1 "Beacon crown" 0 10 -12 0 0 0 5 0.3 5 cylinder #ffd98d neon
+7 1 "Distant moon" 0 23 -90 0 0 0 26 26 26 sphere #d99a58 smoothplastic
+8 1 "West monument" -30 6 -18 0 0 0.1 3 12 3 cylinder #ffd98d metal
+9 1 "East monument" 30 8 -25 0 0 -0.1 3 16 3 cylinder #ffd98d metal
+10 1 "North arch left" -10 5 -34 0 0 0 2 10 2 cylinder #b77a4b metal
+11 1 "North arch right" 10 5 -34 0 0 0 2 10 2 cylinder #b77a4b metal
+12 1 "North arch beam" 0 10 -34 0 0 0 22 1.5 2 block #b77a4b neon
+13 1 "South marker" -21 2 30 0 0 0 4 4 4 sphere #ffd98d neon
+14 1 "South marker" 21 2 30 0 0 0 4 4 4 sphere #b77a4b neon
+15 1 "Copper dune 0" -42 0.15 -48 0 0 0 19 5 13 sphere #d99a58 smoothplastic
+16 1 "Copper dune 1" -27 0.15 -30 0 0 0 19 5 13 sphere #ae7543 smoothplastic
+17 1 "Copper dune 2" -12 0.15 -48 0 0 0 19 5 13 sphere #d99a58 smoothplastic
+18 1 "Copper dune 3" 3 0.15 -30 0 0 0 19 5 13 sphere #ae7543 smoothplastic
+19 1 "Copper dune 4" 18 0.15 -48 0 0 0 19 5 13 sphere #d99a58 smoothplastic
+20 1 "Copper dune 5" 33 0.15 -30 0 0 0 19 5 13 sphere #ae7543 smoothplastic
+21 1 "Relic obelisk" -25 7 -4 0 0.25 0 2 14 2 wedge #b77a4b metal
+22 1 "Relic obelisk" 26 8 -42 0 -0.18 0 2 16 2 wedge #b77a4b metal
+23 1 "Player Vehicle Seat:nexus-drift-skiff" 4 0.15 8 0 0 0 0.15 0.15 0.15 sphere #FFFFFF plastic
+24 1 "Vehicle:nexus-drift-skiff:hull" 4 0.68 8 0 0 0 3.8 0.58 2.4 wedge #334e7b metal
+25 1 "Vehicle:nexus-drift-skiff:cockpit" 4 0.98 7.65 0 0 0 1.25 0.78 1.25 sphere #61d8e6 neon
+26 1 "Vehicle:nexus-drift-skiff:left-wing" 1.5499999999999998 0.52 8.1 0 0 -0.12 2.2 0.22 1.05 wedge #79cce8 metal
+27 1 "Vehicle:nexus-drift-skiff:right-wing" 6.45 0.52 8.1 0 0 0.12 2.2 0.22 1.05 wedge #79cce8 metal
+28 1 "Vehicle:nexus-drift-skiff:engine-left" 3 0.38 9.4 1.5707963267948966 0 0 0.38 0.38 0.85 cylinder #61d8e6 neon
+29 1 "Vehicle:nexus-drift-skiff:engine-right" 5 0.38 9.4 1.5707963267948966 0 0 0.38 0.38 0.85 cylinder #61d8e6 neon
+30 1 "Player Vehicle Seat:portal-pulse-courier" -4 0.15 8 0 0 0 0.15 0.15 0.15 sphere #FFFFFF plastic
+31 1 "Vehicle:portal-pulse-courier:hull" -4 0.68 8 0 0 0 3.8 0.58 2.4 wedge #4a386f metal
+32 1 "Vehicle:portal-pulse-courier:cockpit" -4 0.98 7.65 0 0 0 1.25 0.78 1.25 sphere #8d66ff neon
+33 1 "Vehicle:portal-pulse-courier:left-wing" -6.45 0.52 8.1 0 0 -0.12 2.2 0.22 1.05 wedge #c7a6ff metal
+34 1 "Vehicle:portal-pulse-courier:right-wing" -1.5499999999999998 0.52 8.1 0 0 0.12 2.2 0.22 1.05 wedge #c7a6ff metal
+35 1 "Vehicle:portal-pulse-courier:engine-left" -5 0.38 9.4 1.5707963267948966 0 0 0.38 0.38 0.85 cylinder #8d66ff neon
+36 1 "Vehicle:portal-pulse-courier:engine-right" -3 0.38 9.4 1.5707963267948966 0 0 0.38 0.38 0.85 cylinder #8d66ff neon
+TERRAIN 0 17 17 2
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
