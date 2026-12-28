@@ -1,5 +1,5 @@
 import { parseScene, makeDemoScene } from './scene.js';
-import { createPlayer, stepPlayer } from './player-runtime.js';
+import { createPlayer, restorePlayerLocation, stepPlayer } from './player-runtime.js';
 import { PortalRenderer } from './renderer.js';
 import { PortalMultiplayer, PortalVoiceChat } from './multiplayer.js';
 import { initAvatarCreator } from './avatar-creator.js';
@@ -76,6 +76,13 @@ let supportPlayCountdownTimer = null;
 let accountMode = 'login';
 let accountBusy = false;
 let accountRestorePromise = Promise.resolve();
+let portalCatalogReady = false;
+let accountAutoSpawned = false;
+let accountAutoSpawnPromise = null;
+let lastLocationSaveAt = 0;
+let locationSavePromise = null;
+let currentVehicle = null;
+let planetTravelBusy = false;
 const ACCOUNT_TOKEN_KEY = 'portal.account.session';
 const ADMIN_VOICE_GAME_ID = 'admin-voice-lounge';
 const DEFAULT_AVATAR = Object.freeze({ face: 'face-classic', hair: 'hair-short', torso: 'torso-portal-tee', pants: 'pants-classic', accessory: 'accessory-none' });
@@ -227,6 +234,7 @@ function renderAccountDialog() {
   } else {
     setAccountMode(accountMode);
   }
+  $('#closeAccountButton').hidden = !signedIn;
   updateAccountButton();
   syncPlayerNameField();
   updateAccountCharacterButton();
@@ -246,8 +254,165 @@ function openAccountDialog() {
 }
 
 function closeAccountDialog() {
+  if (!portalAccount) return;
   $('#accountModal').hidden = true;
   $('#accountPassword').value = '';
+}
+
+async function savePlayerLocation(force = false, keepalive = false) {
+  if (!portalAccountToken || !currentGame?.id || !currentPlayer
+    || currentGame.adminOnly || currentGame.studioPlaytest || supportPlaySession) return false;
+  const now = Date.now();
+  if (!force && now - lastLocationSaveAt < 4500) return false;
+  if (locationSavePromise) return locationSavePromise;
+  const payload = {
+    gameId: currentGame.id,
+    position: [...currentPlayer.position],
+    yaw: Number(currentPlayer.yaw) || 0,
+    facingYaw: Number(currentPlayer.facingYaw) || 0,
+    vehicleId: currentVehicle?.id || ''
+  };
+  lastLocationSaveAt = now;
+  locationSavePromise = (async () => {
+    try {
+      const response = await fetch('/api/universe/location', {
+        method: 'POST',
+        headers: { Authorization: 'Bearer ' + portalAccountToken, 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+        keepalive: Boolean(keepalive),
+        cache: 'no-store'
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || 'Portal could not save your location.');
+      return true;
+    } catch (error) {
+      console.warn('Portal location save failed:', error?.message || error);
+      return false;
+    }
+  })().finally(() => { locationSavePromise = null; });
+  return locationSavePromise;
+}
+
+async function maybeSpawnPortalPlayer() {
+  if (!portalAccountToken || !portalAccount || !portalCatalogReady || accountAutoSpawned
+    || accountAutoSpawnPromise || !playerView.hidden || currentGame?.id) return;
+  accountAutoSpawned = true;
+  accountAutoSpawnPromise = (async () => {
+    try {
+      const response = await fetch('/api/universe/location', {
+        headers: { Authorization: 'Bearer ' + portalAccountToken },
+        cache: 'no-store'
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || 'Portal could not restore your saved place.');
+      const saved = data.location && typeof data.location.gameId === 'string' ? data.location : null;
+      const game = (saved && catalog.find((entry) => entry.id === saved.gameId && !entry.adminOnly))
+        || catalog.find((entry) => entry.id === 'portal-plaza');
+      if (!game) throw new Error('The Portal Nexus is not available in the world catalogue.');
+      const savedLocation = saved?.gameId === game.id ? saved : null;
+      await playGame(game, { savedLocation });
+      if (!currentGame?.id || playerView.hidden) accountAutoSpawned = false;
+    } catch (error) {
+      accountAutoSpawned = false;
+      showToast(error?.message || 'Portal could not start your saved world.');
+    }
+  })().finally(() => { accountAutoSpawnPromise = null; });
+  return accountAutoSpawnPromise;
+}
+
+function ensureVehicleHud() {
+  let hud = $('#portalVehicleHud');
+  if (!hud) {
+    hud = document.createElement('div');
+    hud.id = 'portalVehicleHud';
+    hud.className = 'portal-vehicle-hud';
+    hud.innerHTML = '<div class="portal-vehicle-caption" id="portalVehicleCaption">PLANETARY VEHICLES</div><button type="button" class="portal-vehicle-action" id="portalVehicleBoardButton">E · BOARD VEHICLE</button><button type="button" class="portal-vehicle-action portal-vehicle-warp" id="portalVehicleLightspeedButton">L · LIGHTSPEED ATLAS</button>';
+    playerView.append(hud);
+    $('#portalVehicleBoardButton').addEventListener('click', togglePortalVehicle);
+    $('#portalVehicleLightspeedButton').addEventListener('click', () => {
+      if (!currentVehicle?.lightSpeed) { showToast('Board the Pulse Courier to plot a lightspeed route.'); return; }
+      $('#worldGateButton')?.click();
+    });
+  }
+  return hud;
+}
+
+function updateVehicleHud() {
+  const hud = ensureVehicleHud();
+  hud.hidden = currentGame?.mode !== 'planet';
+  const board = $('#portalVehicleBoardButton');
+  const lightspeed = $('#portalVehicleLightspeedButton');
+  if (board) board.textContent = currentVehicle ? 'E · EXIT ' + currentVehicle.name.toUpperCase() : 'E · BOARD NEARBY VEHICLE';
+  if (lightspeed) {
+    lightspeed.disabled = !currentVehicle?.lightSpeed;
+    lightspeed.textContent = currentVehicle?.lightSpeed ? 'L · LIGHTSPEED ATLAS' : 'LIGHTSPEED · PULSE COURIER REQUIRED';
+  }
+  const caption = $('#portalVehicleCaption');
+  if (caption) caption.textContent = currentVehicle ? currentVehicle.name.toUpperCase() + (currentVehicle.lightSpeed ? ' · FTL DRIVE READY' : ' · SUBLIGHT DRIVE') : 'PLANETARY VEHICLES';
+}
+
+function attachPortalVehicle(seat) {
+  const id = seat.name.slice('Player Vehicle Seat:'.length);
+  const origin = [...seat.position];
+  const parts = currentScene.entities.filter((entity) => entity.name.startsWith('Vehicle:' + id + ':'));
+  if (!parts.length) return false;
+  currentVehicle = {
+    id,
+    name: id === 'portal-pulse-courier' ? 'Pulse Courier' : 'Nexus Drift Skiff',
+    lightSpeed: id === 'portal-pulse-courier',
+    speedMultiplier: id === 'portal-pulse-courier' ? 1.8 : 1.55,
+    seat,
+    parts: parts.map((entity) => ({ entity, offset: entity.position.map((value, index) => value - origin[index]), rotation: [...entity.rotation] }))
+  };
+  updatePortalVehicleModel();
+  updateVehicleHud();
+  return true;
+}
+
+function togglePortalVehicle() {
+  if (currentVehicle) {
+    currentVehicle = null;
+    updateVehicleHud();
+    void savePlayerLocation(true);
+    showToast('Vehicle parked. You are on foot.');
+    return;
+  }
+  if (!currentScene || !currentPlayer || currentGame?.mode !== 'planet') return;
+  const seats = currentScene.entities.filter((entity) => entity.active && entity.name.startsWith('Player Vehicle Seat:'));
+  let nearest = null;
+  let distance = Infinity;
+  for (const seat of seats) {
+    const next = Math.hypot(currentPlayer.position[0] - seat.position[0], currentPlayer.position[2] - seat.position[2]);
+    if (next < distance) { nearest = seat; distance = next; }
+  }
+  if (!nearest || distance > 7) { showToast('Move closer to a parked vehicle to board it.'); return; }
+  const origin = [...nearest.position];
+  currentPlayer.position = [origin[0], origin[1] + 0.9, origin[2]];
+  currentPlayer.velocity = [0, 0, 0];
+  currentPlayer.grounded = true;
+  if (!attachPortalVehicle(nearest)) { showToast('That vehicle is unavailable.'); return; }
+  showToast(currentVehicle.lightSpeed ? 'Pulse Courier boarded. Lightspeed drive online.' : 'Drift Skiff boarded. Accelerated travel engaged.');
+}
+
+function updatePortalVehicleModel() {
+  if (!currentVehicle || !currentPlayer) return;
+  const yaw = Number(currentPlayer.yaw) || 0;
+  const cos = Math.cos(yaw), sin = Math.sin(yaw);
+  const origin = [currentPlayer.position[0], currentPlayer.position[1] - 0.9, currentPlayer.position[2]];
+  currentVehicle.seat.position = [...origin];
+  for (const item of currentVehicle.parts) {
+    const [x, y, z] = item.offset;
+    item.entity.position = [origin[0] + x * cos - z * sin, origin[1] + y, origin[2] + x * sin + z * cos];
+    item.entity.rotation = [item.rotation[0], item.rotation[1] + yaw, item.rotation[2]];
+  }
+}
+
+function restorePortalVehicle(vehicleId) {
+  if (!vehicleId || !currentScene || !currentPlayer) return;
+  const seat = currentScene.entities.find((entity) => entity.active && entity.name === 'Player Vehicle Seat:' + vehicleId);
+  if (!seat || !attachPortalVehicle(seat)) return;
+  seat.position = [currentPlayer.position[0], currentPlayer.position[1] - 0.9, currentPlayer.position[2]];
+  updatePortalVehicleModel();
 }
 
 async function syncPortalCharacter(openCreatorWhenMissing = false) {
@@ -275,7 +440,7 @@ async function restorePortalAccount() {
     console.warn('Portal account storage is unavailable in this browser.');
     return;
   }
-  if (!portalAccountToken) { updateAccountButton(); return; }
+  if (!portalAccountToken) { updateAccountButton(); openAccountDialog(); return; }
   try {
     const response = await fetch('/api/accounts/me', {
       headers: { Authorization: `Bearer ${portalAccountToken}` },
@@ -285,7 +450,9 @@ async function restorePortalAccount() {
       localStorage.removeItem(ACCOUNT_TOKEN_KEY);
       portalAccountToken = '';
       portalAccount = null;
+      accountAutoSpawned = false;
       window.dispatchEvent(new Event('portal:account-updated'));
+      openAccountDialog();
       return;
     }
     const data = await response.json();
@@ -296,11 +463,13 @@ async function restorePortalAccount() {
     updateAccountButton();
     window.dispatchEvent(new Event('portal:account-updated'));
     syncPlayerNameField();
-    await syncPortalCharacter(true);
+    await syncPortalCharacter(false);
     updateAccountCharacterButton();
+    window.setTimeout(() => { void maybeSpawnPortalPlayer(); }, 0);
   } catch (error) {
     console.warn('Portal account session could not be restored:', error);
     updateAccountButton();
+    if (!portalAccount) openAccountDialog();
   }
 }
 
@@ -361,9 +530,11 @@ async function submitPortalAccount(event) {
     updateAdminNavigation();
     $('#accountPassword').value = '';
     renderAccountDialog();
-    await syncPortalCharacter(true);
+    await syncPortalCharacter(false);
     renderAccountDialog();
+    closeAccountDialog();
     showToast(registering ? 'Portal account created.' : `Welcome back, ${portalAccount.username}.`);
+    void maybeSpawnPortalPlayer();
   } catch (error) {
     setAccountStatus(error?.message || 'Account request failed. Check your connection and try again.', 'error');
   } finally {
@@ -378,6 +549,8 @@ async function signOutPortalAccount() {
   accountBusy = true;
   $('#signOutButton').disabled = true;
   try {
+    await savePlayerLocation(true);
+    if (!playerView.hidden) leaveGame();
     if (portalAccountToken) {
       await fetch('/api/accounts/logout', {
         method: 'POST',
@@ -388,6 +561,7 @@ async function signOutPortalAccount() {
     localStorage.removeItem(ACCOUNT_TOKEN_KEY);
     portalAccountToken = '';
     portalAccount = null;
+    accountAutoSpawned = false;
     window.dispatchEvent(new Event('portal:account-updated'));
     socialPresence = new Map();
     activeDirectMessageFriend = null;
@@ -404,7 +578,8 @@ async function signOutPortalAccount() {
     updateAccountCharacterButton();
     if (wasOnAdminPage) setView('discover');
     renderAccountDialog();
-    showToast('You have signed out of Portal.');
+    openAccountDialog();
+    showToast('You have signed out of Portal. Sign in again to enter Portal.');
   } catch {
     setAccountStatus('This browser could not clear the saved session. Please try again.', 'error');
   } finally {
@@ -531,6 +706,8 @@ async function loadCatalog() {
       showToast('That Portal game could not be found in the catalogue.');
     }
   }
+  portalCatalogReady = true;
+  void maybeSpawnPortalPlayer();
 }
 
 function toggleGameFavorite(game) {
@@ -647,10 +824,11 @@ async function loadGameScene(game) {
   return parseScene(await response.text());
 }
 
-async function playGame(game) {
+async function playGame(game, options = {}) {
   if (!game?.id) return;
   try {
     await accountRestorePromise;
+    if (!portalAccountToken || !portalAccount) { openAccountDialog(); setAccountStatus('Sign in or create a Portal account before entering the universe.'); return false; }
     if (game.adminOnly && !isPortalAdmin()) {
       showToast('The Admin Voice Lounge is restricted to signed-in Portal admins.');
       if (!portalAccount) openAccountDialog();
@@ -660,7 +838,7 @@ async function playGame(game) {
     const scene = await loadGameScene(game);
     await loadExperienceInventoryFor(game.id);
     disconnectMultiplayer(false);
-    startGame(scene, game.title, game.creator || 'Portal creator', game.id, game.mode || '');
+    startGame(scene, game.title, game.creator || 'Portal creator', game.id, game.mode || '', options);
     if (!currentScene || playerView.hidden) return;
     multiplayerClient = new PortalMultiplayer({
       onMessage: handleMultiplayerMessage,
@@ -674,18 +852,7 @@ async function playGame(game) {
 }
 
 async function openCatalogGame(game) {
-  if (game?.adminOnly) {
-    if (!isPortalAdmin()) { showToast('The Admin Voice Lounge is restricted to signed-in Portal admins.'); return; }
-    return playGame(game);
-  }
-  try {
-    showToast('Loading world…');
-    const scene = await loadGameScene(game);
-    await loadExperienceInventoryFor(game.id);
-    startGame(scene, game.title, game.creator || 'Portal creator', game.id, game.mode || '');
-  } catch (error) {
-    showToast(error.message || 'Could not open this game.');
-  }
+  return playGame(game);
 }
 
 
@@ -808,8 +975,12 @@ function startGame(scene, title = 'Imported Portal world', creator = 'Local file
   if (renderer) renderer.resetCamera();
   currentSpawnIndex = 0;
   currentPlayer = createPlayer(scene, currentSpawnIndex);
+  if (options.savedLocation?.gameId === gameId) currentPlayer = restorePlayerLocation(scene, currentPlayer, options.savedLocation);
   currentPlayer.avatar = { ...avatarSelections };
   currentGame = { title, creator, id: gameId, mode, adminOnly: gameId === ADMIN_VOICE_GAME_ID, studioPlaytest: Boolean(options.studioPlaytest) };
+  currentVehicle = null;
+  if (options.savedLocation?.vehicleId && mode === 'planet') restorePortalVehicle(options.savedLocation.vehicleId);
+  updateVehicleHud();
   rememberRecentlyPlayed(gameId);
   window.dispatchEvent(new Event('portal:game-entered'));
   renderer.setCameraMode(mode === 'portal-tag');
@@ -872,6 +1043,8 @@ function leaveGame() {
     return;
   }
   const returnToStudio = Boolean(currentGame?.studioPlaytest);
+  void savePlayerLocation(true);
+  currentVehicle = null;
   if (document.pointerLockElement === canvas) document.exitPointerLock?.();
   pointerLockRequestPending = false;
   $('#cameraCrosshair').hidden = true;
@@ -882,6 +1055,7 @@ function leaveGame() {
   scriptRuntime = null;
   currentScene = currentPlayer = currentGame = null;
   currentExperienceInventory = [];
+  updateVehicleHud();
   window.dispatchEvent(new Event('portal:game-left'));
   gamePaused = false;
   scriptPlaytestOutput = [];
@@ -935,7 +1109,9 @@ function frame(timestamp) {
     - (keys.has('ShiftLeft') || keys.has('ShiftRight') || adminFlyDownPressed ? 1 : 0);
   input.jump = !flying && (keys.has('Space') || touchJumpPressed);
   if (currentGame?.mode === 'sky-islands' && multiplayerRoomCode && !skyLocalAlive) input.jump = false;
-  currentPlayer = stepPlayer(currentScene, currentPlayer, { ...input, fly: flying, flyVertical, speedMultiplier: currentGame?.mode === 'portal-tag' ? 1.65 : 1 }, dt);
+  currentPlayer = stepPlayer(currentScene, currentPlayer, { ...input, fly: flying, flyVertical, speedMultiplier: currentVehicle?.speedMultiplier || (currentGame?.mode === 'portal-tag' ? 1.65 : 1) }, dt);
+  updatePortalVehicleModel();
+  if (portalAccountToken && currentGame?.id && Date.now() - lastLocationSaveAt > 4500) void savePlayerLocation();
   if (currentGame?.mode === 'portal-tag' && currentPlayer && currentScene) {
     portalTagPortalCooldown = Math.max(0, portalTagPortalCooldown - dt);
     if (portalTagPortalCooldown <= 0) {
@@ -3730,6 +3906,13 @@ function wireKeyboard() {
       return;
     }
     if (['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(event.code)) event.preventDefault();
+    if (currentGame?.mode === 'planet' && event.code === 'KeyE') { event.preventDefault(); togglePortalVehicle(); return; }
+    if (currentGame?.mode === 'planet' && event.code === 'KeyL') {
+      event.preventDefault();
+      if (!currentVehicle?.lightSpeed) { showToast('Board the Pulse Courier to use lightspeed.'); return; }
+      $('#worldGateButton')?.click();
+      return;
+    }
     if (currentGame?.mode === 'portal-tag' && multiplayerRoomCode && ['KeyQ','KeyE'].includes(event.code)) { event.preventDefault(); try { multiplayerClient?.placeTagPortal(event.code === 'KeyQ' ? 'blue' : 'orange'); } catch (error) { showToast(error.message); } return; }
     if (currentGame?.mode === 'sky-islands' && multiplayerRoomCode && event.code === 'KeyE') { event.preventDefault(); try { multiplayerClient?.openNearestCache(); } catch (error) { showToast(error.message); } return; }
     if (currentGame?.mode === 'sky-islands' && multiplayerRoomCode && event.code === 'KeyQ') { event.preventDefault(); try { multiplayerClient?.buildBridgeBlock(); } catch (error) { showToast(error.message); } return; }
@@ -3997,7 +4180,8 @@ window.PortalExperienceBridge = Object.freeze({
     isAdmin: isPortalAdmin(),
     currentGameId: currentGame?.id || '',
     currentGameTitle: currentGame?.title || '',
-    playerPosition: Array.isArray(currentPlayer?.position) ? [...currentPlayer.position] : null
+    playerPosition: Array.isArray(currentPlayer?.position) ? [...currentPlayer.position] : null,
+    vehicle: currentVehicle ? { id: currentVehicle.id, lightSpeed: currentVehicle.lightSpeed } : null
   }),
   launchWorld: (gameId) => {
     const game = catalog.find((entry) => entry.id === gameId);
@@ -4006,6 +4190,31 @@ window.PortalExperienceBridge = Object.freeze({
       return Promise.resolve(false);
     }
     return playGame(game);
+  },
+  travelToPlanet: async (planetId, method = 'teleport') => {
+    await accountRestorePromise;
+    if (!portalAccountToken || !portalAccount) throw new Error('Sign in before travelling to another planet.');
+    if (planetTravelBusy) throw new Error('A Portal travel request is already in progress.');
+    if (method === 'lightspeed' && !currentVehicle?.lightSpeed) throw new Error('Board the Pulse Courier to make a lightspeed jump.');
+    planetTravelBusy = true;
+    try {
+      if (method === 'lightspeed') await savePlayerLocation(true);
+      const response = await fetch('/api/universe/travel', {
+        method: 'POST',
+        headers: { Authorization: 'Bearer ' + portalAccountToken, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ planetId, method }),
+        cache: 'no-store'
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || 'Portal could not complete this journey.');
+      const destination = catalog.find((entry) => entry.planetId === planetId && entry.mode === 'planet');
+      if (!destination) throw new Error('The destination is not in the current Portal Atlas.');
+      showToast(method === 'lightspeed' ? 'LIGHTSPEED ENGAGED · Plotting ' + destination.title : 'Teleporting to ' + destination.title);
+      await playGame(destination);
+      return data;
+    } finally {
+      planetTravelBusy = false;
+    }
   },
   navigate: (view) => {
     if (['discover', 'library', 'avatar', 'friends', 'creator', 'marketplace', 'studio'].includes(view)) setView(view);
@@ -4062,6 +4271,7 @@ window.PortalExperienceBridge = Object.freeze({
   }
 });
 window.dispatchEvent(new Event('portal:bridge-ready'));
+window.addEventListener('pagehide', () => { void savePlayerLocation(true, true); });
 
 loadCatalog();
 window.setInterval(() => {
