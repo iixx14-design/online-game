@@ -82,6 +82,8 @@ let accountAutoSpawnPromise = null;
 let lastLocationSaveAt = 0;
 let locationSavePromise = null;
 let currentVehicle = null;
+let vehicleBlueprints = new Map();
+const remoteVehicleModels = new Map();
 let planetTravelBusy = false;
 const ACCOUNT_TOKEN_KEY = 'portal.account.session';
 const ADMIN_VOICE_GAME_ID = 'admin-voice-lounge';
@@ -391,6 +393,7 @@ function togglePortalVehicle() {
   currentPlayer.velocity = [0, 0, 0];
   currentPlayer.grounded = true;
   if (!attachPortalVehicle(nearest)) { showToast('That vehicle is unavailable.'); return; }
+  void savePlayerLocation(true);
   showToast(currentVehicle.lightSpeed ? 'Pulse Courier boarded. Lightspeed drive online.' : 'Drift Skiff boarded. Accelerated travel engaged.');
 }
 
@@ -404,6 +407,75 @@ function updatePortalVehicleModel() {
     const [x, y, z] = item.offset;
     item.entity.position = [origin[0] + x * cos - z * sin, origin[1] + y, origin[2] + x * sin + z * cos];
     item.entity.rotation = [item.rotation[0], item.rotation[1] + yaw, item.rotation[2]];
+  }
+}
+
+function capturePlanetVehicleBlueprints(scene) {
+  vehicleBlueprints = new Map();
+  remoteVehicleModels.clear();
+  if (!scene || currentGame?.mode !== 'planet') return;
+  const seats = scene.entities.filter((entity) => entity.name.startsWith('Player Vehicle Seat:'));
+  for (const seat of seats) {
+    const id = seat.name.slice('Player Vehicle Seat:'.length);
+    const origin = [...seat.position];
+    const parts = scene.entities.filter((entity) => entity.name.startsWith('Vehicle:' + id + ':'));
+    vehicleBlueprints.set(id, parts.map((entity) => ({
+      name: entity.name.slice(('Vehicle:' + id + ':').length),
+      offset: entity.position.map((value, index) => value - origin[index]),
+      rotation: [...entity.rotation], scale: [...entity.scale],
+      shape: entity.shape, color: entity.color, material: entity.material
+    })));
+  }
+}
+
+function syncRemoteVehicleModels() {
+  if (!currentScene || currentGame?.mode !== 'planet') return;
+  const active = new Set();
+  for (const remote of remotePlayers.values()) {
+    const vehicleId = remote.state?.vehicleId;
+    const blueprint = vehicleBlueprints.get(vehicleId);
+    if (!vehicleId || !blueprint?.length || !remote.renderPosition) continue;
+    active.add(remote.playerId);
+    let model = remoteVehicleModels.get(remote.playerId);
+    if (!model || model.vehicleId !== vehicleId) {
+      if (model) for (const entity of model.entities) {
+        const index = currentScene.entities.indexOf(entity);
+        if (index >= 0) currentScene.entities.splice(index, 1);
+      }
+      const entities = blueprint.map((part, index) => {
+        const entity = {
+          id: 900000 + remoteVehicleModels.size * 100 + index,
+          active: true,
+          name: 'Vehicle:remote:' + remote.playerId + ':' + part.name,
+          position: [0, 0, 0],
+          rotation: [...part.rotation],
+          scale: [...part.scale],
+          shape: part.shape,
+          color: part.color,
+          material: part.material
+        };
+        currentScene.entities.push(entity);
+        return entity;
+      });
+      model = { vehicleId, entities };
+      remoteVehicleModels.set(remote.playerId, model);
+    }
+    const [x, y, z] = remote.renderPosition;
+    const yaw = Number(remote.renderYaw) || 0;
+    const cos = Math.cos(yaw), sin = Math.sin(yaw);
+    model.entities.forEach((entity, index) => {
+      const [ox, oy, oz] = blueprint[index].offset;
+      entity.position = [x + ox * cos - oz * sin, y - 0.9 + oy, z + ox * sin + oz * cos];
+      entity.rotation = [blueprint[index].rotation[0], blueprint[index].rotation[1] + yaw, blueprint[index].rotation[2]];
+    });
+  }
+  for (const [playerId, model] of remoteVehicleModels) {
+    if (active.has(playerId)) continue;
+    for (const entity of model.entities) {
+      const index = currentScene.entities.indexOf(entity);
+      if (index >= 0) currentScene.entities.splice(index, 1);
+    }
+    remoteVehicleModels.delete(playerId);
   }
 }
 
@@ -980,6 +1052,7 @@ function startGame(scene, title = 'Imported Portal world', creator = 'Local file
   currentPlayer.avatar = { ...avatarSelections };
   currentGame = { title, creator, id: gameId, mode, adminOnly: gameId === ADMIN_VOICE_GAME_ID, studioPlaytest: Boolean(options.studioPlaytest) };
   currentVehicle = null;
+  capturePlanetVehicleBlueprints(scene);
   if (options.savedLocation?.vehicleId && mode === 'planet') restorePortalVehicle(options.savedLocation.vehicleId);
   updateVehicleHud();
   rememberRecentlyPlayed(gameId);
@@ -1058,6 +1131,8 @@ function leaveGame() {
   scriptRuntime = null;
   currentScene = currentPlayer = currentGame = null;
   currentExperienceInventory = [];
+  vehicleBlueprints.clear();
+  remoteVehicleModels.clear();
   updateVehicleHud();
   window.dispatchEvent(new Event('portal:game-left'));
   gamePaused = false;
@@ -1114,6 +1189,7 @@ function frame(timestamp) {
   if (currentGame?.mode === 'sky-islands' && multiplayerRoomCode && !skyLocalAlive) input.jump = false;
   currentPlayer = stepPlayer(currentScene, currentPlayer, { ...input, fly: flying, flyVertical, speedMultiplier: currentVehicle?.speedMultiplier || (currentGame?.mode === 'portal-tag' ? 1.65 : 1) }, dt);
   updatePortalVehicleModel();
+  if (currentGame?.mode === 'planet' && multiplayerClient?.connected) syncRemoteVehicleModels();
   if (portalAccountToken && currentGame?.id && Date.now() - lastLocationSaveAt > 8000) void savePlayerLocation();
   if (currentGame?.mode === 'portal-tag' && currentPlayer && currentScene) {
     portalTagPortalCooldown = Math.max(0, portalTagPortalCooldown - dt);
@@ -1139,7 +1215,7 @@ function frame(timestamp) {
   networkAccumulator += dt;
   if (multiplayerClient?.connected && multiplayerRoomCode && skyLocalAlive && networkAccumulator >= 0.066) {
     networkAccumulator = 0;
-    multiplayerClient.sendState({ position: currentPlayer.position, yaw: currentPlayer.yaw, pitch: currentPlayer.pitch, facingYaw: currentPlayer.facingYaw ?? currentPlayer.yaw, walkPhase: currentPlayer.walkPhase || 0, grounded: currentPlayer.grounded, flying: Boolean(currentPlayer.flying), avatar: avatarSelections });
+    multiplayerClient.sendState({ position: currentPlayer.position, yaw: currentPlayer.yaw, pitch: currentPlayer.pitch, facingYaw: currentPlayer.facingYaw ?? currentPlayer.yaw, walkPhase: currentPlayer.walkPhase || 0, grounded: currentPlayer.grounded, flying: Boolean(currentPlayer.flying), vehicleId: currentVehicle?.id || '', avatar: avatarSelections });
   }
   const remotes = [];
   for (const remote of remotePlayers.values()) {
