@@ -897,7 +897,7 @@ async function loadGameScene(game) {
   return parseScene(await response.text());
 }
 
-async function playGame(game, options = {}) {
+async function playGame(game, options = {}, preparedScene = null) {
   if (!game?.id) return;
   try {
     await accountRestorePromise;
@@ -908,7 +908,7 @@ async function playGame(game, options = {}) {
       return;
     }
     showToast(game.adminOnly ? 'Joining the Admin Lounge…' : 'Joining a public server…');
-    const scene = await loadGameScene(game);
+    const scene = preparedScene || await loadGameScene(game);
     await loadExperienceInventoryFor(game.id);
     disconnectMultiplayer(false);
     startGame(scene, game.title, game.creator || 'Portal creator', game.id, game.mode || '', options);
@@ -4286,6 +4286,9 @@ window.PortalExperienceBridge = Object.freeze({
     if (method === 'lightspeed' && !currentVehicle?.lightSpeed) throw new Error('Board the Pulse Courier to make a lightspeed jump.');
     planetTravelBusy = true;
     try {
+      const destination = catalog.find((entry) => entry.planetId === planetId && entry.mode === 'planet');
+      if (!destination) throw new Error('The destination is not in the current Portal Atlas.');
+      const preparedScene = await loadGameScene(destination);
       if (method === 'lightspeed') await savePlayerLocation(true);
       const response = await fetch('/api/universe/travel', {
         method: 'POST',
@@ -4295,10 +4298,8 @@ window.PortalExperienceBridge = Object.freeze({
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.error || 'Portal could not complete this journey.');
-      const destination = catalog.find((entry) => entry.planetId === planetId && entry.mode === 'planet');
-      if (!destination) throw new Error('The destination is not in the current Portal Atlas.');
       showToast(method === 'lightspeed' ? 'LIGHTSPEED ENGAGED · Plotting ' + destination.title : 'Teleporting to ' + destination.title);
-      await playGame(destination);
+      await playGame(destination, {}, preparedScene);
       return data;
     } finally {
       planetTravelBusy = false;
