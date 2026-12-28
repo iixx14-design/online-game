@@ -76,6 +76,13 @@ test('server exposes authenticated location saves and server-priced, transaction
   assert.match(server, /teleportCost: 120/);
 });
 
+
+test('server forwards OASIS travel POST requests to the account API instead of the static GET-only handler', async () => {
+  const server = await source('server/server.js');
+  assert.match(server, /pathname\.startsWith\('\/api\/universe\/'\)/);
+  assert.match(server, /await handleAccountRequest\(req, res, pathname, hub, clusterBus\)/);
+});
+
 test('client requires an account, automatically restores the saved world, and autosaves location', async () => {
   const app = await source('portal-web/js/app.js');
   const universe = await source('portal-web/js/universe-experience.js');
