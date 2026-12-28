@@ -6,6 +6,12 @@ const scrypt = promisify(scryptCallback);
 const SESSION_DAYS = 30;
 const MAX_BODY_BYTES = 16 * 1024;
 const attempts = new Map();
+const PORTAL_PLANETS = Object.freeze([
+  { id: 'ember', title: 'Vesper', gameId: 'planet-vesper', teleportCost: 50 },
+  { id: 'verdant', title: 'Verdant Reach', gameId: 'planet-verdant', teleportCost: 70 },
+  { id: 'frost', title: 'Cryostation', gameId: 'planet-cryostation', teleportCost: 90 },
+  { id: 'solara', title: 'Solara Dunes', gameId: 'planet-solara', teleportCost: 120 }
+]);
 let poolPromise;
 
 export function calculateByteSplit(grossAmount) {
@@ -165,6 +171,16 @@ export async function initializeAccounts() {
       last_rewarded_at TIMESTAMPTZ,
       PRIMARY KEY (account_id, game_id)
     );
+    CREATE TABLE IF NOT EXISTS portal_player_locations (
+      account_id UUID PRIMARY KEY REFERENCES portal_accounts(id) ON DELETE CASCADE,
+      game_id VARCHAR(100) NOT NULL DEFAULT 'portal-plaza',
+      position JSONB NOT NULL DEFAULT '[0,0.9,12]'::jsonb,
+      yaw DOUBLE PRECISION NOT NULL DEFAULT 0,
+      facing_yaw DOUBLE PRECISION NOT NULL DEFAULT 0,
+      vehicle_id VARCHAR(64),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+    ALTER TABLE portal_player_locations ADD COLUMN IF NOT EXISTS vehicle_id VARCHAR(64);
     CREATE INDEX IF NOT EXISTS portal_passport_worlds_recent_idx
       ON portal_passport_worlds(account_id, last_visited_at DESC);
     CREATE TABLE IF NOT EXISTS portal_server_instances (
@@ -920,6 +936,7 @@ export async function handleAccountRequest(req, res, pathname, roomHub = null, c
     && !pathname.startsWith('/api/social/') && !pathname.startsWith('/api/bytes/')
     && !pathname.startsWith('/api/creator/') && !pathname.startsWith('/api/admin/')
     && !pathname.startsWith('/api/events') && !pathname.startsWith('/api/marketplace')
+    && !pathname.startsWith('/api/universe/')
     && pathname !== '/api/passport' && !pathname.startsWith('/api/passport/')) return false;
   try {
     const db = await database();
@@ -2680,6 +2697,143 @@ export async function handleAccountRequest(req, res, pathname, roomHub = null, c
       return true;
     }
 
+
+    if (pathname === '/api/universe/location' && req.method === 'GET') {
+      const accountId = await authenticatedAccountId(db, req);
+      if (!accountId) { send(res, 401, { error: 'Sign in to save your place in the Portal universe.' }); return true; }
+      const result = await db.query(
+        'SELECT game_id AS "gameId", position, yaw, facing_yaw AS "facingYaw", vehicle_id AS "vehicleId", updated_at AS "updatedAt" FROM portal_player_locations WHERE account_id=$1',
+        [accountId]
+      );
+      send(res, 200, { location: result.rows[0] || null });
+      return true;
+    }
+
+    if (pathname === '/api/universe/location' && req.method === 'POST') {
+      const accountId = await authenticatedAccountId(db, req);
+      if (!accountId) { send(res, 401, { error: 'Sign in to save your place in the Portal universe.' }); return true; }
+      if (rateLimited(req, 'universe_location')) { send(res, 429, { error: 'Portal is saving your location too quickly. Try again shortly.' }); return true; }
+      const body = await readJson(req, 2048);
+      const gameId = typeof body.gameId === 'string' ? body.gameId.trim() : '';
+      const position = body.position;
+      const yaw = Number(body.yaw ?? 0);
+      const facingYaw = Number(body.facingYaw ?? yaw);
+      const vehicleId = typeof body.vehicleId === 'string' ? body.vehicleId.trim() : '';
+      if (!/^[a-z0-9][a-z0-9_-]{1,99}$/i.test(gameId)
+        || !Array.isArray(position) || position.length !== 3
+        || !position.every((value) => Number.isFinite(Number(value)))
+        || Math.abs(Number(position[0])) > 5000 || Number(position[1]) < -100
+        || Number(position[1]) > 5000 || Math.abs(Number(position[2])) > 5000
+        || !Number.isFinite(yaw) || !Number.isFinite(facingYaw)) {
+        send(res, 400, { error: 'That Portal location is not valid.' }); return true;
+      }
+      if (vehicleId && !['nexus-drift-skiff', 'portal-pulse-courier'].includes(vehicleId)) {
+        send(res, 400, { error: 'That vehicle is not part of the Portal fleet.' }); return true;
+      }
+      const source = JSON.parse(await readFile(new URL('../portal-web/games/catalog.json', import.meta.url), 'utf8'));
+      const builtIn = (Array.isArray(source.games) ? source.games : []).some((game) => game.id === gameId && !game.adminOnly);
+      let approvedCommunityWorld = false;
+      const publishedMatch = /^published_([0-9a-f]{32})$/i.exec(gameId);
+      if (!builtIn && publishedMatch) {
+        const compact = publishedMatch[1];
+        const publishedId = compact.slice(0, 8) + '-' + compact.slice(8, 12) + '-'
+          + compact.slice(12, 16) + '-' + compact.slice(16, 20) + '-' + compact.slice(20);
+        const approved = await db.query(
+          "SELECT 1 FROM portal_publish_requests WHERE id=$1::uuid AND status='approved' LIMIT 1",
+          [publishedId]
+        );
+        approvedCommunityWorld = approved.rowCount > 0;
+      }
+      if ((!builtIn && !approvedCommunityWorld) || gameId === 'admin-voice-lounge') {
+        send(res, 404, { error: 'That is not a saved public Portal destination.' }); return true;
+      }
+      if (vehicleId && !gameId.startsWith('planet-')) {
+        send(res, 400, { error: 'Vehicles can only be saved in Portal planetary worlds.' }); return true;
+      }
+      const saved = await db.query(
+        'INSERT INTO portal_player_locations (account_id,game_id,position,yaw,facing_yaw,vehicle_id,updated_at) ' +
+        'VALUES ($1,$2,$3::jsonb,$4,$5,$6,NOW()) ' +
+        'ON CONFLICT (account_id) DO UPDATE SET game_id=EXCLUDED.game_id,position=EXCLUDED.position, ' +
+        'yaw=EXCLUDED.yaw,facing_yaw=EXCLUDED.facing_yaw,vehicle_id=EXCLUDED.vehicle_id,updated_at=NOW() ' +
+        'RETURNING game_id AS "gameId",position,yaw,facing_yaw AS "facingYaw",vehicle_id AS "vehicleId",updated_at AS "updatedAt"',
+        [accountId, gameId, JSON.stringify(position.map(Number)), yaw, facingYaw, vehicleId || null]
+      );
+      send(res, 200, { saved: true, location: saved.rows[0] });
+      return true;
+    }
+
+    if (pathname === '/api/universe/travel' && req.method === 'POST') {
+      const accountId = await authenticatedAccountId(db, req);
+      if (!accountId) { send(res, 401, { error: 'Sign in before travelling to another Portal planet.' }); return true; }
+      if (rateLimited(req, 'planet_travel')) { send(res, 429, { error: 'Too many Portal travel requests. Try again shortly.' }); return true; }
+      const body = await readJson(req, 2048);
+      const planetId = typeof body.planetId === 'string' ? body.planetId.trim() : '';
+      const method = body.method === 'lightspeed' ? 'lightspeed' : body.method === 'teleport' ? 'teleport' : '';
+      const planet = PORTAL_PLANETS.find((item) => item.id === planetId);
+      if (!planet || !method) { send(res, 400, { error: 'Choose a valid Portal planet and travel method.' }); return true; }
+
+      const actor = await getAdminActor(db, req);
+      const unlimited = actor?.role === 'owner';
+      const client = await db.connect();
+      try {
+        await client.query('BEGIN');
+        const prior = await client.query(
+          'SELECT game_id AS "gameId",vehicle_id AS "vehicleId" FROM portal_player_locations WHERE account_id=$1 FOR UPDATE',
+          [accountId]
+        );
+        if (prior.rows[0]?.gameId === planet.gameId) {
+          await client.query('COMMIT');
+          send(res, 200, { travelled: true, alreadyThere: true, planet, method, chargedBytes: 0, balance: unlimited ? null : undefined });
+          return true;
+        }
+        if (method === 'lightspeed' && prior.rows[0]?.vehicleId !== 'portal-pulse-courier') {
+          await client.query('ROLLBACK');
+          send(res, 403, { error: 'Lightspeed requires the Portal Pulse Courier. Board it before plotting a lightspeed route.' });
+          return true;
+        }
+
+        let balance = null;
+        const cost = method === 'teleport' ? planet.teleportCost : 0;
+        if (!unlimited && cost > 0) {
+          await ensureBytesWallet(client, accountId);
+          const wallet = await client.query(
+            'SELECT balance FROM portal_bytes_wallets WHERE account_id=$1 FOR UPDATE',
+            [accountId]
+          );
+          balance = Number(wallet.rows[0]?.balance || 0);
+          if (balance < cost) {
+            await client.query('ROLLBACK');
+            send(res, 402, { error: 'You need ' + cost + ' Bytes to teleport to ' + planet.title + '. Your balance is ' + balance + ' Bytes.', requiredBytes: cost, balance });
+            return true;
+          }
+          balance -= cost;
+          await client.query('UPDATE portal_bytes_wallets SET balance=$2,updated_at=NOW() WHERE account_id=$1', [accountId, balance]);
+          await client.query(
+            'INSERT INTO portal_bytes_ledger (account_id,amount,balance_after,entry_type,description) VALUES ($1,$2,$3,\'planet_travel\',$4)',
+            [accountId, -cost, balance, 'Teleport to ' + planet.title]
+          );
+        } else if (!unlimited) {
+          const wallet = await client.query('SELECT balance FROM portal_bytes_wallets WHERE account_id=$1', [accountId]);
+          balance = wallet.rowCount ? Number(wallet.rows[0].balance) : 0;
+        }
+
+        await client.query(
+          'INSERT INTO portal_player_locations (account_id,game_id,position,yaw,facing_yaw,vehicle_id,updated_at) ' +
+          'VALUES ($1,$2,\'[0,0.9,12]\'::jsonb,0,0,NULL,NOW()) ' +
+          'ON CONFLICT (account_id) DO UPDATE SET game_id=EXCLUDED.game_id,position=EXCLUDED.position, ' +
+          'yaw=0,facing_yaw=0,vehicle_id=NULL,updated_at=NOW()',
+          [accountId, planet.gameId]
+        );
+        await client.query('COMMIT');
+        send(res, 200, { travelled: true, planet, method, chargedBytes: cost, balance: unlimited ? null : balance });
+      } catch (error) {
+        await client.query('ROLLBACK').catch(() => {});
+        throw error;
+      } finally {
+        client.release();
+      }
+      return true;
+    }
 
     if (pathname === '/api/passport' && req.method === 'GET') {
       const accountId = await authenticatedAccountId(db, req);
