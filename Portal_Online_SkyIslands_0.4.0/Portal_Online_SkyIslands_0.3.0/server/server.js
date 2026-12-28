@@ -125,7 +125,8 @@ const server = http.createServer(async (req, res) => {
   if (pathname === '/api/games' || pathname.startsWith('/api/games/')
     || pathname.startsWith('/api/accounts/') || pathname.startsWith('/api/avatars/')
     || pathname.startsWith('/api/social/') || pathname.startsWith('/api/bytes/')
-    || pathname.startsWith('/api/creator/') || pathname.startsWith('/api/admin/')) {
+    || pathname.startsWith('/api/creator/') || pathname.startsWith('/api/admin/')
+    || pathname.startsWith('/api/universe/')) {
     await accountsInitialization;
     await handleAccountRequest(req, res, pathname, hub, clusterBus);
     return;
