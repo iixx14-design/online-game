@@ -72,7 +72,7 @@ function safeAvatar(value) {
   return avatar;
 }
 
-function safeState(value) {
+function safeState(value, gameId = '') {
   if (!value || typeof value !== 'object') return null;
   const position = value.position;
   if (!Array.isArray(position) || position.length !== 3 || !position.every(Number.isFinite)) return null;
@@ -88,6 +88,7 @@ function safeState(value) {
     facingYaw: Number.isFinite(Number(value.facingYaw)) ? Math.max(-1000, Math.min(1000, Number(value.facingYaw))) : (Number.isFinite(yaw) ? yaw : 0),
     grounded: Boolean(value.grounded),
     flying: Boolean(value.flying),
+    vehicleId: gameId.startsWith('planet-') && ['nexus-drift-skiff', 'portal-pulse-courier'].includes(value.vehicleId) ? value.vehicleId : '',
     avatar: safeAvatar(value.avatar)
   };
 }
@@ -558,8 +559,12 @@ export class RoomHub {
     if (!room || !player || player.alive === false) return false;
     const now = this.now();
     if (now - player.lastStateAt < STATE_INTERVAL_MS) return false;
-    const state = safeState(rawState);
+    const state = safeState(rawState, room.gameId);
     if (!state) return false;
+    if (state.vehicleId && state.vehicleId !== player.state?.vehicleId) {
+      const seatX = state.vehicleId === 'portal-pulse-courier' ? -4 : 4;
+      if (Math.hypot(state.position[0] - seatX, state.position[2] - 8) > 3.2 || Math.abs(state.position[1] - 1.05) > 2.2) return false;
+    }
     const authorizedFlight = Boolean(player.canFly && state.flying);
     if (player.hasReceivedState) {
       const elapsedSeconds = Math.max(STATE_INTERVAL_MS / 1000, Math.min(2, (now - player.lastStateAt) / 1000));
