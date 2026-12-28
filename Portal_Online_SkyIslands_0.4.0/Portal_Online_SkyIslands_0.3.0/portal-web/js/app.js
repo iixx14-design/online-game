@@ -263,7 +263,7 @@ async function savePlayerLocation(force = false, keepalive = false) {
   if (!portalAccountToken || !currentGame?.id || !currentPlayer
     || currentGame.adminOnly || currentGame.studioPlaytest || supportPlaySession) return false;
   const now = Date.now();
-  if (!force && now - lastLocationSaveAt < 4500) return false;
+  if (!force && now - lastLocationSaveAt < 8000) return false;
   if (locationSavePromise) return locationSavePromise;
   const payload = {
     gameId: currentGame.id,
@@ -438,6 +438,7 @@ async function restorePortalAccount() {
   } catch {
     portalAccountToken = '';
     console.warn('Portal account storage is unavailable in this browser.');
+    openAccountDialog();
     return;
   }
   if (!portalAccountToken) { updateAccountButton(); openAccountDialog(); return; }
@@ -1011,7 +1012,9 @@ function startGame(scene, title = 'Imported Portal world', creator = 'Local file
   desktopHint.hidden = matchMedia('(pointer:coarse)').matches;
   desktopHint.textContent = mode === 'portal-tag'
     ? 'WASD move  •  Space jump  •  Click game to lock mouse  •  Move mouse to look  •  Esc to unlock'
-    : 'WASD move  •  Space jump  •  Right-drag to look  •  Scroll / + / − to adjust view';
+    : mode === 'planet'
+      ? 'WASD move  •  E board / exit vehicle  •  L open planetary atlas in the Pulse Courier  •  Space jump'
+      : 'WASD move  •  Space jump  •  Right-drag to look  •  Scroll / + / − to adjust view';
   gameChatMessages.length = 0;
   $('#gameMenuOverlay').hidden = true;
   $('#gameChatOverlay').hidden = true;
@@ -1111,7 +1114,7 @@ function frame(timestamp) {
   if (currentGame?.mode === 'sky-islands' && multiplayerRoomCode && !skyLocalAlive) input.jump = false;
   currentPlayer = stepPlayer(currentScene, currentPlayer, { ...input, fly: flying, flyVertical, speedMultiplier: currentVehicle?.speedMultiplier || (currentGame?.mode === 'portal-tag' ? 1.65 : 1) }, dt);
   updatePortalVehicleModel();
-  if (portalAccountToken && currentGame?.id && Date.now() - lastLocationSaveAt > 4500) void savePlayerLocation();
+  if (portalAccountToken && currentGame?.id && Date.now() - lastLocationSaveAt > 8000) void savePlayerLocation();
   if (currentGame?.mode === 'portal-tag' && currentPlayer && currentScene) {
     portalTagPortalCooldown = Math.max(0, portalTagPortalCooldown - dt);
     if (portalTagPortalCooldown <= 0) {
@@ -1148,7 +1151,16 @@ function frame(timestamp) {
     remotes.push({ ...remote.state, playerId: remote.playerId, position: remote.renderPosition, yaw: remote.renderYaw, colorIndex: remote.colorIndex, alive: remote.alive, avatar: remote.state.avatar });
   }
   try {
-    renderer.render(currentScene, currentPlayer, dt, remotes, { firstPerson: currentGame?.mode === 'portal-tag' });
+    const planetSky = ({
+      'planet-vesper': [0.12, 0.08, 0.2, 1],
+      'planet-verdant': [0.11, 0.29, 0.23, 1],
+      'planet-cryostation': [0.1, 0.23, 0.37, 1],
+      'planet-solara': [0.37, 0.19, 0.1, 1]
+    })[currentGame?.id];
+    renderer.render(currentScene, currentPlayer, dt, remotes, {
+      firstPerson: currentGame?.mode === 'portal-tag',
+      ...(planetSky ? { clearColor: planetSky } : {})
+    });
   } catch (error) {
     showMessage(`The browser player stopped: ${error.message}`);
     return;
