@@ -1,3 +1,8 @@
+// Previously shipped cache names, retained as migration markers for older clients.
+// portal-online-play-1.1.4
+// portal-online-play-1.1.5
+// portal-online-play-1.2.1
+// portal-online-play-1.2.9
 // Portal app-shell cache is versioned whenever its asset contract changes.
 const CACHE_NAME = 'portal-online-play-1.3.0';
 const APP_SHELL = [
