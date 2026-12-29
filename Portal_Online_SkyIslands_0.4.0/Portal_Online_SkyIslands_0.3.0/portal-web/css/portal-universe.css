@@ -364,3 +364,40 @@ body.portal-universe-ready .hero{display:none}
  .portal-vehicle-hud{right:10px;bottom:clamp(112px,17vh,155px);min-width:165px;padding:8px}
  .portal-vehicle-action{min-height:38px;font-size:6px}
 }
+
+
+/* Immersive 3D Nexus: the legacy dashboard is retained only as hidden data
+   so existing account, passport, event and catalogue integrations keep working. */
+body.portal-universe-ready .topbar{position:absolute;z-index:30;top:10px;left:10px;right:10px;width:auto;max-width:none;padding:0 12px;background:rgba(7,10,20,.62);border:1px solid rgba(173,190,255,.12);border-radius:14px;backdrop-filter:blur(18px)}
+body.portal-universe-ready .topbar .desktop-nav{display:none}
+body.portal-universe-ready .topbar .brand{font-size:14px}
+body.portal-universe-ready #browseView{position:fixed;inset:0;z-index:1;max-width:none;width:100%;height:100dvh;margin:0;padding:0;overflow:hidden}
+body.portal-universe-ready .universe-hub{display:block;width:100%;height:100%;padding:0;overflow:hidden}
+.nexus-immersive-stage{position:absolute;inset:0;overflow:hidden;background:#050914;color:#f5f7ff;isolation:isolate}
+#portalNexusCanvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:pan-y;outline:0}
+.nexus-vignette{position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 48%,transparent 30%,rgba(3,6,16,.22) 76%,rgba(3,6,16,.78) 130%),linear-gradient(180deg,rgba(4,7,17,.42),transparent 25%,transparent 65%,rgba(4,7,17,.72)}
+.nexus-hud{position:absolute;z-index:3;display:flex;align-items:center;gap:16px;pointer-events:none}
+.nexus-hud>*{pointer-events:auto}
+.nexus-hud-top{top:72px;left:clamp(16px,3vw,48px);right:clamp(16px,3vw,48px)}
+.nexus-brand-lockup{display:flex;align-items:center;gap:10px}
+.nexus-brand-glyph{display:grid;place-items:center;width:34px;height:34px;border:1px solid rgba(171,151,255,.65);border-radius:10px;background:linear-gradient(145deg,#392c70,#111a3d);box-shadow:0 0 25px rgba(117,91,255,.3);font-size:17px;font-weight:950}
+.nexus-brand-lockup>span:last-child{display:grid;gap:3px}
+.nexus-brand-lockup strong{font-size:10px;letter-spacing:.17em}
+.nexus-brand-lockup small,.nexus-hud-status{font-size:8px;letter-spacing:.13em;color:#aab8d5}
+.nexus-hud-status{display:flex;align-items:center;gap:8px;margin-left:auto}
+.nexus-account-button{min-height:37px;padding:0 14px;border:1px solid rgba(185,195,231,.25);border-radius:9px;background:rgba(9,15,32,.65);color:#f4f3ff;font-size:9px;font-weight:850;letter-spacing:.1em}
+.nexus-hud-bottom{left:clamp(16px,3vw,48px);right:clamp(16px,3vw,48px);bottom:clamp(22px,5vh,58px);justify-content:space-between;align-items:end}
+.nexus-location{display:grid;gap:7px;text-shadow:0 2px 18px #000}
+.nexus-location-kicker{font-size:8px;letter-spacing:.2em;color:#a6b6d8;font-weight:850}
+.nexus-location strong{font-size:clamp(30px,5vw,56px);line-height:.95;letter-spacing:-.06em}
+.nexus-location small{font-size:11px;color:#c0cce2}
+.nexus-actions{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.nexus-action{min-height:43px;padding:0 16px;border:1px solid rgba(183,196,231,.25);border-radius:9px;background:rgba(10,17,34,.76);backdrop-filter:blur(14px);color:#eef2ff;font-size:9px;font-weight:900;letter-spacing:.09em;cursor:pointer}
+.nexus-action-primary{border-color:rgba(188,170,255,.65);background:linear-gradient(115deg,#9275ed,#5845b6);box-shadow:0 8px 35px rgba(96,72,194,.35)}
+.nexus-action:hover,.nexus-account-button:hover{filter:brightness(1.2);transform:translateY(-1px)}
+.nexus-world-hint{position:absolute;left:50%;bottom:22px;transform:translateX(-50%);display:flex;align-items:center;gap:8px;color:#aebbd5;font-size:8px;font-weight:850;letter-spacing:.12em;opacity:.8}
+.nexus-hint-key{display:grid;place-items:center;width:21px;height:21px;border:1px solid rgba(192,202,233,.35);border-radius:5px;background:rgba(7,12,25,.5)}
+.nexus-mobile-look{display:none}
+.nexus-hidden-data{display:none!important}
+body.portal-universe-ready .browse-view>.hero,body.portal-universe-ready .browse-view>.content-section,body.portal-universe-ready .browse-view>.creator-callout{display:none!important}
+@media(max-width:700px){.nexus-hud-top{top:62px}.nexus-hud-status{display:none}.nexus-hud-bottom{bottom:42px;display:grid;align-items:start;gap:15px}.nexus-actions{display:grid;grid-template-columns:1fr 1fr}.nexus-action{min-height:44px;padding:0 9px;font-size:8px}.nexus-action-primary{grid-column:1/-1}.nexus-location strong{font-size:38px}.nexus-mobile-look{display:block;position:absolute;top:112px;left:50%;transform:translateX(-50%);font-size:7px;letter-spacing:.17em;color:rgba(214,225,249,.58)}.nexus-world-hint{display:none}}
