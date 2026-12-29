@@ -99,6 +99,50 @@ async function serveStatic(req, res) {
   }
 }
 
+const POLYHAVEN_MODELS = new Set([
+  'modular_urban_apartments_facade',
+  'modular_factory_facade',
+  'street_lamp_02'
+]);
+const polyHavenFilesCache = new Map();
+
+async function servePolyHavenModelFiles(req, res, pathname) {
+  if (req.method !== 'GET') return sendJson(res, 405, { error: 'GET only.' });
+  const slug = pathname.slice('/api/universe/assets/'.length);
+  if (!POLYHAVEN_MODELS.has(slug)) return sendJson(res, 404, { error: 'This model is not in the Portal asset allowlist.' });
+  try {
+    let payload = polyHavenFilesCache.get(slug);
+    if (!payload || payload.expiresAt < Date.now()) {
+      const response = await fetch('https://api.polyhaven.com/files/' + encodeURIComponent(slug), {
+        headers: {
+          'User-Agent': 'Portal/0.4.0 (https://github.com/iixx14-design/online-game; immersive 3D universe asset loader)',
+          'Accept': 'application/json'
+        },
+        signal: AbortSignal.timeout(12000)
+      });
+      if (!response.ok) throw new Error('Poly Haven returned HTTP ' + response.status);
+      const files = await response.json();
+      const modelFile = ['1k', '2k', '4k', '8k']
+        .map((resolution) => files?.gltf?.[resolution]?.gltf)
+        .find((file) => file && typeof file.url === 'string' && file.url.startsWith('https://dl.polyhaven.org/'));
+      if (!modelFile) throw new Error('No supported glTF download was found for ' + slug);
+      payload = {
+        slug,
+        url: modelFile.url,
+        size: Number(modelFile.size) || 0,
+        source: 'Poly Haven',
+        license: 'CC0',
+        page: 'https://polyhaven.com/a/' + slug
+      };
+      polyHavenFilesCache.set(slug, { ...payload, expiresAt: Date.now() + 24 * 60 * 60 * 1000 });
+    }
+    return sendJson(res, 200, payload);
+  } catch (error) {
+    console.error('Portal model metadata request failed:', slug, error?.message || error);
+    return sendJson(res, 502, { error: 'This 3D environment model is temporarily unavailable.' });
+  }
+}
+
 const server = http.createServer(async (req, res) => {
   applySecurityHeaders(res);
   const pathname = new URL(req.url || '/', 'http://portal.local').pathname;
@@ -122,7 +166,8 @@ const server = http.createServer(async (req, res) => {
     if (!turn.ok) return sendJson(res, turn.status, { error: turn.error });
     return sendJson(res, 200, { iceServers: turn.iceServers, expiresAt: turn.expiresAt });
   }
-  if (pathname === '/api/games' || pathname.startsWith('/api/games/')
+  if (pathname.startsWith('/api/universe/assets/')) return servePolyHavenModelFiles(req, res, pathname);
+    if (pathname === '/api/games' || pathname.startsWith('/api/games/')
     || pathname.startsWith('/api/accounts/') || pathname.startsWith('/api/avatars/')
     || pathname.startsWith('/api/social/') || pathname.startsWith('/api/bytes/')
     || pathname.startsWith('/api/creator/') || pathname.startsWith('/api/admin/')
