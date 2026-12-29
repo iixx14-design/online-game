@@ -1,3 +1,6 @@
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
 const VERTEX_SHADER = `
 attribute vec3 aPosition;
 attribute vec3 aNormal;
@@ -585,6 +588,9 @@ export class PortalRenderer {
     this.cylinder=createMesh(gl,cylinderData()); this.wedge=createMesh(gl,wedgeData()); this.avatarHairCap=createMesh(gl,hairCapData()); this.avatarHairSpike=createMesh(gl,hairSpikeData()); this.avatarHairLock=createMesh(gl,hairLockData()); this.avatarHaloRing=createMesh(gl,haloRingData()); this.grid=createMesh(gl,lineData(),gl.LINES);
     this.terrainCache=new WeakMap();
     this.avatarItemById = new Map();
+    this.vehicleModels = new Map();
+    this.loadPortalVehicleModel('shuttle', '/api/universe/vehicles/shuttle');
+    this.loadPortalVehicleModel('courier', '/api/universe/vehicles/courier');
     this.cameraEye=null; this.cameraTarget=null;
     this.cameraVelocity=[0,0,0]; this.cameraTargetVelocity=[0,0,0];
     this.cameraDistance=7.2; this.cameraDistanceCurrent=7.2; this.fieldOfView=76; this.cameraAngles=null; this.forceFirstPerson=false; this.firstPersonMode=false; this.avatarMotion=new Map();
@@ -595,6 +601,77 @@ export class PortalRenderer {
     this.avatarItemById = new Map((Array.isArray(items) ? items : [])
       .filter((item) => item && typeof item.id === 'string' && Array.isArray(item.customGeometry))
       .map((item) => [item.id, item]));
+  }
+  loadPortalVehicleModel(key, url) {
+    const loader = new GLTFLoader();
+    loader.load(url, (gltf) => {
+      try {
+        const root = gltf.scene;
+        root.updateMatrixWorld(true);
+        const bounds = new THREE.Box3().setFromObject(root);
+        const size = new THREE.Vector3();
+        const center = new THREE.Vector3();
+        bounds.getSize(size);
+        bounds.getCenter(center);
+        const longest = Math.max(size.x, size.y, size.z);
+        if (!Number.isFinite(longest) || longest < 0.001) throw new Error('Vehicle model has invalid dimensions.');
+        // Normalize the authored model to Portal's vehicle scale while keeping
+        // its original mesh detail, normals and per-material colour treatment.
+        const factor = 5.8 / longest;
+        const parts = [];
+        const averageTextureColor = (material) => {
+          const base = material?.color?.clone?.() || new THREE.Color(0x9aabc0);
+          const image = material?.map?.image;
+          if (!image || typeof document === 'undefined') return base;
+          try {
+            const canvas = document.createElement('canvas');
+            canvas.width = canvas.height = 8;
+            const context = canvas.getContext('2d', { willReadFrequently: true });
+            if (!context) return base;
+            context.drawImage(image, 0, 0, 8, 8);
+            const pixels = context.getImageData(0, 0, 8, 8).data;
+            let red = 0, green = 0, blue = 0, count = 0;
+            for (let i = 0; i < pixels.length; i += 4) {
+              if (pixels[i + 3] < 16) continue;
+              red += pixels[i]; green += pixels[i + 1]; blue += pixels[i + 2]; count++;
+            }
+            if (count) base.multiply(new THREE.Color(red / count / 255, green / count / 255, blue / count / 255));
+          } catch { /* A missing texture sample must not prevent the model loading. */ }
+          return base;
+        };
+        root.traverse((node) => {
+          if (!node.isMesh || !node.geometry?.attributes?.position) return;
+          let geometry = node.geometry.clone();
+          geometry.applyMatrix4(node.matrixWorld);
+          if (geometry.index) geometry = geometry.toNonIndexed();
+          if (!geometry.attributes.normal) geometry.computeVertexNormals();
+          const positions = geometry.attributes.position;
+          const normals = geometry.attributes.normal;
+          const data = new Float32Array(positions.count * 6);
+          for (let i = 0; i < positions.count; i++) {
+            const offset = i * 6;
+            data[offset] = (positions.getX(i) - center.x) * factor;
+            data[offset + 1] = (positions.getY(i) - bounds.min.y) * factor;
+            data[offset + 2] = (positions.getZ(i) - center.z) * factor;
+            data[offset + 3] = normals.getX(i);
+            data[offset + 4] = normals.getY(i);
+            data[offset + 5] = normals.getZ(i);
+          }
+          const sourceMaterial = Array.isArray(node.material) ? node.material[0] : node.material;
+          const sampled = averageTextureColor(sourceMaterial);
+          const color = [sampled.r, sampled.g, sampled.b, 1];
+          const material = Number(sourceMaterial?.metalness) > 0.5 ? 'metal' : 'smoothplastic';
+          if (data.length) parts.push({ mesh: createMesh(this.gl, data), color, material });
+          geometry.dispose();
+        });
+        if (!parts.length) throw new Error('Vehicle model contains no renderable meshes.');
+        this.vehicleModels.set(key, parts);
+      } catch (error) {
+        console.warn('Portal could not prepare the ' + key + ' vehicle model:', error);
+      }
+    }, undefined, (error) => {
+      console.warn('Portal could not load the ' + key + ' vehicle model:', error);
+    });
   }
   resize() {
     const rect=this.canvas.getBoundingClientRect();
@@ -705,6 +782,19 @@ export class PortalRenderer {
       }
       for(const entity of scene.entities){
         if(!entity.active||(entity.name==='Spawn'||entity.name.startsWith('Spawn '))||entity.name.startsWith('Player ')) continue;
+        const isVehicleEntity = entity.name.startsWith('Vehicle:') || entity.name.startsWith('Nexus hover shuttle');
+        const isVehicleHull = entity.name.endsWith(':hull') || entity.name === 'Nexus hover shuttle hull';
+        const vehicleKey = entity.name.includes('portal-pulse-courier') ? 'courier' : 'shuttle';
+        const vehicleParts = isVehicleEntity ? this.vehicleModels.get(vehicleKey) : null;
+        if (vehicleParts) {
+          if (isVehicleHull) {
+            const anchor = [...entity.position];
+            anchor[1] -= (Number(entity.scale?.[1]) || 0.62) * 0.5;
+            const vehicleMatrix = this.modelFor(anchor, entity.rotation, [1, 1, 1]);
+            for (const part of vehicleParts) this.draw(part.mesh, vp, vehicleMatrix, part.color, part.material);
+          }
+          continue;
+        }
         const mesh=entity.shape==='sphere'?this.avatarSphere:entity.shape==='cylinder'?this.cylinder:entity.shape==='wedge'?this.wedge:this.cube;
         this.draw(mesh,vp,this.modelFor(entity.position,entity.rotation,entity.scale),entityColor(entity.name,entity.color),entity.material);
       }
