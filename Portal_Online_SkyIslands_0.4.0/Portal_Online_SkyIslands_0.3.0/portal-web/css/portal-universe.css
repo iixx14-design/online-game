@@ -401,3 +401,9 @@ body.portal-universe-ready .universe-hub{display:block;width:100%;height:100%;pa
 .nexus-hidden-data{display:none!important}
 body.portal-universe-ready .browse-view>.hero,body.portal-universe-ready .browse-view>.content-section,body.portal-universe-ready .browse-view>.creator-callout{display:none!important}
 @media(max-width:700px){.nexus-hud-top{top:62px}.nexus-hud-status{display:none}.nexus-hud-bottom{bottom:42px;display:grid;align-items:start;gap:15px}.nexus-actions{display:grid;grid-template-columns:1fr 1fr}.nexus-action{min-height:44px;padding:0 9px;font-size:8px}.nexus-action-primary{grid-column:1/-1}.nexus-location strong{font-size:38px}.nexus-mobile-look{display:block;position:absolute;top:112px;left:50%;transform:translateX(-50%);font-size:7px;letter-spacing:.17em;color:rgba(214,225,249,.58)}.nexus-world-hint{display:none}}
+
+.nexus-top-actions{display:flex;align-items:center;gap:7px;margin-left:10px}
+.nexus-menu-button{min-height:37px;padding:0 12px;border:1px solid rgba(185,195,231,.2);border-radius:9px;background:rgba(9,15,32,.65);color:#dbe4fa;font-size:9px;font-weight:850;letter-spacing:.1em}
+body.portal-universe-ready.nexus-menu-open .topbar .desktop-nav{position:absolute;top:51px;right:0;display:flex;flex-direction:column;align-items:stretch;gap:3px;width:190px;padding:8px;border:1px solid rgba(174,190,235,.2);border-radius:12px;background:rgba(7,12,25,.94);box-shadow:0 18px 48px rgba(0,0,0,.4);backdrop-filter:blur(20px)}
+body.portal-universe-ready.nexus-menu-open .topbar .desktop-nav .nav-link{width:100%;text-align:left;padding:10px 12px;border-radius:7px}
+@media(max-width:700px){.nexus-top-actions{margin-left:auto}.nexus-menu-button,.nexus-account-button{min-height:34px;padding:0 9px;font-size:8px}}
