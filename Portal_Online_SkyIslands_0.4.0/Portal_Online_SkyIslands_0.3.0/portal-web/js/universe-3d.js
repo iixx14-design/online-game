@@ -400,9 +400,170 @@ export function mountPortalNexus(canvas) {
 
   const modelLoads = [loadPolyHavenModel("modular_urban_apartments_facade", -32, -34, 24, 0.12)];
   if (window.innerWidth >= 700) modelLoads.push(loadPolyHavenModel("modular_factory_facade", 32, -37, 22, -0.08));
+
+  // 3D holographic planetary atlas. It is attached to the camera so it
+  // remains legible and usable on touch screens without a DOM modal.
+  let atlasGroup = null;
+  let atlasTargets = [];
+  let atlasWorlds = [];
+  let atlasRaycaster = new THREE.Raycaster();
+  let atlasPointer = new THREE.Vector2();
+
+  function atlasCardTexture(world, index) {
+    const cardCanvas = document.createElement("canvas");
+    cardCanvas.width = 768;
+    cardCanvas.height = 512;
+    const ctx = cardCanvas.getContext("2d");
+    const accent = typeof world.accent === "string" && /^#[0-9a-f]{6}$/i.test(world.accent)
+      ? world.accent : ["#8b7bff", "#59d9c8", "#f0a36d", "#73b8ef"][index % 4];
+    const bg = ctx.createLinearGradient(0, 0, 768, 512);
+    bg.addColorStop(0, "#111b38");
+    bg.addColorStop(1, "#080f24");
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, 768, 512);
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = 5;
+    ctx.strokeRect(12, 12, 744, 488);
+    ctx.fillStyle = accent;
+    ctx.globalAlpha = 0.13;
+    ctx.beginPath();
+    ctx.arc(610, 190, 145, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(610, 190, 102, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(610, 190, 125, -0.5, 1.8);
+    ctx.stroke();
+    ctx.fillStyle = "#dce8ff";
+    ctx.font = "800 42px system-ui, sans-serif";
+    ctx.fillText(String(world.title || "UNKNOWN WORLD").toUpperCase().slice(0, 25), 42, 105, 650);
+    ctx.fillStyle = accent;
+    ctx.font = "700 20px system-ui, sans-serif";
+    ctx.fillText(String(world.category || world.mode || "DESTINATION").toUpperCase().slice(0, 34), 44, 151);
+    ctx.fillStyle = "#b8c7e4";
+    ctx.font = "500 19px system-ui, sans-serif";
+    const description = String(world.description || "A destination in the Portal universe.");
+    ctx.fillText(description.slice(0, 56), 44, 224, 640);
+    ctx.fillStyle = "#eef3ff";
+    ctx.font = "800 22px system-ui, sans-serif";
+    ctx.fillText(world.mode === "planet" ? "TELEPORT · " + Number(world.travelCostBytes || 0) + " BYTES" : "ENTER WORLD", 44, 365);
+    ctx.fillStyle = "#94a5c6";
+    ctx.font = "700 16px system-ui, sans-serif";
+    ctx.fillText(world.lightSpeed ? "LIGHTSPEED ROUTE AVAILABLE" : "SELECT TO VIEW DESTINATION", 44, 410);
+    ctx.fillStyle = "#8294b7";
+    ctx.font = "700 14px ui-monospace, monospace";
+    ctx.fillText("PORTAL ATLAS  /  " + String(index + 1).padStart(2, "0"), 44, 465);
+    const texture = new THREE.CanvasTexture(cardCanvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    return texture;
+  }
+
+  function closeAtlas() {
+    if (!atlasGroup) return;
+    camera.remove(atlasGroup);
+    atlasGroup.traverse((object) => {
+      if (object.geometry) object.geometry.dispose();
+      if (object.material) {
+        const materials = Array.isArray(object.material) ? object.material : [object.material];
+        materials.forEach((material) => { material.map?.dispose(); material.dispose(); });
+      }
+    });
+    atlasGroup = null;
+    atlasTargets = [];
+    canvas.style.cursor = "";
+  }
+
+  function openAtlas(worlds) {
+    closeAtlas();
+    atlasWorlds = Array.isArray(worlds) ? worlds.slice(0, 12) : [];
+    if (!atlasWorlds.length) return false;
+    atlasGroup = new THREE.Group();
+    atlasGroup.position.set(0, 0, -7.5);
+    const width = window.innerWidth < 700 ? 2.85 : 5.2;
+    const height = window.innerWidth < 700 ? 4.25 : 3.55;
+    const backing = new THREE.Mesh(
+      new THREE.PlaneGeometry(width, height),
+      new THREE.MeshBasicMaterial({ color: 0x071126, transparent: true, opacity: 0.91, side: THREE.DoubleSide })
+    );
+    atlasGroup.add(backing);
+    const headerCanvas = document.createElement("canvas");
+    headerCanvas.width = 1024;
+    headerCanvas.height = 160;
+    const hctx = headerCanvas.getContext("2d");
+    hctx.fillStyle = "#dce8ff";
+    hctx.font = "900 58px system-ui, sans-serif";
+    hctx.fillText("PLANETARY ATLAS", 28, 76);
+    hctx.fillStyle = "#9eadd0";
+    hctx.font = "700 25px system-ui, sans-serif";
+    hctx.fillText("SELECT A DESTINATION TO BEGIN YOUR JOURNEY", 30, 124);
+    const headerTexture = new THREE.CanvasTexture(headerCanvas);
+    headerTexture.colorSpace = THREE.SRGBColorSpace;
+    const header = new THREE.Mesh(
+      new THREE.PlaneGeometry(width * 0.88, 0.7),
+      new THREE.MeshBasicMaterial({ map: headerTexture, transparent: true, side: THREE.DoubleSide })
+    );
+    header.position.set(0, height * 0.39, 0.025);
+    atlasGroup.add(header);
+    const columns = window.innerWidth < 700 ? 1 : 2;
+    const cardWidth = columns === 1 ? width * 0.82 : width * 0.43;
+    const cardHeight = columns === 1 ? 0.76 : 0.94;
+    const gapX = columns === 1 ? 0 : width * 0.025;
+    const startY = columns === 1 ? height * 0.2 : height * 0.19;
+    const gapY = columns === 1 ? 0.11 : 0.12;
+    atlasWorlds.forEach((world, index) => {
+      const col = index % columns;
+      const row = Math.floor(index / columns);
+      const x = columns === 1 ? 0 : (col === 0 ? -(cardWidth + gapX) / 2 : (cardWidth + gapX) / 2);
+      const y = startY - row * (cardHeight + gapY);
+      const material = new THREE.MeshBasicMaterial({
+        map: atlasCardTexture(world, index),
+        transparent: true,
+        side: THREE.DoubleSide
+      });
+      const card = new THREE.Mesh(new THREE.PlaneGeometry(cardWidth, cardHeight), material);
+      card.position.set(x, y, 0.04 + row * 0.001);
+      card.userData.worldId = world.id;
+      card.userData.atlasAction = "world";
+      atlasTargets.push(card);
+      atlasGroup.add(card);
+    });
+    const close = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.42, 0.42),
+      new THREE.MeshBasicMaterial({ color: 0x9caed0, transparent: true, opacity: 0.85, side: THREE.DoubleSide })
+    );
+    close.position.set(width * 0.44, height * 0.44, 0.06);
+    close.userData.atlasAction = "close";
+    atlasTargets.push(close);
+    atlasGroup.add(close);
+    camera.add(atlasGroup);
+    return true;
+  }
+
+  function onAtlasClick(event) {
+    if (!atlasGroup) return false;
+    const rect = canvas.getBoundingClientRect();
+    atlasPointer.x = ((event.clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1;
+    atlasPointer.y = -(((event.clientY - rect.top) / Math.max(1, rect.height)) * 2 - 1);
+    atlasRaycaster.setFromCamera(atlasPointer, camera);
+    const hit = atlasRaycaster.intersectObjects(atlasTargets, false)[0];
+    if (!hit) return true;
+    if (hit.object.userData.atlasAction === "close") {
+      closeAtlas();
+      window.dispatchEvent(new CustomEvent("portal:nexus-close-atlas"));
+    } else if (hit.object.userData.worldId) {
+      window.dispatchEvent(new CustomEvent("portal:nexus-select-world", { detail: { worldId: hit.object.userData.worldId } }));
+    }
+    return true;
+  }
+
   const raycaster = new THREE.Raycaster();
   const rayPointer = new THREE.Vector2();
   const onKioskClick = (event) => {
+    if (atlasGroup) { onAtlasClick(event); return; }
     const rect = canvas.getBoundingClientRect();
     rayPointer.x = ((event.clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1;
     rayPointer.y = -(((event.clientY - rect.top) / Math.max(1, rect.height)) * 2 - 1);
@@ -516,5 +677,5 @@ export function mountPortalNexus(canvas) {
     renderer.dispose();
   }, { once: true });
 
-  return { setNetworkStats, modelLoads };
+  return { setNetworkStats, modelLoads, openAtlas, closeAtlas };
 }
