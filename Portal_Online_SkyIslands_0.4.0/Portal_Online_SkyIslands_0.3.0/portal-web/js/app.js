@@ -115,6 +115,13 @@ function showToast(message) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => toast.classList.remove('visible'), 2600);
 }
+window.addEventListener('portal:vehicle-model-status', (event) => {
+  const detail = event.detail || {};
+  if (detail.status !== 'error') return;
+  const label = String(detail.key || 'vehicle').replace(/[^a-z0-9 -]/gi, '').slice(0, 30);
+  const reason = String(detail.message || 'Unknown model loading error').slice(0, 110);
+  showToast('Portal ' + label + ' model failed to load: ' + reason);
+});
 function showMessage(message) {
   const box = $('#playerMessage');
   box.textContent = message;
