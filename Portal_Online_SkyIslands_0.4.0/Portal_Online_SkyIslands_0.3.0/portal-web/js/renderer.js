@@ -594,8 +594,7 @@ export class PortalRenderer {
     this.terrainCache=new WeakMap();
     this.avatarItemById = new Map();
     this.vehicleModels = new Map();
-    this.loadPortalVehicleModel('shuttle', '/api/universe/vehicles/shuttle');
-    this.loadPortalVehicleModel('rover', '/api/universe/vehicles/rover');
+    void this.loadPortalVehicleModels();
     this.cameraEye=null; this.cameraTarget=null;
     this.cameraVelocity=[0,0,0]; this.cameraTargetVelocity=[0,0,0];
     this.cameraDistance=7.2; this.cameraDistanceCurrent=7.2; this.fieldOfView=76; this.cameraAngles=null; this.forceFirstPerson=false; this.firstPersonMode=false; this.avatarMotion=new Map();
@@ -630,67 +629,106 @@ export class PortalRenderer {
     gl.bindTexture(gl.TEXTURE_2D, null);
     return texture;
   }
-  async loadPortalVehicleModel(key, url) {
+  async loadPortalVehicleModels() {
+    let THREE;
+    let supportRenderer;
+    let ktx2Loader;
     try {
-      // Keep Three.js browser-only: Portal's Node test runner imports this renderer
-      // without needing browser dependencies installed in the server package.
-      const [THREE, loaderModule] = await Promise.all([
+      // Tevy GLBs use Meshopt geometry and KTX2 textures. Configure both
+      // decoders before asking GLTFLoader to parse either vehicle.
+      const [threeModule, loaderModule, ktx2Module, meshoptModule] = await Promise.all([
         import('three'),
-        import('three/addons/loaders/GLTFLoader.js')
+        import('three/addons/loaders/GLTFLoader.js'),
+        import('three/addons/loaders/KTX2Loader.js'),
+        import('three/addons/libs/meshopt_decoder.module.js')
       ]);
-      const loader = new loaderModule.GLTFLoader();
-      loader.load(url, (gltf) => {
-      try {
-        const root = gltf.scene;
-        root.updateMatrixWorld(true);
-        const bounds = new THREE.Box3().setFromObject(root);
-        const size = new THREE.Vector3();
-        const center = new THREE.Vector3();
-        bounds.getSize(size);
-        bounds.getCenter(center);
-        const longest = Math.max(size.x, size.y, size.z);
-        if (!Number.isFinite(longest) || longest < 0.001) throw new Error('Vehicle model has invalid dimensions.');
-        const factor = 5.8 / longest;
-        const parts = [];
-        root.traverse((node) => {
-          if (!node.isMesh || !node.geometry?.attributes?.position) return;
-          let geometry = node.geometry.clone();
-          geometry.applyMatrix4(node.matrixWorld);
-          if (geometry.index) geometry = geometry.toNonIndexed();
-          if (!geometry.attributes.normal) geometry.computeVertexNormals();
-          const positions = geometry.attributes.position;
-          const normals = geometry.attributes.normal;
-          const uvs = geometry.attributes.uv;
-          const data = new Float32Array(positions.count * 8);
-          for (let i = 0; i < positions.count; i++) {
-            const offset = i * 8;
-            data[offset] = (positions.getX(i) - center.x) * factor;
-            data[offset + 1] = (positions.getY(i) - bounds.min.y) * factor;
-            data[offset + 2] = (positions.getZ(i) - center.z) * factor;
-            data[offset + 3] = normals.getX(i);
-            data[offset + 4] = normals.getY(i);
-            data[offset + 5] = normals.getZ(i);
-            data[offset + 6] = uvs ? uvs.getX(i) : 0;
-            data[offset + 7] = uvs ? uvs.getY(i) : 0;
-          }
-          const sourceMaterial = Array.isArray(node.material) ? node.material[0] : node.material;
-          const sourceColor = sourceMaterial?.color || new THREE.Color(0x9aabc0);
-          const color = [sourceColor.r, sourceColor.g, sourceColor.b, 1];
-          const material = Number(sourceMaterial?.metalness) > 0.5 ? 'metal' : 'smoothplastic';
-          const texture = this.createVehicleTexture(sourceMaterial?.map);
-          if (data.length) parts.push({ mesh: createMesh(this.gl, data, this.gl.TRIANGLES, 8), color, material, texture });
-          geometry.dispose();
-        });
-        if (!parts.length) throw new Error('Vehicle model contains no renderable meshes.');
-        this.vehicleModels.set(key, parts);
-      } catch (error) {
-        console.warn('Portal could not prepare the ' + key + ' vehicle model:', error);
-      }
-      }, undefined, (error) => {
-        console.warn('Portal could not load the ' + key + ' vehicle model:', error);
+      THREE = threeModule;
+      supportRenderer = new THREE.WebGLRenderer({
+        canvas: document.createElement('canvas'),
+        alpha: true,
+        antialias: false,
+        powerPreference: 'low-power'
       });
+      ktx2Loader = new ktx2Module.KTX2Loader();
+      ktx2Loader.setTranscoderPath('https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/libs/basis/');
+      ktx2Loader.detectSupport(supportRenderer);
+      const loader = new loaderModule.GLTFLoader()
+        .setKTX2Loader(ktx2Loader)
+        .setMeshoptDecoder(meshoptModule.MeshoptDecoder);
+      await Promise.all([
+        this.loadPortalVehicleModel(loader, THREE, 'shuttle', '/api/universe/vehicles/shuttle'),
+        this.loadPortalVehicleModel(loader, THREE, 'rover', '/api/universe/vehicles/rover')
+      ]);
     } catch (error) {
-      console.warn('Portal could not initialize the ' + key + ' vehicle model loader:', error);
+      console.warn('Portal could not initialize its detailed vehicle model decoders:', error);
+      for (const key of ['shuttle', 'rover']) {
+        window.dispatchEvent(new CustomEvent('portal:vehicle-model-status', {
+          detail: { key, status: 'error', message: error?.message || String(error) }
+        }));
+      }
+    } finally {
+      ktx2Loader?.dispose();
+      supportRenderer?.dispose();
+    }
+  }
+  async loadPortalVehicleModel(loader, THREE, key, url) {
+    try {
+      const gltf = await loader.loadAsync(url);
+      const root = gltf.scene;
+      root.updateMatrixWorld(true);
+      const bounds = new THREE.Box3().setFromObject(root);
+      const size = new THREE.Vector3();
+      const center = new THREE.Vector3();
+      bounds.getSize(size);
+      bounds.getCenter(center);
+      const longest = Math.max(size.x, size.y, size.z);
+      if (!Number.isFinite(longest) || longest < 0.001) throw new Error('Vehicle model has invalid dimensions.');
+      const factor = 5.8 / longest;
+      const parts = [];
+      root.traverse((node) => {
+        if (!node.isMesh || !node.geometry?.attributes?.position) return;
+        let geometry = node.geometry.clone();
+        geometry.applyMatrix4(node.matrixWorld);
+        if (geometry.index) geometry = geometry.toNonIndexed();
+        if (!geometry.attributes.normal) geometry.computeVertexNormals();
+        const positions = geometry.attributes.position;
+        const normals = geometry.attributes.normal;
+        const uvs = geometry.attributes.uv;
+        const data = new Float32Array(positions.count * 8);
+        for (let i = 0; i < positions.count; i++) {
+          const offset = i * 8;
+          data[offset] = (positions.getX(i) - center.x) * factor;
+          data[offset + 1] = (positions.getY(i) - bounds.min.y) * factor;
+          data[offset + 2] = (positions.getZ(i) - center.z) * factor;
+          data[offset + 3] = normals.getX(i);
+          data[offset + 4] = normals.getY(i);
+          data[offset + 5] = normals.getZ(i);
+          data[offset + 6] = uvs ? uvs.getX(i) : 0;
+          data[offset + 7] = uvs ? uvs.getY(i) : 0;
+        }
+        const sourceMaterial = Array.isArray(node.material) ? node.material[0] : node.material;
+        const sourceColor = sourceMaterial?.color || new THREE.Color(0x9aabc0);
+        const color = [sourceColor.r, sourceColor.g, sourceColor.b, 1];
+        const material = Number(sourceMaterial?.metalness) > 0.5 ? 'metal' : 'smoothplastic';
+        // KTX2 is decoded for GLTFLoader, but Portal's lightweight WebGL
+        // renderer cannot sample Three.js compressed-texture objects directly.
+        const texture = sourceMaterial?.map?.isCompressedTexture
+          ? null
+          : this.createVehicleTexture(sourceMaterial?.map);
+        if (data.length) parts.push({ mesh: createMesh(this.gl, data, this.gl.TRIANGLES, 8), color, material, texture });
+        geometry.dispose();
+      });
+      if (!parts.length) throw new Error('Vehicle model contains no renderable meshes.');
+      this.vehicleModels.set(key, parts);
+      console.info('Portal loaded the detailed ' + key + ' vehicle model (' + parts.length + ' meshes).');
+      window.dispatchEvent(new CustomEvent('portal:vehicle-model-status', {
+        detail: { key, status: 'loaded', meshCount: parts.length }
+      }));
+    } catch (error) {
+      console.warn('Portal could not load the ' + key + ' vehicle model:', error);
+      window.dispatchEvent(new CustomEvent('portal:vehicle-model-status', {
+        detail: { key, status: 'error', message: error?.message || String(error) }
+      }));
     }
   }
   resize() {
