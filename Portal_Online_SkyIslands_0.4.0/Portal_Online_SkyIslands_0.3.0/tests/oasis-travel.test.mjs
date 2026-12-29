@@ -96,3 +96,21 @@ test('client requires an account, automatically restores the saved world, and au
   assert.match(universe, /TELEPORT · /);
   assert.match(universe, /LIGHTSPEED · FREE/);
 });
+
+
+test('Nexus loads only allowlisted Poly Haven CC0 glTF models and exposes the credit', async () => {
+  const server = await source('server/server.js');
+  const scene = await source('portal-web/js/universe-3d.js');
+  const experience = await source('portal-web/js/universe-experience.js');
+  assert.match(server, /POLYHAVEN_MODELS = new Set/);
+  assert.match(server, /modular_urban_apartments_facade/);
+  assert.match(server, /modular_factory_facade/);
+  assert.match(server, /startsWith\('\/api\/universe\/assets\/'\)/);
+  assert.match(server, /Portal\/0\.4\.0/);
+  assert.match(scene, /GLTFLoader/);
+  assert.match(scene, /loadPolyHavenModel/);
+  assert.match(scene, /kioskTargets/);
+  assert.match(scene, /portal:nexus-open-atlas/);
+  assert.match(experience, /portal:nexus-open-atlas/);
+  assert.match(experience, /POWERED BY POLY HAVEN/);
+});
