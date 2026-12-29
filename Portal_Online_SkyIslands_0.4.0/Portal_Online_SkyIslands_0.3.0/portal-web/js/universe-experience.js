@@ -17,6 +17,7 @@ let eventsLoaded = false;
 let eventsError = '';
 let eventActions = new Set();
 let started = false;
+let nexusScene = null;
 let passport = null;
 let passportLoading = false;
 let passportLoaded = false;
@@ -385,6 +386,9 @@ function render() {
   $("#universeSavedCount") && ($("#universeSavedCount").textContent = String((state.favorites || []).length).padStart(2, "0"));
   const availableIds = new Set(available.map((game) => game.id));
   const data = [...live.entries()].filter(([id]) => availableIds.has(id)).map(([, value]) => value);
+  const activePlayers = data.reduce((n, item) => n + item.players, 0);
+  const activeServers = data.reduce((n, item) => n + item.servers, 0);
+  nexusScene?.setNetworkStats({ players: activePlayers, servers: activeServers, online: liveReady && !liveFailed });
   $("#universeServerCount") && ($("#universeServerCount").textContent = liveReady && !liveFailed ? String(data.reduce((n, v) => n + v.servers, 0)).padStart(2, "0") : "—");
   $("#universePlayerCount") && ($("#universePlayerCount").textContent = liveReady && !liveFailed ? String(data.reduce((n, v) => n + v.players, 0)).padStart(2, "0") : "—");
   const network = $("#universeNetworkStatus");
@@ -452,11 +456,11 @@ function buildHub() {
   const hub = document.createElement("section");
   hub.id = "portalUniverseHub";
   hub.className = "universe-hub";
-  hub.innerHTML = '<div class="nexus-immersive-stage"><canvas id="portalNexusCanvas" aria-label="Interactive 3D Portal Nexus environment"></canvas><div class="nexus-vignette"></div><div class="nexus-hud nexus-hud-top"><div class="nexus-brand-lockup"><span class="nexus-brand-glyph">P</span><span><strong>PORTAL NEXUS</strong><small>WORLD NETWORK · LIVE</small></span></div><div class="nexus-hud-status"><span class="universe-live-pulse"></span><span id="universeNetworkStatus">CONNECTING TO NETWORK</span></div><div class="nexus-top-actions"><button type="button" class="nexus-menu-button" id="nexusMenuButton" aria-expanded="false">MENU</button><button type="button" class="nexus-account-button" id="universeIdentityButton">SIGN IN</button></div></div><div class="nexus-hud nexus-hud-bottom"><div class="nexus-location"><span class="nexus-location-kicker">CURRENT DESTINATION</span><strong>THE NEXUS</strong><small>Your gateway to every Portal world</small></div><div class="nexus-actions"><button type="button" class="nexus-action nexus-action-primary" id="universeEnterPlazaButton">ENTER THE NEXUS</button><button type="button" class="nexus-action" id="universeExploreButton">PLANETARY ATLAS</button><button type="button" class="nexus-action nexus-action-quiet" data-universe-view="friends">SOCIAL</button></div></div><div class="nexus-world-hint" aria-hidden="true"><span class="nexus-hint-key">G</span> OPEN PLANETARY ATLAS</div><div class="nexus-mobile-look" aria-hidden="true">DRAG TO LOOK AROUND</div><div id="universeNotice" class="universe-notice" role="status" aria-live="polite"></div></div><div class="nexus-hidden-data" aria-hidden="true"><span id="universeGreeting">WELCOME TO PORTAL</span><span id="universeWorldCount">—</span><span id="universeServerCount">—</span><span id="universePlayerCount">—</span><span id="universeSavedCount">—</span><div id="universeFeatureSlot"></div><span id="universeIdentity">Your Portal identity</span><div id="universePassportSlot"></div><div id="universeEventsCount"></div><div id="universeEventsList"></div><div id="universeRecentList"></div><div id="universeAtlas"><div id="universeAtlasCount"></div><div id="universeWorldGrid"></div></div></div>';
+  hub.innerHTML = '<div class="nexus-immersive-stage"><canvas id="portalNexusCanvas" aria-label="Interactive 3D Portal Nexus environment"></canvas><div class="nexus-vignette"></div><div class="nexus-hud nexus-hud-top"><div class="nexus-brand-lockup"><span class="nexus-brand-glyph">P</span><span><strong>PORTAL NEXUS</strong><small>WORLD NETWORK · LIVE</small></span></div><div class="nexus-hud-status"><span class="universe-live-pulse"></span><span id="universeNetworkStatus">CONNECTING TO NETWORK</span></div><div class="nexus-top-actions"><button type="button" class="nexus-menu-button" id="nexusMenuButton" aria-expanded="false">MENU</button><button type="button" class="nexus-account-button" id="universeIdentityButton">SIGN IN</button></div></div><div class="nexus-hud nexus-hud-bottom"><div class="nexus-location"><span class="nexus-location-kicker">CURRENT DESTINATION</span><strong>THE NEXUS</strong><small>Your gateway to every Portal world</small></div><div class="nexus-actions"><button type="button" class="nexus-action nexus-action-primary" id="universeEnterPlazaButton">ENTER THE NEXUS</button><button type="button" class="nexus-action" id="universeExploreButton">PLANETARY ATLAS</button><button type="button" class="nexus-action nexus-action-quiet" data-universe-view="friends">SOCIAL</button></div></div><div class="nexus-world-hint" aria-hidden="true"><span class="nexus-hint-key">G</span> OPEN PLANETARY ATLAS</div><div class="nexus-mobile-look" aria-hidden="true">DRAG TO LOOK · TAP A PLANET KIOSK TO TRAVEL</div><a class="nexus-asset-credit" href="https://polyhaven.com" target="_blank" rel="noopener noreferrer">3D ASSETS · POWERED BY POLY HAVEN</a><div id="universeNotice" class="universe-notice" role="status" aria-live="polite"></div></div><div class="nexus-hidden-data" aria-hidden="true"><span id="universeGreeting">WELCOME TO PORTAL</span><span id="universeWorldCount">—</span><span id="universeServerCount">—</span><span id="universePlayerCount">—</span><span id="universeSavedCount">—</span><div id="universeFeatureSlot"></div><span id="universeIdentity">Your Portal identity</span><div id="universePassportSlot"></div><div id="universeEventsCount"></div><div id="universeEventsList"></div><div id="universeRecentList"></div><div id="universeAtlas"><div id="universeAtlasCount"></div><div id="universeWorldGrid"></div></div></div>';
   browse.insertBefore(hub, browse.querySelector(".hero") || browse.firstChild);
   document.body.classList.add("portal-universe-ready");
   $("#universeExploreButton", hub).addEventListener("click", openGate);
-  mountPortalNexus($("#portalNexusCanvas", hub));
+  nexusScene = mountPortalNexus($("#portalNexusCanvas", hub));
   $("#universeEnterPlazaButton", hub).addEventListener("click", () => enter("portal-plaza"));
   $("#universeLibraryButton", hub).addEventListener("click", () => api()?.navigate?.("library"));
   $("#universeIdentityButton", hub).addEventListener("click", () => $("#accountButton")?.click());
@@ -488,6 +492,7 @@ function closeGate() { if (!gate) return; gate.hidden = true; document.body.clas
 function start() {
   if (started) return; started = true;
   buildHub(); createGate();
+  window.addEventListener("portal:nexus-open-atlas", openGate);
   transition = document.createElement("div");
   transition.className = "universe-travel-transition";
   transition.hidden = true;
