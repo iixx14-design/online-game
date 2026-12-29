@@ -1,5 +1,5 @@
 CODEPILOT_SCENE 3
-25
+63
 1 1 "Spawn" 0 0 12 0 0 0 1 1 1 sphere #A88AFF neon
 2 1 "Arrival platform" 0 -0.55 0 0 0 0 96 1.1 96 block #1c3854 smoothplastic
 3 1 "Landing ring" 0 0.08 8 0 0 0 19 0.25 19 cylinder #477da3 metal
@@ -25,24 +25,6 @@ CODEPILOT_SCENE 3
 23 1 "Orbital relay" 22 7 -29 0 0 0 3 14 3 cylinder #5fa7d0 metal
 24 1 "Player Vehicle Seat:nexus-drift-skiff" 4 0.15 8 0 0 0 0.15 0.15 0.15 sphere #FFFFFF plastic
 31 1 "Player Vehicle Seat:portal-pulse-courier" -4 0.15 8 0 0 0 0.15 0.15 0.15 sphere #FFFFFF plastic
-TERRAIN 0 17 17 2
-0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
-0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
-0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
-0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
-0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
-0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
-0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
-0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
-0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
-0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
-0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
-0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
-0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
-0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
-0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
-0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
-0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
 38 1 "Vehicle:nexus-drift-skiff:aero-fuselage" 4 0.68 8 0 0 0 2.25 0.62 3.8 wedge #263B60 metal
 39 1 "Vehicle:nexus-drift-skiff:lower-keel" 4 0.37 8.05 0 0 0 1.5 0.22 2.85 wedge #111C32 metal
 40 1 "Vehicle:nexus-drift-skiff:nose-cowl" 4 0.72 6.38 0 0 0 1.25 0.43 1.35 wedge #4B82B8 metal
@@ -81,3 +63,21 @@ TERRAIN 0 17 17 2
 73 1 "Vehicle:portal-pulse-courier:nose-light" -4 0.73 5.84 0 0 0 0.18 0.12 0.18 sphere #9D83FF neon
 74 1 "Vehicle:portal-pulse-courier:left-cockpit-frame" -4.91 1.15 7.58 0 0 -0.18 0.075 0.52 1.2 block #A78BFA metal
 75 1 "Vehicle:portal-pulse-courier:right-cockpit-frame" -3.09 1.15 7.58 0 0 0.18 0.075 0.52 1.2 block #A78BFA metal
+TERRAIN 0 17 17 2
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
