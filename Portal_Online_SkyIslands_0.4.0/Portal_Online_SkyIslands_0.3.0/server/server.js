@@ -145,7 +145,7 @@ async function servePolyHavenModelFiles(req, res, pathname) {
 
 const PORTAL_VEHICLE_MODEL_URLS = Object.freeze({
   shuttle: 'https://tevy.dev/models/scifi-shuttle/v1/lod0.glb',
-  courier: 'https://tevy.dev/models/scifi-dropship/v1/lod0.glb'
+  rover: 'https://tevy.dev/models/planetary-rover/v1/lod0.glb'
 });
 const portalVehicleModelCache = new Map();
 
