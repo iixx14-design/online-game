@@ -1,5 +1,5 @@
 CODEPILOT_SCENE 3
-87
+31
 1 1 "Spawn" 0 0 12 0 0 0 1 1 1 sphere #A88AFF neon
 2 1 "Arrival platform" 0 -0.55 0 0 0 0 96 1.1 96 block #193c35 smoothplastic
 3 1 "Landing ring" 0 0.08 8 0 0 0 19 0.25 19 cylinder #397a65 metal
