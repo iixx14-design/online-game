@@ -4,24 +4,30 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 const VERTEX_SHADER = `
 attribute vec3 aPosition;
 attribute vec3 aNormal;
+attribute vec2 aUv;
 uniform mat4 uViewProjection;
 uniform mat4 uModel;
 uniform mat3 uNormalMatrix;
 varying vec3 vNormal;
 varying vec3 vWorldPosition;
+varying vec2 vUv;
 void main() {
   vec4 worldPosition = uModel * vec4(aPosition, 1.0);
   gl_Position = uViewProjection * worldPosition;
   vNormal = normalize(uNormalMatrix * aNormal);
   vWorldPosition = worldPosition.xyz;
+  vUv = aUv;
 }`;
 const FRAGMENT_SHADER = `
 precision mediump float;
 uniform vec4 uColor;
 uniform vec3 uCameraPosition;
 uniform float uMaterial;
+uniform sampler2D uBaseColorTexture;
+uniform float uHasTexture;
 varying vec3 vNormal;
 varying vec3 vWorldPosition;
+varying vec2 vUv;
 void main() {
   vec3 n = normalize(vNormal + vec3(0.0001));
   vec3 lightDirection = normalize(vec3(-0.45, 0.85, 0.42));
@@ -29,7 +35,8 @@ void main() {
   float ndl = dot(n, lightDirection);
   float wrappedDiffuse = max((ndl + 0.30) / 1.30, 0.0);
   float ambient = 0.57 + 0.16 * max(n.y, 0.0) + 0.07 * max(-n.y, 0.0);
-  vec3 base = uColor.rgb;
+  vec4 texel = uHasTexture > 0.5 ? texture2D(uBaseColorTexture, vUv) : vec4(1.0);
+  vec3 base = uColor.rgb * texel.rgb;
   vec3 litColor = base * (ambient + wrappedDiffuse * 0.42);
   float specularPower = 26.0;
   float specularStrength = 0.10;
@@ -75,7 +82,7 @@ void main() {
   litColor += base * fresnel * (uMaterial > 3.5 && uMaterial < 4.5 ? 0.035 : 0.075);
   float fog = uMaterial > 2.5 && uMaterial < 3.5 ? 0.0 : smoothstep(48.0, 145.0, distance(uCameraPosition, vWorldPosition));
   vec3 sky = vec3(0.47, 0.68, 0.82);
-  gl_FragColor = vec4(mix(litColor, sky, fog), uColor.a);
+  gl_FragColor = vec4(mix(litColor, sky, fog), uColor.a * texel.a);
 }`;
 
 function shader(gl, type, source) {
@@ -95,9 +102,10 @@ function program(gl) {
   gl.attachShader(p, shader(gl, gl.FRAGMENT_SHADER, FRAGMENT_SHADER));
   gl.bindAttribLocation(p, 0, 'aPosition');
   gl.bindAttribLocation(p, 1, 'aNormal');
+  gl.bindAttribLocation(p, 2, 'aUv');
   gl.linkProgram(p);
   if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(`Portal WebGL link error: ${gl.getProgramInfoLog(p)}`);
-  return { handle: p, vp: gl.getUniformLocation(p, 'uViewProjection'), model: gl.getUniformLocation(p, 'uModel'), normal: gl.getUniformLocation(p, 'uNormalMatrix'), color: gl.getUniformLocation(p, 'uColor'), camera: gl.getUniformLocation(p, 'uCameraPosition'), material: gl.getUniformLocation(p, 'uMaterial') };
+  return { handle: p, vp: gl.getUniformLocation(p, 'uViewProjection'), model: gl.getUniformLocation(p, 'uModel'), normal: gl.getUniformLocation(p, 'uNormalMatrix'), color: gl.getUniformLocation(p, 'uColor'), camera: gl.getUniformLocation(p, 'uCameraPosition'), material: gl.getUniformLocation(p, 'uMaterial'), texture: gl.getUniformLocation(p, 'uBaseColorTexture'), hasTexture: gl.getUniformLocation(p, 'uHasTexture') };
 }
 function portalTextureProgram(gl) {
   const vertexSource = `
@@ -590,7 +598,7 @@ export class PortalRenderer {
     this.avatarItemById = new Map();
     this.vehicleModels = new Map();
     this.loadPortalVehicleModel('shuttle', '/api/universe/vehicles/shuttle');
-    this.loadPortalVehicleModel('courier', '/api/universe/vehicles/courier');
+    this.loadPortalVehicleModel('rover', '/api/universe/vehicles/rover');
     this.cameraEye=null; this.cameraTarget=null;
     this.cameraVelocity=[0,0,0]; this.cameraTargetVelocity=[0,0,0];
     this.cameraDistance=7.2; this.cameraDistanceCurrent=7.2; this.fieldOfView=76; this.cameraAngles=null; this.forceFirstPerson=false; this.firstPersonMode=false; this.avatarMotion=new Map();
@@ -601,6 +609,29 @@ export class PortalRenderer {
     this.avatarItemById = new Map((Array.isArray(items) ? items : [])
       .filter((item) => item && typeof item.id === 'string' && Array.isArray(item.customGeometry))
       .map((item) => [item.id, item]));
+  }
+  createVehicleTexture(textureMap) {
+    const image = textureMap?.image;
+    if (!image) return null;
+    const gl = this.gl;
+    const texture = gl.createTexture();
+    if (!texture) return null;
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image);
+    const width = Number(image.width || image.videoWidth || 0);
+    const height = Number(image.height || image.videoHeight || 0);
+    const powerOfTwo = value => value > 0 && (value & (value - 1)) === 0;
+    const canMip = powerOfTwo(width) && powerOfTwo(height);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, canMip ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    const repeatS = textureMap.wrapS === THREE.RepeatWrapping;
+    const repeatT = textureMap.wrapT === THREE.RepeatWrapping;
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, repeatS && canMip ? gl.REPEAT : gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, repeatT && canMip ? gl.REPEAT : gl.CLAMP_TO_EDGE);
+    if (canMip) gl.generateMipmap(gl.TEXTURE_2D);
+    gl.bindTexture(gl.TEXTURE_2D, null);
+    return texture;
   }
   loadPortalVehicleModel(key, url) {
     const loader = new GLTFLoader();
@@ -615,30 +646,8 @@ export class PortalRenderer {
         bounds.getCenter(center);
         const longest = Math.max(size.x, size.y, size.z);
         if (!Number.isFinite(longest) || longest < 0.001) throw new Error('Vehicle model has invalid dimensions.');
-        // Normalize the authored model to Portal's vehicle scale while keeping
-        // its original mesh detail, normals and per-material colour treatment.
         const factor = 5.8 / longest;
         const parts = [];
-        const averageTextureColor = (material) => {
-          const base = material?.color?.clone?.() || new THREE.Color(0x9aabc0);
-          const image = material?.map?.image;
-          if (!image || typeof document === 'undefined') return base;
-          try {
-            const canvas = document.createElement('canvas');
-            canvas.width = canvas.height = 8;
-            const context = canvas.getContext('2d', { willReadFrequently: true });
-            if (!context) return base;
-            context.drawImage(image, 0, 0, 8, 8);
-            const pixels = context.getImageData(0, 0, 8, 8).data;
-            let red = 0, green = 0, blue = 0, count = 0;
-            for (let i = 0; i < pixels.length; i += 4) {
-              if (pixels[i + 3] < 16) continue;
-              red += pixels[i]; green += pixels[i + 1]; blue += pixels[i + 2]; count++;
-            }
-            if (count) base.multiply(new THREE.Color(red / count / 255, green / count / 255, blue / count / 255));
-          } catch { /* A missing texture sample must not prevent the model loading. */ }
-          return base;
-        };
         root.traverse((node) => {
           if (!node.isMesh || !node.geometry?.attributes?.position) return;
           let geometry = node.geometry.clone();
@@ -647,21 +656,25 @@ export class PortalRenderer {
           if (!geometry.attributes.normal) geometry.computeVertexNormals();
           const positions = geometry.attributes.position;
           const normals = geometry.attributes.normal;
-          const data = new Float32Array(positions.count * 6);
+          const uvs = geometry.attributes.uv;
+          const data = new Float32Array(positions.count * 8);
           for (let i = 0; i < positions.count; i++) {
-            const offset = i * 6;
+            const offset = i * 8;
             data[offset] = (positions.getX(i) - center.x) * factor;
             data[offset + 1] = (positions.getY(i) - bounds.min.y) * factor;
             data[offset + 2] = (positions.getZ(i) - center.z) * factor;
             data[offset + 3] = normals.getX(i);
             data[offset + 4] = normals.getY(i);
             data[offset + 5] = normals.getZ(i);
+            data[offset + 6] = uvs ? uvs.getX(i) : 0;
+            data[offset + 7] = uvs ? uvs.getY(i) : 0;
           }
           const sourceMaterial = Array.isArray(node.material) ? node.material[0] : node.material;
-          const sampled = averageTextureColor(sourceMaterial);
-          const color = [sampled.r, sampled.g, sampled.b, 1];
+          const sourceColor = sourceMaterial?.color || new THREE.Color(0x9aabc0);
+          const color = [sourceColor.r, sourceColor.g, sourceColor.b, 1];
           const material = Number(sourceMaterial?.metalness) > 0.5 ? 'metal' : 'smoothplastic';
-          if (data.length) parts.push({ mesh: createMesh(this.gl, data), color, material });
+          const texture = this.createVehicleTexture(sourceMaterial?.map);
+          if (data.length) parts.push({ mesh: createMesh(this.gl, data, this.gl.TRIANGLES, 8), color, material, texture });
           geometry.dispose();
         });
         if (!parts.length) throw new Error('Vehicle model contains no renderable meshes.');
@@ -681,11 +694,16 @@ export class PortalRenderer {
     if(this.canvas.width!==w||this.canvas.height!==h){this.canvas.width=w;this.canvas.height=h;}
     this.gl.viewport(0,0,w,h);
   }
-  draw(mesh, vp, model, color, material = 'plastic') {
+  draw(mesh, vp, model, color, material = 'plastic', texture = null) {
     const gl=this.gl,p=this.program;
+    const stride = mesh.strideBytes || 24;
     gl.bindBuffer(gl.ARRAY_BUFFER,mesh.buffer);
-    gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,3,gl.FLOAT,false,24,0);
-    gl.enableVertexAttribArray(1);gl.vertexAttribPointer(1,3,gl.FLOAT,false,24,12);
+    gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,3,gl.FLOAT,false,stride,0);
+    gl.enableVertexAttribArray(1);gl.vertexAttribPointer(1,3,gl.FLOAT,false,stride,12);
+    if (mesh.hasUv) { gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2,2,gl.FLOAT,false,stride,24); }
+    else { gl.disableVertexAttribArray(2); gl.vertexAttrib2f(2,0,0); }
+    gl.uniform1f(p.hasTexture, texture ? 1 : 0);
+    if (texture) { gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D,texture); gl.uniform1i(p.texture,0); }
     gl.uniformMatrix4fv(p.vp,false,vp);gl.uniformMatrix4fv(p.model,false,model);
     const sx = Math.hypot(model[0],model[1],model[2]) || 1;
     const sy = Math.hypot(model[4],model[5],model[6]) || 1;
@@ -784,14 +802,14 @@ export class PortalRenderer {
         if(!entity.active||(entity.name==='Spawn'||entity.name.startsWith('Spawn '))||entity.name.startsWith('Player ')) continue;
         const isVehicleEntity = entity.name.startsWith('Vehicle:') || entity.name.startsWith('Nexus hover shuttle');
         const isVehicleHull = entity.name.endsWith(':hull') || entity.name === 'Nexus hover shuttle hull';
-        const vehicleKey = entity.name.includes('portal-pulse-courier') ? 'courier' : 'shuttle';
+        const vehicleKey = entity.name.includes('portal-pulse-courier') ? 'rover' : 'shuttle';
         const vehicleParts = isVehicleEntity ? this.vehicleModels.get(vehicleKey) : null;
         if (vehicleParts) {
           if (isVehicleHull) {
             const anchor = [...entity.position];
             anchor[1] -= (Number(entity.scale?.[1]) || 0.62) * 0.5;
             const vehicleMatrix = this.modelFor(anchor, entity.rotation, [1, 1, 1]);
-            for (const part of vehicleParts) this.draw(part.mesh, vp, vehicleMatrix, part.color, part.material);
+            for (const part of vehicleParts) this.draw(part.mesh, vp, vehicleMatrix, part.color, part.material, part.texture);
           }
           continue;
         }
