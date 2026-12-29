@@ -114,3 +114,19 @@ test('Nexus loads only allowlisted Poly Haven CC0 glTF models and exposes the cr
   assert.match(experience, /portal:nexus-open-atlas/);
   assert.match(experience, /POWERED BY POLY HAVEN/);
 });
+
+
+test('Portal planetary travel opens a paginated interactive 3D atlas', async () => {
+  const scene = await source('portal-web/js/universe-3d.js');
+  const experience = await source('portal-web/js/universe-experience.js');
+  assert.match(scene, /function openAtlas\(worlds\)/);
+  assert.match(scene, /function renderAtlasPage\(\)/);
+  assert.match(scene, /atlasAction = "previous"/);
+  assert.match(scene, /atlasAction = "next"/);
+  assert.match(scene, /portal:nexus-select-world/);
+  assert.match(scene, /portal:nexus-close-atlas/);
+  assert.match(experience, /nexusScene\?\.openAtlas/);
+  assert.match(experience, /portal:nexus-select-world/);
+  assert.match(experience, /document\.body\.classList\.add\("nexus-atlas-open"\)/);
+  assert.match(experience, /lightSpeed: Boolean\(state\.vehicle\?\.lightSpeed\)/);
+});
