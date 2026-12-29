@@ -534,9 +534,9 @@ function smoothDampVector(current, target, velocity, smoothTime, deltaTime) {
   }
 }
 
-function createMesh(gl, data, mode = gl.TRIANGLES) {
+function createMesh(gl, data, mode = gl.TRIANGLES, strideFloats = 6) {
   const buffer = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buffer); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
-  return { buffer, count: data.length / 6, mode };
+  return { buffer, count: data.length / strideFloats, mode, strideBytes: strideFloats * 4, hasUv: strideFloats >= 8 };
 }
 function terrainData(terrain) {
   const d=[];
