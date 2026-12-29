@@ -1,6 +1,3 @@
-import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-
 const VERTEX_SHADER = `
 attribute vec3 aPosition;
 attribute vec3 aNormal;
@@ -625,17 +622,24 @@ export class PortalRenderer {
     const canMip = powerOfTwo(width) && powerOfTwo(height);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, canMip ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-    const repeatS = textureMap.wrapS === THREE.RepeatWrapping;
-    const repeatT = textureMap.wrapT === THREE.RepeatWrapping;
+    const repeatS = textureMap.wrapS === 1000;
+    const repeatT = textureMap.wrapT === 1000;
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, repeatS && canMip ? gl.REPEAT : gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, repeatT && canMip ? gl.REPEAT : gl.CLAMP_TO_EDGE);
     if (canMip) gl.generateMipmap(gl.TEXTURE_2D);
     gl.bindTexture(gl.TEXTURE_2D, null);
     return texture;
   }
-  loadPortalVehicleModel(key, url) {
-    const loader = new GLTFLoader();
-    loader.load(url, (gltf) => {
+  async loadPortalVehicleModel(key, url) {
+    try {
+      // Keep Three.js browser-only: Portal's Node test runner imports this renderer
+      // without needing browser dependencies installed in the server package.
+      const [THREE, loaderModule] = await Promise.all([
+        import('three'),
+        import('three/addons/loaders/GLTFLoader.js')
+      ]);
+      const loader = new loaderModule.GLTFLoader();
+      loader.load(url, (gltf) => {
       try {
         const root = gltf.scene;
         root.updateMatrixWorld(true);
@@ -682,9 +686,12 @@ export class PortalRenderer {
       } catch (error) {
         console.warn('Portal could not prepare the ' + key + ' vehicle model:', error);
       }
-    }, undefined, (error) => {
-      console.warn('Portal could not load the ' + key + ' vehicle model:', error);
-    });
+      }, undefined, (error) => {
+        console.warn('Portal could not load the ' + key + ' vehicle model:', error);
+      });
+    } catch (error) {
+      console.warn('Portal could not initialize the ' + key + ' vehicle model loader:', error);
+    }
   }
   resize() {
     const rect=this.canvas.getBoundingClientRect();
