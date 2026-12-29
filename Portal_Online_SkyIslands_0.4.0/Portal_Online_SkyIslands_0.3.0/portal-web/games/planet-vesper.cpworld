@@ -1,5 +1,5 @@
 CODEPILOT_SCENE 3
-37
+81
 1 1 "Spawn" 0 0 12 0 0 0 1 1 1 sphere #A88AFF neon
 2 1 "Arrival platform" 0 -0.55 0 0 0 0 96 1.1 96 block #272040 smoothplastic
 3 1 "Landing ring" 0 0.08 8 0 0 0 19 0.25 19 cylinder #57447d metal
@@ -24,19 +24,7 @@ CODEPILOT_SCENE 3
 22 1 "Ancient gate right" 12 5 -26 0 0 0 2 10 2 cylinder #8e77ce neon
 23 1 "Ancient gate crown" 0 11 -26 0 0 0 26 1.5 2 block #8e77ce neon
 24 1 "Player Vehicle Seat:nexus-drift-skiff" 4 0.15 8 0 0 0 0.15 0.15 0.15 sphere #FFFFFF plastic
-25 1 "Vehicle:nexus-drift-skiff:hull" 4 0.68 8 0 0 0 3.8 0.58 2.4 wedge #334e7b metal
-26 1 "Vehicle:nexus-drift-skiff:cockpit" 4 0.98 7.65 0 0 0 1.25 0.78 1.25 sphere #61d8e6 neon
-27 1 "Vehicle:nexus-drift-skiff:left-wing" 1.5499999999999998 0.52 8.1 0 0 -0.12 2.2 0.22 1.05 wedge #79cce8 metal
-28 1 "Vehicle:nexus-drift-skiff:right-wing" 6.45 0.52 8.1 0 0 0.12 2.2 0.22 1.05 wedge #79cce8 metal
-29 1 "Vehicle:nexus-drift-skiff:engine-left" 3 0.38 9.4 1.5707963267948966 0 0 0.38 0.38 0.85 cylinder #61d8e6 neon
-30 1 "Vehicle:nexus-drift-skiff:engine-right" 5 0.38 9.4 1.5707963267948966 0 0 0.38 0.38 0.85 cylinder #61d8e6 neon
 31 1 "Player Vehicle Seat:portal-pulse-courier" -4 0.15 8 0 0 0 0.15 0.15 0.15 sphere #FFFFFF plastic
-32 1 "Vehicle:portal-pulse-courier:hull" -4 0.68 8 0 0 0 3.8 0.58 2.4 wedge #4a386f metal
-33 1 "Vehicle:portal-pulse-courier:cockpit" -4 0.98 7.65 0 0 0 1.25 0.78 1.25 sphere #8d66ff neon
-34 1 "Vehicle:portal-pulse-courier:left-wing" -6.45 0.52 8.1 0 0 -0.12 2.2 0.22 1.05 wedge #c7a6ff metal
-35 1 "Vehicle:portal-pulse-courier:right-wing" -1.5499999999999998 0.52 8.1 0 0 0.12 2.2 0.22 1.05 wedge #c7a6ff metal
-36 1 "Vehicle:portal-pulse-courier:engine-left" -5 0.38 9.4 1.5707963267948966 0 0 0.38 0.38 0.85 cylinder #8d66ff neon
-37 1 "Vehicle:portal-pulse-courier:engine-right" -3 0.38 9.4 1.5707963267948966 0 0 0.38 0.38 0.85 cylinder #8d66ff neon
 TERRAIN 0 17 17 2
 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
@@ -55,3 +43,41 @@ TERRAIN 0 17 17 2
 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+38 1 "Vehicle:nexus-drift-skiff:aero-fuselage" 4 0.68 8 0 0 0 2.25 0.62 3.8 wedge #263B60 metal
+39 1 "Vehicle:nexus-drift-skiff:lower-keel" 4 0.37 8.05 0 0 0 1.5 0.22 2.85 wedge #111C32 metal
+40 1 "Vehicle:nexus-drift-skiff:nose-cowl" 4 0.72 6.38 0 0 0 1.25 0.43 1.35 wedge #4B82B8 metal
+41 1 "Vehicle:nexus-drift-skiff:cockpit-glass" 4 1.17 7.58 0 0 0 0.92 0.48 1.38 sphere #86DCE8 glass
+42 1 "Vehicle:nexus-drift-skiff:canopy-ridge" 4 1.58 7.65 0 0 0 0.08 0.035 1.18 block #4B82B8 metal
+43 1 "Vehicle:nexus-drift-skiff:left-wing" 2 0.58 8.45 0 0 -0.08 2.15 0.18 1.55 wedge #4B82B8 metal
+44 1 "Vehicle:nexus-drift-skiff:right-wing" 6 0.58 8.45 0 0 0.08 2.15 0.18 1.55 wedge #4B82B8 metal
+45 1 "Vehicle:nexus-drift-skiff:left-wing-tip" 0.95 0.63 8.35 0 0 -0.08 0.34 0.12 0.58 wedge #5DD5E6 neon
+46 1 "Vehicle:nexus-drift-skiff:right-wing-tip" 7.05 0.63 8.35 0 0 0.08 0.34 0.12 0.58 wedge #5DD5E6 neon
+47 1 "Vehicle:nexus-drift-skiff:left-engine-pod" 2.72 0.47 9.45 1.5708 0 0 0.48 0.48 1.28 cylinder #263B60 metal
+48 1 "Vehicle:nexus-drift-skiff:right-engine-pod" 5.28 0.47 9.45 1.5708 0 0 0.48 0.48 1.28 cylinder #263B60 metal
+49 1 "Vehicle:nexus-drift-skiff:left-engine-core" 2.72 0.47 10.08 1.5708 0 0 0.29 0.29 0.12 cylinder #5DD5E6 neon
+50 1 "Vehicle:nexus-drift-skiff:right-engine-core" 5.28 0.47 10.08 1.5708 0 0 0.29 0.29 0.12 cylinder #5DD5E6 neon
+51 1 "Vehicle:nexus-drift-skiff:left-skid" 2.65 0.19 8.45 0 0 0 0.12 0.12 2.1 block #263B5B metal
+52 1 "Vehicle:nexus-drift-skiff:right-skid" 5.35 0.19 8.45 0 0 0 0.12 0.12 2.1 block #263B5B metal
+53 1 "Vehicle:nexus-drift-skiff:tail-fin" 4 1.15 9.25 0 0 0 0.2 0.95 0.9 wedge #4B82B8 metal
+54 1 "Vehicle:nexus-drift-skiff:nose-light" 4 0.73 5.84 0 0 0 0.18 0.12 0.18 sphere #5DD5E6 neon
+55 1 "Vehicle:nexus-drift-skiff:left-cockpit-frame" 3.09 1.15 7.58 0 0 -0.18 0.075 0.52 1.2 block #4B82B8 metal
+56 1 "Vehicle:nexus-drift-skiff:right-cockpit-frame" 4.91 1.15 7.58 0 0 0.18 0.075 0.52 1.2 block #4B82B8 metal
+57 1 "Vehicle:portal-pulse-courier:aero-fuselage" -4 0.68 8 0 0 0 2.25 0.62 3.8 wedge #342B5C metal
+58 1 "Vehicle:portal-pulse-courier:lower-keel" -4 0.37 8.05 0 0 0 1.5 0.22 2.85 wedge #111C32 metal
+59 1 "Vehicle:portal-pulse-courier:nose-cowl" -4 0.72 6.38 0 0 0 1.25 0.43 1.35 wedge #A78BFA metal
+60 1 "Vehicle:portal-pulse-courier:cockpit-glass" -4 1.17 7.58 0 0 0 0.92 0.48 1.38 sphere #8EDFF5 glass
+61 1 "Vehicle:portal-pulse-courier:canopy-ridge" -4 1.58 7.65 0 0 0 0.08 0.035 1.18 block #A78BFA metal
+62 1 "Vehicle:portal-pulse-courier:left-wing" -6 0.58 8.45 0 0 -0.08 2.15 0.18 1.55 wedge #A78BFA metal
+63 1 "Vehicle:portal-pulse-courier:right-wing" -2 0.58 8.45 0 0 0.08 2.15 0.18 1.55 wedge #A78BFA metal
+64 1 "Vehicle:portal-pulse-courier:left-wing-tip" -7.05 0.63 8.35 0 0 -0.08 0.34 0.12 0.58 wedge #9D83FF neon
+65 1 "Vehicle:portal-pulse-courier:right-wing-tip" -0.95 0.63 8.35 0 0 0.08 0.34 0.12 0.58 wedge #9D83FF neon
+66 1 "Vehicle:portal-pulse-courier:left-engine-pod" -5.28 0.47 9.45 1.5708 0 0 0.48 0.48 1.28 cylinder #342B5C metal
+67 1 "Vehicle:portal-pulse-courier:right-engine-pod" -2.72 0.47 9.45 1.5708 0 0 0.48 0.48 1.28 cylinder #342B5C metal
+68 1 "Vehicle:portal-pulse-courier:left-engine-core" -5.28 0.47 10.08 1.5708 0 0 0.29 0.29 0.12 cylinder #9D83FF neon
+69 1 "Vehicle:portal-pulse-courier:right-engine-core" -2.72 0.47 10.08 1.5708 0 0 0.29 0.29 0.12 cylinder #9D83FF neon
+70 1 "Vehicle:portal-pulse-courier:left-skid" -5.35 0.19 8.45 0 0 0 0.12 0.12 2.1 block #263B5B metal
+71 1 "Vehicle:portal-pulse-courier:right-skid" -2.65 0.19 8.45 0 0 0 0.12 0.12 2.1 block #263B5B metal
+72 1 "Vehicle:portal-pulse-courier:tail-fin" -4 1.15 9.25 0 0 0 0.2 0.95 0.9 wedge #A78BFA metal
+73 1 "Vehicle:portal-pulse-courier:nose-light" -4 0.73 5.84 0 0 0 0.18 0.12 0.18 sphere #9D83FF neon
+74 1 "Vehicle:portal-pulse-courier:left-cockpit-frame" -4.91 1.15 7.58 0 0 -0.18 0.075 0.52 1.2 block #A78BFA metal
+75 1 "Vehicle:portal-pulse-courier:right-cockpit-frame" -3.09 1.15 7.58 0 0 0.18 0.075 0.52 1.2 block #A78BFA metal
