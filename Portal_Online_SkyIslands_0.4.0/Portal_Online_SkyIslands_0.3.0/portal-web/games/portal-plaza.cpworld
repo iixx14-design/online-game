@@ -1,5 +1,5 @@
 CODEPILOT_SCENE 3
-441
+537
 1 1 "Spawn" 0 0 34 0 0 0 1 1 1 sphere #A78BFA neon
 2 1 "Plaza foundation" 0 -0.65 0 0 0 0 120 1.3 120 block #111C34 smoothplastic
 3 1 "Arrival terrace" 0 0.08 14 0 0 0 54 0.18 30 block #1A2948 smoothplastic
@@ -371,42 +371,6 @@ CODEPILOT_SCENE 3
 369 1 "Nexus district window belt" 38 23 22.28 0 0 0 7 0.16 0.12 block #7D9BF1 neon
 370 1 "Nexus district side light A" 33.35 9.32 27 0 0 0 0.14 13.52 0.14 block #7D9BF1 neon
 371 1 "Nexus district side light B" 42.65 9.32 27 0 0 0 0.14 13.52 0.14 block #7D9BF1 neon
-372 1 "Nexus hover shuttle hull" -28 11 -18 0 0 0 6 0.72 2.4 block #25395F metal
-373 1 "Nexus hover shuttle canopy" -28 11.58 -18 0 0 0 2.2 0.8 1.8 block #5A66A6 neon
-374 1 "Nexus hover shuttle nose" -24.8 11 -18 0 0 0 1.2 0.58 2.3 block #76DCE8 neon
-375 1 "Nexus hover shuttle engine left" -29.6 10.8 -16.5 0 0 0 0.65 0.55 0.65 sphere #5DD5E6 neon
-376 1 "Nexus hover shuttle engine right" -26.4 10.8 -19.5 0 0 0 0.65 0.55 0.65 sphere #5DD5E6 neon
-377 1 "Nexus hover shuttle underside glow" -28 10.45 -18 0 0 0 4.7 0.1 1.7 block #5DD5E6 neon
-378 1 "Nexus hover shuttle hull" 28 13 -18 0 0 0 6 0.72 2.4 block #25395F metal
-379 1 "Nexus hover shuttle canopy" 28 13.58 -18 0 0 0 2.2 0.8 1.8 block #5A66A6 neon
-380 1 "Nexus hover shuttle nose" 31.2 13 -18 0 0 0 1.2 0.58 2.3 block #76DCE8 neon
-381 1 "Nexus hover shuttle engine left" 26.4 12.8 -16.5 0 0 0 0.65 0.55 0.65 sphere #A184F5 neon
-382 1 "Nexus hover shuttle engine right" 29.6 12.8 -19.5 0 0 0 0.65 0.55 0.65 sphere #A184F5 neon
-383 1 "Nexus hover shuttle underside glow" 28 12.45 -18 0 0 0 4.7 0.1 1.7 block #A184F5 neon
-384 1 "Nexus hover shuttle hull" -28 15 12 0 3.142 0 6 0.72 2.4 block #25395F metal
-385 1 "Nexus hover shuttle canopy" -28 15.58 12 0 3.142 0 2.2 0.8 1.8 block #5A66A6 neon
-386 1 "Nexus hover shuttle nose" -31.2 15 12 0 3.142 0 1.2 0.58 2.3 block #76DCE8 neon
-387 1 "Nexus hover shuttle engine left" -29.6 14.8 10.5 0 3.142 0 0.65 0.55 0.65 sphere #69CFBE neon
-388 1 "Nexus hover shuttle engine right" -26.4 14.8 13.5 0 3.142 0 0.65 0.55 0.65 sphere #69CFBE neon
-389 1 "Nexus hover shuttle underside glow" -28 14.45 12 0 3.142 0 4.7 0.1 1.7 block #69CFBE neon
-390 1 "Nexus hover shuttle hull" 28 12 12 0 3.142 0 6 0.72 2.4 block #25395F metal
-391 1 "Nexus hover shuttle canopy" 28 12.58 12 0 3.142 0 2.2 0.8 1.8 block #5A66A6 neon
-392 1 "Nexus hover shuttle nose" 24.8 12 12 0 3.142 0 1.2 0.58 2.3 block #76DCE8 neon
-393 1 "Nexus hover shuttle engine left" 26.4 11.8 10.5 0 3.142 0 0.65 0.55 0.65 sphere #7E9BEE neon
-394 1 "Nexus hover shuttle engine right" 29.6 11.8 13.5 0 3.142 0 0.65 0.55 0.65 sphere #7E9BEE neon
-395 1 "Nexus hover shuttle underside glow" 28 11.45 12 0 3.142 0 4.7 0.1 1.7 block #7E9BEE neon
-396 1 "Nexus hover shuttle hull" 0 18 31 0 1.571 0 6 0.72 2.4 block #25395F metal
-397 1 "Nexus hover shuttle canopy" 0 18.58 31 0 1.571 0 2.2 0.8 1.8 block #5A66A6 neon
-398 1 "Nexus hover shuttle nose" 0 18 27.8 0 1.571 0 1.2 0.58 2.3 block #76DCE8 neon
-399 1 "Nexus hover shuttle engine left" -1.6 17.8 31 0 1.571 0 0.65 0.55 0.65 sphere #9D83FF neon
-400 1 "Nexus hover shuttle engine right" 1.6 17.8 31 0 1.571 0 0.65 0.55 0.65 sphere #9D83FF neon
-401 1 "Nexus hover shuttle underside glow" 0 17.45 31 0 1.571 0 4.7 0.1 1.7 block #9D83FF neon
-402 1 "Nexus hover shuttle hull" 0 16 -36 0 1.571 0 6 0.72 2.4 block #25395F metal
-403 1 "Nexus hover shuttle canopy" 0 16.58 -36 0 1.571 0 2.2 0.8 1.8 block #5A66A6 neon
-404 1 "Nexus hover shuttle nose" 0 16 -39.2 0 1.571 0 1.2 0.58 2.3 block #76DCE8 neon
-405 1 "Nexus hover shuttle engine left" -1.6 15.8 -36 0 1.571 0 0.65 0.55 0.65 sphere #5ED9E8 neon
-406 1 "Nexus hover shuttle engine right" 1.6 15.8 -36 0 1.571 0 0.65 0.55 0.65 sphere #5ED9E8 neon
-407 1 "Nexus hover shuttle underside glow" 0 15.45 -36 0 1.571 0 4.7 0.1 1.7 block #5ED9E8 neon
 408 1 "Nexus garden courtyard platform" 0 0.43 35 0 0 0 28 0.46 18 block #203250 metal
 409 1 "Nexus fountain outer basin" 0 0.9 35 0 0 0 11 0.55 11 cylinder #405A84 metal
 410 1 "Nexus fountain water surface" 0 1.2 35 0 0 0 9.3 0.16 9.3 cylinder #49A8C6 neon
@@ -459,3 +423,117 @@ TERRAIN 0 17 17 2
 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+442 1 "Nexus hover shuttle 1 aero fuselage" -28 11 -18 0 0 0 2.25 0.62 3.8 wedge #25395F metal
+443 1 "Nexus hover shuttle 1 lower keel" -28 10.69 -17.95 0 0 0 1.5 0.22 2.85 wedge #111C32 metal
+444 1 "Nexus hover shuttle 1 nose cowl" -28 11.04 -19.62 0 0 0 1.25 0.43 1.35 wedge #4E789F metal
+445 1 "Nexus hover shuttle 1 cockpit glass" -28 11.49 -18.42 0 0 0 0.92 0.48 1.38 sphere #75DCE8 glass
+446 1 "Nexus hover shuttle 1 canopy ridge" -28 11.9 -18.35 0 0 0 0.08 0.035 1.18 block #4E789F metal
+447 1 "Nexus hover shuttle 1 left wing" -30 10.9 -17.55 0 0 -0.08 2.15 0.18 1.55 wedge #4E789F metal
+448 1 "Nexus hover shuttle 1 right wing" -26 10.9 -17.55 0 0 0.08 2.15 0.18 1.55 wedge #4E789F metal
+449 1 "Nexus hover shuttle 1 left wingtip" -31.05 10.95 -17.65 0 0 -0.08 0.34 0.12 0.58 wedge #5DD5E6 neon
+450 1 "Nexus hover shuttle 1 right wingtip" -24.95 10.95 -17.65 0 0 0.08 0.34 0.12 0.58 wedge #5DD5E6 neon
+451 1 "Nexus hover shuttle 1 left engine pod" -29.28 10.79 -16.55 1.5708 0 0 0.48 0.48 1.28 cylinder #25395F metal
+452 1 "Nexus hover shuttle 1 right engine pod" -26.72 10.79 -16.55 1.5708 0 0 0.48 0.48 1.28 cylinder #25395F metal
+453 1 "Nexus hover shuttle 1 left engine core" -29.28 10.79 -15.92 1.5708 0 0 0.29 0.29 0.12 cylinder #5DD5E6 neon
+454 1 "Nexus hover shuttle 1 right engine core" -26.72 10.79 -15.92 1.5708 0 0 0.29 0.29 0.12 cylinder #5DD5E6 neon
+455 1 "Nexus hover shuttle 1 left skid" -29.35 10.51 -17.55 0 0 0 0.12 0.12 2.1 block #263B5B metal
+456 1 "Nexus hover shuttle 1 right skid" -26.65 10.51 -17.55 0 0 0 0.12 0.12 2.1 block #263B5B metal
+457 1 "Nexus hover shuttle 1 tail fin" -28 11.47 -16.75 0 0 0 0.2 0.95 0.9 wedge #4E789F metal
+458 1 "Nexus hover shuttle 1 nose light" -28 11.05 -20.16 0 0 0 0.18 0.12 0.18 sphere #5DD5E6 neon
+459 1 "Nexus hover shuttle 1 left canopy frame" -28.91 11 -18.42 0 0 -0.18 0.075 0.52 1.2 block #4E789F metal
+460 1 "Nexus hover shuttle 1 right canopy frame" -27.09 11 -18.42 0 0 0.18 0.075 0.52 1.2 block #4E789F metal
+461 1 "Nexus hover shuttle 2 aero fuselage" 28 13 -18 0 0 0 2.25 0.62 3.8 wedge #25395F metal
+462 1 "Nexus hover shuttle 2 lower keel" 28 12.69 -17.95 0 0 0 1.5 0.22 2.85 wedge #111C32 metal
+463 1 "Nexus hover shuttle 2 nose cowl" 28 13.04 -19.62 0 0 0 1.25 0.43 1.35 wedge #5A66A6 metal
+464 1 "Nexus hover shuttle 2 cockpit glass" 28 13.49 -18.42 0 0 0 0.92 0.48 1.38 sphere #A7B8FF glass
+465 1 "Nexus hover shuttle 2 canopy ridge" 28 13.9 -18.35 0 0 0 0.08 0.035 1.18 block #5A66A6 metal
+466 1 "Nexus hover shuttle 2 left wing" 26 12.9 -17.55 0 0 -0.08 2.15 0.18 1.55 wedge #5A66A6 metal
+467 1 "Nexus hover shuttle 2 right wing" 30 12.9 -17.55 0 0 0.08 2.15 0.18 1.55 wedge #5A66A6 metal
+468 1 "Nexus hover shuttle 2 left wingtip" 24.95 12.95 -17.65 0 0 -0.08 0.34 0.12 0.58 wedge #A184F5 neon
+469 1 "Nexus hover shuttle 2 right wingtip" 31.05 12.95 -17.65 0 0 0.08 0.34 0.12 0.58 wedge #A184F5 neon
+470 1 "Nexus hover shuttle 2 left engine pod" 26.72 12.79 -16.55 1.5708 0 0 0.48 0.48 1.28 cylinder #25395F metal
+471 1 "Nexus hover shuttle 2 right engine pod" 29.28 12.79 -16.55 1.5708 0 0 0.48 0.48 1.28 cylinder #25395F metal
+472 1 "Nexus hover shuttle 2 left engine core" 26.72 12.79 -15.92 1.5708 0 0 0.29 0.29 0.12 cylinder #A184F5 neon
+473 1 "Nexus hover shuttle 2 right engine core" 29.28 12.79 -15.92 1.5708 0 0 0.29 0.29 0.12 cylinder #A184F5 neon
+474 1 "Nexus hover shuttle 2 left skid" 26.65 12.51 -17.55 0 0 0 0.12 0.12 2.1 block #263B5B metal
+475 1 "Nexus hover shuttle 2 right skid" 29.35 12.51 -17.55 0 0 0 0.12 0.12 2.1 block #263B5B metal
+476 1 "Nexus hover shuttle 2 tail fin" 28 13.47 -16.75 0 0 0 0.2 0.95 0.9 wedge #5A66A6 metal
+477 1 "Nexus hover shuttle 2 nose light" 28 13.05 -20.16 0 0 0 0.18 0.12 0.18 sphere #A184F5 neon
+478 1 "Nexus hover shuttle 2 left canopy frame" 27.09 13 -18.42 0 0 -0.18 0.075 0.52 1.2 block #5A66A6 metal
+479 1 "Nexus hover shuttle 2 right canopy frame" 28.91 13 -18.42 0 0 0.18 0.075 0.52 1.2 block #5A66A6 metal
+480 1 "Nexus hover shuttle 3 aero fuselage" -28 15 12 0 3.142 0 2.25 0.62 3.8 wedge #25395F metal
+481 1 "Nexus hover shuttle 3 lower keel" -28 14.69 11.95 0 3.142 0 1.5 0.22 2.85 wedge #111C32 metal
+482 1 "Nexus hover shuttle 3 nose cowl" -28.0007 15.04 13.62 0 3.142 0 1.25 0.43 1.35 wedge #527D8A metal
+483 1 "Nexus hover shuttle 3 cockpit glass" -28.0002 15.49 12.42 0 3.142 0 0.92 0.48 1.38 sphere #7ED9C8 glass
+484 1 "Nexus hover shuttle 3 canopy ridge" -28.0001 15.9 12.35 0 3.142 0 0.08 0.035 1.18 block #527D8A metal
+485 1 "Nexus hover shuttle 3 left wing" -25.9998 14.9 11.5508 0 3.142 -0.08 2.15 0.18 1.55 wedge #527D8A metal
+486 1 "Nexus hover shuttle 3 right wing" -29.9998 14.9 11.5492 0 3.142 0.08 2.15 0.18 1.55 wedge #527D8A metal
+487 1 "Nexus hover shuttle 3 left wingtip" -24.9499 14.95 11.6512 0 3.142 -0.08 0.34 0.12 0.58 wedge #69CFBE neon
+488 1 "Nexus hover shuttle 3 right wingtip" -31.0499 14.95 11.6488 0 3.142 0.08 0.34 0.12 0.58 wedge #69CFBE neon
+489 1 "Nexus hover shuttle 3 left engine pod" -26.7194 14.79 10.5505 1.5708 3.142 0 0.48 0.48 1.28 cylinder #25395F metal
+490 1 "Nexus hover shuttle 3 right engine pod" -29.2794 14.79 10.5495 1.5708 3.142 0 0.48 0.48 1.28 cylinder #25395F metal
+491 1 "Nexus hover shuttle 3 left engine core" -26.7192 14.79 9.9205 1.5708 3.142 0 0.29 0.29 0.12 cylinder #69CFBE neon
+492 1 "Nexus hover shuttle 3 right engine core" -29.2792 14.79 9.9195 1.5708 3.142 0 0.29 0.29 0.12 cylinder #69CFBE neon
+493 1 "Nexus hover shuttle 3 left skid" -26.6498 14.51 11.5505 0 3.142 0 0.12 0.12 2.1 block #263B5B metal
+494 1 "Nexus hover shuttle 3 right skid" -29.3498 14.51 11.5495 0 3.142 0 0.12 0.12 2.1 block #263B5B metal
+495 1 "Nexus hover shuttle 3 tail fin" -27.9995 15.47 10.75 0 3.142 0 0.2 0.95 0.9 wedge #527D8A metal
+496 1 "Nexus hover shuttle 3 nose light" -28.0009 15.05 14.16 0 3.142 0 0.18 0.12 0.18 sphere #69CFBE neon
+497 1 "Nexus hover shuttle 3 left canopy frame" -27.0902 15 12.4204 0 3.142 -0.18 0.075 0.52 1.2 block #527D8A metal
+498 1 "Nexus hover shuttle 3 right canopy frame" -28.9102 15 12.4196 0 3.142 0.18 0.075 0.52 1.2 block #527D8A metal
+499 1 "Nexus hover shuttle 4 aero fuselage" 28 12 12 0 3.142 0 2.25 0.62 3.8 wedge #25395F metal
+500 1 "Nexus hover shuttle 4 lower keel" 28 11.69 11.95 0 3.142 0 1.5 0.22 2.85 wedge #111C32 metal
+501 1 "Nexus hover shuttle 4 nose cowl" 27.9993 12.04 13.62 0 3.142 0 1.25 0.43 1.35 wedge #6681A5 metal
+502 1 "Nexus hover shuttle 4 cockpit glass" 27.9998 12.49 12.42 0 3.142 0 0.92 0.48 1.38 sphere #B8C8E8 glass
+503 1 "Nexus hover shuttle 4 canopy ridge" 27.9999 12.9 12.35 0 3.142 0 0.08 0.035 1.18 block #6681A5 metal
+504 1 "Nexus hover shuttle 4 left wing" 30.0002 11.9 11.5508 0 3.142 -0.08 2.15 0.18 1.55 wedge #6681A5 metal
+505 1 "Nexus hover shuttle 4 right wing" 26.0002 11.9 11.5492 0 3.142 0.08 2.15 0.18 1.55 wedge #6681A5 metal
+506 1 "Nexus hover shuttle 4 left wingtip" 31.0501 11.95 11.6512 0 3.142 -0.08 0.34 0.12 0.58 wedge #7E9BEE neon
+507 1 "Nexus hover shuttle 4 right wingtip" 24.9501 11.95 11.6488 0 3.142 0.08 0.34 0.12 0.58 wedge #7E9BEE neon
+508 1 "Nexus hover shuttle 4 left engine pod" 29.2806 11.79 10.5505 1.5708 3.142 0 0.48 0.48 1.28 cylinder #25395F metal
+509 1 "Nexus hover shuttle 4 right engine pod" 26.7206 11.79 10.5495 1.5708 3.142 0 0.48 0.48 1.28 cylinder #25395F metal
+510 1 "Nexus hover shuttle 4 left engine core" 29.2808 11.79 9.9205 1.5708 3.142 0 0.29 0.29 0.12 cylinder #7E9BEE neon
+511 1 "Nexus hover shuttle 4 right engine core" 26.7208 11.79 9.9195 1.5708 3.142 0 0.29 0.29 0.12 cylinder #7E9BEE neon
+512 1 "Nexus hover shuttle 4 left skid" 29.3502 11.51 11.5505 0 3.142 0 0.12 0.12 2.1 block #263B5B metal
+513 1 "Nexus hover shuttle 4 right skid" 26.6502 11.51 11.5495 0 3.142 0 0.12 0.12 2.1 block #263B5B metal
+514 1 "Nexus hover shuttle 4 tail fin" 28.0005 12.47 10.75 0 3.142 0 0.2 0.95 0.9 wedge #6681A5 metal
+515 1 "Nexus hover shuttle 4 nose light" 27.9991 12.05 14.16 0 3.142 0 0.18 0.12 0.18 sphere #7E9BEE neon
+516 1 "Nexus hover shuttle 4 left canopy frame" 28.9098 12 12.4204 0 3.142 -0.18 0.075 0.52 1.2 block #6681A5 metal
+517 1 "Nexus hover shuttle 4 right canopy frame" 27.0898 12 12.4196 0 3.142 0.18 0.075 0.52 1.2 block #6681A5 metal
+518 1 "Nexus hover shuttle 5 aero fuselage" 0 18 31 0 1.571 0 2.25 0.62 3.8 wedge #25395F metal
+519 1 "Nexus hover shuttle 5 lower keel" -0.05 17.69 31 0 1.571 0 1.5 0.22 2.85 wedge #111C32 metal
+520 1 "Nexus hover shuttle 5 nose cowl" 1.62 18.04 31.0003 0 1.571 0 1.25 0.43 1.35 wedge #5A7899 metal
+521 1 "Nexus hover shuttle 5 cockpit glass" 0.42 18.49 31.0001 0 1.571 0 0.92 0.48 1.38 sphere #9DDBE8 glass
+522 1 "Nexus hover shuttle 5 canopy ridge" 0.35 18.9 31.0001 0 1.571 0 0.08 0.035 1.18 block #5A7899 metal
+523 1 "Nexus hover shuttle 5 left wing" -0.4496 17.9 28.9999 0 1.571 -0.08 2.15 0.18 1.55 wedge #5A7899 metal
+524 1 "Nexus hover shuttle 5 right wing" -0.4504 17.9 32.9999 0 1.571 0.08 2.15 0.18 1.55 wedge #5A7899 metal
+525 1 "Nexus hover shuttle 5 left wingtip" -0.3494 17.95 27.9499 0 1.571 -0.08 0.34 0.12 0.58 wedge #5ED9E8 neon
+526 1 "Nexus hover shuttle 5 right wingtip" -0.3506 17.95 34.0499 0 1.571 0.08 0.34 0.12 0.58 wedge #5ED9E8 neon
+527 1 "Nexus hover shuttle 5 left engine pod" -1.4497 17.79 29.7197 1.5708 1.571 0 0.48 0.48 1.28 cylinder #25395F metal
+528 1 "Nexus hover shuttle 5 right engine pod" -1.4503 17.79 32.2797 1.5708 1.571 0 0.48 0.48 1.28 cylinder #25395F metal
+529 1 "Nexus hover shuttle 5 left engine core" -2.0797 17.79 29.7196 1.5708 1.571 0 0.29 0.29 0.12 cylinder #5ED9E8 neon
+530 1 "Nexus hover shuttle 5 right engine core" -2.0803 17.79 32.2796 1.5708 1.571 0 0.29 0.29 0.12 cylinder #5ED9E8 neon
+531 1 "Nexus hover shuttle 5 left skid" -0.4497 17.51 29.6499 0 1.571 0 0.12 0.12 2.1 block #263B5B metal
+532 1 "Nexus hover shuttle 5 right skid" -0.4503 17.51 32.3499 0 1.571 0 0.12 0.12 2.1 block #263B5B metal
+533 1 "Nexus hover shuttle 5 tail fin" -1.25 18.47 30.9997 0 1.571 0 0.2 0.95 0.9 wedge #5A7899 metal
+534 1 "Nexus hover shuttle 5 nose light" 2.16 18.05 31.0004 0 1.571 0 0.18 0.12 0.18 sphere #5ED9E8 neon
+535 1 "Nexus hover shuttle 5 left canopy frame" 0.4202 18 30.0901 0 1.571 -0.18 0.075 0.52 1.2 block #5A7899 metal
+536 1 "Nexus hover shuttle 5 right canopy frame" 0.4198 18 31.9101 0 1.571 0.18 0.075 0.52 1.2 block #5A7899 metal
+537 1 "Nexus hover shuttle 6 aero fuselage" 0 16 -36 0 1.571 0 2.25 0.62 3.8 wedge #25395F metal
+538 1 "Nexus hover shuttle 6 lower keel" -0.05 15.69 -36 0 1.571 0 1.5 0.22 2.85 wedge #111C32 metal
+539 1 "Nexus hover shuttle 6 nose cowl" 1.62 16.04 -35.9997 0 1.571 0 1.25 0.43 1.35 wedge #6B5D9C metal
+540 1 "Nexus hover shuttle 6 cockpit glass" 0.42 16.49 -35.9999 0 1.571 0 0.92 0.48 1.38 sphere #C7B4FF glass
+541 1 "Nexus hover shuttle 6 canopy ridge" 0.35 16.9 -35.9999 0 1.571 0 0.08 0.035 1.18 block #6B5D9C metal
+542 1 "Nexus hover shuttle 6 left wing" -0.4496 15.9 -38.0001 0 1.571 -0.08 2.15 0.18 1.55 wedge #6B5D9C metal
+543 1 "Nexus hover shuttle 6 right wing" -0.4504 15.9 -34.0001 0 1.571 0.08 2.15 0.18 1.55 wedge #6B5D9C metal
+544 1 "Nexus hover shuttle 6 left wingtip" -0.3494 15.95 -39.0501 0 1.571 -0.08 0.34 0.12 0.58 wedge #9D83FF neon
+545 1 "Nexus hover shuttle 6 right wingtip" -0.3506 15.95 -32.9501 0 1.571 0.08 0.34 0.12 0.58 wedge #9D83FF neon
+546 1 "Nexus hover shuttle 6 left engine pod" -1.4497 15.79 -37.2803 1.5708 1.571 0 0.48 0.48 1.28 cylinder #25395F metal
+547 1 "Nexus hover shuttle 6 right engine pod" -1.4503 15.79 -34.7203 1.5708 1.571 0 0.48 0.48 1.28 cylinder #25395F metal
+548 1 "Nexus hover shuttle 6 left engine core" -2.0797 15.79 -37.2804 1.5708 1.571 0 0.29 0.29 0.12 cylinder #9D83FF neon
+549 1 "Nexus hover shuttle 6 right engine core" -2.0803 15.79 -34.7204 1.5708 1.571 0 0.29 0.29 0.12 cylinder #9D83FF neon
+550 1 "Nexus hover shuttle 6 left skid" -0.4497 15.51 -37.3501 0 1.571 0 0.12 0.12 2.1 block #263B5B metal
+551 1 "Nexus hover shuttle 6 right skid" -0.4503 15.51 -34.6501 0 1.571 0 0.12 0.12 2.1 block #263B5B metal
+552 1 "Nexus hover shuttle 6 tail fin" -1.25 16.47 -36.0003 0 1.571 0 0.2 0.95 0.9 wedge #6B5D9C metal
+553 1 "Nexus hover shuttle 6 nose light" 2.16 16.05 -35.9996 0 1.571 0 0.18 0.12 0.18 sphere #9D83FF neon
+554 1 "Nexus hover shuttle 6 left canopy frame" 0.4202 16 -36.9099 0 1.571 -0.18 0.075 0.52 1.2 block #6B5D9C metal
+555 1 "Nexus hover shuttle 6 right canopy frame" 0.4198 16 -35.0899 0 1.571 0.18 0.075 0.52 1.2 block #6B5D9C metal
