@@ -398,10 +398,8 @@ export function mountPortalNexus(canvas) {
     }
   }
 
-  const modelLoads = [
-    loadPolyHavenModel("modular_urban_apartments_facade", -32, -34, 24, 0.12),
-    loadPolyHavenModel("modular_factory_facade", 32, -37, 22, -0.08)
-  ];
+  const modelLoads = [loadPolyHavenModel("modular_urban_apartments_facade", -32, -34, 24, 0.12)];
+  if (window.innerWidth >= 700) modelLoads.push(loadPolyHavenModel("modular_factory_facade", 32, -37, 22, -0.08));
   const raycaster = new THREE.Raycaster();
   const rayPointer = new THREE.Vector2();
   const onKioskClick = (event) => {
