@@ -1,5 +1,7 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { KTX2Loader } from "three/addons/loaders/KTX2Loader.js";
+import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 
@@ -366,7 +368,12 @@ export function mountPortalNexus(canvas) {
 
   // Load real, human-made CC0 glTF architecture from Poly Haven through
   // Portal's allowlisted server proxy. Low-resolution textures keep mobile use sane.
-  const modelLoader = new GLTFLoader();
+  const ktx2Loader = new KTX2Loader()
+    .setTranscoderPath("https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/libs/basis/")
+    .detectSupport(renderer);
+  const modelLoader = new GLTFLoader()
+    .setKTX2Loader(ktx2Loader)
+    .setMeshoptDecoder(MeshoptDecoder);
 
   // Replace the Nexus fly-by placeholders with the same full-detail CC0
   // shuttle used by the planetary vehicle system. Load once, then clone for
@@ -390,7 +397,7 @@ export function mountPortalNexus(canvas) {
           object.receiveShadow = renderer.shadowMap.enabled;
           const materials = Array.isArray(object.material) ? object.material : [object.material];
           materials.forEach((material) => {
-            if (material?.map) material.map.colorSpace = THREE.SRGBColorSpace;
+            if (material?.map && !material.map.isCompressedTexture) material.map.colorSpace = THREE.SRGBColorSpace;
             if (material) material.needsUpdate = true;
           });
         });
@@ -398,8 +405,11 @@ export function mountPortalNexus(canvas) {
         ship.add(model);
         ship.userData.modelLoaded = true;
       });
+      console.info("Portal loaded the detailed CC0 Nexus shuttle model.");
+      window.dispatchEvent(new CustomEvent("portal:vehicle-model-status", { detail: { key: "nexus-shuttle", status: "loaded" } }));
     } catch (error) {
       console.warn("Portal could not load the detailed Nexus shuttle model:", error?.message || error);
+      window.dispatchEvent(new CustomEvent("portal:vehicle-model-status", { detail: { key: "nexus-shuttle", status: "error", message: error?.message || String(error) } }));
     }
   }
 
@@ -776,6 +786,7 @@ export function mountPortalNexus(canvas) {
     canvas.removeEventListener("pointermove", onPointerMove);
     canvas.removeEventListener("touchmove", onTouchMove);
     canvas.removeEventListener("click", onKioskClick);
+    ktx2Loader.dispose();
     renderer.dispose();
   }, { once: true });
 
