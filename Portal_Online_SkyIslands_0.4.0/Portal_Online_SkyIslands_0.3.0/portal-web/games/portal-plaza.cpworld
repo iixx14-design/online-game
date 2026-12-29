@@ -408,7 +408,7 @@ CODEPILOT_SCENE 3
 442 1 "Nexus hover shuttle 1 aero fuselage" -28 11 -18 0 0 0 2.25 0.62 3.8 wedge #25395F metal
 443 1 "Nexus hover shuttle 1 lower keel" -28 10.69 -17.95 0 0 0 1.5 0.22 2.85 wedge #111C32 metal
 444 1 "Nexus hover shuttle 1 nose cowl" -28 11.04 -19.62 0 0 0 1.25 0.43 1.35 wedge #4E789F metal
-445 1 "Nexus hover shuttle 1 cockpit glass" -28 11.49 -18.42 0 0 0 0.92 0.48 1.38 sphere #75DCE8 glass
+445 1 "Nexus hover shuttle 1 cockpit glass" -28 11.49 -18.42 0 0 0 0.92 0.48 1.38 sphere #75DCE8 smoothplastic
 446 1 "Nexus hover shuttle 1 canopy ridge" -28 11.9 -18.35 0 0 0 0.08 0.035 1.18 block #4E789F metal
 447 1 "Nexus hover shuttle 1 left wing" -30 10.9 -17.55 0 0 -0.08 2.15 0.18 1.55 wedge #4E789F metal
 448 1 "Nexus hover shuttle 1 right wing" -26 10.9 -17.55 0 0 0.08 2.15 0.18 1.55 wedge #4E789F metal
@@ -427,7 +427,7 @@ CODEPILOT_SCENE 3
 461 1 "Nexus hover shuttle 2 aero fuselage" 28 13 -18 0 0 0 2.25 0.62 3.8 wedge #25395F metal
 462 1 "Nexus hover shuttle 2 lower keel" 28 12.69 -17.95 0 0 0 1.5 0.22 2.85 wedge #111C32 metal
 463 1 "Nexus hover shuttle 2 nose cowl" 28 13.04 -19.62 0 0 0 1.25 0.43 1.35 wedge #5A66A6 metal
-464 1 "Nexus hover shuttle 2 cockpit glass" 28 13.49 -18.42 0 0 0 0.92 0.48 1.38 sphere #A7B8FF glass
+464 1 "Nexus hover shuttle 2 cockpit glass" 28 13.49 -18.42 0 0 0 0.92 0.48 1.38 sphere #A7B8FF smoothplastic
 465 1 "Nexus hover shuttle 2 canopy ridge" 28 13.9 -18.35 0 0 0 0.08 0.035 1.18 block #5A66A6 metal
 466 1 "Nexus hover shuttle 2 left wing" 26 12.9 -17.55 0 0 -0.08 2.15 0.18 1.55 wedge #5A66A6 metal
 467 1 "Nexus hover shuttle 2 right wing" 30 12.9 -17.55 0 0 0.08 2.15 0.18 1.55 wedge #5A66A6 metal
@@ -446,7 +446,7 @@ CODEPILOT_SCENE 3
 480 1 "Nexus hover shuttle 3 aero fuselage" -28 15 12 0 3.142 0 2.25 0.62 3.8 wedge #25395F metal
 481 1 "Nexus hover shuttle 3 lower keel" -28 14.69 11.95 0 3.142 0 1.5 0.22 2.85 wedge #111C32 metal
 482 1 "Nexus hover shuttle 3 nose cowl" -28.0007 15.04 13.62 0 3.142 0 1.25 0.43 1.35 wedge #527D8A metal
-483 1 "Nexus hover shuttle 3 cockpit glass" -28.0002 15.49 12.42 0 3.142 0 0.92 0.48 1.38 sphere #7ED9C8 glass
+483 1 "Nexus hover shuttle 3 cockpit glass" -28.0002 15.49 12.42 0 3.142 0 0.92 0.48 1.38 sphere #7ED9C8 smoothplastic
 484 1 "Nexus hover shuttle 3 canopy ridge" -28.0001 15.9 12.35 0 3.142 0 0.08 0.035 1.18 block #527D8A metal
 485 1 "Nexus hover shuttle 3 left wing" -25.9998 14.9 11.5508 0 3.142 -0.08 2.15 0.18 1.55 wedge #527D8A metal
 486 1 "Nexus hover shuttle 3 right wing" -29.9998 14.9 11.5492 0 3.142 0.08 2.15 0.18 1.55 wedge #527D8A metal
@@ -465,7 +465,7 @@ CODEPILOT_SCENE 3
 499 1 "Nexus hover shuttle 4 aero fuselage" 28 12 12 0 3.142 0 2.25 0.62 3.8 wedge #25395F metal
 500 1 "Nexus hover shuttle 4 lower keel" 28 11.69 11.95 0 3.142 0 1.5 0.22 2.85 wedge #111C32 metal
 501 1 "Nexus hover shuttle 4 nose cowl" 27.9993 12.04 13.62 0 3.142 0 1.25 0.43 1.35 wedge #6681A5 metal
-502 1 "Nexus hover shuttle 4 cockpit glass" 27.9998 12.49 12.42 0 3.142 0 0.92 0.48 1.38 sphere #B8C8E8 glass
+502 1 "Nexus hover shuttle 4 cockpit glass" 27.9998 12.49 12.42 0 3.142 0 0.92 0.48 1.38 sphere #B8C8E8 smoothplastic
 503 1 "Nexus hover shuttle 4 canopy ridge" 27.9999 12.9 12.35 0 3.142 0 0.08 0.035 1.18 block #6681A5 metal
 504 1 "Nexus hover shuttle 4 left wing" 30.0002 11.9 11.5508 0 3.142 -0.08 2.15 0.18 1.55 wedge #6681A5 metal
 505 1 "Nexus hover shuttle 4 right wing" 26.0002 11.9 11.5492 0 3.142 0.08 2.15 0.18 1.55 wedge #6681A5 metal
@@ -484,7 +484,7 @@ CODEPILOT_SCENE 3
 518 1 "Nexus hover shuttle 5 aero fuselage" 0 18 31 0 1.571 0 2.25 0.62 3.8 wedge #25395F metal
 519 1 "Nexus hover shuttle 5 lower keel" -0.05 17.69 31 0 1.571 0 1.5 0.22 2.85 wedge #111C32 metal
 520 1 "Nexus hover shuttle 5 nose cowl" 1.62 18.04 31.0003 0 1.571 0 1.25 0.43 1.35 wedge #5A7899 metal
-521 1 "Nexus hover shuttle 5 cockpit glass" 0.42 18.49 31.0001 0 1.571 0 0.92 0.48 1.38 sphere #9DDBE8 glass
+521 1 "Nexus hover shuttle 5 cockpit glass" 0.42 18.49 31.0001 0 1.571 0 0.92 0.48 1.38 sphere #9DDBE8 smoothplastic
 522 1 "Nexus hover shuttle 5 canopy ridge" 0.35 18.9 31.0001 0 1.571 0 0.08 0.035 1.18 block #5A7899 metal
 523 1 "Nexus hover shuttle 5 left wing" -0.4496 17.9 28.9999 0 1.571 -0.08 2.15 0.18 1.55 wedge #5A7899 metal
 524 1 "Nexus hover shuttle 5 right wing" -0.4504 17.9 32.9999 0 1.571 0.08 2.15 0.18 1.55 wedge #5A7899 metal
@@ -503,7 +503,7 @@ CODEPILOT_SCENE 3
 537 1 "Nexus hover shuttle 6 aero fuselage" 0 16 -36 0 1.571 0 2.25 0.62 3.8 wedge #25395F metal
 538 1 "Nexus hover shuttle 6 lower keel" -0.05 15.69 -36 0 1.571 0 1.5 0.22 2.85 wedge #111C32 metal
 539 1 "Nexus hover shuttle 6 nose cowl" 1.62 16.04 -35.9997 0 1.571 0 1.25 0.43 1.35 wedge #6B5D9C metal
-540 1 "Nexus hover shuttle 6 cockpit glass" 0.42 16.49 -35.9999 0 1.571 0 0.92 0.48 1.38 sphere #C7B4FF glass
+540 1 "Nexus hover shuttle 6 cockpit glass" 0.42 16.49 -35.9999 0 1.571 0 0.92 0.48 1.38 sphere #C7B4FF smoothplastic
 541 1 "Nexus hover shuttle 6 canopy ridge" 0.35 16.9 -35.9999 0 1.571 0 0.08 0.035 1.18 block #6B5D9C metal
 542 1 "Nexus hover shuttle 6 left wing" -0.4496 15.9 -38.0001 0 1.571 -0.08 2.15 0.18 1.55 wedge #6B5D9C metal
 543 1 "Nexus hover shuttle 6 right wing" -0.4504 15.9 -34.0001 0 1.571 0.08 2.15 0.18 1.55 wedge #6B5D9C metal
