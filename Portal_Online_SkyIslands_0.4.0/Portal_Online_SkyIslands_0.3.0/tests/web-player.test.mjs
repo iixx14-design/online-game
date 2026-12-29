@@ -695,7 +695,7 @@ test('Portal avatars use softer anatomy, layered facial features and realistic s
   assert.match(renderer, /A soft nose bridge and tip/);
   assert.match(renderer, /headSpherePart\(\[side\*\.235,\.785,\.006\],\[\.067,\.105,\.070\],skin/);
   assert.match(renderer, /A rounded toe cap, tongue and restrained lace details/);
-  assert.match(sw, /const CACHE_NAME = 'portal-online-play-1\.2\.9'/);
+  assert.match(sw, /const CACHE_NAME = 'portal-online-play-1\.3\.0'/);
   assert.match(sw, /portal-online-play-1\.1\.5/);
   assert.match(sw, /portal-online-play-1\.1\.4/);
   assert.match(renderer, /const eyeOpen = Math\.max\(\.12,1-blinkAmount\*\.94\)/);
@@ -902,7 +902,7 @@ test('Portal mobile player exposes responsive touch controls across phones and t
   assert.match(app, /document\.addEventListener\('visibilitychange'/);
   assert.match(app, /function clearTouchInputState\(\)/);
   assert.match(renderer, /const maxRatio = window\.matchMedia\?\.\('\(pointer: coarse\)'\)\.matches \? 1\.6 : 1\.8/);
-  assert.match(sw, /const CACHE_NAME = 'portal-online-play-1\.2\.9'/);
+  assert.match(sw, /const CACHE_NAME = 'portal-online-play-1\.3\.0'/);
 });
 
 
