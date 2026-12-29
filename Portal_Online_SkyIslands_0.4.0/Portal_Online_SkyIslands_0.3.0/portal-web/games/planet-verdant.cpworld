@@ -34,7 +34,7 @@ CODEPILOT_SCENE 3
 44 1 "Vehicle:nexus-drift-skiff:aero-fuselage" 4 0.68 8 0 0 0 2.25 0.62 3.8 wedge #263B60 metal
 45 1 "Vehicle:nexus-drift-skiff:lower-keel" 4 0.37 8.05 0 0 0 1.5 0.22 2.85 wedge #111C32 metal
 46 1 "Vehicle:nexus-drift-skiff:nose-cowl" 4 0.72 6.38 0 0 0 1.25 0.43 1.35 wedge #4B82B8 metal
-47 1 "Vehicle:nexus-drift-skiff:cockpit-glass" 4 1.17 7.58 0 0 0 0.92 0.48 1.38 sphere #86DCE8 glass
+47 1 "Vehicle:nexus-drift-skiff:cockpit-glass" 4 1.17 7.58 0 0 0 0.92 0.48 1.38 sphere #86DCE8 smoothplastic
 48 1 "Vehicle:nexus-drift-skiff:canopy-ridge" 4 1.58 7.65 0 0 0 0.08 0.035 1.18 block #4B82B8 metal
 49 1 "Vehicle:nexus-drift-skiff:left-wing" 2 0.58 8.45 0 0 -0.08 2.15 0.18 1.55 wedge #4B82B8 metal
 50 1 "Vehicle:nexus-drift-skiff:right-wing" 6 0.58 8.45 0 0 0.08 2.15 0.18 1.55 wedge #4B82B8 metal
@@ -53,7 +53,7 @@ CODEPILOT_SCENE 3
 63 1 "Vehicle:portal-pulse-courier:aero-fuselage" -4 0.68 8 0 0 0 2.25 0.62 3.8 wedge #342B5C metal
 64 1 "Vehicle:portal-pulse-courier:lower-keel" -4 0.37 8.05 0 0 0 1.5 0.22 2.85 wedge #111C32 metal
 65 1 "Vehicle:portal-pulse-courier:nose-cowl" -4 0.72 6.38 0 0 0 1.25 0.43 1.35 wedge #A78BFA metal
-66 1 "Vehicle:portal-pulse-courier:cockpit-glass" -4 1.17 7.58 0 0 0 0.92 0.48 1.38 sphere #8EDFF5 glass
+66 1 "Vehicle:portal-pulse-courier:cockpit-glass" -4 1.17 7.58 0 0 0 0.92 0.48 1.38 sphere #8EDFF5 smoothplastic
 67 1 "Vehicle:portal-pulse-courier:canopy-ridge" -4 1.58 7.65 0 0 0 0.08 0.035 1.18 block #A78BFA metal
 68 1 "Vehicle:portal-pulse-courier:left-wing" -6 0.58 8.45 0 0 -0.08 2.15 0.18 1.55 wedge #A78BFA metal
 69 1 "Vehicle:portal-pulse-courier:right-wing" -2 0.58 8.45 0 0 0.08 2.15 0.18 1.55 wedge #A78BFA metal
