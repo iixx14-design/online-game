@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 
@@ -20,11 +21,11 @@ export function mountPortalNexus(canvas) {
     return;
   }
 
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.8));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, window.innerWidth < 700 ? 1.2 : 1.65));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.12;
-  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.enabled = window.innerWidth >= 700;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
   const scene = new THREE.Scene();
@@ -38,7 +39,7 @@ export function mountPortalNexus(canvas) {
   const key = new THREE.DirectionalLight(0xffe6d0, 3.2);
   key.position.set(-18, 30, 12);
   key.castShadow = true;
-  key.shadow.mapSize.set(2048, 2048);
+  key.shadow.mapSize.set(window.innerWidth < 700 ? 512 : 1536, window.innerWidth < 700 ? 512 : 1536);
   key.shadow.camera.left = -48;
   key.shadow.camera.right = 48;
   key.shadow.camera.top = 48;
@@ -276,6 +277,174 @@ export function mountPortalNexus(canvas) {
     scene.add(ship);
   }
 
+
+  // Physical planetary kiosks: the destination selector is part of the world,
+  // not another flat dashboard panel.
+  const kioskTargets = [];
+  const kioskData = [
+    { id: "vesper", title: "VESPER", subtitle: "VOLCANIC FRONTIER", color: 0xff8a55, position: [-10, 0, 1] },
+    { id: "verdant", title: "VERDANT REACH", subtitle: "LIVING WORLD", color: 0x62db9a, position: [10, 0, 1] },
+    { id: "cryostation", title: "CRYOSTATION", subtitle: "ICE ORBIT", color: 0x79cfff, position: [-16, 0, -9] },
+    { id: "solara", title: "SOLARA", subtitle: "DESERT SYSTEM", color: 0xffd06a, position: [16, 0, -9] }
+  ];
+
+  function makeKioskTexture(title, subtitle, color) {
+    const canvasTexture = document.createElement("canvas");
+    canvasTexture.width = 512;
+    canvasTexture.height = 320;
+    const ctx = canvasTexture.getContext("2d");
+    const gradient = ctx.createLinearGradient(0, 0, 512, 320);
+    gradient.addColorStop(0, "rgba(12,20,45,.96)");
+    gradient.addColorStop(1, "rgba(22,17,58,.94)");
+    ctx.fillStyle = gradient;
+    ctx.fillRect(0, 0, 512, 320);
+    ctx.strokeStyle = "#" + color.toString(16).padStart(6, "0");
+    ctx.lineWidth = 5;
+    ctx.strokeRect(10, 10, 492, 300);
+    ctx.fillStyle = "#dce7ff";
+    ctx.font = "800 35px system-ui, sans-serif";
+    ctx.fillText(title, 30, 115, 450);
+    ctx.fillStyle = "#" + color.toString(16).padStart(6, "0");
+    ctx.font = "700 18px system-ui, sans-serif";
+    ctx.fillText(subtitle, 32, 158, 450);
+    ctx.fillStyle = "#aebcda";
+    ctx.font = "700 15px system-ui, sans-serif";
+    ctx.fillText("TOUCH TO OPEN PLANETARY ATLAS", 32, 260);
+    const texture = new THREE.CanvasTexture(canvasTexture);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    return texture;
+  }
+
+  for (const data of kioskData) {
+    const [x, y, z] = data.position;
+    const kiosk = new THREE.Group();
+    kiosk.position.set(x, y, z);
+    const darkMetal = mat(0x18253c, 0.3, 0.82);
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 1.08, 1.25, 32), darkMetal);
+    base.position.y = 0.63;
+    base.castShadow = true;
+    base.receiveShadow = true;
+    kiosk.add(base);
+    const baseRing = new THREE.Mesh(new THREE.TorusGeometry(0.86, 0.055, 10, 64), new THREE.MeshBasicMaterial({ color: data.color }));
+    baseRing.rotation.x = Math.PI / 2;
+    baseRing.position.y = 1.18;
+    kiosk.add(baseRing);
+    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.2, 0.85, 16), darkMetal);
+    stem.position.set(0, 1.65, 0);
+    kiosk.add(stem);
+    const screen = new THREE.Mesh(
+      new THREE.PlaneGeometry(2.15, 1.35),
+      new THREE.MeshBasicMaterial({ map: makeKioskTexture(data.title, data.subtitle, data.color), side: THREE.DoubleSide })
+    );
+    screen.position.set(0, 2.45, 0.36);
+    kiosk.add(screen);
+    const orbMaterial = new THREE.MeshStandardMaterial({
+      color: data.color,
+      emissive: data.color,
+      emissiveIntensity: 1.35,
+      roughness: 0.25,
+      metalness: 0.2
+    });
+    const orb = new THREE.Mesh(new THREE.SphereGeometry(0.48, 28, 20), orbMaterial);
+    orb.position.set(0, 3.55, 0);
+    kiosk.add(orb);
+    const orbRing = new THREE.Mesh(
+      new THREE.TorusGeometry(0.72, 0.025, 8, 64),
+      new THREE.MeshBasicMaterial({ color: data.color, transparent: true, opacity: 0.8 })
+    );
+    orbRing.position.copy(orb.position);
+    orbRing.rotation.x = 0.8;
+    kiosk.add(orbRing);
+    screen.userData.kioskId = data.id;
+    orb.userData.kioskId = data.id;
+    kioskTargets.push(screen, orb);
+    scene.add(kiosk);
+    kiosk.userData.orb = orb;
+    kiosk.userData.ring = orbRing;
+    kioskData[kioskData.indexOf(data)].group = kiosk;
+  }
+
+  // Load real, human-made CC0 glTF architecture from Poly Haven through
+  // Portal's allowlisted server proxy. Low-resolution textures keep mobile use sane.
+  const modelLoader = new GLTFLoader();
+  async function loadPolyHavenModel(slug, x, z, targetWidth, rotation = 0) {
+    try {
+      const metadataResponse = await fetch("/api/universe/assets/" + encodeURIComponent(slug), { cache: "force-cache" });
+      if (!metadataResponse.ok) throw new Error("Asset metadata unavailable");
+      const metadata = await metadataResponse.json();
+      const gltf = await modelLoader.loadAsync(metadata.url);
+      const root = gltf.scene;
+      root.rotation.y = rotation;
+      let bounds = new THREE.Box3().setFromObject(root);
+      const dimensions = bounds.getSize(new THREE.Vector3());
+      const horizontalSize = Math.max(dimensions.x, dimensions.z, 0.001);
+      root.scale.setScalar(targetWidth / horizontalSize);
+      root.updateMatrixWorld(true);
+      bounds = new THREE.Box3().setFromObject(root);
+      const center = bounds.getCenter(new THREE.Vector3());
+      root.position.set(x - center.x, -bounds.min.y, z - center.z);
+      root.traverse((object) => {
+        if (!object.isMesh) return;
+        object.castShadow = renderer.shadowMap.enabled;
+        object.receiveShadow = renderer.shadowMap.enabled;
+        if (Array.isArray(object.material)) object.material.forEach((material) => { if (material.map) material.map.colorSpace = THREE.SRGBColorSpace; });
+        else if (object.material?.map) object.material.map.colorSpace = THREE.SRGBColorSpace;
+      });
+      scene.add(root);
+      return root;
+    } catch (error) {
+      console.warn("Portal could not load Poly Haven model:", slug, error?.message || error);
+      return null;
+    }
+  }
+
+  const modelLoads = [
+    loadPolyHavenModel("modular_urban_apartments_facade", -32, -34, 24, 0.12),
+    loadPolyHavenModel("modular_factory_facade", 32, -37, 22, -0.08)
+  ];
+  const raycaster = new THREE.Raycaster();
+  const rayPointer = new THREE.Vector2();
+  const onKioskClick = (event) => {
+    const rect = canvas.getBoundingClientRect();
+    rayPointer.x = ((event.clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1;
+    rayPointer.y = -(((event.clientY - rect.top) / Math.max(1, rect.height)) * 2 - 1);
+    raycaster.setFromCamera(rayPointer, camera);
+    const hit = raycaster.intersectObjects(kioskTargets, false)[0];
+    if (hit?.object?.userData?.kioskId) {
+      window.dispatchEvent(new CustomEvent("portal:nexus-open-atlas", { detail: { planet: hit.object.userData.kioskId } }));
+    }
+  };
+  canvas.addEventListener("click", onKioskClick);
+
+  const networkPanelCanvas = document.createElement("canvas");
+  networkPanelCanvas.width = 512;
+  networkPanelCanvas.height = 128;
+  const networkPanelContext = networkPanelCanvas.getContext("2d");
+  const networkPanelTexture = new THREE.CanvasTexture(networkPanelCanvas);
+  networkPanelTexture.colorSpace = THREE.SRGBColorSpace;
+  const networkPanel = new THREE.Mesh(
+    new THREE.PlaneGeometry(4.4, 1.1),
+    new THREE.MeshBasicMaterial({ map: networkPanelTexture, transparent: true, side: THREE.DoubleSide })
+  );
+  networkPanel.position.set(0, 2.2, -2.4);
+  scene.add(networkPanel);
+  function setNetworkStats({ players = 0, servers = 0, online = false } = {}) {
+    networkPanelContext.clearRect(0, 0, 512, 128);
+    networkPanelContext.fillStyle = "rgba(8,15,34,.86)";
+    networkPanelContext.fillRect(0, 0, 512, 128);
+    networkPanelContext.strokeStyle = online ? "#66e7c2" : "#6f7d9c";
+    networkPanelContext.lineWidth = 4;
+    networkPanelContext.strokeRect(3, 3, 506, 122);
+    networkPanelContext.fillStyle = "#f0f4ff";
+    networkPanelContext.font = "800 30px system-ui, sans-serif";
+    networkPanelContext.fillText(online ? String(players) + " PLAYERS ONLINE" : "NETWORK OFFLINE", 22, 52);
+    networkPanelContext.fillStyle = "#aab9d6";
+    networkPanelContext.font = "700 18px system-ui, sans-serif";
+    networkPanelContext.fillText(online ? String(servers) + " ACTIVE PUBLIC SERVERS · LIVE" : "RECONNECTING TO PORTAL", 22, 88);
+    networkPanelTexture.needsUpdate = true;
+  }
+  setNetworkStats();
+
   const pointer = { x: 0, y: 0, targetX: 0, targetY: 0 };
   const onPointerMove = (event) => {
     const rect = canvas.getBoundingClientRect();
@@ -318,6 +487,7 @@ export function mountPortalNexus(canvas) {
     camera.position.y = 7.8 - pointer.y * 1.1 + Math.sin(time * 0.22) * 0.18;
     camera.lookAt(pointer.x * 1.4, 5.6, -9);
     gate.rotation.y = Math.sin(time * 0.24) * 0.07;
+    kioskData.forEach((item, index) => { if (item.group) { item.group.userData.orb.position.y = 3.55 + Math.sin(time * 1.1 + index) * 0.09; item.group.userData.ring.rotation.z = time * (0.18 + index * 0.025); } });
     vortexGroup.rotation.z = time * 0.14;
     innerRing.rotation.z = -time * 0.035;
     planet.rotation.y = time * 0.025;
@@ -344,6 +514,9 @@ export function mountPortalNexus(canvas) {
     window.removeEventListener("resize", resize);
     canvas.removeEventListener("pointermove", onPointerMove);
     canvas.removeEventListener("touchmove", onTouchMove);
+    canvas.removeEventListener("click", onKioskClick);
     renderer.dispose();
   }, { once: true });
+
+  return { setNetworkStats, modelLoads };
 }
