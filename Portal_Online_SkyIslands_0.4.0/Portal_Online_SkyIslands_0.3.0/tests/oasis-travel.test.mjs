@@ -130,3 +130,13 @@ test('Portal planetary travel opens a paginated interactive 3D atlas', async () 
   assert.match(experience, /document\.body\.classList\.add\("nexus-atlas-open"\)/);
   assert.match(experience, /lightSpeed: Boolean\(state\.vehicle\?\.lightSpeed\)/);
 });
+
+
+test('vehicle renderer updates cannot be trapped behind the old service-worker cache', async () => {
+  const worker = await source('portal-web/service-worker.js');
+  assert.match(worker, /portal-online-play-1\.3\.0/);
+  assert.match(worker, /\.\/js\/universe-3d\.js/);
+  assert.match(worker, /request\.destination === 'script'/);
+  assert.match(worker, /fetch\(request, \{ cache: 'no-store' \}\)/);
+  assert.match(worker, /url\.pathname\.startsWith\('\/api\/'\)/);
+});
