@@ -157,5 +157,5 @@ test('vehicle renderer updates cannot be trapped behind the old service-worker c
   assert.match(worker, /\\.\\/js\\/universe-3d\\.js/);
   assert.match(worker, /request\\.destination === 'script'/);
   assert.match(worker, /fetch\\(request, \\{ cache: 'no-store' \\}\\)/);
-  assert.match(worker, /url\\.pathname\\.startsWith\\('\\/api\\/'\\)/);
+  assert.ok(worker.includes("url.pathname.startsWith('/api/')"));
 });
