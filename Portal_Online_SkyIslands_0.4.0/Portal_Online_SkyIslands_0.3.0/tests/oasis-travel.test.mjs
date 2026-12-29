@@ -132,11 +132,30 @@ test('Portal planetary travel opens a paginated interactive 3D atlas', async () 
 });
 
 
+test('Portal decodes Meshopt geometry and KTX2 textures for Nexus and planetary vehicle models', async () => {
+  const nexus = await source('portal-web/js/universe-3d.js');
+  const renderer = await source('portal-web/js/renderer.js');
+  const app = await source('portal-web/js/app.js');
+  assert.match(nexus, /KTX2Loader/);
+  assert.match(nexus, /MeshoptDecoder/);
+  assert.match(nexus, /setKTX2Loader\\(ktx2Loader\\)/);
+  assert.match(nexus, /setMeshoptDecoder\\(MeshoptDecoder\\)/);
+  assert.match(nexus, /detectSupport\\(renderer\\)/);
+  assert.match(renderer, /KTX2Loader/);
+  assert.match(renderer, /MeshoptDecoder/);
+  assert.match(renderer, /setKTX2Loader\\(ktx2Loader\\)/);
+  assert.match(renderer, /setMeshoptDecoder\\(meshoptModule\\.MeshoptDecoder\\)/);
+  assert.match(renderer, /detectSupport\\(supportRenderer\\)/);
+  assert.match(renderer, /isCompressedTexture/);
+  assert.match(renderer, /portal:vehicle-model-status/);
+  assert.match(app, /portal:vehicle-model-status/);
+});
+
 test('vehicle renderer updates cannot be trapped behind the old service-worker cache', async () => {
   const worker = await source('portal-web/service-worker.js');
-  assert.match(worker, /portal-online-play-1\.3\.0/);
-  assert.match(worker, /\.\/js\/universe-3d\.js/);
-  assert.match(worker, /request\.destination === 'script'/);
-  assert.match(worker, /fetch\(request, \{ cache: 'no-store' \}\)/);
-  assert.match(worker, /url\.pathname\.startsWith\('\/api\/'\)/);
+  assert.match(worker, /portal-online-play-1\\.3\\.0/);
+  assert.match(worker, /\\.\\/js\\/universe-3d\\.js/);
+  assert.match(worker, /request\\.destination === 'script'/);
+  assert.match(worker, /fetch\\(request, \\{ cache: 'no-store' \\}\\)/);
+  assert.match(worker, /url\\.pathname\\.startsWith\\('\\/api\\/'\\)/);
 });
