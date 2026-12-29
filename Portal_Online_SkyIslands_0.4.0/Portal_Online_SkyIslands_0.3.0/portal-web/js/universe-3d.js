@@ -367,6 +367,42 @@ export function mountPortalNexus(canvas) {
   // Load real, human-made CC0 glTF architecture from Poly Haven through
   // Portal's allowlisted server proxy. Low-resolution textures keep mobile use sane.
   const modelLoader = new GLTFLoader();
+
+  // Replace the Nexus fly-by placeholders with the same full-detail CC0
+  // shuttle used by the planetary vehicle system. Load once, then clone for
+  // every ship so mobile clients do not download four copies.
+  async function loadPortalNexusShuttles() {
+    try {
+      const gltf = await modelLoader.loadAsync("/api/universe/vehicles/shuttle");
+      const source = gltf.scene;
+      source.updateMatrixWorld(true);
+      const bounds = new THREE.Box3().setFromObject(source);
+      const dimensions = bounds.getSize(new THREE.Vector3());
+      const longest = Math.max(dimensions.x, dimensions.y, dimensions.z, 0.001);
+      const scale = 7.4 / longest;
+      ships.forEach((ship) => {
+        const model = source.clone(true);
+        model.scale.setScalar(scale);
+        model.position.y = -bounds.min.y * scale;
+        model.traverse((object) => {
+          if (!object.isMesh) return;
+          object.castShadow = renderer.shadowMap.enabled;
+          object.receiveShadow = renderer.shadowMap.enabled;
+          const materials = Array.isArray(object.material) ? object.material : [object.material];
+          materials.forEach((material) => {
+            if (material?.map) material.map.colorSpace = THREE.SRGBColorSpace;
+            if (material) material.needsUpdate = true;
+          });
+        });
+        ship.clear();
+        ship.add(model);
+        ship.userData.modelLoaded = true;
+      });
+    } catch (error) {
+      console.warn("Portal could not load the detailed Nexus shuttle model:", error?.message || error);
+    }
+  }
+
   async function loadPolyHavenModel(slug, x, z, targetWidth, rotation = 0) {
     try {
       const metadataResponse = await fetch("/api/universe/assets/" + encodeURIComponent(slug), { cache: "force-cache" });
@@ -398,7 +434,7 @@ export function mountPortalNexus(canvas) {
     }
   }
 
-  const modelLoads = [loadPolyHavenModel("modular_urban_apartments_facade", -32, -34, 24, 0.12)];
+  const modelLoads = [loadPortalNexusShuttles(), loadPolyHavenModel("modular_urban_apartments_facade", -32, -34, 24, 0.12)];
   if (window.innerWidth >= 700) modelLoads.push(loadPolyHavenModel("modular_factory_facade", 32, -37, 22, -0.08));
 
   // 3D holographic planetary atlas. It is attached to the camera so it
