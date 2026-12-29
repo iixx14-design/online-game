@@ -487,12 +487,41 @@ function renderGate() {
   games().forEach((g) => grid.append(tile(g, true)));
   if (!games().length) grid.append(make("p", "universe-empty-copy", "No destinations are available right now."));
 }
-function openGate() { sync(); if (!games().length) return; renderGate(); gate.hidden = false; document.body.classList.add("universe-gate-open"); $(".universe-gate-close", gate)?.focus({ preventScroll: true }); }
-function closeGate() { if (!gate) return; gate.hidden = true; document.body.classList.remove("universe-gate-open"); $("#worldGateButton")?.focus({ preventScroll: true }); }
+function openGate() {
+  sync();
+  if (!games().length) { notice("No destinations are available right now."); return; }
+  const destinations = games().map((world) => ({
+    ...world,
+    lightSpeed: Boolean(state.vehicle?.lightSpeed),
+    activity: activity(world.id)
+  }));
+  if (nexusScene?.openAtlas?.(destinations)) {
+    document.body.classList.add("nexus-atlas-open");
+    return;
+  }
+  // Accessible fallback if WebGL is unavailable on the device.
+  renderGate();
+  gate.hidden = false;
+  document.body.classList.add("universe-gate-open");
+  $(".universe-gate-close", gate)?.focus({ preventScroll: true });
+}
+function closeGate() {
+  nexusScene?.closeAtlas?.();
+  document.body.classList.remove("nexus-atlas-open");
+  if (!gate) return;
+  gate.hidden = true;
+  document.body.classList.remove("universe-gate-open");
+  $("#worldGateButton")?.focus({ preventScroll: true });
+}
 function start() {
   if (started) return; started = true;
   buildHub(); createGate();
   window.addEventListener("portal:nexus-open-atlas", openGate);
+  window.addEventListener("portal:nexus-select-world", (event) => {
+    const worldId = event.detail?.worldId;
+    if (typeof worldId === "string" && games().some((world) => world.id === worldId)) enter(worldId);
+  });
+  window.addEventListener("portal:nexus-close-atlas", () => document.body.classList.remove("nexus-atlas-open"));
   transition = document.createElement("div");
   transition.className = "universe-travel-transition";
   transition.hidden = true;
@@ -500,7 +529,7 @@ function start() {
   document.body.append(transition);
   $("#worldGateButton")?.addEventListener("click", openGate);
   window.addEventListener("keydown", (event) => {
-    if (event.code === "Escape" && gate && !gate.hidden) { event.preventDefault(); closeGate(); return; }
+    if (event.code === "Escape" && ((gate && !gate.hidden) || document.body.classList.contains("nexus-atlas-open"))) { event.preventDefault(); closeGate(); return; }
     if (event.code === "KeyE" && !event.repeat && !$("#playerView")?.hidden) {
       const snapshot = api()?.getSnapshot?.();
       if (snapshot?.currentGameId === "portal-plaza" && Array.isArray(snapshot.playerPosition)) {
