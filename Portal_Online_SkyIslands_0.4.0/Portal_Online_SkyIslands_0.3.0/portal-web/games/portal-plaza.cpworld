@@ -1,5 +1,5 @@
 CODEPILOT_SCENE 3
-405
+519
 1 1 "Spawn" 0 0 34 0 0 0 1 1 1 sphere #A78BFA neon
 2 1 "Plaza foundation" 0 -0.65 0 0 0 0 120 1.3 120 block #111C34 smoothplastic
 3 1 "Arrival terrace" 0 0.08 14 0 0 0 54 0.18 30 block #1A2948 smoothplastic
@@ -405,24 +405,6 @@ CODEPILOT_SCENE 3
 439 1 "Nexus garden sculpture base" 12 0.8 43 0 0 0 2.2 1.2 2.2 cylinder #2C4166 metal
 440 1 "Nexus garden sculpture" 12 3 43 0 0 0 1.3 3.6 1.3 sphere #7E9BEE neon
 441 1 "Nexus garden sculpture halo" 12 5.3 43 0 0 0 3.3 0.16 3.3 cylinder #8CCFEA neon
-TERRAIN 0 17 17 2
-0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
-0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
-0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
-0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
-0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
-0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
-0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
-0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
-0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
-0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
-0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
-0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
-0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
-0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
-0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
-0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
-0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
 442 1 "Nexus hover shuttle 1 aero fuselage" -28 11 -18 0 0 0 2.25 0.62 3.8 wedge #25395F metal
 443 1 "Nexus hover shuttle 1 lower keel" -28 10.69 -17.95 0 0 0 1.5 0.22 2.85 wedge #111C32 metal
 444 1 "Nexus hover shuttle 1 nose cowl" -28 11.04 -19.62 0 0 0 1.25 0.43 1.35 wedge #4E789F metal
@@ -537,3 +519,21 @@ TERRAIN 0 17 17 2
 553 1 "Nexus hover shuttle 6 nose light" 2.16 16.05 -35.9996 0 1.571 0 0.18 0.12 0.18 sphere #9D83FF neon
 554 1 "Nexus hover shuttle 6 left canopy frame" 0.4202 16 -36.9099 0 1.571 -0.18 0.075 0.52 1.2 block #6B5D9C metal
 555 1 "Nexus hover shuttle 6 right canopy frame" 0.4198 16 -35.0899 0 1.571 0.18 0.075 0.52 1.2 block #6B5D9C metal
+TERRAIN 0 17 17 2
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
