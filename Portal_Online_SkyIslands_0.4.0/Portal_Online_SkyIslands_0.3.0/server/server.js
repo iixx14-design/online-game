@@ -143,6 +143,51 @@ async function servePolyHavenModelFiles(req, res, pathname) {
   }
 }
 
+const PORTAL_VEHICLE_MODEL_URLS = Object.freeze({
+  shuttle: 'https://tevy.dev/models/scifi-shuttle/v1/lod0.glb',
+  courier: 'https://tevy.dev/models/scifi-dropship/v1/lod0.glb'
+});
+const portalVehicleModelCache = new Map();
+
+async function servePortalVehicleModel(req, res, pathname) {
+  if (req.method !== 'GET' && req.method !== 'HEAD') return sendJson(res, 405, { error: 'GET only.' });
+  const slug = pathname.slice('/api/universe/vehicles/'.length);
+  const sourceUrl = PORTAL_VEHICLE_MODEL_URLS[slug];
+  if (!sourceUrl) return sendJson(res, 404, { error: 'This vehicle model is not in the Portal asset allowlist.' });
+  try {
+    let cached = portalVehicleModelCache.get(slug);
+    if (!cached || cached.expiresAt < Date.now()) {
+      const response = await fetch(sourceUrl, {
+        headers: { 'User-Agent': 'Portal/0.4.0 (CC0 vehicle model asset proxy)', 'Accept': 'model/gltf-binary, application/octet-stream' },
+        signal: AbortSignal.timeout(20000)
+      });
+      if (!response.ok) throw new Error('Vehicle model host returned HTTP ' + response.status);
+      const contentType = response.headers.get('content-type') || '';
+      if (!contentType.includes('model/gltf-binary') && !contentType.includes('application/octet-stream')) {
+        throw new Error('Vehicle model host returned an unexpected content type.');
+      }
+      const bytes = Buffer.from(await response.arrayBuffer());
+      if (bytes.length < 20 || bytes.length > 12 * 1024 * 1024 || bytes.toString('ascii', 0, 4) !== 'glTF') {
+        throw new Error('Vehicle model response is not a valid, suitably sized GLB file.');
+      }
+      cached = { bytes, expiresAt: Date.now() + 24 * 60 * 60 * 1000 };
+      portalVehicleModelCache.set(slug, cached);
+    }
+    res.writeHead(200, {
+      'content-type': 'model/gltf-binary',
+      'content-length': cached.bytes.length,
+      'cache-control': 'public, max-age=86400',
+      'x-content-type-options': 'nosniff',
+      'cross-origin-resource-policy': 'same-origin'
+    });
+    if (req.method === 'HEAD') return res.end();
+    return res.end(cached.bytes);
+  } catch (error) {
+    console.error('Portal CC0 vehicle model request failed:', slug, error?.message || error);
+    return sendJson(res, 502, { error: 'This Portal vehicle model is temporarily unavailable.' });
+  }
+}
+
 const server = http.createServer(async (req, res) => {
   applySecurityHeaders(res);
   const pathname = new URL(req.url || '/', 'http://portal.local').pathname;
@@ -167,6 +212,7 @@ const server = http.createServer(async (req, res) => {
     return sendJson(res, 200, { iceServers: turn.iceServers, expiresAt: turn.expiresAt });
   }
   if (pathname.startsWith('/api/universe/assets/')) return servePolyHavenModelFiles(req, res, pathname);
+  if (pathname.startsWith('/api/universe/vehicles/')) return servePortalVehicleModel(req, res, pathname);
     if (pathname === '/api/games' || pathname.startsWith('/api/games/')
     || pathname.startsWith('/api/accounts/') || pathname.startsWith('/api/avatars/')
     || pathname.startsWith('/api/social/') || pathname.startsWith('/api/bytes/')
