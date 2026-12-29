@@ -407,3 +407,7 @@ body.portal-universe-ready .browse-view>.hero,body.portal-universe-ready .browse
 body.portal-universe-ready.nexus-menu-open .topbar .desktop-nav{position:absolute;top:51px;right:0;display:flex;flex-direction:column;align-items:stretch;gap:3px;width:190px;padding:8px;border:1px solid rgba(174,190,235,.2);border-radius:12px;background:rgba(7,12,25,.94);box-shadow:0 18px 48px rgba(0,0,0,.4);backdrop-filter:blur(20px)}
 body.portal-universe-ready.nexus-menu-open .topbar .desktop-nav .nav-link{width:100%;text-align:left;padding:10px 12px;border-radius:7px}
 @media(max-width:700px){.nexus-top-actions{margin-left:auto}.nexus-menu-button,.nexus-account-button{min-height:34px;padding:0 9px;font-size:8px}}
+
+.nexus-asset-credit{position:absolute;z-index:3;right:clamp(16px,3vw,48px);bottom:17px;color:rgba(191,205,232,.62);font-size:7px;font-weight:800;letter-spacing:.13em;text-decoration:none}
+.nexus-asset-credit:hover{color:#e4eaff}
+@media(max-width:700px){.nexus-asset-credit{right:12px;bottom:15px;font-size:6px;max-width:145px;text-align:right}.nexus-mobile-look{top:112px;font-size:6px;white-space:nowrap}}
