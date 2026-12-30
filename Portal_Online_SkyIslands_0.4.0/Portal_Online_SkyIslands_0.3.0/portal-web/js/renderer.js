@@ -818,6 +818,9 @@ export class PortalRenderer {
     this.gl=gl; this.program=program(gl); this.portalProgram=portalTextureProgram(gl); this.portalQuad=portalQuadMesh(gl); this.portalTargets=new Map();
     this.nativeVehicleRenderer = null;
     this.nativeVehicleScene = null;
+    this.nativeThree = null;
+    this.phoneHandGroups = null;
+    this.phoneHandBoneRest = null;
     this.nativeVehicleCamera = null;
     this.nativeVehicleTemplates = null;
     this.nativeVehicleGroupConstructor = null;
@@ -926,6 +929,7 @@ export class PortalRenderer {
     try {
       const portalThree = await import('../vendor/portal-three.js');
       const THREE = portalThree.THREE;
+      this.nativeThree = THREE;
       const version = String(this.gl.getParameter(this.gl.VERSION) || "");
       let nativeRenderer = null;
 
@@ -980,6 +984,46 @@ export class PortalRenderer {
       const loader = new portalThree.GLTFLoader()
         .setKTX2Loader(ktx2Loader)
         .setMeshoptDecoder(portalThree.MeshoptDecoder);
+
+      // CC0 rigged anatomical hand from Innerscene. Load two independent
+      // instances so each hand has its own finger bones for grip animation.
+      if (nativeRenderer && this.nativeVehicleScene) {
+        try {
+          const handUrl = "https://www.innerscene.com/api/library/posable-anatomical-right-hand-f6098b4f/download";
+          loader.setResourcePath("https://www.innerscene.com/api/library/");
+          const [leftGltf, rightGltf] = await Promise.all([
+            loader.loadAsync(handUrl),
+            loader.loadAsync(handUrl)
+          ]);
+          this.phoneHandGroups = {};
+          this.phoneHandBoneRest = {};
+          for (const [side, gltf] of [["left", leftGltf], ["right", rightGltf]]) {
+            const group = new THREE.Group();
+            group.name = "Portal H1 " + side + " hand";
+            const model = gltf.scene;
+            model.rotation.x = -Math.PI / 2;
+            group.add(model);
+            if (side === "left") group.scale.x = -1;
+            const bones = [];
+            model.traverse((node) => {
+              if (node.isBone) bones.push({
+                bone: node,
+                name: String(node.name || "").toLowerCase(),
+                restZ: node.rotation.z
+              });
+            });
+            this.phoneHandGroups[side] = group;
+            this.phoneHandBoneRest[side] = bones;
+            group.visible = false;
+            this.nativeVehicleScene.add(group);
+          }
+          console.info("Portal H1 loaded the CC0 rigged hand model for both controllers.");
+        } catch (handError) {
+          this.phoneHandGroups = null;
+          this.phoneHandBoneRest = null;
+          console.warn("Portal H1 could not load the optional CC0 hand model; using built-in hands:", handError?.message || handError);
+        }
+      }
 
       const assets = [
         {
@@ -1270,7 +1314,7 @@ export class PortalRenderer {
     if(this.canvas.width!==w||this.canvas.height!==h){this.canvas.width=w;this.canvas.height=h;}
     this.gl.viewport(0,0,w,h);
   }
-  renderNativeVehicleModels(scene, eye, target, width, height, fieldOfView) {
+  renderNativeVehicleModels(scene, eye, target, width, height, fieldOfView, phoneJoyConHands = null) {
     const renderer = this.nativeVehicleRenderer;
     const vehicleScene = this.nativeVehicleScene;
     const vehicleCamera = this.nativeVehicleCamera;
@@ -1341,6 +1385,28 @@ export class PortalRenderer {
     );
     vehicleCamera.updateProjectionMatrix();
     vehicleCamera.updateMatrixWorld(true);
+    // Place the CC0 rigged hands in camera space. Stick movement changes their
+    // horizontal/vertical offsets; shoulder buttons flex the individual fingers.
+    if (this.phoneHandGroups && this.nativeThree) {
+      const THREE = this.nativeThree;
+      for (const side of ["left", "right"]) {
+        const group = this.phoneHandGroups[side];
+        const hand = phoneJoyConHands?.[side];
+        group.visible = Boolean(phoneJoyConHands);
+        if (!group.visible) continue;
+        const x = Number(hand?.x ?? (side === "left" ? -0.24 : 0.24));
+        const y = Number(hand?.y ?? -0.18);
+        const local = new THREE.Vector3(x, y, -0.68).applyMatrix4(vehicleCamera.matrixWorld);
+        group.position.copy(local);
+        group.quaternion.copy(vehicleCamera.quaternion);
+        group.rotateX(-Math.PI / 2);
+        for (const entry of (this.phoneHandBoneRest?.[side] || [])) {
+          if (!/(thumb|index|middle|ring|pinky|little|finger)/.test(entry.name)) continue;
+          const isThumb = entry.name.includes("thumb");
+          entry.bone.rotation.z = entry.restZ + (hand?.grab ? (isThumb ? 0.48 : 0.92) : 0);
+        }
+      }
+    }
     // Keep Portal's colour/depth buffers so terrain and scenery still occlude the car.
     renderer.render(vehicleScene, vehicleCamera);
   }
@@ -1582,7 +1648,7 @@ export class PortalRenderer {
     }
     // Camera-anchored controller hands for phone VR; true 6DoF poses are not
     // exposed by the iPhone browser Gamepad API.
-    if (options.phoneJoyConHands && !skipPortalSurfaces) {
+    if (options.phoneJoyConHands && !this.phoneHandGroups && !skipPortalSurfaces) {
       const fx=target[0]-eye[0], fy=target[1]-eye[1], fz=target[2]-eye[2];
       const fl=Math.hypot(fx,fy,fz)||1;
       const forward=[fx/fl,fy/fl,fz/fl];
@@ -1699,7 +1765,7 @@ export class PortalRenderer {
     }
     gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,w,h);
     if (this.nativeVehicleRenderer) {
-      this.renderNativeVehicleModels(scene, this.cameraEye, this.cameraTarget, w, h, renderOptions.fieldOfView);
+      this.renderNativeVehicleModels(scene, this.cameraEye, this.cameraTarget, w, h, renderOptions.fieldOfView, renderOptions.phoneJoyConHands || null);
     }
   }
 
