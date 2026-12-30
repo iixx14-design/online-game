@@ -708,9 +708,16 @@ export class PortalRenderer {
   }
   createVehicleTexture(textureMap, THREE) {
     if (!textureMap || typeof textureMap !== 'object') return null;
-    const cached = this.vehicleTextureCache.get(textureMap);
-    if (cached) return cached;
     const gl = this.gl;
+    const cached = this.vehicleTextureCache.get(textureMap);
+    if (cached) {
+      // A WebGLTexture belongs to exactly one context. Context restoration or
+      // renderer replacement invalidates old handles; never reuse them.
+      try {
+        if (gl.isTexture(cached)) return cached;
+      } catch { /* treat stale/cross-context handles as invalid */ }
+      this.vehicleTextureCache.delete(textureMap);
+    }
     const texture = gl.createTexture();
     if (!texture) throw new Error('Portal could not allocate a vehicle texture.');
     gl.bindTexture(gl.TEXTURE_2D, texture);
@@ -1006,9 +1013,15 @@ export class PortalRenderer {
     if (pbr) {
       const bindTexture = (unit, tex, samplerLocation, hasLocation) => {
         gl.activeTexture(gl.TEXTURE0 + unit);
-        gl.bindTexture(gl.TEXTURE_2D, tex || null);
+        let validTexture = null;
+        if (tex) {
+          try {
+            if (gl.isTexture(tex)) validTexture = tex;
+          } catch { /* ignore stale or foreign-context texture handles */ }
+        }
+        gl.bindTexture(gl.TEXTURE_2D, validTexture);
         gl.uniform1i(samplerLocation, unit);
-        gl.uniform1f(hasLocation, tex ? 1 : 0);
+        gl.uniform1f(hasLocation, validTexture ? 1 : 0);
       };
       bindTexture(0, pbr.baseColor, p.texture, p.hasTexture);
       bindTexture(1, pbr.metallicRoughness, p.metallicRoughnessTexture, p.hasMetallicRoughnessTexture);
@@ -1033,9 +1046,15 @@ export class PortalRenderer {
       }
     } else {
       gl.activeTexture(gl.TEXTURE0);
-      gl.bindTexture(gl.TEXTURE_2D, texture || null);
+      let validTexture = null;
+      if (texture) {
+        try {
+          if (gl.isTexture(texture)) validTexture = texture;
+        } catch { /* ignore stale or foreign-context texture handles */ }
+      }
+      gl.bindTexture(gl.TEXTURE_2D, validTexture);
       gl.uniform1i(p.texture, 0);
-      gl.uniform1f(p.hasTexture, texture ? 1 : 0);
+      gl.uniform1f(p.hasTexture, validTexture ? 1 : 0);
       gl.disable(gl.BLEND);
       gl.depthMask(true);
     }
