@@ -42,6 +42,8 @@ export function mountPortalNexus(canvas) {
 
   window.dispatchEvent(new CustomEvent("portal:nexus-renderer-status", { detail: { status: "renderer ready" } }));
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, window.innerWidth < 700 ? 1.2 : 1.65));
+  renderer.xr.enabled = true;
+  renderer.xr.setReferenceSpaceType("local-floor");
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.12;
@@ -54,6 +56,9 @@ export function mountPortalNexus(canvas) {
 
   const camera = new THREE.PerspectiveCamera(54, 1, 0.1, 900);
   camera.position.set(0, 7.8, 24);
+  const cameraRig = new THREE.Group();
+  scene.add(cameraRig);
+  cameraRig.add(camera);
 
   scene.add(new THREE.HemisphereLight(0x9dbbff, 0x172033, 1.65));
   const key = new THREE.DirectionalLight(0xffe6d0, 3.2);
@@ -584,7 +589,7 @@ export function mountPortalNexus(canvas) {
 
   function closeAtlas() {
     if (!atlasGroup) return;
-    camera.remove(atlasGroup);
+    atlasGroup.parent?.remove(atlasGroup);
     atlasGroup.traverse((object) => {
       if (object.geometry) object.geometry.dispose();
       if (object.material) {
@@ -715,7 +720,8 @@ export function mountPortalNexus(canvas) {
     close.userData.atlasAction = "close";
     atlasTargets.push(close);
     atlasGroup.add(close);
-    camera.add(atlasGroup);
+    if (renderer.xr.isPresenting) scene.add(atlasGroup);
+    else camera.add(atlasGroup);
     renderAtlasPage();
     return true;
   }
@@ -728,23 +734,264 @@ export function mountPortalNexus(canvas) {
     atlasRaycaster.setFromCamera(atlasPointer, camera);
     const hit = atlasRaycaster.intersectObjects(atlasTargets, false)[0];
     if (!hit) return true;
-    if (hit.object.userData.atlasAction === "close") {
-      closeAtlas();
-      window.dispatchEvent(new CustomEvent("portal:nexus-close-atlas"));
-    } else if (hit.object.userData.atlasAction === "previous") {
-      atlasPage = Math.max(0, atlasPage - 1);
-      renderAtlasPage();
-    } else if (hit.object.userData.atlasAction === "next") {
-      atlasPage = Math.min(Math.ceil(atlasWorlds.length / 4) - 1, atlasPage + 1);
-      renderAtlasPage();
-    } else if (hit.object.userData.worldId) {
-      window.dispatchEvent(new CustomEvent("portal:nexus-select-world", { detail: { worldId: hit.object.userData.worldId } }));
-    }
+    activateAtlasObject(hit.object);
     return true;
   }
 
   const raycaster = new THREE.Raycaster();
   const rayPointer = new THREE.Vector2();
+
+  function activateAtlasObject(object) {
+    if (object?.userData?.atlasAction === "close") {
+      closeAtlas();
+      window.dispatchEvent(new CustomEvent("portal:nexus-close-atlas"));
+    } else if (object?.userData?.atlasAction === "previous") {
+      atlasPage = Math.max(0, atlasPage - 1);
+      renderAtlasPage();
+    } else if (object?.userData?.atlasAction === "next") {
+      atlasPage = Math.min(Math.ceil(atlasWorlds.length / 4) - 1, atlasPage + 1);
+      renderAtlasPage();
+    } else if (object?.userData?.worldId) {
+      window.dispatchEvent(new CustomEvent("portal:nexus-select-world", { detail: { worldId: object.userData.worldId } }));
+    }
+  }
+
+  const xrControllers = [];
+  const xrButtonHistory = new Map();
+  const xrRayMatrix = new THREE.Matrix4();
+  const xrWorldUp = new THREE.Vector3(0, 1, 0);
+  const xrForward = new THREE.Vector3();
+  const xrRight = new THREE.Vector3();
+  const xrMove = new THREE.Vector3();
+  let xrLastSnapTurn = 0;
+  let xrSession = null;
+  let xrSupported = false;
+  const vrButton = document.querySelector("#nexusVrButton");
+  const vrStatus = document.querySelector("#nexusVrStatus");
+
+  const setVrStatus = (message) => {
+    if (vrStatus) vrStatus.textContent = message;
+    window.dispatchEvent(new CustomEvent("portal:nexus-vr-status", { detail: { message } }));
+  };
+  const updateVrButton = () => {
+    if (!vrButton) return;
+    vrButton.disabled = !xrSupported && !renderer.xr.isPresenting;
+    vrButton.textContent = renderer.xr.isPresenting ? "EXIT H1 VR" : "ENTER H1 VR";
+    vrButton.classList.toggle("is-active", renderer.xr.isPresenting);
+    vrButton.title = renderer.xr.isPresenting
+      ? "Exit Portal Nexus H1 VR"
+      : xrSupported
+        ? "Enter the Portal Nexus in H1 VR"
+        : "A WebXR-compatible H1 browser is required";
+  };
+
+  void (async () => {
+    try {
+      xrSupported = Boolean(navigator.xr && await navigator.xr.isSessionSupported("immersive-vr"));
+    } catch {
+      xrSupported = false;
+    }
+    updateVrButton();
+    if (!xrSupported) setVrStatus("H1 VR unavailable in this browser · use a WebXR-compatible headset browser.");
+    else setVrStatus("H1 VR ready · enter the Nexus to explore in room scale.");
+  })();
+
+  function createXRControllers() {
+    if (xrControllers.length) return;
+    for (let index = 0; index < 2; index++) {
+      const controller = renderer.xr.getController(index);
+      controller.userData.handedness = index === 0 ? "left" : "right";
+      controller.addEventListener("connected", (event) => {
+        controller.userData.handedness = event.data?.handedness || controller.userData.handedness;
+      });
+      controller.addEventListener("selectstart", () => selectFromXRController(controller));
+      const beam = new THREE.Line(
+        new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 0, -1)]),
+        new THREE.LineBasicMaterial({
+          color: index === 0 ? 0x9b83ff : 0x62e3f2,
+          transparent: true,
+          opacity: 0.88,
+          depthWrite: false
+        })
+      );
+      beam.scale.z = 5;
+      beam.name = "Portal Nexus VR pointer";
+      beam.visible = false;
+      controller.add(beam);
+      const handle = new THREE.Mesh(
+        new THREE.CapsuleGeometry(0.042, 0.16, 4, 8),
+        new THREE.MeshStandardMaterial({
+          color: index === 0 ? 0x7460d8 : 0x378ca9,
+          metalness: 0.48,
+          roughness: 0.38,
+          emissive: index === 0 ? 0x21164f : 0x0b2637,
+          emissiveIntensity: 0.7
+        })
+      );
+      handle.rotation.x = Math.PI / 2;
+      controller.add(handle);
+      controller.userData.portalBeam = beam;
+      cameraRig.add(controller);
+      xrControllers.push(controller);
+    }
+  }
+
+  function updateAtlasVRAnchor() {
+    if (!atlasGroup || !renderer.xr.isPresenting) return;
+    if (atlasGroup.parent !== scene) scene.add(atlasGroup);
+    const xrCamera = renderer.xr.getCamera(camera);
+    xrCamera.updateMatrixWorld(true);
+    const position = xrCamera.getWorldPosition(new THREE.Vector3());
+    const direction = xrCamera.getWorldDirection(new THREE.Vector3());
+    atlasGroup.position.copy(position).addScaledVector(direction, 5.2);
+    atlasGroup.quaternion.copy(xrCamera.getWorldQuaternion(new THREE.Quaternion()));
+  }
+
+  function activateFromXRRay(controller) {
+    controller.updateMatrixWorld(true);
+    xrRayMatrix.identity().extractRotation(controller.matrixWorld);
+    raycaster.ray.origin.setFromMatrixPosition(controller.matrixWorld);
+    raycaster.ray.direction.set(0, 0, -1).applyMatrix4(xrRayMatrix).normalize();
+    if (atlasGroup) {
+      const hit = raycaster.intersectObjects(atlasTargets, false)[0];
+      if (hit) activateAtlasObject(hit.object);
+      return;
+    }
+    const hit = raycaster.intersectObjects(kioskTargets, false)[0];
+    if (hit?.object?.userData?.kioskId) {
+      window.dispatchEvent(new CustomEvent("portal:nexus-open-atlas", {
+        detail: { planet: hit.object.userData.kioskId }
+      }));
+    }
+  }
+
+  function selectFromXRController(controller) {
+    if (!renderer.xr.isPresenting) return;
+    activateFromXRRay(controller);
+  }
+
+  function updateXRControls(timestamp, delta) {
+    const session = renderer.xr.getSession();
+    if (!session) return;
+    let moveX = 0;
+    let moveZ = 0;
+    let turnX = 0;
+    for (const source of session.inputSources || []) {
+      const gamepad = source.gamepad;
+      if (!gamepad) continue;
+      const offset = gamepad.axes?.length >= 4 ? gamepad.axes.length - 2 : 0;
+      const x = Number(gamepad.axes?.[offset]) || 0;
+      const y = Number(gamepad.axes?.[offset + 1]) || 0;
+      if (source.handedness === "left") {
+        moveX = Math.abs(x) < 0.16 ? 0 : Math.sign(x) * (Math.abs(x) - 0.16) / 0.84;
+        moveZ = Math.abs(y) < 0.16 ? 0 : -Math.sign(y) * (Math.abs(y) - 0.16) / 0.84;
+      } else if (source.handedness === "right") {
+        turnX = x;
+        const atlasPressed = Boolean(gamepad.buttons?.[5]?.pressed);
+        const historyKey = "atlas-toggle";
+        if (atlasPressed && !xrButtonHistory.get(historyKey)) {
+          if (atlasGroup) {
+            closeAtlas();
+            window.dispatchEvent(new CustomEvent("portal:nexus-close-atlas"));
+          } else {
+            window.dispatchEvent(new CustomEvent("portal:nexus-open-atlas"));
+          }
+        }
+        xrButtonHistory.set(historyKey, atlasPressed);
+      }
+    }
+
+    if (Math.abs(turnX) > 0.72 && timestamp - xrLastSnapTurn > 560) {
+      cameraRig.rotation.y -= Math.sign(turnX) * Math.PI / 6;
+      xrLastSnapTurn = timestamp;
+    }
+
+    if (Math.abs(moveX) + Math.abs(moveZ) > 0.01) {
+      const xrCamera = renderer.xr.getCamera(camera);
+      xrCamera.getWorldDirection(xrForward);
+      xrForward.y = 0;
+      if (xrForward.lengthSq() > 0.0001) xrForward.normalize();
+      xrRight.crossVectors(xrForward, xrWorldUp).normalize();
+      xrMove.set(0, 0, 0)
+        .addScaledVector(xrForward, moveZ)
+        .addScaledVector(xrRight, moveX);
+      if (xrMove.lengthSq() > 1) xrMove.normalize();
+      cameraRig.position.addScaledVector(xrMove, 3.8 * delta);
+      const radius = Math.hypot(cameraRig.position.x, cameraRig.position.z);
+      if (radius > 72) {
+        cameraRig.position.x *= 72 / radius;
+        cameraRig.position.z *= 72 / radius;
+      }
+    }
+
+    xrControllers.forEach((controller) => {
+      if (controller.userData.portalBeam) controller.userData.portalBeam.visible = true;
+    });
+  }
+
+  function enterVR() {
+    if (renderer.xr.isPresenting || xrSession) return Promise.resolve(false);
+    if (!navigator.xr || !xrSupported) {
+      setVrStatus("H1 VR unavailable · open Portal in a WebXR-compatible headset browser.");
+      return Promise.resolve(false);
+    }
+    if (vrButton) {
+      vrButton.disabled = true;
+      vrButton.textContent = "CONNECTING…";
+    }
+    return navigator.xr.requestSession("immersive-vr", {
+      optionalFeatures: ["local-floor", "bounded-floor"]
+    }).then(async (session) => {
+      xrSession = session;
+      createXRControllers();
+      if (atlasGroup && atlasGroup.parent !== scene) scene.add(atlasGroup);
+      cameraRig.position.set(0, 0, 18);
+      cameraRig.rotation.set(0, 0, 0);
+      camera.position.set(0, 0, 0);
+      camera.rotation.set(0, 0, 0);
+      camera.updateMatrixWorld(true);
+      renderer.xr.setReferenceSpaceType(
+        session.enabledFeatures?.has?.("local-floor") ? "local-floor" : "local"
+      );
+      session.addEventListener("end", () => {
+        xrSession = null;
+        xrButtonHistory.clear();
+        xrControllers.forEach((controller) => {
+          if (controller.userData.portalBeam) controller.userData.portalBeam.visible = false;
+        });
+        if (atlasGroup) closeAtlas();
+        cameraRig.position.set(0, 0, 0);
+        cameraRig.rotation.set(0, 0, 0);
+        camera.position.set(0, 7.8, 24);
+        camera.rotation.set(0, 0, 0);
+        document.body.classList.remove("nexus-vr-active");
+        updateVrButton();
+        setVrStatus("H1 VR disconnected · back in the Portal Nexus browser view.");
+      }, { once: true });
+      await renderer.xr.setSession(session);
+      document.body.classList.add("nexus-vr-active");
+      updateVrButton();
+      setVrStatus("H1 VR connected · left stick move · right stick turn · trigger select · B/Y atlas.");
+      return true;
+    }).catch((error) => {
+      xrSession = null;
+      updateVrButton();
+      setVrStatus(error?.message || "Portal could not start the H1 VR session.");
+      return false;
+    }).finally(() => updateVrButton());
+  }
+
+  async function exitVR() {
+    const session = xrSession || renderer.xr.getSession();
+    if (!session) return;
+    try {
+      await session.end();
+    } catch {
+      xrSession = null;
+      updateVrButton();
+    }
+  }
+
   const onKioskClick = (event) => {
     if (atlasGroup) { onAtlasClick(event); return; }
     const rect = canvas.getBoundingClientRect();
@@ -825,17 +1072,24 @@ export function mountPortalNexus(canvas) {
   resize();
 
   const clock = new THREE.Clock();
-  let frame = 0;
   let disposed = false;
-  const animate = () => {
+  const animate = (timestamp = 0) => {
     if (disposed) return;
-    frame = requestAnimationFrame(animate);
-    const time = clock.getElapsedTime();
-    pointer.x += (pointer.targetX - pointer.x) * 0.035;
-    pointer.y += (pointer.targetY - pointer.y) * 0.035;
-    camera.position.x = pointer.x * 2.4;
-    camera.position.y = 7.8 - pointer.y * 1.1 + Math.sin(time * 0.22) * 0.18;
-    camera.lookAt(pointer.x * 1.4, 5.6, -9);
+    const delta = Math.min(clock.getDelta() || 1 / 60, 0.05);
+    const time = clock.elapsedTime;
+    const presenting = renderer.xr.isPresenting;
+    if (presenting) {
+      updateXRControls(timestamp, delta);
+      updateAtlasVRAnchor();
+    } else {
+      pointer.x += (pointer.targetX - pointer.x) * 0.035;
+      pointer.y += (pointer.targetY - pointer.y) * 0.035;
+      cameraRig.position.set(0, 0, 0);
+      camera.position.x = pointer.x * 2.4;
+      camera.position.y = 7.8 - pointer.y * 1.1 + Math.sin(time * 0.22) * 0.18;
+      camera.position.z = 24;
+      camera.lookAt(pointer.x * 1.4, 5.6, -9);
+    }
     gate.rotation.y = Math.sin(time * 0.24) * 0.07;
     kioskData.forEach((item, index) => { if (item.group) { item.group.userData.orb.position.y = 3.55 + Math.sin(time * 1.1 + index) * 0.09; item.group.userData.ring.rotation.z = time * (0.18 + index * 0.025); } });
     vortexGroup.rotation.z = time * 0.14;
@@ -849,8 +1103,9 @@ export function mountPortalNexus(canvas) {
       ship.rotation.y = -angle + Math.PI / 2;
     });
     renderer.render(scene, camera);
+    if (renderer.xr.isPresenting) updateAtlasVRAnchor();
   };
-  animate();
+  renderer.setAnimationLoop(animate);
 
   const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
   if (reduceMotion) {
@@ -859,7 +1114,8 @@ export function mountPortalNexus(canvas) {
 
   window.addEventListener("pagehide", () => {
     disposed = true;
-    cancelAnimationFrame(frame);
+    renderer.setAnimationLoop(null);
+    if (xrSession) void xrSession.end().catch(() => {});
     observer?.disconnect();
     window.removeEventListener("resize", resize);
     canvas.removeEventListener("pointermove", onPointerMove);
@@ -869,5 +1125,5 @@ export function mountPortalNexus(canvas) {
     renderer.dispose();
   }, { once: true });
 
-  return { setNetworkStats, modelLoads, openAtlas, closeAtlas };
+  return { setNetworkStats, modelLoads, openAtlas, closeAtlas, enterVR, exitVR };
 }
