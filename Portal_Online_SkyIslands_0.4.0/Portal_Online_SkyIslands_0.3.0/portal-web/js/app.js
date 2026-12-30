@@ -121,6 +121,7 @@ window.addEventListener('portal:vehicle-model-status', (event) => {
   const label = String(detail.key || 'vehicle').replace(/[^a-z0-9 -]/gi, '').slice(0, 30);
   const reason = String(detail.message || 'Unknown model loading error').slice(0, 180);
   showToast('Portal ' + label + ' model failed to load: ' + reason);
+  if (document.querySelector('#portalVehicleModelDiagnostic')?.dataset.portalInlineDiagnostics === 'true') return;
   // Keep the actual loader error visible so a failed external asset cannot
   // silently look like an unchanged placeholder vehicle.
   let panel = document.querySelector('#portalVehicleModelDiagnostic');
