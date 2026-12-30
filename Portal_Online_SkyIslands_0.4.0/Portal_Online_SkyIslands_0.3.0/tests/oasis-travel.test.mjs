@@ -166,6 +166,21 @@ test('vehicle model loading falls back to the official CC0 URLs and reports fail
   assert.ok(app.includes('portalVehicleModelDiagnostic'));
 });
 
+test('Portal displays model-loader startup, success, and browser module errors', async () => {
+  const index = await source('portal-web/index.html');
+  const nexus = await source('portal-web/js/universe-3d.js');
+  const experience = await source('portal-web/js/universe-experience.js');
+  const renderer = await source('portal-web/js/renderer.js');
+  assert.ok(index.includes('portal:vehicle-model-status'));
+  assert.ok(index.includes('portal:nexus-renderer-status'));
+  assert.ok(index.includes('unhandledrejection'));
+  assert.ok(index.includes('portalInlineDiagnostics'));
+  assert.ok(nexus.includes('status: "loading"'));
+  assert.ok(experience.includes('status: "starting"'));
+  assert.ok(experience.includes('status: "error"'));
+  assert.ok(renderer.includes("status: 'loading'"));
+});
+
 test('vehicle renderer updates cannot be trapped behind the old service-worker cache', async () => {
   const worker = await source('portal-web/service-worker.js');
   assert.ok(worker.includes('portal-online-play-1.3.0'));
