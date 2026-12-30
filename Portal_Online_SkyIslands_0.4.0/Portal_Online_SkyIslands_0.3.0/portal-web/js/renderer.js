@@ -782,11 +782,10 @@ export class PortalRenderer {
     return texture;
   }
   async loadPortalVehicleModels() {
-    for (const key of ['hover-car', 'electric-gt']) {
-      window.dispatchEvent(new CustomEvent('portal:vehicle-model-status', {
-        detail: { key, status: 'loading', message: 'Decoding complete vehicle meshes and PBR materials.' }
-      }));
-    }
+    const key = 'electric-gt';
+    window.dispatchEvent(new CustomEvent('portal:vehicle-model-status', {
+      detail: { key, status: 'loading', message: 'Decoding the detailed road-car model and its PBR materials.' }
+    }));
     let ktx2Loader;
     try {
       const portalThree = await import('../vendor/portal-three.js');
@@ -803,17 +802,18 @@ export class PortalRenderer {
       const loader = new portalThree.GLTFLoader()
         .setKTX2Loader(ktx2Loader)
         .setMeshoptDecoder(portalThree.MeshoptDecoder);
-      await Promise.all([
-        this.loadPortalVehicleModel(loader, THREE, 'hover-car', '/api/universe/vehicles/hover-car', 'https://tevy.dev/models/hover-car/v1/lod0.glb'),
-        this.loadPortalVehicleModel(loader, THREE, 'electric-gt', '/api/universe/vehicles/electric-gt', 'https://tevy.dev/models/electric-gt/v1/lod0.glb')
-      ]);
+      await this.loadPortalVehicleModel(
+        loader,
+        THREE,
+        key,
+        '/api/universe/vehicles/electric-gt',
+        'https://tevy.dev/models/electric-gt/v1/lod0.glb'
+      );
     } catch (error) {
-      console.warn('Portal could not initialize its detailed vehicle model decoders:', error);
-      for (const key of ['hover-car', 'electric-gt']) {
-        window.dispatchEvent(new CustomEvent('portal:vehicle-model-status', {
-          detail: { key, status: 'error', message: error?.message || String(error) }
-        }));
-      }
+      console.warn('Portal could not initialize its detailed vehicle model decoder:', error);
+      window.dispatchEvent(new CustomEvent('portal:vehicle-model-status', {
+        detail: { key, status: 'error', message: error?.message || String(error) }
+      }));
     } finally {
       ktx2Loader?.dispose();
     }
@@ -1148,7 +1148,7 @@ export class PortalRenderer {
         if(!entity.active||(entity.name==='Spawn'||entity.name.startsWith('Spawn '))||entity.name.startsWith('Player ')) continue;
         const isVehicleEntity = entity.name.startsWith('Vehicle:') || entity.name.startsWith('Nexus hover shuttle');
         const isVehicleHull = entity.name.endsWith(':hull') || entity.name === 'Nexus hover shuttle hull';
-        const vehicleKey = entity.name.toLowerCase().includes('hover') ? 'hover-car' : 'electric-gt';
+        const vehicleKey = 'electric-gt';
         const vehicleParts = isVehicleEntity ? this.vehicleModels.get(vehicleKey) : null;
         if (isVehicleEntity) {
           // Vehicle scene definitions still carry legacy primitive pieces for

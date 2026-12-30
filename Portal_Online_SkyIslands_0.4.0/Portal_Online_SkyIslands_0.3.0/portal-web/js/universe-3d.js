@@ -368,12 +368,11 @@ export function mountPortalNexus(canvas) {
     .setKTX2Loader(ktx2Loader)
     .setMeshoptDecoder(MeshoptDecoder);
 
-  // Nexus traffic uses compact CC0 hover cars, while the two front display
-  // pads showcase a higher-detail electric grand tourer. Each model is fetched
-  // once and cloned so repeated vehicles do not trigger duplicate downloads.
+  // Nexus traffic and planet-world road vehicles all use the same detailed
+  // CC0 Electric GT, avoiding the faceted hover-car variant.
   async function loadPortalNexusShuttles() {
     window.dispatchEvent(new CustomEvent("portal:vehicle-model-status", {
-      detail: { key: "nexus-shuttle", status: "loading", message: "Loading city hover cars and premium display vehicles." }
+      detail: { key: "nexus-electric-gt", status: "loading", message: "Loading the detailed Electric GT for Nexus traffic and display stands." }
     }));
 
     const loadVehicleAsset = async (slug, directUrl) => {
@@ -453,9 +452,9 @@ export function mountPortalNexus(canvas) {
         scene.add(display);
       });
 
-      console.info("Portal loaded CC0 hover-car traffic and premium Nexus display cars.");
+      console.info("Portal loaded detailed CC0 Electric GT traffic and display cars.");
       window.dispatchEvent(new CustomEvent("portal:vehicle-model-status", {
-        detail: { key: "nexus-shuttle", status: "loaded" }
+        detail: { key: "nexus-electric-gt", status: "loaded" }
       }));
     } catch (error) {
       // Do not leave fake primitive ships visible when the real model fails.
