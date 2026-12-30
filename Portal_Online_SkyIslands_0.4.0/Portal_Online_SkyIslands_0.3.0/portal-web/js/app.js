@@ -119,34 +119,62 @@ function showToast(message) {
 }
 window.addEventListener('portal:vehicle-model-status', (event) => {
   const detail = event.detail || {};
-  if (detail.status !== 'error') return;
-  const label = String(detail.key || 'vehicle').replace(/[^a-z0-9 -]/gi, '').slice(0, 30);
-  const reason = String(detail.message || 'Unknown model loading error').slice(0, 180);
-  showToast('Portal ' + label + ' model failed to load: ' + reason);
-  if (document.querySelector('#portalVehicleModelDiagnostic')?.dataset.portalInlineDiagnostics === 'true') return;
-  // Keep the actual loader error visible so a failed external asset cannot
-  // silently look like an unchanged placeholder vehicle.
-  let panel = document.querySelector('#portalVehicleModelDiagnostic');
-  if (!panel) {
-    panel = document.createElement('section');
-    panel.id = 'portalVehicleModelDiagnostic';
-    panel.setAttribute('role', 'status');
-    panel.setAttribute('aria-live', 'polite');
-    Object.assign(panel.style, {
-      position: 'fixed', zIndex: '10000', right: '12px', bottom: '12px',
-      width: 'min(440px, calc(100vw - 24px))', padding: '12px 14px',
-      border: '1px solid rgba(255,154,120,.55)', borderRadius: '12px',
-      background: 'rgba(24,18,28,.96)', color: '#fff2ec',
-      boxShadow: '0 12px 34px rgba(0,0,0,.4)', font: '12px/1.45 system-ui,sans-serif',
-      overflowWrap: 'anywhere'
-    });
-    document.body.append(panel);
+  if (detail.status !== 'error' && detail.status !== 'loaded') return;
+  const panel = (() => {
+    let current = document.querySelector('#portalVehicleModelDiagnostic');
+    if (!current) {
+      current = document.createElement('section');
+      current.id = 'portalVehicleModelDiagnostic';
+      current.setAttribute('role', 'status');
+      current.setAttribute('aria-live', 'polite');
+      Object.assign(current.style, {
+        position: 'fixed', zIndex: '10000', right: '12px', bottom: '12px',
+        width: 'min(440px, calc(100vw - 24px))', padding: '12px 14px',
+        border: '1px solid rgba(255,154,120,.55)', borderRadius: '12px',
+        background: 'rgba(24,18,28,.96)', color: '#fff2ec',
+        boxShadow: '0 12px 34px rgba(0,0,0,.4)', font: '12px/1.45 system-ui,sans-serif',
+        overflowWrap: 'anywhere'
+      });
+      document.body.append(current);
+    }
+    current.replaceChildren();
+    return current;
+  })();
+
+  const addLine = (message) => {
+    const line = document.createElement('p');
+    line.style.margin = '0 0 5px';
+    line.textContent = message;
+    panel.append(line);
+  };
+
+  if (detail.status === 'error') {
+    const label = String(detail.key || 'vehicle').replace(/[^a-z0-9 -]/gi, '').slice(0, 30);
+    const reason = String(detail.message || 'Unknown model loading error').slice(0, 180);
+    showToast('Portal ' + label + ' model failed to load: ' + reason);
+    panel.style.borderColor = 'rgba(255,154,120,.55)';
+    addLine(label + ': ' + reason);
+    return;
   }
-  const line = document.createElement('p');
-  line.style.margin = '0 0 5px';
-  line.textContent = label + ': ' + reason;
-  panel.append(line);
-  while (panel.childElementCount > 4) panel.firstElementChild.remove();
+
+  panel.style.borderColor = 'rgba(116,210,171,.55)';
+  addLine('Portal vehicle texture check');
+  const stats = Array.isArray(detail.textureStats) ? detail.textureStats : [];
+  if (!stats.length) {
+    addLine('Model loaded, but no texture counts were reported.');
+    return;
+  }
+  for (const item of stats.slice(0, 3)) {
+    const label = String(item.label || 'Vehicle');
+    const mapCount = Number(item.baseColorTextureCount) || 0;
+    const imageCount = Number(item.baseColorImageCount) || 0;
+    const sizes = Array.isArray(item.baseColorTextureSizes) ? item.baseColorTextureSizes.join(', ') : '';
+    addLine(label + ': ' + mapCount + ' paint map(s), ' + imageCount + ' decoded image(s)' + (sizes ? ' · ' + sizes : ''));
+  }
+  if (stats.every(item => !(Number(item.baseColorImageCount) > 0))) {
+    panel.style.borderColor = 'rgba(255,154,120,.75)';
+    addLine('The model geometry loaded, but its paint images were not decoded.');
+  }
 });
 function showMessage(message) {
   const box = $('#playerMessage');
