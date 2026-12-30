@@ -1181,7 +1181,7 @@ test('planet vehicle anchors render real sedan and sports-car GLBs without stret
   assert.ok(renderer.includes('cdn.mint.gg/owned-artifacts/'));
   assert.ok(renderer.includes('cdn.3dassets.dev/assets/32494/v1/model.glb'));
   assert.ok(renderer.includes('resourceBaseUrl: "https://cdn.mint.gg/owned-artifacts/"'));
-  assert.ok(renderer.includes('resourceBaseUrl: "https://cdn.3dassets.dev/assets/32494/v1/"'));
+  assert.ok(renderer.includes('resourceBaseUrl: "https://mint.gg/free-3d-models/download/"'));
   assert.ok(renderer.includes('loader.setResourcePath(asset.resourceBaseUrl)'));
   assert.ok(renderer.includes('baseColorTextureCount'));
   assert.ok(renderer.includes('nativeVehicleTemplates'));
