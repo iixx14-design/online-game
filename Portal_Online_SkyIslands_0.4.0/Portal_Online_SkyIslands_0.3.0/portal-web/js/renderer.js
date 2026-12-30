@@ -716,6 +716,8 @@ function preparePortalRoadCar(source, THREE, targetLength = 4.6) {
 
   let meshCount = 0;
   let triangleCount = 0;
+  let baseColorTextureCount = 0;
+  let materialTextureCount = 0;
   model.traverse((node) => {
     if (!node.isMesh || !node.geometry?.attributes?.position) return;
     meshCount++;
@@ -726,6 +728,13 @@ function preparePortalRoadCar(source, THREE, targetLength = 4.6) {
     const materials = Array.isArray(node.material) ? node.material : [node.material];
     for (const material of materials) {
       if (!material) continue;
+      if (material.map) baseColorTextureCount++;
+      for (const texture of [
+        material.map, material.metalnessMap, material.roughnessMap,
+        material.normalMap, material.emissiveMap, material.aoMap
+      ]) {
+        if (texture) materialTextureCount++;
+      }
       if (material.map && material.map.colorSpace !== THREE.SRGBColorSpace) {
         material.map.colorSpace = THREE.SRGBColorSpace;
       }
@@ -738,7 +747,7 @@ function preparePortalRoadCar(source, THREE, targetLength = 4.6) {
     y: Number(sourceSize.y.toFixed(2)),
     z: Number(sourceSize.z.toFixed(2))
   };
-  return { model, meshCount, triangleCount, dimensions };
+  return { model, meshCount, triangleCount, dimensions, baseColorTextureCount, materialTextureCount };
 }
 
 export class PortalRenderer {
@@ -922,20 +931,27 @@ export class PortalRenderer {
           key: "modern-sedan",
           label: "Modern Sedan",
           url: "/api/universe/vehicles/modern-sedan",
-          directUrl: "https://cdn.mint.gg/owned-artifacts/a60a5a2cef62fb81063937cdadca51d8dce06bd6f2336c466f22bbfd9282a922"
+          directUrl: "https://cdn.mint.gg/owned-artifacts/a60a5a2cef62fb81063937cdadca51d8dce06bd6f2336c466f22bbfd9282a922",
+          resourceBaseUrl: "https://cdn.mint.gg/owned-artifacts/"
         },
         {
           variant: "portal-pulse-courier",
           key: "hot-hatch",
           label: "Hot Hatch",
           url: "/api/universe/vehicles/hot-hatch",
-          directUrl: "https://cdn.3dassets.dev/assets/32494/v1/model.glb"
+          directUrl: "https://cdn.3dassets.dev/assets/32494/v1/model.glb",
+          resourceBaseUrl: "https://cdn.3dassets.dev/assets/32494/v1/"
         }
       ];
 
       const prepared = [];
       for (const asset of assets) {
         try {
+          // The GLB itself is served from Portal's same-origin proxy, but some
+          // GLBs store paint/roughness/normal images as sibling files. Resolve
+          // those external image URIs from the original trusted asset folder,
+          // not /api/universe/vehicles/<model> (which is only the model route).
+          loader.setResourcePath(asset.resourceBaseUrl);
           let gltf;
           try {
             gltf = await loader.loadAsync(asset.url);
@@ -947,6 +963,14 @@ export class PortalRenderer {
             const result = preparePortalRoadCar(gltf.scene, THREE, 4.6);
             this.nativeVehicleTemplates.set(asset.variant, result.model);
             this.vehicleModels.set(asset.variant, []);
+            if (result.baseColorTextureCount === 0) {
+              console.warn("Portal " + asset.label + " loaded without base-colour maps; check the GLB's image URIs and CORS:", {
+                resourceBaseUrl: asset.resourceBaseUrl,
+                materialTextureCount: result.materialTextureCount
+              });
+            } else {
+              console.info("Portal " + asset.label + " loaded base-colour textures:", result.baseColorTextureCount);
+            }
             prepared.push({ ...asset, ...result });
           } else {
             await this.loadPortalVehicleModel(loader, THREE, asset.variant, asset.url, asset.directUrl);
