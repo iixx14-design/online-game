@@ -158,6 +158,10 @@ test('Planetary vehicle importer preserves glTF material groups, tangents and de
   assert.ok(renderer.includes('gl.texImage2D(gl.TEXTURE_2D, level, gl.RGBA, mip.width, mip.height'));
   assert.ok(renderer.includes('renderGeometry.groups?.length'));
   assert.ok(renderer.includes('materials[group.materialIndex] || materials[0]'));
+  assert.ok(renderer.includes('visibleVehicleMeshes'));
+  assert.ok(renderer.includes('hasVisibleAncestors(node)'));
+  assert.ok(renderer.includes('bounds.union(geometry.boundingBox.clone().applyMatrix4(node.matrixWorld))'));
+  assert.ok(renderer.includes('helperMeshName.test(String(node.name || \'\'))'));
   assert.ok(renderer.includes('geometry.computeTangents()'));
   assert.ok(renderer.includes('uMetallicRoughnessTexture'));
   assert.ok(renderer.includes('uNormalTexture'));
@@ -185,6 +189,8 @@ test('Portal uses the same detailed Electric GT for all Nexus and drivable vehic
   assert.ok(nexus.includes('nexus-electric-gt'));
   assert.ok(!nexus.includes('nexus-shuttle'));
   assert.ok(nexus.includes('prepareVehicleModel(gtGltf.scene, 4.8)'));
+  assert.ok(nexus.includes('pruneVehicleHelperMeshes(model)'));
+  assert.ok(nexus.includes('VEHICLE_HELPER_NODE_NAME'));
   assert.ok(nexus.includes('prepareVehicleModel(gtGltf.scene, 5.05)'));
   assert.ok(nexus.includes('ship.visible = false'));
   assert.ok(nexus.includes('ship.visible = true'));

@@ -829,7 +829,28 @@ export class PortalRenderer {
       }
       const root = gltf.scene;
       root.updateMatrixWorld(true);
-      const bounds = new THREE.Box3().setFromObject(root);
+      const bounds = new THREE.Box3().makeEmpty();
+      const visibleVehicleMeshes = [];
+      const helperMeshName = /(?:collision|collider|hitbox|physics|bounding[_ -]?box|bounds?|proxy)/i;
+      const hasVisibleAncestors = (node) => {
+        for (let current = node; current; current = current.parent) {
+          if (current.visible === false) return false;
+        }
+        return true;
+      };
+      root.traverse((node) => {
+        if (!node.isMesh || !node.geometry?.attributes?.position) return;
+        if (!hasVisibleAncestors(node) || helperMeshName.test(String(node.name || ''))) return;
+        const geometry = node.geometry;
+        if (!geometry.boundingBox) geometry.computeBoundingBox();
+        if (geometry.boundingBox) {
+          bounds.union(geometry.boundingBox.clone().applyMatrix4(node.matrixWorld));
+          visibleVehicleMeshes.push(node);
+        }
+      });
+      if (bounds.isEmpty() || visibleVehicleMeshes.length === 0) {
+        throw new Error('Vehicle model has no visible renderable body meshes.');
+      }
       const size = new THREE.Vector3();
       const center = new THREE.Vector3();
       bounds.getSize(size);
@@ -868,8 +889,7 @@ export class PortalRenderer {
         };
       };
 
-      root.traverse((node) => {
-        if (!node.isMesh || !node.geometry?.attributes?.position) return;
+      for (const node of visibleVehicleMeshes) {
         let geometry = node.geometry.clone();
         geometry.applyMatrix4(node.matrixWorld);
         if (!geometry.attributes.normal) geometry.computeVertexNormals();
@@ -941,7 +961,7 @@ export class PortalRenderer {
         renderGeometry.dispose();
         if (renderGeometry !== geometry) geometry.dispose();
         else if (geometry !== node.geometry) geometry.dispose();
-      });
+      }
 
       if (!parts.length) throw new Error('Vehicle model contains no renderable mesh groups.');
       this.vehicleModels.set(key, parts);

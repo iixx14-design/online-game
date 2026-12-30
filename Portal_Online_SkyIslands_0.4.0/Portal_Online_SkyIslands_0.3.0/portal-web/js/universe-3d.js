@@ -2,6 +2,23 @@ import { THREE, GLTFLoader, KTX2Loader, MeshoptDecoder } from "../vendor/portal-
 
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 
+const VEHICLE_HELPER_NODE_NAME = /(?:collision|collider|hitbox|physics|bounding[_ -]?box|bounds?|proxy)/i;
+
+function pruneVehicleHelperMeshes(root) {
+  const pruneChildren = (parent) => {
+    for (const child of [...parent.children]) {
+      if (child.visible === false || VEHICLE_HELPER_NODE_NAME.test(String(child.name || ''))) {
+        parent.remove(child);
+      } else {
+        pruneChildren(child);
+      }
+    }
+  };
+  pruneChildren(root);
+  root.updateMatrixWorld(true);
+}
+
+
 export function mountPortalNexus(canvas) {
   if (!canvas || canvas.dataset.mounted === "true") return;
   canvas.dataset.mounted = "true";
@@ -385,12 +402,13 @@ export function mountPortalNexus(canvas) {
     };
 
     const prepareVehicleModel = (source, targetLength) => {
-      source.updateMatrixWorld(true);
-      const sourceBounds = new THREE.Box3().setFromObject(source);
+      const model = source.clone(true);
+      pruneVehicleHelperMeshes(model);
+      const sourceBounds = new THREE.Box3().setFromObject(model);
+      if (sourceBounds.isEmpty()) throw new Error('Vehicle model has no visible body geometry.');
       const sourceSize = sourceBounds.getSize(new THREE.Vector3());
       const horizontalLength = Math.max(sourceSize.x, sourceSize.z, 0.001);
       const scale = targetLength / horizontalLength;
-      const model = source.clone(true);
       model.scale.setScalar(scale);
       model.updateMatrixWorld(true);
       const modelBounds = new THREE.Box3().setFromObject(model);
