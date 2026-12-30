@@ -914,11 +914,11 @@ export class PortalRenderer {
   async loadPortalVehicleModels() {
     const key = "portal-hovercraft";
     window.dispatchEvent(new CustomEvent("portal:vehicle-model-status", {
-      detail: { key, status: "loading", message: "Preparing Portal's sculpted planet hovercraft." }
+      detail: { key, status: 'loading', message: "Preparing Portal's sculpted planet hovercraft." }
     }));
     let ktx2Loader;
     try {
-      const portalThree = await import("../vendor/portal-three.js");
+      const portalThree = await import('../vendor/portal-three.js');
       const THREE = portalThree.THREE;
       const version = String(this.gl.getParameter(this.gl.VERSION) || "");
       if (version.includes("WebGL 2")) {
@@ -984,9 +984,9 @@ export class PortalRenderer {
       }
       // WebGL 1 compatibility: decode the detailed CC0 glTF for Portal's existing renderer.
       ktx2Loader = new portalThree.KTX2Loader()
-        .setTranscoderPath("/vendor/basis/")
-        .setWorkerLimit(2)
-        .detectSupport({ extensions: { has: () => false } });
+        .setTranscoderPath('/vendor/basis/')
+        .setWorkerLimit(2);
+      ktx2Loader.detectSupport({ extensions: { has: () => false } });
       const loader = new portalThree.GLTFLoader()
         .setKTX2Loader(ktx2Loader)
         .setMeshoptDecoder(portalThree.MeshoptDecoder);
