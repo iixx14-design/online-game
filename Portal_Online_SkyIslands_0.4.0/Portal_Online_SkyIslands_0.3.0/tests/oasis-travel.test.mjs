@@ -165,7 +165,7 @@ test('Planetary vehicle importer preserves glTF material groups, tangents and de
   assert.ok(renderer.includes('uOcclusionTexture'));
   assert.ok(renderer.includes('linearToSrgb(mix(litColor, sky, fog))'));
   assert.ok(renderer.includes('part.pbr'));
-  assert.ok(!renderer.includes('sourceMaterial = Array.isArray(node.material) ? node.material[0] : node.material'));
+  assert.ok(renderer.includes('materials[group.materialIndex] || materials[0]'));
 });
 
 test('Portal loads CC0 hover cars and premium GTs for Nexus traffic and drivable vehicles', async () => {
