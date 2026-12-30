@@ -176,42 +176,33 @@ test('Planetary vehicle importer preserves glTF material groups, tangents and de
   assert.ok(renderer.includes('materials[group.materialIndex] || materials[0]'));
 });
 
-test('Portal planets render distinct native hovercraft while Nexus retains detailed road cars', async () => {
+test('Portal planet vehicle anchors load licensed road cars while the Nexus keeps its own city traffic asset', async () => {
   const nexus = await source('portal-web/js/universe-3d.js');
   const renderer = await source('portal-web/js/renderer.js');
   const server = await source('server/server.js');
   const app = await source('portal-web/js/app.js');
-  assert.ok(server.includes("'hover-car': 'https://tevy.dev/models/hover-car/v1/lod0.glb'"));
+  assert.ok(server.includes("'modern-sedan': 'https://cdn.mint.gg/owned-artifacts/"));
+  assert.ok(server.includes("'hot-hatch': 'https://cdn.3dassets.dev/assets/32494/v1/model.glb'"));
   assert.ok(server.includes("'electric-gt': 'https://tevy.dev/models/electric-gt/v1/lod0.glb'"));
-  assert.ok(nexus.includes('"/api/universe/vehicles/" + slug'));
+  assert.ok(renderer.includes('preparePortalRoadCar(gltf.scene, THREE, 4.6)'));
+  assert.ok(renderer.includes('const horizontalLength = Math.max(sourceSize.x, sourceSize.z)'));
+  assert.ok(renderer.includes('/api/universe/vehicles/modern-sedan'));
+  assert.ok(renderer.includes('/api/universe/vehicles/hot-hatch'));
+  assert.ok(renderer.includes('nativeVehicleTemplates.set(asset.variant, result.model)'));
+  assert.ok(renderer.includes('const variant = entity.name.startsWith("Vehicle:portal-pulse-courier")'));
+  assert.ok(renderer.includes('group.scale.setScalar(1)'));
+  assert.ok(renderer.includes('vehicleKey = entity.name.startsWith'));
+  assert.ok(renderer.includes('if (isVehicleEntity) {'));
+  assert.ok(renderer.includes('if (isVehicleHull && vehicleParts)'));
+  assert.ok(renderer.includes('retrying the original CC0 GLB'));
+  assert.ok(!renderer.includes('createPortalHoverVehicle'));
+  assert.ok(!renderer.includes('portal-procedural-webgl2'));
   assert.ok(nexus.includes('https://tevy.dev/models/electric-gt/v1/lod0.glb'));
   assert.ok(nexus.includes('nexus-electric-gt'));
-  assert.ok(!nexus.includes('nexus-shuttle'));
   assert.ok(nexus.includes('prepareVehicleModel(gtGltf.scene, 4.8)'));
-  assert.ok(nexus.includes('pruneVehicleHelperMeshes(model)'));
-  assert.ok(nexus.includes('VEHICLE_HELPER_NODE_NAME'));
   assert.ok(nexus.includes('prepareVehicleModel(gtGltf.scene, 5.05)'));
   assert.ok(nexus.includes('ship.visible = false'));
   assert.ok(nexus.includes('ship.visible = true'));
-  assert.ok(!nexus.includes('new THREE.CapsuleGeometry(0.42, 2.3, 5, 10)'));
-  assert.ok(nexus.includes('padRim'));
-  assert.ok(renderer.includes('function createPortalHoverVehicle(THREE, variant)'));
-  assert.ok(renderer.includes('"nexus-drift-skiff"'));
-  assert.ok(renderer.includes('"portal-pulse-courier"'));
-  assert.ok(renderer.includes('"nexus-shuttle"'));
-  assert.ok(renderer.includes('const variant = entity.name.startsWith("Vehicle:nexus-drift-skiff")'));
-  assert.ok(renderer.includes('entity.name.startsWith("Vehicle:portal-pulse-courier")'));
-  assert.ok(renderer.includes('group.add(template.clone(true))'));
-  assert.ok(renderer.includes('"portal-procedural-webgl2"'));
-  assert.ok(renderer.includes('"electric-gt"'));
-  assert.ok(renderer.includes('"/api/universe/vehicles/electric-gt"'));
-  assert.ok(renderer.includes("const vehicleKey = 'electric-gt';"));
-  assert.ok(!renderer.includes('this.nativeVehicleSource = model'));
-  assert.ok(renderer.includes('if (isVehicleEntity) {'));
-  assert.ok(renderer.includes('if (isVehicleHull && vehicleParts)'));
-  assert.ok(renderer.includes('retrying the CC0 source directly'));
-  assert.ok(server.includes("bytes.toString('ascii', 0, 4) !== 'glTF'"));
-  assert.ok(!server.includes('Vehicle model host returned an unexpected content type.'));
   assert.ok(app.includes('portalVehicleModelDiagnostic'));
 });
 
@@ -259,7 +250,7 @@ test('Portal displays model-loader startup, success, and browser module errors',
   assert.ok(nexus.includes('status: "loading"'));
   assert.ok(experience.includes('status: "starting"'));
   assert.ok(experience.includes('status: "error"'));
-  assert.ok(renderer.includes("status: 'loading'"));
+  assert.ok(renderer.includes('status: "loading"'));
 });
 
 test('Nexus distinguishes Portal connectivity from public server activity', async () => {
