@@ -939,8 +939,8 @@ export class PortalRenderer {
           key: "hot-hatch",
           label: "Hot Hatch",
           url: "/api/universe/vehicles/hot-hatch",
-          directUrl: "https://cdn.3dassets.dev/assets/32494/v1/model.glb",
-          resourceBaseUrl: "https://cdn.3dassets.dev/assets/32494/v1/"
+          directUrl: "https://mint.gg/free-3d-models/download/blue-hatchback-car.glb",
+          resourceBaseUrl: "https://mint.gg/free-3d-models/download/"
         }
       ];
 
