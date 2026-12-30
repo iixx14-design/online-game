@@ -1077,7 +1077,7 @@
     // renderer startup failures are visible even when the app module fails.
     (() => {
       // Keep the developer diagnostics off small mobile screens; they cover the game view.
-      if (window.matchMedia('(max-width: 640px)').matches) return;
+      if (window.matchMedia('(pointer: coarse)').matches || window.matchMedia('(max-width: 900px)').matches) return;
       const statuses = new Map();
       let sawVehicleStatus = false;
       let panel = null;
