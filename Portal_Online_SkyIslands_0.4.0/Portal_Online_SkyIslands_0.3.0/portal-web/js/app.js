@@ -67,6 +67,8 @@ window.addEventListener('portal:h1-motion-stop', () => {
 // Full headset VR continues to use PortalVR/WebXR below.
 let phoneMotionLookActive = false;
 let phoneMotionBaseline = null;
+let phoneHeldObjects = { left: null, right: null };
+let phoneGripWasPressed = { left: false, right: false };
 
 function wrapPhoneMotionDegrees(value) {
   return ((value + 540) % 360) - 180;
@@ -135,6 +137,62 @@ function readPhoneJoyConInput() {
       right: { x: 0.24 + handX * 0.2, y: -0.18 - handY * 0.2, grab: pressed(rightPad, [4, 5, 6, 7]) }
     }
   };
+}
+
+function updatePhoneJoyConObjectGrabs(joyCons) {
+  if (!currentScene || !currentPlayer || !joyCons) {
+    for (const side of ['left', 'right']) {
+      if (phoneHeldObjects[side]) delete phoneHeldObjects[side].phoneHeldBy;
+      phoneHeldObjects[side] = null;
+      phoneGripWasPressed[side] = false;
+    }
+    return;
+  }
+  const yaw = Number(currentPlayer.yaw) || 0;
+  const forward = [Math.sin(yaw), 0, -Math.cos(yaw)];
+  const right = [Math.cos(yaw), 0, Math.sin(yaw)];
+  const entities = Array.isArray(currentScene.entities) ? currentScene.entities : [];
+  for (const side of ['left', 'right']) {
+    const hand = joyCons.hands?.[side];
+    const gripping = Boolean(hand?.grab);
+    const handPosition = [
+      currentPlayer.position[0] + forward[0] * 0.72 + right[0] * (Number(hand?.x) || 0),
+      currentPlayer.position[1] + 0.76 + (Number(hand?.y) || 0),
+      currentPlayer.position[2] + forward[2] * 0.72 + right[2] * (Number(hand?.x) || 0)
+    ];
+    if (gripping && !phoneGripWasPressed[side] && !phoneHeldObjects[side]) {
+      let nearest = null;
+      let nearestDistance = 1.35;
+      for (const entity of entities) {
+        if (!entity || entity.active === false || !Array.isArray(entity.position) || entity.position.length !== 3) continue;
+        const name = String(entity.name || '');
+        if (/spawn|player|vehicle|portal|terrain|ground|platform|floor|wall|ceiling|camera|light/i.test(name)) continue;
+        const scale = Array.isArray(entity.scale) ? entity.scale.map(value => Math.abs(Number(value) || 0)) : [0.5, 0.5, 0.5];
+        if (Math.max(...scale) > 1.45 || Math.max(...scale) < 0.04) continue;
+        const distance = Math.hypot(
+          entity.position[0] - handPosition[0],
+          entity.position[1] - handPosition[1],
+          entity.position[2] - handPosition[2]
+        );
+        if (distance < nearestDistance) {
+          nearest = entity;
+          nearestDistance = distance;
+        }
+      }
+      phoneHeldObjects[side] = nearest;
+      if (nearest) nearest.phoneHeldBy = side;
+    }
+    const held = phoneHeldObjects[side];
+    if (held && gripping) {
+      held.position[0] = handPosition[0] + forward[0] * 0.18;
+      held.position[1] = handPosition[1] - 0.04;
+      held.position[2] = handPosition[2] + forward[2] * 0.18;
+    } else if (held && !gripping) {
+      delete held.phoneHeldBy;
+      phoneHeldObjects[side] = null;
+    }
+    phoneGripWasPressed[side] = gripping;
+  }
 }
 
 function updatePhoneMotionButton() {
@@ -1442,6 +1500,7 @@ function frame(timestamp, xrFrame = null, xrInput = null) {
   const inVR = Boolean(xrFrame && xrInput && portalVR?.active);
   const phoneJoyCons = phoneMotionLookActive && !inVR ? readPhoneJoyConInput() : null;
   const vrInputBlocked = !$('#gameMenuOverlay').hidden || !$('#gameChatOverlay').hidden;
+  updatePhoneJoyConObjectGrabs(vrInputBlocked ? null : phoneJoyCons);
   const vrControls = inVR && !vrInputBlocked;
   input.moveX = inVR
     ? (vrInputBlocked ? 0 : xrInput.moveX + joystickMoveX)
