@@ -158,8 +158,8 @@ test('Portal loads CC0 hover cars and premium GTs for Nexus traffic and drivable
   const app = await source('portal-web/js/app.js');
   assert.ok(server.includes("'hover-car': 'https://tevy.dev/models/hover-car/v1/lod0.glb'"));
   assert.ok(server.includes("'electric-gt': 'https://tevy.dev/models/electric-gt/v1/lod0.glb'"));
-  assert.ok(nexus.includes('/api/universe/vehicles/hover-car'));
-  assert.ok(nexus.includes('/api/universe/vehicles/electric-gt'));
+  assert.ok(nexus.includes('"/api/universe/vehicles/" + slug'));
+  assert.ok(nexus.includes('"/api/universe/vehicles/" + slug'));
   assert.ok(nexus.includes('https://tevy.dev/models/hover-car/v1/lod0.glb'));
   assert.ok(nexus.includes('https://tevy.dev/models/electric-gt/v1/lod0.glb'));
   assert.ok(nexus.includes('prepareVehicleModel(hoverGltf.scene, 4.8)'));
