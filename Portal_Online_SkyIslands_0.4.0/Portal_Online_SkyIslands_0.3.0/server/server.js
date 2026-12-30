@@ -144,10 +144,12 @@ async function servePolyHavenModelFiles(req, res, pathname) {
 }
 
 const PORTAL_VEHICLE_MODEL_URLS = Object.freeze({
-  // Original CC0 personal vehicles used by Portal Nexus and planetary worlds.
+  // CC0 road cars used by Portal planet vehicle anchors.
+  'modern-sedan': 'https://cdn.mint.gg/owned-artifacts/a60a5a2cef62fb81063937cdadca51d8dce06bd6f2336c466f22bbfd9282a922',
+  'hot-hatch': 'https://cdn.3dassets.dev/assets/32494/v1/model.glb',
+  // Keep existing CC0 vehicles available for older saved scenes and the Nexus.
   'hover-car': 'https://tevy.dev/models/hover-car/v1/lod0.glb',
   'electric-gt': 'https://tevy.dev/models/electric-gt/v1/lod0.glb',
-  // Keep the earlier transport assets available for older saved scenes.
   shuttle: 'https://tevy.dev/models/scifi-shuttle/v1/lod0.glb',
   rover: 'https://tevy.dev/models/planetary-rover/v1/lod0.glb'
 });
