@@ -1513,7 +1513,23 @@ export class PortalRenderer {
     gl.bindFramebuffer(gl.FRAMEBUFFER,framebuffer); gl.viewport(viewport.x,viewport.y,viewport.width,viewport.height);
     const clear=options.clearColor||[.47,.68,.82,1]; gl.clearColor(clear[0],clear[1],clear[2],clear[3]??1);
     gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT); gl.useProgram(this.program.handle);
-    const view=cameraOverride?.viewMatrix || lookAt(mat4(),eye,target,[0,1,0]);
+    // Build camera up from the view direction instead of forcing world-up.
+    // A fixed [0,1,0] becomes nearly parallel to the view when looking steeply
+    // upward, making the view matrix unstable and causing a sudden camera snap.
+    const dx = target[0] - eye[0];
+    const dy = target[1] - eye[1];
+    const dz = target[2] - eye[2];
+    const viewLength = Math.max(1e-6, Math.hypot(dx, dy, dz));
+    const forward = [dx / viewLength, dy / viewLength, dz / viewLength];
+    const horizontal = Math.hypot(forward[0], forward[2]);
+    const safeHorizontal = Math.max(horizontal, 1e-4);
+    const right = [-forward[2] / safeHorizontal, 0, forward[0] / safeHorizontal];
+    const cameraUp = [
+      right[1] * forward[2] - right[2] * forward[1],
+      right[2] * forward[0] - right[0] * forward[2],
+      right[0] * forward[1] - right[1] * forward[0]
+    ];
+    const view=cameraOverride?.viewMatrix || lookAt(mat4(),eye,target,cameraUp);
     const proj=cameraOverride?.projectionMatrix || perspective(mat4(),(options.fieldOfView??62)*Math.PI/180,width/Math.max(1,height),.08,600);
     const vp=cameraOverride?.viewProjection || multiply(mat4(),proj,view);
     const renderCamera=cameraOverride?.eye || eye; this.currentRenderCamera = renderCamera; gl.uniform3fv(this.program.camera,renderCamera);
