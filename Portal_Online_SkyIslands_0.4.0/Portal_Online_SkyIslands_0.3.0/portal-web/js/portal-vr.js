@@ -185,13 +185,13 @@ export class PortalVR {
         turnX = x;
         jump ||= pressed(gamepad, 4);
         const atlasButton = pressed(gamepad, 5);
-        const key = "right-atlas";
-        actionL ||= atlasButton && !this.buttonHistory.get(key);
-        this.buttonHistory.set(key, atlasButton);
+        const atlasKey = "right-atlas";
+        actionL ||= atlasButton && !this.buttonHistory.get(atlasKey);
+        this.buttonHistory.set(atlasKey, atlasButton);
         const trigger = pressed(gamepad, 0);
-        const key = "right-trigger";
-        actionE ||= trigger && !this.buttonHistory.get(key);
-        this.buttonHistory.set(key, trigger);
+        const triggerKey = "right-trigger";
+        actionE ||= trigger && !this.buttonHistory.get(triggerKey);
+        this.buttonHistory.set(triggerKey, trigger);
       }
     }
 
@@ -207,6 +207,7 @@ export class PortalVR {
       jump,
       actionE,
       actionQ,
+      actionL,
       playerYaw: this.originYaw + currentHeadYaw
     };
   }
