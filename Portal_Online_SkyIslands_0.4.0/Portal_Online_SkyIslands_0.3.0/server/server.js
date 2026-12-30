@@ -146,7 +146,7 @@ async function servePolyHavenModelFiles(req, res, pathname) {
 const PORTAL_VEHICLE_MODEL_URLS = Object.freeze({
   // CC0 road cars used by Portal planet vehicle anchors.
   'modern-sedan': 'https://cdn.mint.gg/owned-artifacts/a60a5a2cef62fb81063937cdadca51d8dce06bd6f2336c466f22bbfd9282a922',
-  'hot-hatch': 'https://mint.gg/free-3d-models/download/blue-hatchback-car.glb',
+  'hot-hatch': 'https://mint.gg/free-3d-models/download/blue-city-car.glb',
   // Keep existing CC0 vehicles available for older saved scenes and the Nexus.
   'hover-car': 'https://tevy.dev/models/hover-car/v1/lod0.glb',
   'electric-gt': 'https://tevy.dev/models/electric-gt/v1/lod0.glb',
