@@ -945,14 +945,13 @@ export function mountPortalNexus(canvas) {
       xrSession = session;
       createXRControllers();
       if (atlasGroup && atlasGroup.parent !== scene) scene.add(atlasGroup);
-      cameraRig.position.set(0, 0, 18);
+      const hasFloorReference = Boolean(session.enabledFeatures?.has?.("local-floor"));
+      renderer.xr.setReferenceSpaceType(hasFloorReference ? "local-floor" : "local");
+      cameraRig.position.set(0, hasFloorReference ? 0 : 1.6, 12);
       cameraRig.rotation.set(0, 0, 0);
       camera.position.set(0, 0, 0);
       camera.rotation.set(0, 0, 0);
       camera.updateMatrixWorld(true);
-      renderer.xr.setReferenceSpaceType(
-        session.enabledFeatures?.has?.("local-floor") ? "local-floor" : "local"
-      );
       session.addEventListener("end", () => {
         xrSession = null;
         xrButtonHistory.clear();
