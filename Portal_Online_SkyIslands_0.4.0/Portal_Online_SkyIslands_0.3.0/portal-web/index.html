@@ -1071,6 +1071,82 @@
   </div>
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script>
+    // Runs before either ES module so broken import maps, module loads, and
+    // renderer startup failures are visible even when the app module fails.
+    (() => {
+      const statuses = new Map();
+      let sawVehicleStatus = false;
+      let panel = null;
+      const clean = (value, limit = 220) => String(value ?? '').replace(/[\\u0000-\\u001f\\u007f]/g, ' ').slice(0, limit);
+      function render() {
+        if (!panel) {
+          panel = document.createElement('section');
+          panel.id = 'portalVehicleModelDiagnostic';
+          panel.dataset.portalInlineDiagnostics = 'true';
+          panel.setAttribute('role', 'status');
+          panel.setAttribute('aria-live', 'polite');
+          Object.assign(panel.style, {
+            position: 'fixed', zIndex: '10001', right: '12px', bottom: '12px',
+            width: 'min(440px, calc(100vw - 24px))', maxHeight: '42vh',
+            overflow: 'auto', padding: '12px 14px',
+            border: '1px solid rgba(115,170,255,.55)', borderRadius: '12px',
+            background: 'rgba(10,16,30,.96)', color: '#edf4ff',
+            boxShadow: '0 12px 34px rgba(0,0,0,.4)',
+            font: '12px/1.45 system-ui,sans-serif', overflowWrap: 'anywhere'
+          });
+          document.body.append(panel);
+        }
+        panel.replaceChildren();
+        const heading = document.createElement('strong');
+        heading.textContent = 'PORTAL 3D MODEL STATUS';
+        heading.style.cssText = 'display:block;margin-bottom:8px;font-size:11px;letter-spacing:.11em';
+        panel.append(heading);
+        for (const [name, info] of statuses) {
+          const line = document.createElement('div');
+          line.style.cssText = 'padding:5px 0;border-top:1px solid rgba(180,200,235,.16)';
+          const title = document.createElement('strong');
+          title.textContent = name + ' · ' + info.status.toUpperCase();
+          const detail = document.createElement('div');
+          detail.style.cssText = 'color:#bdcbe2;font-size:11px;margin-top:2px';
+          detail.textContent = info.message || (info.status === 'loaded' ? 'Model loaded.' : 'No additional details.');
+          line.append(title, detail);
+          panel.append(line);
+        }
+      }
+      function update(name, status, message) {
+        statuses.set(clean(name, 60), { status: clean(status || 'unknown', 32), message: clean(message) });
+        render();
+      }
+      window.addEventListener('portal:vehicle-model-status', (event) => {
+        sawVehicleStatus = true;
+        const detail = event.detail || {};
+        const extra = detail.meshCount ? detail.meshCount + ' meshes converted.' : detail.message;
+        update(detail.key || 'Vehicle', detail.status || 'unknown', extra);
+      });
+      window.addEventListener('portal:nexus-renderer-status', (event) => {
+        const detail = event.detail || {};
+        update('Nexus renderer', detail.status || 'unknown', detail.message || '');
+      });
+      window.addEventListener('error', (event) => {
+        const target = event.target;
+        if (target && target !== window && target.src) {
+          update('Browser resource', 'error', 'Could not load ' + target.src);
+          return;
+        }
+        if (event.message) update('Browser script', 'error', clean(event.message + (event.filename ? ' · ' + event.filename + ':' + (event.lineno || 0) : '')));
+      }, true);
+      window.addEventListener('unhandledrejection', (event) => {
+        const reason = event.reason?.message || event.reason || 'Unknown rejected promise';
+        update('Browser promise', 'error', reason);
+      });
+      window.setTimeout(() => {
+        if (!sawVehicleStatus) {
+          update('Vehicle loader', 'no signal', 'No vehicle model load event was received. The 3D module may not have started, or it failed before reaching the model loader.');
+        }
+      }, 15000);
+    })();
+  </script>
   <script type="module" src="./js/app.js"></script>
   <script type="module" src="./js/universe-experience.js"></script>
 </body>
