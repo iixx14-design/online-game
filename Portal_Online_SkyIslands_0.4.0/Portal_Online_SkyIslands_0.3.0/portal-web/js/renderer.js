@@ -1130,13 +1130,16 @@ export class PortalRenderer {
     if(!complete){gl.deleteFramebuffer(framebuffer);gl.deleteTexture(texture);gl.deleteRenderbuffer(depth);return null;}
     const target={framebuffer,texture,depth,width,height}; this.portalTargets.set(id,target); return target;
   }
-  renderScenePass(scene,player,remotePlayers,eye,target,width,height,options,motionOverrides,framebuffer=null,skipPortalSurfaces=false,skipPortalSurfaceIds=null) {
-    const gl=this.gl; gl.bindFramebuffer(gl.FRAMEBUFFER,framebuffer); gl.viewport(0,0,width,height);
+  renderScenePass(scene,player,remotePlayers,eye,target,width,height,options,motionOverrides,framebuffer=null,skipPortalSurfaces=false,skipPortalSurfaceIds=null,cameraOverride=null) {
+    const gl=this.gl;
+    const viewport=cameraOverride?.viewport || {x:0,y:0,width,height};
+    gl.bindFramebuffer(gl.FRAMEBUFFER,framebuffer); gl.viewport(viewport.x,viewport.y,viewport.width,viewport.height);
     const clear=options.clearColor||[.47,.68,.82,1]; gl.clearColor(clear[0],clear[1],clear[2],clear[3]??1);
     gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT); gl.useProgram(this.program.handle);
-    const view=lookAt(mat4(),eye,target,[0,1,0]);
-    const proj=perspective(mat4(),(options.fieldOfView??62)*Math.PI/180,width/Math.max(1,height),.08,600);
-    const vp=multiply(mat4(),proj,view); this.currentRenderCamera = eye; gl.uniform3fv(this.program.camera,eye);
+    const view=cameraOverride?.viewMatrix || lookAt(mat4(),eye,target,[0,1,0]);
+    const proj=cameraOverride?.projectionMatrix || perspective(mat4(),(options.fieldOfView??62)*Math.PI/180,width/Math.max(1,height),.08,600);
+    const vp=cameraOverride?.viewProjection || multiply(mat4(),proj,view);
+    const renderCamera=cameraOverride?.eye || eye; this.currentRenderCamera = renderCamera; gl.uniform3fv(this.program.camera,renderCamera);
     if(options.sceneVisible!==false){
       this.draw(this.grid,vp,identity(mat4()),[.19,.28,.35,.55]);
       if(scene.terrain?.enabled){
@@ -1263,7 +1266,133 @@ export class PortalRenderer {
     gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,w,h);
   }
 
-    renderAvatarPreview(avatar, yaw = 0, dt = 1 / 60) {
+    async prepareXR() {
+    if (typeof this.gl.makeXRCompatible === "function") await this.gl.makeXRCompatible();
+  }
+  renderXRFrame(scene,player,dt,remotePlayers=[],options={},xrFrame,referenceSpace,origin={}) {
+    if (!xrFrame || !referenceSpace) return;
+    const session=xrFrame.session;
+    const layer=session?.renderState?.baseLayer;
+    const viewerPose=xrFrame.getViewerPose(referenceSpace);
+    if (!layer || !viewerPose) return;
+
+    const gl=this.gl;
+    const originPosition=origin.position || player.position;
+    const originYaw=Number(origin.yaw) || 0;
+    const originY=Number.isFinite(Number(origin.originY))
+      ? Number(origin.originY)
+      : (Number(player.position[1]) || .9) - .9;
+    const worldFromReference=multiply(
+      mat4(),
+      translate(originPosition[0],originY,originPosition[2]),
+      rotateY(-originYaw)
+    );
+    const worldToReference=multiply(
+      mat4(),
+      rotateY(originYaw),
+      translate(-originPosition[0],-originY,-originPosition[2])
+    );
+
+    const motions=new Map();
+    for(const remote of remotePlayers){
+      if(!remote || remote?.position?.length!==3 || !remote.position.every(Number.isFinite)) continue;
+      const key=remote.playerId??remote.id??remote.name??remote.colorIndex??'remote';
+      motions.set('remote:'+key,this.avatarMotionFor('remote:'+key,remote,dt));
+    }
+    const renderOptions={...options,showLocalAvatar:false};
+    const portalCandidates=(scene.portalVisuals||[])
+      .filter(v=>v.portalSurface&&v.portalId&&v.portalSource&&v.portalTarget)
+      .map(visual=>({visual,distance:Math.hypot(
+        visual.position[0]-player.position[0],
+        visual.position[1]-player.position[1],
+        visual.position[2]-player.position[2]
+      )}))
+      .filter(entry=>entry.distance<100)
+      .sort((a,b)=>a.distance-b.distance)
+      .slice(0,2)
+      .map(({visual})=>({visual,target:this.ensurePortalTarget(visual.portalId)}))
+      .filter(entry=>Boolean(entry.target));
+    const portalIds=new Set(portalCandidates.map(entry=>entry.visual.portalId));
+
+    try {
+      gl.bindFramebuffer(gl.FRAMEBUFFER,layer.framebuffer);
+      for(const view of viewerPose.views){
+        const viewport=layer.getViewport(view);
+        if(!viewport) continue;
+        gl.bindFramebuffer(gl.FRAMEBUFFER,layer.framebuffer);
+        gl.viewport(viewport.x,viewport.y,viewport.width,viewport.height);
+        gl.enable(gl.SCISSOR_TEST);
+        gl.scissor(viewport.x,viewport.y,viewport.width,viewport.height);
+
+        const projectionMatrix=new Float32Array(view.projectionMatrix);
+        const viewMatrix=multiply(
+          mat4(),
+          new Float32Array(view.transform.inverse.matrix),
+          worldToReference
+        );
+        const eyeLocal=view.transform.position;
+        const c=Math.cos(originYaw), s=Math.sin(originYaw);
+        const eye=[
+          originPosition[0]+c*eyeLocal.x-s*eyeLocal.z,
+          originY+eyeLocal.y,
+          originPosition[2]+s*eyeLocal.x+c*eyeLocal.z
+        ];
+        const viewProjection=multiply(mat4(),projectionMatrix,viewMatrix);
+        const mainVP=this.renderScenePass(
+          scene,player,remotePlayers,eye,[eye[0],eye[1],eye[2]-1],
+          viewport.width,viewport.height,renderOptions,motions,
+          layer.framebuffer,false,portalIds,
+          {viewMatrix,projectionMatrix,viewProjection,eye,viewport}
+        );
+
+        for(const {visual,target} of portalCandidates){
+          const virtualEye=transformPortalPoint(eye,visual.portalSource,visual.portalTarget);
+          const forward=[eye[0],eye[1],eye[2]-1];
+          const virtualLook=transformPortalPoint(forward,visual.portalSource,visual.portalTarget);
+          const portalView=lookAt(mat4(),virtualEye,virtualLook,[0,1,0]);
+          const portalVP=multiply(mat4(),projectionMatrix,portalView);
+          gl.disable(gl.SCISSOR_TEST);
+          this.renderScenePass(
+            scene,player,remotePlayers,virtualEye,virtualLook,
+            target.width,target.height,renderOptions,motions,
+            target.framebuffer,true,null,
+            {viewMatrix:portalView,projectionMatrix,viewProjection:portalVP,eye:virtualEye}
+          );
+          gl.bindFramebuffer(gl.FRAMEBUFFER,layer.framebuffer);
+          gl.viewport(viewport.x,viewport.y,viewport.width,viewport.height);
+          gl.enable(gl.SCISSOR_TEST);
+          gl.scissor(viewport.x,viewport.y,viewport.width,viewport.height);
+          this.drawPortalSurface(visual,target.texture,mainVP);
+        }
+
+        for(const source of (session.inputSources||[])){
+          if(!source.targetRaySpace) continue;
+          const controllerPose=xrFrame.getPose(source.targetRaySpace,referenceSpace);
+          if(!controllerPose?.transform?.matrix) continue;
+          const controllerWorld=multiply(
+            mat4(),
+            worldFromReference,
+            new Float32Array(controllerPose.transform.matrix)
+          );
+          const body=multiply(mat4(),controllerWorld,scale(.115,.09,.22));
+          const beam=multiply(
+            mat4(),
+            controllerWorld,
+            multiply(mat4(),translate(0,0,-.38),scale(.012,.012,.54))
+          );
+          const color=source.handedness==='left'?[.48,.35,1,1]:[.22,.82,.94,1];
+          this.draw(this.cube,mainVP,body,color,'smoothplastic');
+          this.draw(this.cube,mainVP,beam,[color[0],color[1],color[2],.72],'neon');
+        }
+      }
+      gl.flush();
+    } finally {
+      gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+      gl.disable(gl.SCISSOR_TEST);
+      gl.viewport(0,0,this.canvas.width,this.canvas.height);
+    }
+  }
+  renderAvatarPreview(avatar, yaw = 0, dt = 1 / 60) {
     this.resize();
     const gl = this.gl;
     const width = this.canvas.width;
