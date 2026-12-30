@@ -222,6 +222,20 @@ test('Portal displays model-loader startup, success, and browser module errors',
   assert.ok(renderer.includes("status: 'loading'"));
 });
 
+test('Nexus distinguishes Portal connectivity from public server activity', async () => {
+  const server = await source('server/server.js');
+  const experience = await source('portal-web/js/universe-experience.js');
+  const scene = await source('portal-web/js/universe-3d.js');
+  assert.match(server, /pathname === '\/healthz'.*sendJson\(res, 200, \{ ok: true/);
+  assert.ok(experience.includes('fetch("/healthz"'));
+  assert.ok(experience.includes('online: networkOnline'));
+  assert.ok(experience.includes('activityAvailable: liveReady && !liveFailed'));
+  assert.ok(experience.includes('PORTAL NETWORK ONLINE'));
+  assert.ok(scene.includes('"PORTAL ONLINE"'));
+  assert.ok(scene.includes('"PUBLIC SERVER COUNTS UNAVAILABLE"'));
+  assert.ok(!scene.includes('"NETWORK OFFLINE"'));
+});
+
 test('vehicle renderer updates cannot be trapped behind the old service-worker cache', async () => {
   const worker = await source('portal-web/service-worker.js');
   assert.ok(worker.includes('portal-online-play-1.4.0'));

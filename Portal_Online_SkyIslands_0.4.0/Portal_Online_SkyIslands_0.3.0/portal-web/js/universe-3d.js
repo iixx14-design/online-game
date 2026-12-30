@@ -765,7 +765,7 @@ export function mountPortalNexus(canvas) {
   );
   networkPanel.position.set(0, 2.2, -2.4);
   scene.add(networkPanel);
-  function setNetworkStats({ players = 0, servers = 0, online = false } = {}) {
+  function setNetworkStats({ players = 0, servers = 0, online = false, checking = false, activityAvailable = true } = {}) {
     networkPanelContext.clearRect(0, 0, 512, 128);
     networkPanelContext.fillStyle = "rgba(8,15,34,.86)";
     networkPanelContext.fillRect(0, 0, 512, 128);
@@ -774,13 +774,21 @@ export function mountPortalNexus(canvas) {
     networkPanelContext.strokeRect(3, 3, 506, 122);
     networkPanelContext.fillStyle = "#f0f4ff";
     networkPanelContext.font = "800 30px system-ui, sans-serif";
-    networkPanelContext.fillText(online ? String(players) + " PLAYERS ONLINE" : "NETWORK OFFLINE", 22, 52);
+    const headline = checking ? "CONNECTING TO PORTAL" : online ? "PORTAL ONLINE" : "PORTAL OFFLINE";
+    networkPanelContext.fillText(headline, 22, 52);
     networkPanelContext.fillStyle = "#aab9d6";
     networkPanelContext.font = "700 18px system-ui, sans-serif";
-    networkPanelContext.fillText(online ? String(servers) + " ACTIVE PUBLIC SERVERS · LIVE" : "RECONNECTING TO PORTAL", 22, 88);
+    const detail = checking
+      ? "CHECKING CONNECTION"
+      : !online
+        ? "RETRYING PORTAL CONNECTION"
+        : activityAvailable
+          ? String(players) + " PLAYERS · " + String(servers) + " PUBLIC SERVERS LIVE"
+          : "PUBLIC SERVER COUNTS UNAVAILABLE";
+    networkPanelContext.fillText(detail, 22, 88);
     networkPanelTexture.needsUpdate = true;
   }
-  setNetworkStats();
+  setNetworkStats({ checking: true });
 
   const pointer = { x: 0, y: 0, targetX: 0, targetY: 0 };
   const onPointerMove = (event) => {

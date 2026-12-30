@@ -7,9 +7,15 @@ let live = new Map();
 let liveReady = false;
 let liveFailed = false;
 let liveLoading = false;
+// Portal connectivity is checked separately from public-room activity. An empty
+// or temporarily unavailable server list must never label the whole platform offline.
+let networkOnline = false;
+let networkChecking = true;
+let networkHealthLoading = false;
 let gate;
 let transition;
 let refreshTimer;
+let healthTimer;
 let eventsTimer;
 let events = [];
 let eventsLoading = false;
@@ -388,11 +394,20 @@ function render() {
   const data = [...live.entries()].filter(([id]) => availableIds.has(id)).map(([, value]) => value);
   const activePlayers = data.reduce((n, item) => n + item.players, 0);
   const activeServers = data.reduce((n, item) => n + item.servers, 0);
-  nexusScene?.setNetworkStats({ players: activePlayers, servers: activeServers, online: liveReady && !liveFailed });
-  $("#universeServerCount") && ($("#universeServerCount").textContent = liveReady && !liveFailed ? String(data.reduce((n, v) => n + v.servers, 0)).padStart(2, "0") : "—");
-  $("#universePlayerCount") && ($("#universePlayerCount").textContent = liveReady && !liveFailed ? String(data.reduce((n, v) => n + v.players, 0)).padStart(2, "0") : "—");
+  nexusScene?.setNetworkStats({
+    players: activePlayers,
+    servers: activeServers,
+    online: networkOnline,
+    checking: networkChecking,
+    activityAvailable: liveReady && !liveFailed
+  });
+  $("#universeServerCount") && ($("#universeServerCount").textContent = liveReady && !liveFailed ? String(activeServers).padStart(2, "0") : "—");
+  $("#universePlayerCount") && ($("#universePlayerCount").textContent = liveReady && !liveFailed ? String(activePlayers).padStart(2, "0") : "—");
   const network = $("#universeNetworkStatus");
-  if (network) { network.textContent = liveReady ? "PUBLIC SERVER DATA UPDATED" : "CONNECTING TO NETWORK"; network.classList.toggle("is-online", liveReady); }
+  if (network) {
+    network.textContent = networkChecking ? "CONNECTING TO PORTAL" : networkOnline ? "PORTAL NETWORK ONLINE" : "PORTAL CONNECTION LOST";
+    network.classList.toggle("is-online", networkOnline);
+  }
   const title = clean($("#sectionTitle")?.textContent, "").toLowerCase();
   const hub = $("#portalUniverseHub");
   if (hub) hub.hidden = title.includes("library");
@@ -424,6 +439,25 @@ function sync() {
     render();
   } catch (error) { console.warn("Portal Universe sync failed:", error); }
 }
+async function refreshPortalHealth() {
+  if (networkHealthLoading) return;
+  networkHealthLoading = true;
+  if (!networkOnline) networkChecking = true;
+  try {
+    const response = await fetch("/healthz", { cache: "no-store", headers: { accept: "application/json" } });
+    if (!response.ok) throw new Error("Portal health endpoint returned HTTP " + response.status + ".");
+    const data = await response.json();
+    if (data?.ok !== true) throw new Error("Portal health endpoint returned an invalid response.");
+    networkOnline = true;
+  } catch (error) {
+    networkOnline = false;
+    console.warn("Portal connection health check failed:", error?.message || error);
+  } finally {
+    networkChecking = false;
+    networkHealthLoading = false;
+    render();
+  }
+}
 async function refreshLive(force = false) {
   if (liveLoading || (!force && liveReady)) return;
   liveLoading = true;
@@ -441,9 +475,10 @@ async function refreshLive(force = false) {
     }
     live = next;
     liveFailed = false;
-  } catch {
+  } catch (error) {
     live = new Map();
     liveFailed = true;
+    console.warn("Portal public server activity check failed:", error?.message || error);
   } finally {
     liveReady = true;
     liveLoading = false;
@@ -571,9 +606,17 @@ function start() {
   if (title && typeof MutationObserver !== "undefined") new MutationObserver(sync).observe(title, { childList: true, characterData: true, subtree: true });
   const button = $("#worldGateButton");
   if (button) { button.title = "Open the Portal planetary atlas · G"; button.setAttribute("aria-label", "Open the Portal planetary atlas"); }
-  sync(); void refreshLive(); void refreshEvents(true);
+  sync();
+  void refreshPortalHealth();
+  void refreshLive();
+  void refreshEvents(true);
+  healthTimer = setInterval(() => { void refreshPortalHealth(); }, 15000);
   refreshTimer = setInterval(() => { void refreshLive(true); }, 45000);
   eventsTimer = setInterval(() => { eventsLoaded = false; void refreshEvents(true); }, 60000);
 }
 if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start, { once: true }); else start();
-window.addEventListener("pagehide", () => { if (refreshTimer) clearInterval(refreshTimer); if (eventsTimer) clearInterval(eventsTimer); });
+window.addEventListener("pagehide", () => {
+  if (healthTimer) clearInterval(healthTimer);
+  if (refreshTimer) clearInterval(refreshTimer);
+  if (eventsTimer) clearInterval(eventsTimer);
+});
