@@ -188,21 +188,42 @@ window.addEventListener('portal:vehicle-model-status', (event) => {
 
   panel.style.borderColor = 'rgba(116,210,171,.55)';
   addLine('Portal vehicle texture check');
+  if (detail.pipeline) addLine('Render path: ' + String(detail.pipeline).slice(0, 60));
   const stats = Array.isArray(detail.textureStats) ? detail.textureStats : [];
   if (!stats.length) {
-    addLine('Model loaded, but no texture counts were reported.');
+    addLine('Model loaded, but no material texture report was supplied.');
     return;
   }
   for (const item of stats.slice(0, 3)) {
     const label = String(item.label || 'Vehicle');
     const mapCount = Number(item.baseColorTextureCount) || 0;
     const imageCount = Number(item.baseColorImageCount) || 0;
+    const materialCount = Number(item.materialTextureCount) || 0;
+    const decodedCount = Number(item.decodedMaterialTextureCount) || 0;
+    const pbr = item.pbrTextureCounts || {};
     const sizes = Array.isArray(item.baseColorTextureSizes) ? item.baseColorTextureSizes.join(', ') : '';
-    addLine(label + ': ' + mapCount + ' paint map(s), ' + imageCount + ' decoded image(s)' + (sizes ? ' · ' + sizes : ''));
+    addLine(label + ': ' + mapCount + ' base-colour map(s), ' + imageCount
+      + ' decoded; all material maps ' + materialCount + ' (' + decodedCount + ' decoded)');
+    if (materialCount > mapCount) {
+      addLine('  Other PBR maps: normal ' + (Number(pbr.normal) || 0)
+        + ', metal/rough ' + (Number(pbr.metallicRoughness) || 0)
+        + ', occlusion ' + (Number(pbr.occlusion) || 0)
+        + ', emissive ' + (Number(pbr.emissive) || 0));
+    }
+    if (sizes) addLine('  Base-colour image sizes: ' + sizes);
   }
-  if (stats.every(item => !(Number(item.baseColorImageCount) > 0))) {
+  if (stats.every(item => !(Number(item.baseColorTextureCount) > 0))) {
+    const hasOtherMaps = stats.some(item => Number(item.materialTextureCount) > 0);
     panel.style.borderColor = 'rgba(255,154,120,.75)';
-    addLine('The model geometry loaded, but its paint images were not decoded.');
+    addLine(hasOtherMaps
+      ? 'Other material maps exist, but no base-colour paint map is assigned.'
+      : 'The loaded materials report no texture maps at all.');
+  } else if (stats.some(item => Number(item.baseColorTextureCount) > 0)
+    && stats.every(item => !(Number(item.baseColorImageCount) > 0))) {
+    panel.style.borderColor = 'rgba(255,154,120,.75)';
+    addLine('A base-colour map exists, but its image has not decoded.');
+  } else {
+    addLine('Base-colour images decoded. If paint still looks flat, the remaining fault is in rendering or GPU upload.');
   }
 });
 function showMessage(message) {
