@@ -1166,3 +1166,17 @@ test('Portal vehicle load diagnostics expose visible mesh, triangle and dimensio
   assert.ok(html.includes("detail.triangleCount"));
   assert.ok(html.includes("' visible meshes'"));
 });
+
+
+test('planet vehicles render the original GLB hierarchy through the shared WebGL2 context', async () => {
+  const renderer = await readFile(new URL('../portal-web/js/renderer.js', import.meta.url), 'utf8');
+  assert.ok(renderer.includes("canvas.getContext('webgl2'"));
+  assert.ok(renderer.includes('new THREE.WebGLRenderer({'));
+  assert.ok(renderer.includes('context: this.gl'));
+  assert.ok(renderer.includes('ktx2Loader.detectSupport(this.nativeVehicleRenderer)'));
+  assert.ok(renderer.includes('this.nativeVehicleSource = model'));
+  assert.ok(renderer.includes('this.renderNativeVehicleModels(scene, this.cameraEye, this.cameraTarget'));
+  assert.ok(renderer.includes('renderer.autoClear = false'));
+  assert.ok(renderer.includes('renderer.render(vehicleScene, vehicleCamera)'));
+  assert.ok(renderer.includes("pipeline: 'planet-three-webgl2'"));
+});

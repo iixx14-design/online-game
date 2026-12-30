@@ -682,10 +682,19 @@ const FIRST_PERSON_ZOOM_DISTANCE = 0.9;
 export class PortalRenderer {
   constructor(canvas) {
     this.canvas = canvas;
-    const gl = canvas.getContext('webgl', { alpha:false, antialias:true, powerPreference:'high-performance' })
+    // Prefer WebGL 2 so Three.js can render the original vehicle GLB on the
+    // same drawing surface. Portal's normal world renderer remains custom WebGL.
+    const gl = canvas.getContext('webgl2', { alpha:false, antialias:true, powerPreference:'high-performance' })
+      || canvas.getContext('webgl', { alpha:false, antialias:true, powerPreference:'high-performance' })
       || canvas.getContext('experimental-webgl');
     if (!gl) throw new Error('This browser does not support WebGL. Try an updated version of Chrome, Edge or Safari.');
     this.gl=gl; this.program=program(gl); this.portalProgram=portalTextureProgram(gl); this.portalQuad=portalQuadMesh(gl); this.portalTargets=new Map();
+    this.nativeVehicleRenderer = null;
+    this.nativeVehicleScene = null;
+    this.nativeVehicleCamera = null;
+    this.nativeVehicleSource = null;
+    this.nativeVehicleGroupConstructor = null;
+    this.nativeVehicleGroups = new Map();
     this.cube=createMesh(gl,roundedCubeData()); this.avatarPart=createMesh(gl,roundedCubeData(.075,9)); this.avatarBeveledPart=createMesh(gl,roundedCubeData(.16,12)); this.avatarSphere=createMesh(gl,sphereData());
     this.avatarHead=createMesh(gl,profileMeshData(HUMAN_HEAD_PROFILE,40)); this.avatarTorso=createMesh(gl,profileMeshData(HUMAN_TORSO_PROFILE,40)); this.avatarPelvis=createMesh(gl,profileMeshData(HUMAN_PELVIS_PROFILE,36)); this.avatarCapsule=createMesh(gl,profileMeshData(HUMAN_CAPSULE_PROFILE,28));
     this.avatarSmileCurve=createMesh(gl,facialCurveData(SMILE_CURVE_POINTS,.055,10)); this.avatarBrowCurve=createMesh(gl,facialCurveData(BROW_CURVE_POINTS,.055,8));
@@ -794,10 +803,51 @@ export class PortalRenderer {
         .setTranscoderPath('/vendor/basis/')
         .setWorkerLimit(2);
 
-      // Do not request GPU-compressed KTX2 output. The game's own WebGL1 renderer
-      // needs CPU-visible RGBA8 mip data so it can upload the same pixels itself.
-      // KTX2Loader's built-in uncompressed RGBA32 fallback preserves the source art.
-      ktx2Loader.detectSupport({ extensions: { has: () => false } });
+      // On WebGL 2, render the source glTF hierarchy with Three.js on the exact
+      // same context as Portal. This avoids flattening the road car into custom
+      // per-material buffers (the path that has been producing the box-like result).
+      const version = String(this.gl.getParameter(this.gl.VERSION) || '');
+      if (version.includes('WebGL 2')) {
+        try {
+          const nativeRenderer = new THREE.WebGLRenderer({
+            canvas: this.canvas,
+            context: this.gl,
+            alpha: false,
+            antialias: true,
+            powerPreference: 'high-performance'
+          });
+          nativeRenderer.autoClear = false;
+          nativeRenderer.setPixelRatio(1);
+          nativeRenderer.outputColorSpace = THREE.SRGBColorSpace;
+          nativeRenderer.toneMapping = THREE.ACESFilmicToneMapping;
+          nativeRenderer.toneMappingExposure = 1.1;
+          nativeRenderer.shadowMap.enabled = false;
+          this.nativeVehicleRenderer = nativeRenderer;
+          this.nativeVehicleScene = new THREE.Scene();
+          this.nativeVehicleGroupConstructor = THREE.Group;
+          this.nativeVehicleScene.add(new THREE.HemisphereLight(0xdce9ff, 0x263244, 1.75));
+          const keyLight = new THREE.DirectionalLight(0xffefd9, 2.7);
+          keyLight.position.set(-5, 9, 7);
+          this.nativeVehicleScene.add(keyLight);
+          const fillLight = new THREE.DirectionalLight(0x9ec8ff, 1.15);
+          fillLight.position.set(6, 4, -5);
+          this.nativeVehicleScene.add(fillLight);
+          this.nativeVehicleCamera = new THREE.PerspectiveCamera(76, 1, 0.08, 600);
+        } catch (nativeRendererError) {
+          this.nativeVehicleRenderer = null;
+          this.nativeVehicleScene = null;
+          this.nativeVehicleCamera = null;
+          this.nativeVehicleGroupConstructor = null;
+          console.warn('Portal native vehicle renderer unavailable; using the WebGL compatibility path:', nativeRendererError?.message || nativeRendererError);
+        }
+      }
+
+      if (this.nativeVehicleRenderer) {
+        ktx2Loader.detectSupport(this.nativeVehicleRenderer);
+      } else {
+        // WebGL1 compatibility path uploads decoded RGBA8 texture data itself.
+        ktx2Loader.detectSupport({ extensions: { has: () => false } });
+      }
 
       const loader = new portalThree.GLTFLoader()
         .setKTX2Loader(ktx2Loader)
@@ -829,6 +879,68 @@ export class PortalRenderer {
       }
       const root = gltf.scene;
       root.updateMatrixWorld(true);
+
+      if (this.nativeVehicleRenderer && this.nativeVehicleScene) {
+        // Retain original GLB mesh hierarchy, normals, tangents, textures and
+        // material assignments. Only remove hidden/helper objects and normalize
+        // the pivot before placing this real model on the planet vehicle anchor.
+        const model = root.clone(true);
+        const helperName = /(?:collision|collider|hitbox|physics|bounding[_ -]?box|bounds?|proxy)/i;
+        const removeHelpers = (parent) => {
+          for (const child of [...parent.children]) {
+            if (child.visible === false || helperName.test(String(child.name || ''))) {
+              parent.remove(child);
+            } else {
+              removeHelpers(child);
+            }
+          }
+        };
+        removeHelpers(model);
+        model.updateMatrixWorld(true);
+        const modelBounds = new THREE.Box3().setFromObject(model);
+        if (modelBounds.isEmpty()) throw new Error('The vehicle GLB contains no visible body geometry.');
+        const originalSize = modelBounds.getSize(new THREE.Vector3());
+        const horizontalLength = Math.max(originalSize.x, originalSize.z, 0.001);
+        const fitScale = 5.35 / horizontalLength;
+        model.scale.setScalar(fitScale);
+        model.updateMatrixWorld(true);
+        const fittedBounds = new THREE.Box3().setFromObject(model);
+        const fittedCenter = fittedBounds.getCenter(new THREE.Vector3());
+        model.position.set(-fittedCenter.x, -fittedBounds.min.y, -fittedCenter.z);
+        model.updateMatrixWorld(true);
+
+        let visibleMeshCount = 0;
+        let triangleCount = 0;
+        const nodeNames = [];
+        model.traverse((node) => {
+          if (!node.isMesh || !node.geometry?.attributes?.position) return;
+          visibleMeshCount++;
+          const vertexCount = node.geometry.index?.count ?? node.geometry.attributes.position.count;
+          triangleCount += Math.floor(vertexCount / 3);
+          node.castShadow = false;
+          node.receiveShadow = false;
+          if (nodeNames.length < 8) nodeNames.push(String(node.name || node.type || 'unnamed').slice(0, 48));
+        });
+        if (!visibleMeshCount || !triangleCount) throw new Error('The vehicle GLB contains no visible triangles.');
+
+        this.nativeVehicleSource = model;
+        this.vehicleModels.set(key, []);
+        const dimensions = {
+          x: Number(originalSize.x.toFixed(2)),
+          y: Number(originalSize.y.toFixed(2)),
+          z: Number(originalSize.z.toFixed(2))
+        };
+        this.nativeVehicleStats = { visibleMeshCount, triangleCount, dimensions, nodeNames };
+        console.info('Portal prepared native planet vehicle GLB:', visibleMeshCount, 'meshes,', triangleCount, 'triangles,', dimensions, nodeNames);
+        window.dispatchEvent(new CustomEvent('portal:vehicle-model-status', {
+          detail: {
+            key, status: 'loaded', pipeline: 'planet-three-webgl2',
+            meshCount: visibleMeshCount, triangleCount, dimensions, nodeNames
+          }
+        }));
+        return;
+      }
+
       const bounds = new THREE.Box3().makeEmpty();
       const visibleVehicleMeshes = [];
       const helperMeshName = /(?:collision|collider|hitbox|physics|bounding[_ -]?box|bounds?|proxy)/i;
@@ -1002,6 +1114,70 @@ export class PortalRenderer {
     const w=Math.max(1,Math.floor(rect.width*ratio)),h=Math.max(1,Math.floor(rect.height*ratio));
     if(this.canvas.width!==w||this.canvas.height!==h){this.canvas.width=w;this.canvas.height=h;}
     this.gl.viewport(0,0,w,h);
+  }
+  renderNativeVehicleModels(scene, eye, target, width, height, fieldOfView) {
+    const renderer = this.nativeVehicleRenderer;
+    const vehicleScene = this.nativeVehicleScene;
+    const vehicleCamera = this.nativeVehicleCamera;
+    const source = this.nativeVehicleSource;
+    const Group = this.nativeVehicleGroupConstructor;
+    if (!renderer || !vehicleScene || !vehicleCamera || !source || !Group || !Array.isArray(scene?.entities)) return;
+
+    const hulls = scene.entities.filter((entity) =>
+      entity?.active !== false
+      && (entity.name?.startsWith('Vehicle:') || entity.name?.startsWith('Nexus hover shuttle'))
+      && (entity.name?.endsWith(':hull') || entity.name === 'Nexus hover shuttle hull')
+    );
+    const wanted = new Set();
+    for (const entity of hulls) {
+      wanted.add(entity.name);
+      let group = this.nativeVehicleGroups.get(entity.name);
+      if (!group) {
+        group = new Group();
+        group.name = 'Portal vehicle · ' + entity.name;
+        group.add(source.clone(true));
+        vehicleScene.add(group);
+        this.nativeVehicleGroups.set(entity.name, group);
+      }
+      const yOffset = (Number(entity.scale?.[1]) || 0.62) * 0.5;
+      group.position.set(
+        Number(entity.position?.[0]) || 0,
+        (Number(entity.position?.[1]) || 0) - yOffset,
+        Number(entity.position?.[2]) || 0
+      );
+      group.rotation.set(
+        Number(entity.rotation?.[0]) || 0,
+        Number(entity.rotation?.[1]) || 0,
+        Number(entity.rotation?.[2]) || 0
+      );
+    }
+    for (const [name, group] of this.nativeVehicleGroups) {
+      if (wanted.has(name)) continue;
+      vehicleScene.remove(group);
+      this.nativeVehicleGroups.delete(name);
+    }
+
+    renderer.resetState();
+    renderer.autoClear = false;
+    renderer.setPixelRatio(1);
+    renderer.setSize(width, height, false);
+    renderer.setScissorTest(false);
+    vehicleCamera.aspect = width / Math.max(1, height);
+    vehicleCamera.fov = Number(fieldOfView) || 76;
+    vehicleCamera.near = 0.08;
+    vehicleCamera.far = 600;
+    vehicleCamera.position.set(Number(eye[0]) || 0, Number(eye[1]) || 0, Number(eye[2]) || 0);
+    vehicleCamera.up.set(0, 1, 0);
+    vehicleCamera.lookAt(
+      Number(target[0]) || 0,
+      Number(target[1]) || 0,
+      Number(target[2]) || 0
+    );
+    vehicleCamera.updateProjectionMatrix();
+    vehicleCamera.updateMatrixWorld(true);
+
+    // Keep the game's colour/depth buffers: terrain and scenery still occlude the car.
+    renderer.render(vehicleScene, vehicleCamera);
   }
   draw(mesh, vp, model, color, material = 'plastic', texture = null, pbr = null) {
     const gl = this.gl;
@@ -1300,6 +1476,9 @@ export class PortalRenderer {
       this.drawPortalSurface(visual,target.texture,mainVP);
     }
     gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,w,h);
+    if (this.nativeVehicleRenderer) {
+      this.renderNativeVehicleModels(scene, this.cameraEye, this.cameraTarget, w, h, renderOptions.fieldOfView);
+    }
   }
 
     async prepareXR() {
