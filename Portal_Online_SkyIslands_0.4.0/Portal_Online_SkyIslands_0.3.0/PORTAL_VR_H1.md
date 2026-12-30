@@ -14,7 +14,8 @@ Portal VR is an immersive mode of the existing Portal Player. It does not create
 
 - Left thumbstick: move.
 - Right thumbstick: 30-degree snap turn.
-- A / X or B / Y: jump.
+- A / X: jump.
+- B / Y: open the Portal planetary atlas.
 - Right trigger: contextual action (vehicle / cache / orange Portal action, depending on the world).
 - Left trigger: secondary action (build step / blue Portal action, depending on the world).
 
