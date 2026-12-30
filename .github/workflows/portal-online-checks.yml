@@ -29,6 +29,7 @@ jobs:
         run: |
           node --check portal-web/js/app.js
           node --check portal-web/js/universe-experience.js
+          node --check portal-web/js/universe-3d.js
           node --check portal-web/js/avatar-creator.js
           node --check portal-web/js/renderer.js
           node --check portal-web/js/portal-vr.js
