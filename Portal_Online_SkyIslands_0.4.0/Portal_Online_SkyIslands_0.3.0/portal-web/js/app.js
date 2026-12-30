@@ -74,24 +74,28 @@ function wrapPhoneMotionDegrees(value) {
 
 function handlePhoneDeviceOrientation(event) {
   if (!phoneMotionLookActive || !currentPlayer) return;
-  if (event.alpha == null || event.beta == null) return;
+  if (event.alpha == null || event.gamma == null) return;
   const alpha = Number(event.alpha);
-  const beta = Number(event.beta);
-  if (!Number.isFinite(alpha) || !Number.isFinite(beta)) return;
+  const gamma = Number(event.gamma);
+  if (!Number.isFinite(alpha) || !Number.isFinite(gamma)) return;
+
+  // In landscape, gamma is the useful screen-vertical tilt axis. Its sign
+  // reverses between the two landscape rotations, so account for screen angle.
+  const screenAngle = Number(window.screen?.orientation?.angle ?? window.orientation ?? 0);
+  const landscapeSign = screenAngle < 0 || screenAngle >= 180 ? -1 : 1;
 
   // The first valid reading establishes the neutral forward direction.
   if (!phoneMotionBaseline) {
-    phoneMotionBaseline = { alpha, beta };
+    phoneMotionBaseline = { alpha, gamma, screenAngle };
     showToast('PHONE LOOK calibrated · move your phone to look around.');
     return;
   }
 
-  // Device alpha increases in the opposite direction to the game camera's
-  // expected yaw, so invert it. Beta is the phone's front/back tilt in portrait;
-  // use its direct delta (not angle wrapping) and invert for natural look-up.
+  // Device alpha increases opposite to the game camera's expected yaw.
+  // Gamma tracks vertical tilt in landscape; keep its delta unwrapped.
   const yaw = -wrapPhoneMotionDegrees(alpha - phoneMotionBaseline.alpha) * Math.PI / 180;
   const pitch = Math.max(-1.15, Math.min(1.15,
-    -(beta - phoneMotionBaseline.beta) * Math.PI / 180));
+    -(gamma - phoneMotionBaseline.gamma) * landscapeSign * Math.PI / 180));
   window.dispatchEvent(new CustomEvent('portal:h1-motion', {
     detail: { yaw, pitch, roll: 0 }
   }));
@@ -153,7 +157,7 @@ async function togglePhoneMotionLook() {
     window.addEventListener('deviceorientation', handlePhoneDeviceOrientation, true);
     window.dispatchEvent(new Event('portal:h1-motion-start'));
     updatePhoneMotionButton();
-    showToast('Phone look enabled · hold your phone upright and move it gently to calibrate.');
+    showToast('Phone look enabled · hold your phone sideways and move it gently to calibrate.');
   } catch (error) {
     stopPhoneMotionLook(true);
     showToast(error?.message || 'Could not enable phone motion access.');
