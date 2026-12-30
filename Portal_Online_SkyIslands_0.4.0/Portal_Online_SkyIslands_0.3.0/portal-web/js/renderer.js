@@ -986,16 +986,18 @@ export class PortalRenderer {
           variant: "nexus-drift-skiff",
           key: "modern-sedan",
           label: "Modern Sedan",
-          url: "/api/universe/vehicles/modern-sedan",
-          directUrl: "https://cdn.mint.gg/owned-artifacts/a60a5a2cef62fb81063937cdadca51d8dce06bd6f2336c466f22bbfd9282a922",
-          resourceBaseUrl: "https://cdn.mint.gg/owned-artifacts/"
+          // Versioned same-origin URL prevents reuse of an older GLB cached
+          // before the material/texture source correction.
+          url: "/api/universe/vehicles/modern-sedan?asset=blue-sedan-car-v1",
+          directUrl: "https://mint.gg/free-3d-models/download/blue-sedan-car.glb",
+          resourceBaseUrl: "https://mint.gg/free-3d-models/download/"
         },
         {
           variant: "portal-pulse-courier",
           key: "hot-hatch",
           label: "Hot Hatch",
-          url: "/api/universe/vehicles/hot-hatch",
-          directUrl: "https://mint.gg/free-3d-models/download/blue-city-car.glb",
+          url: "/api/universe/vehicles/hot-hatch?asset=blue-hatchback-car-v1",
+          directUrl: "https://mint.gg/free-3d-models/download/blue-hatchback-car.glb",
           resourceBaseUrl: "https://mint.gg/free-3d-models/download/"
         }
       ];
@@ -1003,10 +1005,9 @@ export class PortalRenderer {
       const prepared = [];
       for (const asset of assets) {
         try {
-          // The GLB itself is served from Portal's same-origin proxy, but some
-          // GLBs store paint/roughness/normal images as sibling files. Resolve
-          // those external image URIs from the original trusted asset folder,
-          // not /api/universe/vehicles/<model> (which is only the model route).
+          // These selected Mint models package PBR images inside one GLB.
+          // Keep the original folder as the base for any optional external
+          // resources while the same-origin route proxies the binary itself.
           loader.setResourcePath(asset.resourceBaseUrl);
           let gltf;
           try {
