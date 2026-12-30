@@ -1197,7 +1197,17 @@ function frame(timestamp, xrFrame = null, xrInput = null) {
     input.jump = false;
     joystickMoveX = joystickMoveZ = 0;
     touchJumpPressed = false;
-    animationId = requestAnimationFrame(frame);
+    if (xrFrame && portalVR?.active) {
+      try {
+        renderer.renderXRFrame(currentScene, currentPlayer, 1 / 60, [], {
+          firstPerson: currentGame?.mode === 'portal-tag'
+        }, xrFrame, portalVR.referenceSpace, portalVR.getOrigin(currentPlayer));
+      } catch (error) {
+        showMessage(`The H1 VR player stopped: ${error.message}`);
+      }
+    } else if (!portalVR?.active) {
+      animationId = requestAnimationFrame(frame);
+    }
     return;
   }
   if (!$('#gameMenuOverlay').hidden) {
@@ -1208,14 +1218,16 @@ function frame(timestamp, xrFrame = null, xrInput = null) {
     keys.clear();
   }
   const inVR = Boolean(xrFrame && xrInput && portalVR?.active);
-  input.moveX = inVR ? xrInput.moveX : joystickMoveX;
-  input.moveZ = inVR ? xrInput.moveZ : joystickMoveZ;
+  const vrInputBlocked = !$('#gameMenuOverlay').hidden || !$('#gameChatOverlay').hidden;
+  const vrControls = inVR && !vrInputBlocked;
+  input.moveX = inVR ? (vrInputBlocked ? 0 : xrInput.moveX) : joystickMoveX;
+  input.moveZ = inVR ? (vrInputBlocked ? 0 : xrInput.moveZ) : joystickMoveZ;
   if (inVR) {
     currentPlayer.yaw = xrInput.playerYaw;
     currentPlayer.pitch = 0;
     input.lookX = 0;
     input.lookY = 0;
-    if (xrInput.actionE) {
+    if (vrControls && xrInput.actionE) {
       if (currentGame?.mode === 'planet') togglePortalVehicle();
       else if (currentGame?.mode === 'sky-islands' && multiplayerClient?.connected) {
         try { multiplayerClient.openNearestCache(); } catch (error) { showToast(error.message); }
@@ -1223,13 +1235,14 @@ function frame(timestamp, xrFrame = null, xrInput = null) {
         try { multiplayerClient.placeTagPortal('orange'); } catch (error) { showToast(error.message); }
       }
     }
-    if (xrInput.actionQ) {
+    if (vrControls && xrInput.actionQ) {
       if (currentGame?.mode === 'sky-islands' && multiplayerClient?.connected) {
         try { multiplayerClient.buildBridgeBlock(); } catch (error) { showToast(error.message); }
       } else if (currentGame?.mode === 'portal-tag' && multiplayerClient?.connected) {
         try { multiplayerClient.placeTagPortal('blue'); } catch (error) { showToast(error.message); }
       }
     }
+    if (vrControls && xrInput.actionL) $('#worldGateButton')?.click();
   }
   if (currentGame?.mode === 'sky-islands' && multiplayerRoomCode && !skyLocalAlive) { input.moveX = 0; input.moveZ = 0; input.jump = false; }
   if (keys.has('KeyA') || keys.has('ArrowLeft')) input.moveX -= 1;
@@ -1243,7 +1256,7 @@ function frame(timestamp, xrFrame = null, xrInput = null) {
   const flying = isPortalAdmin && adminFlyEnabled;
   const flyVertical = (keys.has('Space') || adminFlyUpPressed ? 1 : 0)
     - (keys.has('ShiftLeft') || keys.has('ShiftRight') || adminFlyDownPressed ? 1 : 0);
-  input.jump = !flying && (keys.has('Space') || touchJumpPressed || (inVR && xrInput.jump));
+  input.jump = !flying && (keys.has('Space') || touchJumpPressed || (vrControls && xrInput.jump));
   if (currentGame?.mode === 'sky-islands' && multiplayerRoomCode && !skyLocalAlive) input.jump = false;
   currentPlayer = stepPlayer(currentScene, currentPlayer, { ...input, fly: flying, flyVertical, speedMultiplier: currentVehicle?.speedMultiplier || (currentGame?.mode === 'portal-tag' ? 1.65 : 1) }, dt);
   if (inVR) { currentPlayer.yaw = xrInput.playerYaw; currentPlayer.pitch = 0; }
