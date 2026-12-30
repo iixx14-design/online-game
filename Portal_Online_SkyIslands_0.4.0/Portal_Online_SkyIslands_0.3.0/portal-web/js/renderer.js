@@ -1001,7 +1001,6 @@ export class PortalRenderer {
             const group = new THREE.Group();
             group.name = "Portal H1 " + side + " hand";
             const model = gltf.scene;
-            model.rotation.x = -Math.PI / 2;
             group.add(model);
             if (side === "left") group.scale.x = -1;
             const bones = [];
@@ -1397,7 +1396,12 @@ export class PortalRenderer {
         const x = Number(hand?.x ?? (side === "left" ? -0.24 : 0.24));
         const y = Number(hand?.y ?? -0.18);
         const local = new THREE.Vector3(x, y, -0.68).applyMatrix4(vehicleCamera.matrixWorld);
-        group.position.copy(local);
+        if (!group.userData.portalInitialized) {
+          group.position.copy(local);
+          group.userData.portalInitialized = true;
+        } else {
+          group.position.lerp(local, 0.34);
+        }
         group.quaternion.copy(vehicleCamera.quaternion);
         group.rotateX(-Math.PI / 2);
         for (const entry of (this.phoneHandBoneRest?.[side] || [])) {
