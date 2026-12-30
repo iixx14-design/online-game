@@ -73,9 +73,6 @@ export class PortalVR {
       this.supported = false;
     }
     this.updateButton();
-    if (!this.supported) {
-      this.onStatus("H1 VR needs a browser and headset runtime that support WebXR immersive VR.");
-    }
     return this.supported;
   }
 
@@ -170,6 +167,7 @@ export class PortalVR {
     let jump = false;
     let actionE = false;
     let actionQ = false;
+    let actionL = false;
 
     for (const source of sources) {
       const gamepad = source.gamepad;
@@ -178,14 +176,18 @@ export class PortalVR {
       if (source.handedness === "left") {
         moveX = x;
         moveZ = -y;
-        jump ||= pressed(gamepad, 4) || pressed(gamepad, 5);
+        jump ||= pressed(gamepad, 4);
         const trigger = pressed(gamepad, 0);
         const key = "left-trigger";
         actionQ ||= trigger && !this.buttonHistory.get(key);
         this.buttonHistory.set(key, trigger);
       } else if (source.handedness === "right") {
         turnX = x;
-        jump ||= pressed(gamepad, 4) || pressed(gamepad, 5);
+        jump ||= pressed(gamepad, 4);
+        const atlasButton = pressed(gamepad, 5);
+        const key = "right-atlas";
+        actionL ||= atlasButton && !this.buttonHistory.get(key);
+        this.buttonHistory.set(key, atlasButton);
         const trigger = pressed(gamepad, 0);
         const key = "right-trigger";
         actionE ||= trigger && !this.buttonHistory.get(key);
