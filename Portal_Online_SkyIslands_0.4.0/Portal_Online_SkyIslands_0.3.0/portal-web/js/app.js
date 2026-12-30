@@ -1,6 +1,7 @@
 import { parseScene, makeDemoScene } from './scene.js';
 import { createPlayer, restorePlayerLocation, stepPlayer } from './player-runtime.js';
 import { PortalRenderer } from './renderer.js';
+import { PortalVR } from './portal-vr.js';
 import { PortalMultiplayer, PortalVoiceChat } from './multiplayer.js';
 import { initAvatarCreator } from './avatar-creator.js';
 import { initAvatarItemWorkshop } from './avatar-item-workshop.js';
@@ -31,6 +32,7 @@ let activeCategory = 'All';
 let currentScene = null;
 let currentPlayer = null;
 let renderer = null;
+let portalVR = null;
 let currentGame = null;
 let currentExperienceInventory = [];
 let scriptRuntime = null;
@@ -1137,7 +1139,8 @@ function startGame(scene, title = 'Imported Portal world', creator = 'Local file
   keys.clear();
   previousFrame = 0;
   hideMessage();
-  animationId = requestAnimationFrame(frame);
+  portalVR?.setGameAvailable();
+  if (!portalVR?.active) animationId = requestAnimationFrame(frame);
 }
 
 function stopGameLoop() {
@@ -1157,6 +1160,7 @@ function leaveGame() {
   $('#cameraCrosshair').hidden = true;
   $('#gameStage').classList.remove('camera-pointer-locked');
   stopGameLoop();
+  if (portalVR?.active) void portalVR.exit();
   disconnectMultiplayer(false);
   scriptRuntime?.stop();
   scriptRuntime = null;
@@ -1184,7 +1188,7 @@ function leaveGame() {
   cameraPointers.clear(); lastLook = null; lastPinchDistance = 0;
   resetJoystickVisual();
 }
-function frame(timestamp) {
+function frame(timestamp, xrFrame = null, xrInput = null) {
   if (!currentScene || !currentPlayer || playerView.hidden) return;
   const dt = previousFrame === 0 ? 1 / 60 : Math.min((timestamp - previousFrame) / 1000, 0.05);
   previousFrame = timestamp;
@@ -1203,7 +1207,30 @@ function frame(timestamp) {
     touchJumpPressed = false;
     keys.clear();
   }
-  input.moveX = joystickMoveX; input.moveZ = joystickMoveZ;
+  const inVR = Boolean(xrFrame && xrInput && portalVR?.active);
+  input.moveX = inVR ? xrInput.moveX : joystickMoveX;
+  input.moveZ = inVR ? xrInput.moveZ : joystickMoveZ;
+  if (inVR) {
+    currentPlayer.yaw = xrInput.playerYaw;
+    currentPlayer.pitch = 0;
+    input.lookX = 0;
+    input.lookY = 0;
+    if (xrInput.actionE) {
+      if (currentGame?.mode === 'planet') togglePortalVehicle();
+      else if (currentGame?.mode === 'sky-islands' && multiplayerClient?.connected) {
+        try { multiplayerClient.openNearestCache(); } catch (error) { showToast(error.message); }
+      } else if (currentGame?.mode === 'portal-tag' && multiplayerClient?.connected) {
+        try { multiplayerClient.placeTagPortal('orange'); } catch (error) { showToast(error.message); }
+      }
+    }
+    if (xrInput.actionQ) {
+      if (currentGame?.mode === 'sky-islands' && multiplayerClient?.connected) {
+        try { multiplayerClient.buildBridgeBlock(); } catch (error) { showToast(error.message); }
+      } else if (currentGame?.mode === 'portal-tag' && multiplayerClient?.connected) {
+        try { multiplayerClient.placeTagPortal('blue'); } catch (error) { showToast(error.message); }
+      }
+    }
+  }
   if (currentGame?.mode === 'sky-islands' && multiplayerRoomCode && !skyLocalAlive) { input.moveX = 0; input.moveZ = 0; input.jump = false; }
   if (keys.has('KeyA') || keys.has('ArrowLeft')) input.moveX -= 1;
   if (keys.has('KeyD') || keys.has('ArrowRight')) input.moveX += 1;
@@ -1216,9 +1243,10 @@ function frame(timestamp) {
   const flying = isPortalAdmin && adminFlyEnabled;
   const flyVertical = (keys.has('Space') || adminFlyUpPressed ? 1 : 0)
     - (keys.has('ShiftLeft') || keys.has('ShiftRight') || adminFlyDownPressed ? 1 : 0);
-  input.jump = !flying && (keys.has('Space') || touchJumpPressed);
+  input.jump = !flying && (keys.has('Space') || touchJumpPressed || (inVR && xrInput.jump));
   if (currentGame?.mode === 'sky-islands' && multiplayerRoomCode && !skyLocalAlive) input.jump = false;
   currentPlayer = stepPlayer(currentScene, currentPlayer, { ...input, fly: flying, flyVertical, speedMultiplier: currentVehicle?.speedMultiplier || (currentGame?.mode === 'portal-tag' ? 1.65 : 1) }, dt);
+  if (inVR) { currentPlayer.yaw = xrInput.playerYaw; currentPlayer.pitch = 0; }
   updatePortalVehicleModel();
   if (currentGame?.mode === 'planet' && multiplayerClient?.connected) syncRemoteVehicleModels();
   if (portalAccountToken && currentGame?.id && Date.now() - lastLocationSaveAt > 8000) void savePlayerLocation();
@@ -1264,16 +1292,24 @@ function frame(timestamp) {
       'planet-cryostation': [0.1, 0.23, 0.37, 1],
       'planet-solara': [0.37, 0.19, 0.1, 1]
     })[currentGame?.id];
-    renderer.render(currentScene, currentPlayer, dt, remotes, {
+    const renderOptions = {
       firstPerson: currentGame?.mode === 'portal-tag',
       ...(planetSky ? { clearColor: planetSky } : {})
-    });
+    };
+    if (inVR) {
+      renderer.renderXRFrame(
+        currentScene, currentPlayer, dt, remotes, renderOptions,
+        xrFrame, portalVR.referenceSpace, portalVR.getOrigin(currentPlayer)
+      );
+    } else {
+      renderer.render(currentScene, currentPlayer, dt, remotes, renderOptions);
+    }
   } catch (error) {
     showMessage(`The browser player stopped: ${error.message}`);
     return;
   }
   input.lookX = 0; input.lookY = 0;
-  animationId = requestAnimationFrame(frame);
+  if (!portalVR?.active) animationId = requestAnimationFrame(frame);
 }
 
 function resetGame() {
@@ -4262,6 +4298,28 @@ function wireInstall() {
 $('#studioPlaytestPauseButton')?.addEventListener('click', toggleStudioPlaytestPause);
 $('#studioPlaytestRestartButton')?.addEventListener('click', () => { if (currentGame?.studioPlaytest) resetGame(); });
 $('#studioPlaytestStopButton')?.addEventListener('click', () => { if (currentGame?.studioPlaytest) leaveGame(); });
+
+portalVR = new PortalVR({
+  button: $('#portalVrButton'),
+  getRenderer: () => renderer,
+  getPlayer: () => currentPlayer,
+  onFrame: (timestamp, xrFrame, controls) => frame(timestamp, xrFrame, controls),
+  onEnter: () => {
+    stopGameLoop();
+    document.body.classList.add('portal-vr-active');
+    renderer?.setCameraMode(true);
+  },
+  onExit: () => {
+    document.body.classList.remove('portal-vr-active');
+    if (currentScene && !playerView.hidden) {
+      previousFrame = 0;
+      animationId = requestAnimationFrame(frame);
+    }
+  },
+  onStatus: (message) => {
+    if (message) showToast(message);
+  }
+});
 
 wireNavigation();
 wireAccount();
