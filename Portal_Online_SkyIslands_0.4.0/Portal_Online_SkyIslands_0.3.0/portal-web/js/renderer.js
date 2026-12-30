@@ -1580,6 +1580,43 @@ export class PortalRenderer {
         this.drawAvatar(vp,remote,(remote.colorIndex??1)+1,'remote:'+key,1/60,motionOverrides?.get('remote:'+key));
       }
     }
+    // Camera-anchored controller hands for phone VR; true 6DoF poses are not
+    // exposed by the iPhone browser Gamepad API.
+    if (options.phoneJoyConHands && !skipPortalSurfaces) {
+      const fx=target[0]-eye[0], fy=target[1]-eye[1], fz=target[2]-eye[2];
+      const fl=Math.hypot(fx,fy,fz)||1;
+      const forward=[fx/fl,fy/fl,fz/fl];
+      const right=[-forward[2],0,forward[0]];
+      const rl=Math.hypot(right[0],right[2])||1;
+      right[0]/=rl; right[2]/=rl;
+      const up=[
+        right[1]*forward[2]-right[2]*forward[1],
+        right[2]*forward[0]-right[0]*forward[2],
+        right[0]*forward[1]-right[1]*forward[0]
+      ];
+      for (const [side,hand] of Object.entries(options.phoneJoyConHands)) {
+        if (!hand) continue;
+        const center=[
+          eye[0]+forward[0]*.62+right[0]*(hand.x||0)+up[0]*(hand.y||0),
+          eye[1]+forward[1]*.62+right[1]*(hand.x||0)+up[1]*(hand.y||0),
+          eye[2]+forward[2]*.62+right[2]*(hand.x||0)+up[2]*(hand.y||0)
+        ];
+        const tint=hand.grab
+          ? (side==='left'?[.68,.48,1,1]:[.35,.96,.9,1])
+          : (side==='left'?[.48,.35,1,1]:[.22,.82,.94,1]);
+        const palmScale=hand.grab?[.075,.075,.075]:[.085,.105,.075];
+        this.draw(this.avatarSphere,vp,this.modelFor(center,[0,0,0],palmScale),tint,'smoothplastic');
+        for(let finger=0;finger<3;finger++){
+          const spread=(finger-1)*.045;
+          const fingertip=[
+            center[0]+right[0]*spread+up[0]*.035,
+            center[1]+right[1]*spread+up[1]*.035,
+            center[2]+right[2]*spread+up[2]*.035
+          ];
+          this.draw(this.avatarSphere,vp,this.modelFor(fingertip,[0,0,0],[.025,.045,.026]),tint,'smoothplastic');
+        }
+      }
+    }
     return vp;
   }
   drawPortalSurface(visual,texture,viewProjection){
