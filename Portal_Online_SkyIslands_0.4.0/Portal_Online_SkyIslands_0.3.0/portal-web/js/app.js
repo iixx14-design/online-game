@@ -101,6 +101,42 @@ function handlePhoneDeviceOrientation(event) {
   }));
 }
 
+// Bluetooth Nintendo Joy-Con input for phone-based Portal VR.
+function readPhoneJoyConInput() {
+  const pads = Array.from(navigator.getGamepads?.() || []).filter(pad => pad?.connected);
+  const joyCons = pads.filter(pad => /joy.?con|nintendo/i.test(pad.id || ""));
+  if (!joyCons.length) return null;
+  const left = joyCons.find(pad => /\(L\)|left/i.test(pad.id || ""));
+  const right = joyCons.find(pad => /\(R\)|right/i.test(pad.id || ""));
+  const combined = joyCons.find(pad => /L\s*\+\s*R|left.*right|right.*left/i.test(pad.id || ""));
+  const unknown = joyCons.filter(pad => pad !== left && pad !== right && pad !== combined);
+  const leftPad = left || combined || unknown[0] || null;
+  const rightPad = right || combined || unknown[1] || null;
+  if (!leftPad && !rightPad) return null;
+  const readStick = (pad, offset = 0) => {
+    if (!pad?.axes || pad.axes.length < offset + 2) return [0, 0];
+    const shape = value => {
+      const n = Number(value) || 0, magnitude = Math.abs(n);
+      return magnitude < 0.18 ? 0 : Math.sign(n) * Math.min(1, (magnitude - 0.18) / 0.82);
+    };
+    return [shape(pad.axes[offset]), shape(pad.axes[offset + 1])];
+  };
+  const pressed = (pad, indexes) => indexes.some(index => {
+    const button = pad?.buttons?.[index];
+    return Boolean(button && (button.pressed || Number(button.value) > 0.72));
+  });
+  const [moveX, moveY] = readStick(leftPad, 0);
+  const [handX, handY] = readStick(rightPad, combined === rightPad && rightPad.axes?.length >= 4 ? 2 : 0);
+  return {
+    moveX, moveZ: -moveY,
+    jump: pressed(leftPad, [0, 1, 2, 3]) || pressed(rightPad, [0, 1, 2, 3]),
+    hands: {
+      left: { x: -0.24, y: -0.18, grab: pressed(leftPad, [4, 5, 6, 7]) },
+      right: { x: 0.24 + handX * 0.2, y: -0.18 - handY * 0.2, grab: pressed(rightPad, [4, 5, 6, 7]) }
+    }
+  };
+}
+
 function updatePhoneMotionButton() {
   const button = $('#phoneMotionButton');
   if (!button) return;
@@ -1400,14 +1436,15 @@ function frame(timestamp, xrFrame = null, xrInput = null) {
     keys.clear();
   }
   const inVR = Boolean(xrFrame && xrInput && portalVR?.active);
+  const phoneJoyCons = phoneMotionLookActive && !inVR ? readPhoneJoyConInput() : null;
   const vrInputBlocked = !$('#gameMenuOverlay').hidden || !$('#gameChatOverlay').hidden;
   const vrControls = inVR && !vrInputBlocked;
   input.moveX = inVR
     ? (vrInputBlocked ? 0 : xrInput.moveX + joystickMoveX)
-    : joystickMoveX;
+    : (phoneJoyCons?.moveX ?? joystickMoveX);
   input.moveZ = inVR
     ? (vrInputBlocked ? 0 : xrInput.moveZ + joystickMoveZ)
-    : joystickMoveZ;
+    : (phoneJoyCons?.moveZ ?? joystickMoveZ);
   if (inVR) {
     currentPlayer.yaw = xrInput.playerYaw;
     currentPlayer.pitch = 0;
@@ -1442,7 +1479,7 @@ function frame(timestamp, xrFrame = null, xrInput = null) {
   const flying = isPortalAdmin && adminFlyEnabled;
   const flyVertical = (keys.has('Space') || adminFlyUpPressed ? 1 : 0)
     - (keys.has('ShiftLeft') || keys.has('ShiftRight') || adminFlyDownPressed ? 1 : 0);
-  input.jump = !flying && (keys.has('Space') || touchJumpPressed || (vrControls && xrInput.jump));
+  input.jump = !flying && (keys.has('Space') || touchJumpPressed || Boolean(phoneJoyCons?.jump) || (vrControls && xrInput.jump));
   if (currentGame?.mode === 'sky-islands' && multiplayerRoomCode && !skyLocalAlive) input.jump = false;
   currentPlayer = stepPlayer(currentScene, currentPlayer, { ...input, fly: flying, flyVertical, speedMultiplier: currentVehicle?.speedMultiplier || (currentGame?.mode === 'portal-tag' ? 1.65 : 1) }, dt);
   if (inVR) {
@@ -1503,6 +1540,7 @@ function frame(timestamp, xrFrame = null, xrInput = null) {
     })[currentGame?.id];
     const renderOptions = {
       firstPerson: currentGame?.mode === 'portal-tag' || Boolean(nativeH1Motion),
+      ...(phoneJoyCons ? { phoneJoyConHands: phoneJoyCons.hands } : {}),
       ...(planetSky ? { clearColor: planetSky } : {})
     };
     if (inVR) {
