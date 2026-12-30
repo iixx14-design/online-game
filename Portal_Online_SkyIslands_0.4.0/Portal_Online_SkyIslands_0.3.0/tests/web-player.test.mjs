@@ -1168,7 +1168,7 @@ test('Portal vehicle load diagnostics expose visible mesh, triangle and dimensio
 });
 
 
-test('planet vehicle anchors render real sedan and hatchback GLBs without stretching to physics boxes', async () => {
+test('planet vehicle anchors render real sedan and textured hatchback GLBs without stretching to physics boxes', async () => {
   const renderer = await readFile(new URL('../portal-web/js/renderer.js', import.meta.url), 'utf8');
   const server = await readFile(new URL('../server/server.js', import.meta.url), 'utf8');
   assert.ok(renderer.includes("canvas.getContext('webgl2'"));
@@ -1179,11 +1179,14 @@ test('planet vehicle anchors render real sedan and hatchback GLBs without stretc
   assert.ok(renderer.includes('/api/universe/vehicles/modern-sedan'));
   assert.ok(renderer.includes('/api/universe/vehicles/hot-hatch'));
   assert.ok(renderer.includes('cdn.mint.gg/owned-artifacts/'));
-  assert.ok(renderer.includes('https://mint.gg/free-3d-models/download/blue-hatchback-car.glb'));
+  assert.ok(renderer.includes('https://mint.gg/free-3d-models/download/blue-city-car.glb'));
   assert.ok(renderer.includes('resourceBaseUrl: "https://cdn.mint.gg/owned-artifacts/"'));
   assert.ok(renderer.includes('resourceBaseUrl: "https://mint.gg/free-3d-models/download/"'));
   assert.ok(renderer.includes('loader.setResourcePath(asset.resourceBaseUrl)'));
   assert.ok(renderer.includes('baseColorTextureCount'));
+  assert.ok(renderer.includes('material.map.needsUpdate = true'));
+  assert.ok(renderer.includes('baseColorImageCount'));
+  assert.ok(renderer.includes('textureStats: prepared.map'));
   assert.ok(renderer.includes('nativeVehicleTemplates'));
   assert.ok(renderer.includes('"nexus-drift-skiff"'));
   assert.ok(renderer.includes('"portal-pulse-courier"'));
@@ -1193,6 +1196,6 @@ test('planet vehicle anchors render real sedan and hatchback GLBs without stretc
   assert.ok(renderer.includes('group.scale.setScalar(1)'));
   assert.ok(renderer.includes('const horizontalLength = Math.max(sourceSize.x, sourceSize.z)'));
   assert.ok(server.includes("'modern-sedan': 'https://cdn.mint.gg/owned-artifacts/"));
-  assert.ok(server.includes("'hot-hatch': 'https://mint.gg/free-3d-models/download/blue-hatchback-car.glb'"));
+  assert.ok(server.includes("'hot-hatch': 'https://mint.gg/free-3d-models/download/blue-city-car.glb'"));
   assert.ok(!renderer.includes('createPortalHoverVehicle'));
 });
