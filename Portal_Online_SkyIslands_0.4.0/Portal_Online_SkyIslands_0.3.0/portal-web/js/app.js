@@ -142,6 +142,7 @@ function readPhoneJoyConInput() {
 function updatePhoneJoyConObjectGrabs(joyCons) {
   if (!currentScene || !currentPlayer || !joyCons) {
     for (const side of ['left', 'right']) {
+      if (phoneHeldObjects[side]) delete phoneHeldObjects[side].phoneHeldBy;
       phoneHeldObjects[side] = null;
       phoneGripWasPressed[side] = false;
     }
