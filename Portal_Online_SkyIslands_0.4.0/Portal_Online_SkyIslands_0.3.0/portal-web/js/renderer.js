@@ -694,6 +694,63 @@ function removeVehicleHelperNodes(root) {
   root.updateMatrixWorld(true);
 }
 
+function portalRoadCarTextureStats(root) {
+  const slots = {
+    baseColor: new Set(),
+    metallicRoughness: new Set(),
+    normal: new Set(),
+    emissive: new Set(),
+    occlusion: new Set()
+  };
+  const allTextures = new Set();
+  const slotProperties = [
+    ["baseColor", "map"],
+    ["metallicRoughness", "metalnessMap"],
+    ["metallicRoughness", "roughnessMap"],
+    ["normal", "normalMap"],
+    ["emissive", "emissiveMap"],
+    ["occlusion", "aoMap"]
+  ];
+  root.traverse((node) => {
+    if (!node.isMesh) return;
+    const materials = Array.isArray(node.material) ? node.material : [node.material];
+    for (const material of materials) {
+      if (!material) continue;
+      for (const [slot, property] of slotProperties) {
+        const texture = material[property];
+        if (!texture) continue;
+        slots[slot].add(texture);
+        allTextures.add(texture);
+      }
+    }
+  });
+  const imageInfo = (texture) => {
+    const image = texture?.image || texture?.source?.data || null;
+    const width = Number(image?.width || image?.videoWidth || image?.naturalWidth || 0);
+    const height = Number(image?.height || image?.videoHeight || image?.naturalHeight || 0);
+    if (width > 0 && height > 0) return { decoded: true, size: width + "x" + height };
+    const mip = texture?.isCompressedTexture ? texture.mipmaps?.[0] : null;
+    if (mip?.width > 0 && mip?.height > 0 && ArrayBuffer.isView(mip.data)) {
+      return { decoded: true, size: mip.width + "x" + mip.height };
+    }
+    return { decoded: false, size: "not decoded" };
+  };
+  const baseColorImages = [...slots.baseColor].map(imageInfo);
+  return {
+    baseColorTextureCount: slots.baseColor.size,
+    baseColorImageCount: baseColorImages.filter((image) => image.decoded).length,
+    baseColorTextureSizes: baseColorImages.map((image) => image.size),
+    materialTextureCount: allTextures.size,
+    decodedMaterialTextureCount: [...allTextures].filter((texture) => imageInfo(texture).decoded).length,
+    pbrTextureCounts: {
+      metallicRoughness: slots.metallicRoughness.size,
+      normal: slots.normal.size,
+      emissive: slots.emissive.size,
+      occlusion: slots.occlusion.size
+    }
+  };
+}
+
 function preparePortalRoadCar(source, THREE, targetLength = 4.6) {
   const model = source.clone(true);
   removeVehicleHelperNodes(model);
@@ -716,10 +773,6 @@ function preparePortalRoadCar(source, THREE, targetLength = 4.6) {
 
   let meshCount = 0;
   let triangleCount = 0;
-  let baseColorTextureCount = 0;
-  let baseColorImageCount = 0;
-  let materialTextureCount = 0;
-  const baseColorTextureSizes = [];
   model.traverse((node) => {
     if (!node.isMesh || !node.geometry?.attributes?.position) return;
     meshCount++;
@@ -731,15 +784,6 @@ function preparePortalRoadCar(source, THREE, targetLength = 4.6) {
     for (const material of materials) {
       if (!material) continue;
       if (material.map) {
-        baseColorTextureCount++;
-        const image = material.map.image || material.map.source?.data || null;
-        const imageWidth = Number(image?.width || image?.videoWidth || 0);
-        const imageHeight = Number(image?.height || image?.videoHeight || 0);
-        if (imageWidth > 0 && imageHeight > 0) baseColorImageCount++;
-        baseColorTextureSizes.push(imageWidth + "x" + imageHeight);
-        // GLTFLoader decodes the embedded image, but this template is cloned
-        // into a second renderer on Portal's already-owned WebGL context.
-        // Mark the image texture dirty explicitly so Three uploads it there.
         material.map.colorSpace = THREE.SRGBColorSpace;
         material.map.needsUpdate = true;
       }
@@ -747,24 +791,19 @@ function preparePortalRoadCar(source, THREE, targetLength = 4.6) {
         material.map, material.metalnessMap, material.roughnessMap,
         material.normalMap, material.emissiveMap, material.aoMap
       ]) {
-        if (texture) {
-          materialTextureCount++;
-          texture.needsUpdate = true;
-        }
+        if (texture) texture.needsUpdate = true;
       }
       material.needsUpdate = true;
     }
   });
   if (!meshCount || !triangleCount) throw new Error("The road-car GLB contains no visible triangles.");
+  const textureStats = portalRoadCarTextureStats(model);
   const dimensions = {
     x: Number(sourceSize.x.toFixed(2)),
     y: Number(sourceSize.y.toFixed(2)),
     z: Number(sourceSize.z.toFixed(2))
   };
-  return {
-    model, meshCount, triangleCount, dimensions,
-    baseColorTextureCount, baseColorImageCount, baseColorTextureSizes, materialTextureCount
-  };
+  return { model, meshCount, triangleCount, dimensions, ...textureStats };
 }
 
 export class PortalRenderer {
@@ -847,7 +886,7 @@ export class PortalRenderer {
         mipLevelCount++;
       }
     } else {
-      const image = textureMap.image;
+      const image = textureMap.image || textureMap.source?.data;
       if (!image) {
         gl.deleteTexture(texture);
         return null;
@@ -990,8 +1029,8 @@ export class PortalRenderer {
             }
             prepared.push({ ...asset, ...result });
           } else {
-            await this.loadPortalVehicleModel(loader, THREE, asset.variant, asset.url, asset.directUrl);
-            prepared.push({ ...asset, meshCount: 0, triangleCount: 0, dimensions: null });
+            const result = await this.loadPortalVehicleModel(loader, THREE, asset.variant, asset.url, asset.directUrl);
+            prepared.push({ ...asset, ...result });
           }
         } catch (assetError) {
           console.warn("Portal could not load " + asset.label + ":", assetError?.message || assetError);
@@ -1047,6 +1086,7 @@ export class PortalRenderer {
         gltf = await loader.loadAsync(directUrl);
       }
       const root = gltf.scene;
+      const textureStats = portalRoadCarTextureStats(root);
       root.updateMatrixWorld(true);
 
       const bounds = new THREE.Box3().makeEmpty();
@@ -1200,19 +1240,25 @@ export class PortalRenderer {
         .map((node) => String(node.name || node.type || 'unnamed').slice(0, 48));
       console.info('Portal loaded ' + key + ': ' + visibleVehicleMeshes.length
         + ' visible meshes, ' + triangleCount + ' triangles, ' + parts.length
-        + ' material groups and ' + textureCount + ' decoded textures.', dimensions, nodeNames);
+        + ' material groups and ' + textureCount + ' uploaded textures.', dimensions, nodeNames, textureStats);
       window.dispatchEvent(new CustomEvent('portal:vehicle-model-status', {
         detail: {
           key, status: 'loaded', pipeline: 'planet-webgl',
           meshCount: visibleVehicleMeshes.length, triangleCount,
-          materialGroupCount: parts.length, textureCount, dimensions, nodeNames
+          materialGroupCount: parts.length, textureCount, dimensions, nodeNames,
+          ...textureStats
         }
       }));
+      return {
+        meshCount: visibleVehicleMeshes.length, triangleCount, dimensions,
+        textureCount, ...textureStats
+      };
     } catch (error) {
       console.warn('Portal could not load the ' + key + ' vehicle model:', error);
       window.dispatchEvent(new CustomEvent('portal:vehicle-model-status', {
         detail: { key, status: 'error', message: error?.message || String(error) }
       }));
+      throw error;
     }
   }
   resize() {
