@@ -411,3 +411,37 @@ body.portal-universe-ready.nexus-menu-open .topbar .desktop-nav .nav-link{width:
 .nexus-asset-credit{position:absolute;z-index:3;right:clamp(16px,3vw,48px);bottom:17px;color:rgba(191,205,232,.62);font-size:7px;font-weight:800;letter-spacing:.13em;text-decoration:none}
 .nexus-asset-credit:hover{color:#e4eaff}
 @media(max-width:700px){.nexus-asset-credit{right:12px;bottom:15px;font-size:6px;max-width:145px;text-align:right}.nexus-mobile-look{top:112px;font-size:6px;white-space:nowrap}}
+
+
+/* Portal H1 immersive arrival */
+.nexus-vr-button {
+  min-height: 37px;
+  padding: 0 13px;
+  border: 1px solid rgba(137, 119, 255, .72);
+  border-radius: 9px;
+  color: #f2efff;
+  background: linear-gradient(135deg, rgba(91, 67, 196, .92), rgba(25, 39, 78, .94));
+  box-shadow: 0 0 22px rgba(118, 94, 255, .17), inset 0 1px 0 rgba(255,255,255,.12);
+  font-size: 8px;
+  font-weight: 900;
+  letter-spacing: .12em;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.nexus-vr-button:hover:not(:disabled) {
+  border-color: rgba(99, 222, 243, .9);
+  box-shadow: 0 0 26px rgba(83, 190, 255, .25);
+}
+.nexus-vr-button:disabled {
+  opacity: .42;
+  cursor: not-allowed;
+  filter: saturate(.5);
+}
+.nexus-vr-button.is-active {
+  border-color: rgba(101, 232, 198, .78);
+  background: linear-gradient(135deg, rgba(30, 111, 95, .96), rgba(19, 51, 72, .96));
+}
+body.nexus-vr-active .nexus-immersive-stage { cursor: none; }
+@media(max-width:700px) {
+  .nexus-vr-button { min-height: 34px; padding: 0 9px; font-size: 7px; }
+}
