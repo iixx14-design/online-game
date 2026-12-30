@@ -717,7 +717,9 @@ function preparePortalRoadCar(source, THREE, targetLength = 4.6) {
   let meshCount = 0;
   let triangleCount = 0;
   let baseColorTextureCount = 0;
+  let baseColorImageCount = 0;
   let materialTextureCount = 0;
+  const baseColorTextureSizes = [];
   model.traverse((node) => {
     if (!node.isMesh || !node.geometry?.attributes?.position) return;
     meshCount++;
@@ -728,15 +730,27 @@ function preparePortalRoadCar(source, THREE, targetLength = 4.6) {
     const materials = Array.isArray(node.material) ? node.material : [node.material];
     for (const material of materials) {
       if (!material) continue;
-      if (material.map) baseColorTextureCount++;
+      if (material.map) {
+        baseColorTextureCount++;
+        const image = material.map.image || material.map.source?.data || null;
+        const imageWidth = Number(image?.width || image?.videoWidth || 0);
+        const imageHeight = Number(image?.height || image?.videoHeight || 0);
+        if (imageWidth > 0 && imageHeight > 0) baseColorImageCount++;
+        baseColorTextureSizes.push(imageWidth + "x" + imageHeight);
+        // GLTFLoader decodes the embedded image, but this template is cloned
+        // into a second renderer on Portal's already-owned WebGL context.
+        // Mark the image texture dirty explicitly so Three uploads it there.
+        material.map.colorSpace = THREE.SRGBColorSpace;
+        material.map.needsUpdate = true;
+      }
       for (const texture of [
         material.map, material.metalnessMap, material.roughnessMap,
         material.normalMap, material.emissiveMap, material.aoMap
       ]) {
-        if (texture) materialTextureCount++;
-      }
-      if (material.map && material.map.colorSpace !== THREE.SRGBColorSpace) {
-        material.map.colorSpace = THREE.SRGBColorSpace;
+        if (texture) {
+          materialTextureCount++;
+          texture.needsUpdate = true;
+        }
       }
       material.needsUpdate = true;
     }
@@ -747,7 +761,10 @@ function preparePortalRoadCar(source, THREE, targetLength = 4.6) {
     y: Number(sourceSize.y.toFixed(2)),
     z: Number(sourceSize.z.toFixed(2))
   };
-  return { model, meshCount, triangleCount, dimensions, baseColorTextureCount, materialTextureCount };
+  return {
+    model, meshCount, triangleCount, dimensions,
+    baseColorTextureCount, baseColorImageCount, baseColorTextureSizes, materialTextureCount
+  };
 }
 
 export class PortalRenderer {
@@ -939,7 +956,7 @@ export class PortalRenderer {
           key: "hot-hatch",
           label: "Hot Hatch",
           url: "/api/universe/vehicles/hot-hatch",
-          directUrl: "https://mint.gg/free-3d-models/download/blue-hatchback-car.glb",
+          directUrl: "https://mint.gg/free-3d-models/download/blue-city-car.glb",
           resourceBaseUrl: "https://mint.gg/free-3d-models/download/"
         }
       ];
@@ -1000,7 +1017,14 @@ export class PortalRenderer {
           pipeline: nativeRenderer ? "planet-road-cars-three-webgl2" : "planet-road-cars-webgl",
           meshCount, triangleCount,
           dimensions: prepared.find(item => item.dimensions)?.dimensions,
-          nodeNames: prepared.map(item => item.label)
+          nodeNames: prepared.map(item => item.label),
+          textureStats: prepared.map(item => ({
+            label: item.label,
+            baseColorTextureCount: item.baseColorTextureCount || 0,
+            baseColorImageCount: item.baseColorImageCount || 0,
+            baseColorTextureSizes: item.baseColorTextureSizes || [],
+            materialTextureCount: item.materialTextureCount || 0
+          }))
         }
       }));
       console.info("Portal loaded real planet road cars:", prepared.map(item => item.label), meshCount, "visible meshes,", triangleCount, "triangles.");
