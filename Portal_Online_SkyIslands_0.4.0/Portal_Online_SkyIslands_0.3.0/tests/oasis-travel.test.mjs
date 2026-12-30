@@ -165,6 +165,8 @@ test('Planetary vehicle importer preserves glTF material groups, tangents and de
   assert.ok(renderer.includes('uOcclusionTexture'));
   assert.ok(renderer.includes('linearToSrgb(mix(litColor, sky, fog))'));
   assert.ok(renderer.includes('part.pbr'));
+  assert.ok(renderer.includes('gl.isTexture(tex)'));
+  assert.ok(renderer.includes('gl.isTexture(cached)'));
   assert.equal(renderer.split("async loadPortalVehicleModels() {").length - 1, 1);
   assert.equal(renderer.split("async loadPortalVehicleModel(loader, THREE, key, url, directUrl) {").length - 1, 1);
   assert.ok(renderer.includes('materials[group.materialIndex] || materials[0]'));
