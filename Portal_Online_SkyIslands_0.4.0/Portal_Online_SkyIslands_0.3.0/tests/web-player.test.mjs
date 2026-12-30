@@ -1193,6 +1193,6 @@ test('planet vehicle anchors render real sedan and sports-car GLBs without stret
   assert.ok(renderer.includes('group.scale.setScalar(1)'));
   assert.ok(renderer.includes('const horizontalLength = Math.max(sourceSize.x, sourceSize.z)'));
   assert.ok(server.includes("'modern-sedan': 'https://cdn.mint.gg/owned-artifacts/"));
-  assert.ok(server.includes("'hot-hatch': 'https://cdn.3dassets.dev/assets/32494/v1/model.glb'"));
+  assert.ok(server.includes("'hot-hatch': 'https://mint.gg/free-3d-models/download/blue-hatchback-car.glb'"));
   assert.ok(!renderer.includes('createPortalHoverVehicle'));
 });
