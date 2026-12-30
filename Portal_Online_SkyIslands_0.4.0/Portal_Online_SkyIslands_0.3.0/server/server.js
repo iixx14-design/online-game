@@ -158,18 +158,19 @@ async function servePortalVehicleModel(req, res, pathname) {
     let cached = portalVehicleModelCache.get(slug);
     if (!cached || cached.expiresAt < Date.now()) {
       const response = await fetch(sourceUrl, {
-        headers: { 'User-Agent': 'Portal/0.4.0 (CC0 vehicle model asset proxy)', 'Accept': 'model/gltf-binary, application/octet-stream' },
+        headers: { 'User-Agent': 'Portal/0.4.0 (CC0 vehicle model asset proxy)', 'Accept': '*/*' },
         signal: AbortSignal.timeout(20000)
       });
       if (!response.ok) throw new Error('Vehicle model host returned HTTP ' + response.status);
-      const contentType = response.headers.get('content-type') || '';
-      if (!contentType.includes('model/gltf-binary') && !contentType.includes('application/octet-stream')) {
-        throw new Error('Vehicle model host returned an unexpected content type.');
-      }
+      // Do not trust a vendor MIME label for a binary asset. Some static hosts
+      // serve GLBs as application/octet-stream, model/gltf-binary, or
+      // application/gltf-buffer. The GLB magic and bounded size are authoritative.
+      const contentType = response.headers.get('content-type') || 'unspecified';
       const bytes = Buffer.from(await response.arrayBuffer());
       if (bytes.length < 20 || bytes.length > 12 * 1024 * 1024 || bytes.toString('ascii', 0, 4) !== 'glTF') {
-        throw new Error('Vehicle model response is not a valid, suitably sized GLB file.');
+        throw new Error('Vehicle model response is not a valid, suitably sized GLB file (type: ' + contentType.slice(0, 100) + ', bytes: ' + bytes.length + ').');
       }
+      console.info('Portal cached CC0 vehicle model:', slug, bytes.length, 'bytes; source type:', contentType.slice(0, 100));
       cached = { bytes, expiresAt: Date.now() + 24 * 60 * 60 * 1000 };
       portalVehicleModelCache.set(slug, cached);
     }
