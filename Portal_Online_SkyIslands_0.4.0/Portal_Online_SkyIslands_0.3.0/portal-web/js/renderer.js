@@ -679,6 +679,127 @@ function entityColor(name, customColor = 'auto') {
 const MIN_CAMERA_DISTANCE = 0.55;
 const FIRST_PERSON_ZOOM_DISTANCE = 0.9;
 
+function createPortalHoverVehicle(THREE, variant) {
+  const designs = {
+    "nexus-drift-skiff": { label: "Nexus Drift Skiff", body: 0x203f60, accent: 0x45d3e6, glass: 0x143d55, canopyWidth: 0.59, canopyLength: 0.78 },
+    "portal-pulse-courier": { label: "Portal Pulse Courier", body: 0x392e69, accent: 0xa48aff, glass: 0x263b68, canopyWidth: 0.66, canopyLength: 0.83 },
+    "nexus-shuttle": { label: "Nexus Shuttle", body: 0x294253, accent: 0x78ddec, glass: 0x1c465a, canopyWidth: 0.7, canopyLength: 0.9 }
+  };
+  const design = designs[variant] || designs["nexus-drift-skiff"];
+  const group = new THREE.Group();
+  group.name = design.label;
+  const bodyMaterial = new THREE.MeshPhysicalMaterial({ color: design.body, metalness: 0.62, roughness: 0.27, clearcoat: 0.92, clearcoatRoughness: 0.19 });
+  const lowerMaterial = new THREE.MeshStandardMaterial({ color: 0x111b2c, metalness: 0.72, roughness: 0.34 });
+  const accentMaterial = new THREE.MeshStandardMaterial({ color: design.accent, emissive: design.accent, emissiveIntensity: 0.72, metalness: 0.5, roughness: 0.26 });
+  const glassMaterial = new THREE.MeshPhysicalMaterial({ color: design.glass, metalness: 0.18, roughness: 0.12, clearcoat: 1, clearcoatRoughness: 0.06, transparent: true, opacity: 0.94, side: THREE.DoubleSide });
+  const lightMaterial = new THREE.MeshStandardMaterial({ color: 0xd9fbff, emissive: design.accent, emissiveIntensity: 1.8, roughness: 0.2 });
+  const addMesh = (name, geometry, material, position, scale) => {
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.name = name;
+    mesh.position.set(position[0], position[1], position[2]);
+    mesh.scale.set(scale[0], scale[1], scale[2]);
+    group.add(mesh);
+    return mesh;
+  };
+
+  // A sculpted plan-view hull with a pinched nose, curved shoulders and tail.
+  const outline = new THREE.Shape();
+  if (variant === "portal-pulse-courier") {
+    outline.moveTo(0, -1.88);
+    outline.bezierCurveTo(0.27, -1.87, 0.52, -1.68, 0.71, -1.38);
+    outline.bezierCurveTo(1.02, -0.88, 1.12, -0.28, 1.1, 0.57);
+    outline.bezierCurveTo(1.08, 1.18, 0.86, 1.62, 0.5, 1.83);
+    outline.quadraticCurveTo(0, 2.0, -0.5, 1.83);
+    outline.bezierCurveTo(-0.86, 1.62, -1.08, 1.18, -1.1, 0.57);
+    outline.bezierCurveTo(-1.12, -0.28, -1.02, -0.88, -0.71, -1.38);
+    outline.bezierCurveTo(-0.52, -1.68, -0.27, -1.87, 0, -1.88);
+  } else if (variant === "nexus-shuttle") {
+    outline.moveTo(0, -1.9);
+    outline.bezierCurveTo(0.3, -1.89, 0.6, -1.7, 0.78, -1.38);
+    outline.bezierCurveTo(1.08, -0.8, 1.13, -0.08, 1.08, 0.68);
+    outline.bezierCurveTo(1.03, 1.28, 0.75, 1.72, 0.38, 1.86);
+    outline.quadraticCurveTo(0, 1.98, -0.38, 1.86);
+    outline.bezierCurveTo(-0.75, 1.72, -1.03, 1.28, -1.08, 0.68);
+    outline.bezierCurveTo(-1.13, -0.08, -1.08, -0.8, -0.78, -1.38);
+    outline.bezierCurveTo(-0.6, -1.7, -0.3, -1.89, 0, -1.9);
+  } else {
+    outline.moveTo(0, -1.92);
+    outline.bezierCurveTo(0.2, -1.91, 0.43, -1.74, 0.6, -1.46);
+    outline.bezierCurveTo(0.94, -0.95, 1.08, -0.34, 1.04, 0.46);
+    outline.bezierCurveTo(1.0, 1.05, 0.72, 1.6, 0.34, 1.83);
+    outline.quadraticCurveTo(0, 1.96, -0.34, 1.83);
+    outline.bezierCurveTo(-0.72, 1.6, -1.0, 1.05, -1.04, 0.46);
+    outline.bezierCurveTo(-1.08, -0.34, -0.94, -0.95, -0.6, -1.46);
+    outline.bezierCurveTo(-0.43, -1.74, -0.2, -1.91, 0, -1.92);
+  }
+  outline.closePath();
+  const hull = new THREE.ExtrudeGeometry(outline, { depth: 0.6, steps: 1, curveSegments: 18, bevelEnabled: true, bevelSegments: 7, bevelSize: 0.105, bevelThickness: 0.1 });
+  hull.rotateX(Math.PI / 2);
+  hull.translate(0, 0.3, 0);
+  addMesh("Sculpted aerodynamic hull", hull, bodyMaterial, [0, 0, 0], [1, 1, 1]);
+  addMesh("Rounded lower keel", new THREE.SphereGeometry(1, 40, 24), lowerMaterial, [0, -0.2, 0.16], [0.78, 0.12, 1.48]);
+  addMesh("Rear deck fairing", new THREE.SphereGeometry(1, 40, 24), bodyMaterial, [0, 0.19, 0.92], [0.73, 0.16, 0.67]);
+
+  // Panoramic domed glass and a fine illuminated canopy rim.
+  const dome = new THREE.SphereGeometry(1, 48, 28, 0, Math.PI * 2, 0, Math.PI / 2);
+  addMesh("Curved panoramic canopy", dome, glassMaterial, [0, 0.285, -0.19], [design.canopyWidth, 0.32, design.canopyLength]);
+  const canopyRim = new THREE.Mesh(new THREE.TorusGeometry(0.57, 0.019, 8, 56), accentMaterial);
+  canopyRim.name = "Canopy light rim";
+  canopyRim.rotation.x = Math.PI / 2;
+  canopyRim.scale.set(1, design.canopyLength / 0.78, 1);
+  canopyRim.position.set(0, 0.29, -0.19);
+  group.add(canopyRim);
+
+  // Four smooth hover pods, circular lift rings and luminous underside vents.
+  for (const side of [-1, 1]) for (const fore of [-1, 1]) {
+    const x = side * 0.88, z = fore * 1.18;
+    addMesh("Rounded hover pod", new THREE.SphereGeometry(1, 32, 22), lowerMaterial, [x, -0.2, z], [0.27, 0.16, 0.39]);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.215, 0.024, 8, 36), accentMaterial);
+    ring.name = "Hover lift ring";
+    ring.rotation.x = Math.PI / 2;
+    ring.scale.set(1, 1.45, 1);
+    ring.position.set(x, -0.245, z);
+    group.add(ring);
+    addMesh("Lift emitter", new THREE.CylinderGeometry(0.135, 0.16, 0.045, 32), lightMaterial, [x, -0.335, z], [1, 1, 1]);
+  }
+
+  // Swept side rails, front lamps and twin rear thrusters complete the silhouette.
+  for (const side of [-1, 1]) {
+    const curve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(side * 0.58, 0.025, -1.42),
+      new THREE.Vector3(side * 0.91, 0.025, -0.84),
+      new THREE.Vector3(side * 1.0, 0.015, 0.15),
+      new THREE.Vector3(side * 0.88, 0.02, 1.18),
+      new THREE.Vector3(side * 0.55, 0.015, 1.66)
+    ]);
+    const rail = new THREE.Mesh(new THREE.TubeGeometry(curve, 32, 0.022, 8, false), accentMaterial);
+    rail.name = "Swept luminous side rail";
+    group.add(rail);
+    addMesh("Front headlamp", new THREE.SphereGeometry(1, 24, 16), lightMaterial, [side * 0.43, 0.055, -1.62], [0.15, 0.065, 0.07]);
+
+    const nozzle = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.19, 0.34, 28), lowerMaterial);
+    nozzle.name = "Rear thruster housing";
+    nozzle.rotation.x = Math.PI / 2;
+    nozzle.position.set(side * 0.53, -0.045, 1.66);
+    group.add(nozzle);
+    addMesh("Thruster core", new THREE.SphereGeometry(1, 24, 16), lightMaterial, [side * 0.53, -0.045, 1.85], [0.105, 0.105, 0.055]);
+  }
+  const rearLight = new THREE.Mesh(new THREE.CapsuleGeometry(0.035, 0.75, 4, 10), lightMaterial);
+  rearLight.name = "Rear light bar";
+  rearLight.rotation.z = Math.PI / 2;
+  rearLight.position.set(0, 0.075, 1.72);
+  group.add(rearLight);
+
+  if (variant === "portal-pulse-courier") {
+    addMesh("Courier upper fairing", new THREE.SphereGeometry(1, 36, 22), bodyMaterial, [0, 0.22, 0.82], [0.62, 0.2, 0.58]);
+    for (const side of [-1, 1]) addMesh("Courier side capsule", new THREE.SphereGeometry(1, 32, 20), bodyMaterial, [side * 0.91, -0.015, 0.52], [0.22, 0.18, 0.68]);
+  } else if (variant === "nexus-shuttle") {
+    for (const side of [-1, 1]) addMesh("Shuttle swept stabiliser", new THREE.SphereGeometry(1, 32, 20), bodyMaterial, [side * 0.88, -0.055, 0.24], [0.36, 0.075, 0.72]);
+  }
+  return group;
+}
+
+
 export class PortalRenderer {
   constructor(canvas) {
     this.canvas = canvas;
@@ -692,7 +813,7 @@ export class PortalRenderer {
     this.nativeVehicleRenderer = null;
     this.nativeVehicleScene = null;
     this.nativeVehicleCamera = null;
-    this.nativeVehicleSource = null;
+    this.nativeVehicleTemplates = null;
     this.nativeVehicleGroupConstructor = null;
     this.nativeVehicleGroups = new Map();
     this.cube=createMesh(gl,roundedCubeData()); this.avatarPart=createMesh(gl,roundedCubeData(.075,9)); this.avatarBeveledPart=createMesh(gl,roundedCubeData(.16,12)); this.avatarSphere=createMesh(gl,sphereData());
@@ -791,78 +912,93 @@ export class PortalRenderer {
     return texture;
   }
   async loadPortalVehicleModels() {
-    const key = 'electric-gt';
-    window.dispatchEvent(new CustomEvent('portal:vehicle-model-status', {
-      detail: { key, status: 'loading', message: 'Decoding the detailed road-car model and its PBR materials.' }
+    const key = "portal-hovercraft";
+    window.dispatchEvent(new CustomEvent("portal:vehicle-model-status", {
+      detail: { key, status: "loading", message: "Preparing Portal's sculpted planet hovercraft." }
     }));
     let ktx2Loader;
     try {
-      const portalThree = await import('../vendor/portal-three.js');
+      const portalThree = await import("../vendor/portal-three.js");
       const THREE = portalThree.THREE;
-      ktx2Loader = new portalThree.KTX2Loader()
-        .setTranscoderPath('/vendor/basis/')
-        .setWorkerLimit(2);
-
-      // On WebGL 2, render the source glTF hierarchy with Three.js on the exact
-      // same context as Portal. This avoids flattening the road car into custom
-      // per-material buffers (the path that has been producing the box-like result).
-      const version = String(this.gl.getParameter(this.gl.VERSION) || '');
-      if (version.includes('WebGL 2')) {
+      const version = String(this.gl.getParameter(this.gl.VERSION) || "");
+      if (version.includes("WebGL 2")) {
         try {
           const nativeRenderer = new THREE.WebGLRenderer({
-            canvas: this.canvas,
-            context: this.gl,
-            alpha: false,
-            antialias: true,
-            powerPreference: 'high-performance'
+            canvas: this.canvas, context: this.gl, alpha: false,
+            antialias: true, powerPreference: "high-performance"
           });
           nativeRenderer.autoClear = false;
           nativeRenderer.setPixelRatio(1);
           nativeRenderer.outputColorSpace = THREE.SRGBColorSpace;
           nativeRenderer.toneMapping = THREE.ACESFilmicToneMapping;
-          nativeRenderer.toneMappingExposure = 1.1;
+          nativeRenderer.toneMappingExposure = 1.08;
           nativeRenderer.shadowMap.enabled = false;
           this.nativeVehicleRenderer = nativeRenderer;
           this.nativeVehicleScene = new THREE.Scene();
           this.nativeVehicleGroupConstructor = THREE.Group;
-          this.nativeVehicleScene.add(new THREE.HemisphereLight(0xdce9ff, 0x263244, 1.75));
-          const keyLight = new THREE.DirectionalLight(0xffefd9, 2.7);
+          this.nativeVehicleTemplates = new Map();
+          this.nativeVehicleScene.add(new THREE.HemisphereLight(0xdce9ff, 0x263244, 1.9));
+          const keyLight = new THREE.DirectionalLight(0xffefd9, 2.8);
           keyLight.position.set(-5, 9, 7);
           this.nativeVehicleScene.add(keyLight);
-          const fillLight = new THREE.DirectionalLight(0x9ec8ff, 1.15);
+          const fillLight = new THREE.DirectionalLight(0x9ec8ff, 1.2);
           fillLight.position.set(6, 4, -5);
           this.nativeVehicleScene.add(fillLight);
+          const rimLight = new THREE.DirectionalLight(0x70cfff, 0.9);
+          rimLight.position.set(0, 3, 8);
+          this.nativeVehicleScene.add(rimLight);
           this.nativeVehicleCamera = new THREE.PerspectiveCamera(76, 1, 0.08, 600);
+          for (const variant of ["nexus-drift-skiff", "portal-pulse-courier", "nexus-shuttle"]) {
+            this.nativeVehicleTemplates.set(variant, createPortalHoverVehicle(THREE, variant));
+          }
+          this.vehicleModels.set("electric-gt", []);
+          let meshCount = 0, triangleCount = 0;
+          for (const template of this.nativeVehicleTemplates.values()) {
+            template.traverse((node) => {
+              if (!node.isMesh || !node.geometry?.attributes?.position) return;
+              meshCount++;
+              const count = node.geometry.index?.count ?? node.geometry.attributes.position.count;
+              triangleCount += Math.floor(count / 3);
+            });
+          }
+          const dimensions = { x: 2.25, y: 0.72, z: 3.8 };
+          this.nativeVehicleStats = { meshCount, triangleCount, dimensions };
+          console.info("Portal built distinct smooth hovercraft templates:", meshCount, "meshes,", triangleCount, "triangles.");
+          window.dispatchEvent(new CustomEvent("portal:vehicle-model-status", {
+            detail: {
+              key, status: "loaded", pipeline: "portal-procedural-webgl2",
+              meshCount, triangleCount, dimensions,
+              nodeNames: ["Nexus Drift Skiff", "Portal Pulse Courier", "Nexus Shuttle"]
+            }
+          }));
+          return;
         } catch (nativeRendererError) {
+          this.nativeVehicleRenderer?.dispose?.();
           this.nativeVehicleRenderer = null;
           this.nativeVehicleScene = null;
           this.nativeVehicleCamera = null;
           this.nativeVehicleGroupConstructor = null;
-          console.warn('Portal native vehicle renderer unavailable; using the WebGL compatibility path:', nativeRendererError?.message || nativeRendererError);
+          this.nativeVehicleTemplates = null;
+          console.warn("Portal procedural vehicle renderer unavailable; using the GLB compatibility path:", nativeRendererError?.message || nativeRendererError);
         }
       }
-
-      if (this.nativeVehicleRenderer) {
-        ktx2Loader.detectSupport(this.nativeVehicleRenderer);
-      } else {
-        // WebGL1 compatibility path uploads decoded RGBA8 texture data itself.
-        ktx2Loader.detectSupport({ extensions: { has: () => false } });
-      }
-
+      // WebGL 1 compatibility: decode the detailed CC0 glTF for Portal's existing renderer.
+      ktx2Loader = new portalThree.KTX2Loader()
+        .setTranscoderPath("/vendor/basis/")
+        .setWorkerLimit(2)
+        .detectSupport({ extensions: { has: () => false } });
       const loader = new portalThree.GLTFLoader()
         .setKTX2Loader(ktx2Loader)
         .setMeshoptDecoder(portalThree.MeshoptDecoder);
       await this.loadPortalVehicleModel(
-        loader,
-        THREE,
-        key,
-        '/api/universe/vehicles/electric-gt',
-        'https://tevy.dev/models/electric-gt/v1/lod0.glb'
+        loader, THREE, "electric-gt",
+        "/api/universe/vehicles/electric-gt",
+        "https://tevy.dev/models/electric-gt/v1/lod0.glb"
       );
     } catch (error) {
-      console.warn('Portal could not initialize its detailed vehicle model decoder:', error);
-      window.dispatchEvent(new CustomEvent('portal:vehicle-model-status', {
-        detail: { key, status: 'error', message: error?.message || String(error) }
+      console.warn("Portal could not initialize its vehicle models:", error);
+      window.dispatchEvent(new CustomEvent("portal:vehicle-model-status", {
+        detail: { key, status: "error", message: error?.message || String(error) }
       }));
     } finally {
       ktx2Loader?.dispose();
@@ -879,67 +1015,6 @@ export class PortalRenderer {
       }
       const root = gltf.scene;
       root.updateMatrixWorld(true);
-
-      if (this.nativeVehicleRenderer && this.nativeVehicleScene) {
-        // Retain original GLB mesh hierarchy, normals, tangents, textures and
-        // material assignments. Only remove hidden/helper objects and normalize
-        // the pivot before placing this real model on the planet vehicle anchor.
-        const model = root.clone(true);
-        const helperName = /(?:collision|collider|hitbox|physics|bounding[_ -]?box|bounds?|proxy)/i;
-        const removeHelpers = (parent) => {
-          for (const child of [...parent.children]) {
-            if (child.visible === false || helperName.test(String(child.name || ''))) {
-              parent.remove(child);
-            } else {
-              removeHelpers(child);
-            }
-          }
-        };
-        removeHelpers(model);
-        model.updateMatrixWorld(true);
-        const modelBounds = new THREE.Box3().setFromObject(model);
-        if (modelBounds.isEmpty()) throw new Error('The vehicle GLB contains no visible body geometry.');
-        const originalSize = modelBounds.getSize(new THREE.Vector3());
-        const horizontalLength = Math.max(originalSize.x, originalSize.z, 0.001);
-        const fitScale = 5.35 / horizontalLength;
-        model.scale.setScalar(fitScale);
-        model.updateMatrixWorld(true);
-        const fittedBounds = new THREE.Box3().setFromObject(model);
-        const fittedCenter = fittedBounds.getCenter(new THREE.Vector3());
-        model.position.set(-fittedCenter.x, -fittedBounds.min.y, -fittedCenter.z);
-        model.updateMatrixWorld(true);
-
-        let visibleMeshCount = 0;
-        let triangleCount = 0;
-        const nodeNames = [];
-        model.traverse((node) => {
-          if (!node.isMesh || !node.geometry?.attributes?.position) return;
-          visibleMeshCount++;
-          const vertexCount = node.geometry.index?.count ?? node.geometry.attributes.position.count;
-          triangleCount += Math.floor(vertexCount / 3);
-          node.castShadow = false;
-          node.receiveShadow = false;
-          if (nodeNames.length < 8) nodeNames.push(String(node.name || node.type || 'unnamed').slice(0, 48));
-        });
-        if (!visibleMeshCount || !triangleCount) throw new Error('The vehicle GLB contains no visible triangles.');
-
-        this.nativeVehicleSource = model;
-        this.vehicleModels.set(key, []);
-        const dimensions = {
-          x: Number(originalSize.x.toFixed(2)),
-          y: Number(originalSize.y.toFixed(2)),
-          z: Number(originalSize.z.toFixed(2))
-        };
-        this.nativeVehicleStats = { visibleMeshCount, triangleCount, dimensions, nodeNames };
-        console.info('Portal prepared native planet vehicle GLB:', visibleMeshCount, 'meshes,', triangleCount, 'triangles,', dimensions, nodeNames);
-        window.dispatchEvent(new CustomEvent('portal:vehicle-model-status', {
-          detail: {
-            key, status: 'loaded', pipeline: 'planet-three-webgl2',
-            meshCount: visibleMeshCount, triangleCount, dimensions, nodeNames
-          }
-        }));
-        return;
-      }
 
       const bounds = new THREE.Box3().makeEmpty();
       const visibleVehicleMeshes = [];
@@ -1119,31 +1194,45 @@ export class PortalRenderer {
     const renderer = this.nativeVehicleRenderer;
     const vehicleScene = this.nativeVehicleScene;
     const vehicleCamera = this.nativeVehicleCamera;
-    const source = this.nativeVehicleSource;
+    const templates = this.nativeVehicleTemplates;
     const Group = this.nativeVehicleGroupConstructor;
-    if (!renderer || !vehicleScene || !vehicleCamera || !source || !Group || !Array.isArray(scene?.entities)) return;
+    if (!renderer || !vehicleScene || !vehicleCamera || !templates?.size || !Group || !Array.isArray(scene?.entities)) return;
 
     const hulls = scene.entities.filter((entity) =>
       entity?.active !== false
-      && (entity.name?.startsWith('Vehicle:') || entity.name?.startsWith('Nexus hover shuttle'))
-      && (entity.name?.endsWith(':hull') || entity.name === 'Nexus hover shuttle hull')
+      && (entity.name?.startsWith("Vehicle:") || entity.name?.startsWith("Nexus hover shuttle"))
+      && (entity.name?.endsWith(":hull") || entity.name === "Nexus hover shuttle hull")
     );
     const wanted = new Set();
     for (const entity of hulls) {
       wanted.add(entity.name);
+      const variant = entity.name.startsWith("Vehicle:nexus-drift-skiff")
+        ? "nexus-drift-skiff"
+        : entity.name.startsWith("Vehicle:portal-pulse-courier")
+          ? "portal-pulse-courier"
+          : "nexus-shuttle";
+      const template = templates.get(variant) || templates.get("nexus-shuttle");
+      if (!template) continue;
       let group = this.nativeVehicleGroups.get(entity.name);
-      if (!group) {
+      if (!group || group.userData.portalVehicleVariant !== variant) {
+        if (group) vehicleScene.remove(group);
         group = new Group();
-        group.name = 'Portal vehicle · ' + entity.name;
-        group.add(source.clone(true));
+        group.name = "Portal vehicle · " + entity.name;
+        group.userData.portalVehicleVariant = variant;
+        group.add(template.clone(true));
         vehicleScene.add(group);
         this.nativeVehicleGroups.set(entity.name, group);
       }
-      const yOffset = (Number(entity.scale?.[1]) || 0.62) * 0.5;
       group.position.set(
         Number(entity.position?.[0]) || 0,
-        (Number(entity.position?.[1]) || 0) - yOffset,
+        Number(entity.position?.[1]) || 0,
         Number(entity.position?.[2]) || 0
+      );
+      const dimensions = Array.isArray(entity.scale) ? entity.scale : [2.25, 0.62, 3.8];
+      group.scale.set(
+        Math.max(0.1, (Number(dimensions[0]) || 2.25) / 2.25),
+        Math.max(0.1, (Number(dimensions[1]) || 0.62) / 0.72),
+        Math.max(0.1, (Number(dimensions[2]) || 3.8) / 3.8)
       );
       group.rotation.set(
         Number(entity.rotation?.[0]) || 0,
@@ -1175,8 +1264,6 @@ export class PortalRenderer {
     );
     vehicleCamera.updateProjectionMatrix();
     vehicleCamera.updateMatrixWorld(true);
-
-    // Keep the game's colour/depth buffers: terrain and scenery still occlude the car.
     renderer.render(vehicleScene, vehicleCamera);
   }
   draw(mesh, vp, model, color, material = 'plastic', texture = null, pbr = null) {
