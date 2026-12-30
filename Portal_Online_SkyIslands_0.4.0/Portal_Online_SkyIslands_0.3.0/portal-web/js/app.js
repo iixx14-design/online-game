@@ -284,6 +284,8 @@ function showToast(message) {
   toastTimer = setTimeout(() => toast.classList.remove('visible'), 2600);
 }
 window.addEventListener('portal:vehicle-model-status', (event) => {
+  // The detailed vehicle diagnostics are developer-only; never cover the mobile game view.
+  if (window.matchMedia('(max-width: 640px)').matches) return;
   const detail = event.detail || {};
   if (detail.status !== 'error' && detail.status !== 'loaded') return;
   const panel = (() => {
