@@ -20,9 +20,13 @@ export function mountPortalNexus(canvas) {
   } catch (error) {
     console.error("Portal Nexus could not start WebGL:", error);
     canvas.parentElement?.classList.add("nexus-renderer-unavailable");
+    window.dispatchEvent(new CustomEvent("portal:nexus-renderer-status", {
+      detail: { status: "error", message: error?.message || String(error) }
+    }));
     return;
   }
 
+  window.dispatchEvent(new CustomEvent("portal:nexus-renderer-status", { detail: { status: "renderer ready" } }));
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, window.innerWidth < 700 ? 1.2 : 1.65));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -379,6 +383,9 @@ export function mountPortalNexus(canvas) {
   // shuttle used by the planetary vehicle system. Load once, then clone for
   // every ship so mobile clients do not download four copies.
   async function loadPortalNexusShuttles() {
+    window.dispatchEvent(new CustomEvent("portal:vehicle-model-status", {
+      detail: { key: "nexus-shuttle", status: "loading", message: "Requesting the detailed CC0 shuttle model." }
+    }));
     try {
       let gltf;
       try {
