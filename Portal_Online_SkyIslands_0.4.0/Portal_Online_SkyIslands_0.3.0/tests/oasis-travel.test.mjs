@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { readFile, stat } from 'node:fs/promises';
 import { parseScene } from '../portal-web/js/scene.js';
 import { createPlayer, restorePlayerLocation } from '../portal-web/js/player-runtime.js';
 
@@ -166,18 +166,36 @@ test('vehicle model loading falls back to the official CC0 URLs and reports fail
   assert.ok(app.includes('portalVehicleModelDiagnostic'));
 });
 
-test('vehicle loaders use explicit version-pinned Three.js URLs instead of unresolved bare imports', async () => {
+test('Nexus and planetary vehicle renderers load Three.js only from Portal-hosted modules', async () => {
   const renderer = await source('portal-web/js/renderer.js');
   const nexus = await source('portal-web/js/universe-3d.js');
-  const threeUrl = 'https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js';
-  const addonBase = 'https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/';
-  assert.ok(renderer.includes("import('" + threeUrl + "')"));
-  assert.ok(renderer.includes("import('" + addonBase + "loaders/GLTFLoader.js')"));
-  assert.ok(renderer.includes("import('" + addonBase + "loaders/KTX2Loader.js')"));
-  assert.ok(renderer.includes("import('" + addonBase + "libs/meshopt_decoder.module.js')"));
-  assert.ok(!renderer.includes("import('three')"));
-  assert.ok(nexus.includes('from "' + threeUrl + '"'));
-  assert.ok(nexus.includes('from "' + addonBase + 'loaders/GLTFLoader.js"'));
+  const index = await source('portal-web/index.html');
+  const packageJson = JSON.parse(await source('package.json'));
+  const buildScript = await source('scripts/build-portal-three.mjs');
+  assert.ok(renderer.includes("import('../vendor/portal-three.js')"));
+  assert.ok(nexus.includes('from "../vendor/portal-three.js"'));
+  assert.equal(packageJson.dependencies.three, '0.180.0');
+  assert.ok(buildScript.includes('portal-three.js'));
+  assert.ok(buildScript.includes('basis'));
+  assert.ok(!renderer.includes('cdn.jsdelivr.net/npm/three'));
+  assert.ok(!nexus.includes('cdn.jsdelivr.net/npm/three'));
+  assert.ok(!index.includes('type="importmap"'));
+});
+
+test('Portal postinstall builds the local Three.js bundle and KTX2 decoder assets', async () => {
+  const packageJson = JSON.parse(await source('package.json'));
+  const buildScript = await source('scripts/build-portal-three.mjs');
+  const bundle = await source('portal-web/vendor/portal-three.js');
+  const transcoder = await source('portal-web/vendor/basis/basis_transcoder.js');
+  const wasm = await stat(new URL('portal-web/vendor/basis/basis_transcoder.wasm', root));
+  assert.ok(packageJson.scripts.postinstall.includes('build-portal-three.mjs'));
+  assert.ok(bundle.length > 100_000);
+  assert.ok(bundle.includes('GLTFLoader'));
+  assert.ok(bundle.includes('KTX2Loader'));
+  assert.ok(bundle.includes('MeshoptDecoder'));
+  assert.ok(transcoder.length > 100_000);
+  assert.ok(wasm.size > 100_000);
+  assert.ok(buildScript.includes('node_modules'));
 });
 
 test('Portal displays model-loader startup, success, and browser module errors', async () => {
