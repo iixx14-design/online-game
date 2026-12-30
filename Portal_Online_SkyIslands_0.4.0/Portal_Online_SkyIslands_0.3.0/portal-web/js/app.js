@@ -1402,8 +1402,12 @@ function frame(timestamp, xrFrame = null, xrInput = null) {
   const inVR = Boolean(xrFrame && xrInput && portalVR?.active);
   const vrInputBlocked = !$('#gameMenuOverlay').hidden || !$('#gameChatOverlay').hidden;
   const vrControls = inVR && !vrInputBlocked;
-  input.moveX = inVR ? (vrInputBlocked ? 0 : xrInput.moveX) : joystickMoveX;
-  input.moveZ = inVR ? (vrInputBlocked ? 0 : xrInput.moveZ) : joystickMoveZ;
+  input.moveX = inVR
+    ? (vrInputBlocked ? 0 : xrInput.moveX + joystickMoveX)
+    : joystickMoveX;
+  input.moveZ = inVR
+    ? (vrInputBlocked ? 0 : xrInput.moveZ + joystickMoveZ)
+    : joystickMoveZ;
   if (inVR) {
     currentPlayer.yaw = xrInput.playerYaw;
     currentPlayer.pitch = 0;
