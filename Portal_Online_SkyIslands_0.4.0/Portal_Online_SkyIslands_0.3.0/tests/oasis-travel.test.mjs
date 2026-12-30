@@ -176,14 +176,13 @@ test('Planetary vehicle importer preserves glTF material groups, tangents and de
   assert.ok(renderer.includes('materials[group.materialIndex] || materials[0]'));
 });
 
-test('Portal uses the same detailed Electric GT for all Nexus and drivable vehicle anchors', async () => {
+test('Portal planets render distinct native hovercraft while Nexus retains detailed road cars', async () => {
   const nexus = await source('portal-web/js/universe-3d.js');
   const renderer = await source('portal-web/js/renderer.js');
   const server = await source('server/server.js');
   const app = await source('portal-web/js/app.js');
   assert.ok(server.includes("'hover-car': 'https://tevy.dev/models/hover-car/v1/lod0.glb'"));
   assert.ok(server.includes("'electric-gt': 'https://tevy.dev/models/electric-gt/v1/lod0.glb'"));
-  assert.ok(nexus.includes('"/api/universe/vehicles/" + slug'));
   assert.ok(nexus.includes('"/api/universe/vehicles/" + slug'));
   assert.ok(nexus.includes('https://tevy.dev/models/electric-gt/v1/lod0.glb'));
   assert.ok(nexus.includes('nexus-electric-gt'));
@@ -196,15 +195,20 @@ test('Portal uses the same detailed Electric GT for all Nexus and drivable vehic
   assert.ok(nexus.includes('ship.visible = true'));
   assert.ok(!nexus.includes('new THREE.CapsuleGeometry(0.42, 2.3, 5, 10)'));
   assert.ok(nexus.includes('padRim'));
-  assert.ok(renderer.includes("key = 'electric-gt'"));
-  assert.ok(renderer.includes("'/api/universe/vehicles/electric-gt'"));
-  assert.ok(renderer.includes('https://tevy.dev/models/electric-gt/v1/lod0.glb'));
+  assert.ok(renderer.includes('function createPortalHoverVehicle(THREE, variant)'));
+  assert.ok(renderer.includes('"nexus-drift-skiff"'));
+  assert.ok(renderer.includes('"portal-pulse-courier"'));
+  assert.ok(renderer.includes('"nexus-shuttle"'));
+  assert.ok(renderer.includes('const variant = entity.name.startsWith("Vehicle:nexus-drift-skiff")'));
+  assert.ok(renderer.includes('entity.name.startsWith("Vehicle:portal-pulse-courier")'));
+  assert.ok(renderer.includes('group.add(template.clone(true))'));
+  assert.ok(renderer.includes('"portal-procedural-webgl2"'));
+  assert.ok(renderer.includes('"electric-gt"'));
+  assert.ok(renderer.includes('"/api/universe/vehicles/electric-gt"'));
   assert.ok(renderer.includes("const vehicleKey = 'electric-gt';"));
-  assert.ok(!renderer.includes('https://tevy.dev/models/hover-car/v1/lod0.glb'));
+  assert.ok(!renderer.includes('this.nativeVehicleSource = model'));
   assert.ok(renderer.includes('if (isVehicleEntity) {'));
   assert.ok(renderer.includes('if (isVehicleHull && vehicleParts)'));
-  assert.ok(renderer.includes('The GLB is'));
-  assert.ok(renderer.includes('const factor = 4.6 / longest;'));
   assert.ok(renderer.includes('retrying the CC0 source directly'));
   assert.ok(server.includes("bytes.toString('ascii', 0, 4) !== 'glTF'"));
   assert.ok(!server.includes('Vehicle model host returned an unexpected content type.'));
