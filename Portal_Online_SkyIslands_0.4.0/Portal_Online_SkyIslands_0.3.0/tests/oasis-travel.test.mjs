@@ -151,6 +151,21 @@ test('Portal decodes Meshopt geometry and KTX2 textures for Nexus and planetary 
   assert.ok(app.includes('portal:vehicle-model-status'));
 });
 
+test('vehicle model loading falls back to the official CC0 URLs and reports failures visibly', async () => {
+  const nexus = await source('portal-web/js/universe-3d.js');
+  const renderer = await source('portal-web/js/renderer.js');
+  const server = await source('server/server.js');
+  const app = await source('portal-web/js/app.js');
+  assert.ok(nexus.includes('https://tevy.dev/models/scifi-shuttle/v1/lod0.glb'));
+  assert.ok(nexus.includes('retrying the original CC0 source directly'));
+  assert.ok(renderer.includes('https://tevy.dev/models/scifi-shuttle/v1/lod0.glb'));
+  assert.ok(renderer.includes('https://tevy.dev/models/planetary-rover/v1/lod0.glb'));
+  assert.ok(renderer.includes('retrying the CC0 source directly'));
+  assert.ok(server.includes("bytes.toString('ascii', 0, 4) !== 'glTF'"));
+  assert.ok(!server.includes('Vehicle model host returned an unexpected content type.'));
+  assert.ok(app.includes('portalVehicleModelDiagnostic'));
+});
+
 test('vehicle renderer updates cannot be trapped behind the old service-worker cache', async () => {
   const worker = await source('portal-web/service-worker.js');
   assert.ok(worker.includes('portal-online-play-1.3.0'));
