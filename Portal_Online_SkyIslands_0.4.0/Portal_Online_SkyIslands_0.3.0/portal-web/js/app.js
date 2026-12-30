@@ -56,7 +56,7 @@ window.addEventListener('portal:h1-motion', (event) => {
     };
   }
   nativeH1Motion.yaw = Math.atan2(Math.sin(finite(detail.yaw)), Math.cos(finite(detail.yaw)));
-  nativeH1Motion.pitch = Math.max(-0.75, Math.min(1.15, finite(detail.pitch)));
+  nativeH1Motion.pitch = Math.max(-0.75, Math.min(1.45, finite(detail.pitch)));
   nativeH1Motion.roll = Math.atan2(Math.sin(finite(detail.roll)), Math.cos(finite(detail.roll)));
 });
 window.addEventListener('portal:h1-motion-stop', () => {
@@ -94,7 +94,7 @@ function handlePhoneDeviceOrientation(event) {
   // Device alpha increases opposite to the game camera's expected yaw.
   // Gamma tracks vertical tilt in landscape; keep its delta unwrapped.
   const yaw = -wrapPhoneMotionDegrees(alpha - phoneMotionBaseline.alpha) * Math.PI / 180;
-  const pitch = Math.max(-1.15, Math.min(1.15,
+  const pitch = Math.max(-1.45, Math.min(1.45,
     -(gamma - phoneMotionBaseline.gamma) * landscapeSign * Math.PI / 180));
   window.dispatchEvent(new CustomEvent('portal:h1-motion', {
     detail: { yaw, pitch, roll: 0 }
@@ -1402,8 +1402,12 @@ function frame(timestamp, xrFrame = null, xrInput = null) {
   const inVR = Boolean(xrFrame && xrInput && portalVR?.active);
   const vrInputBlocked = !$('#gameMenuOverlay').hidden || !$('#gameChatOverlay').hidden;
   const vrControls = inVR && !vrInputBlocked;
-  input.moveX = inVR ? (vrInputBlocked ? 0 : xrInput.moveX) : joystickMoveX;
-  input.moveZ = inVR ? (vrInputBlocked ? 0 : xrInput.moveZ) : joystickMoveZ;
+  input.moveX = inVR
+    ? (vrInputBlocked ? 0 : xrInput.moveX + joystickMoveX)
+    : joystickMoveX;
+  input.moveZ = inVR
+    ? (vrInputBlocked ? 0 : xrInput.moveZ + joystickMoveZ)
+    : joystickMoveZ;
   if (inVR) {
     currentPlayer.yaw = xrInput.playerYaw;
     currentPlayer.pitch = 0;
@@ -1449,7 +1453,7 @@ function frame(timestamp, xrFrame = null, xrInput = null) {
     currentPlayer.yaw = Math.atan2(Math.sin(yaw), Math.cos(yaw));
     currentPlayer.pitch = Math.max(
       -0.75,
-      Math.min(1.15, nativeH1Motion.basePitch + nativeH1Motion.pitch)
+      Math.min(1.45, nativeH1Motion.basePitch + nativeH1Motion.pitch)
     );
   }
   updatePortalVehicleModel();
