@@ -215,7 +215,7 @@ test('Portal displays model-loader startup, success, and browser module errors',
 
 test('vehicle renderer updates cannot be trapped behind the old service-worker cache', async () => {
   const worker = await source('portal-web/service-worker.js');
-  assert.ok(worker.includes('portal-online-play-1.3.0'));
+  assert.ok(worker.includes('portal-online-play-1.4.0'));
   assert.ok(worker.includes('./js/universe-3d.js'));
   assert.ok(worker.includes("request.destination === 'script'"));
   assert.ok(worker.includes("fetch(request, { cache: 'no-store' })"));
