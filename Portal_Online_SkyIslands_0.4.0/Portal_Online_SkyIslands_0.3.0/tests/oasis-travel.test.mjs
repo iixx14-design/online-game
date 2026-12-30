@@ -205,6 +205,8 @@ test('Portal planet vehicle anchors load licensed road cars while the Nexus keep
   assert.ok(nexus.includes('ship.visible = true'));
   assert.ok(app.includes('portalVehicleModelDiagnostic'));
   assert.ok(app.includes('Portal vehicle texture check'));
+  assert.ok(app.includes('Render path:'));
+  assert.ok(app.includes('Other material maps exist, but no base-colour paint map is assigned.'));
 });
 
 test('Nexus and planetary vehicle renderers load Three.js only from Portal-hosted modules', async () => {
