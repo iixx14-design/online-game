@@ -1168,7 +1168,7 @@ test('Portal vehicle load diagnostics expose visible mesh, triangle and dimensio
 });
 
 
-test('planet vehicle anchors render real sedan and sports-car GLBs without stretching to physics boxes', async () => {
+test('planet vehicle anchors render real sedan and hatchback GLBs without stretching to physics boxes', async () => {
   const renderer = await readFile(new URL('../portal-web/js/renderer.js', import.meta.url), 'utf8');
   const server = await readFile(new URL('../server/server.js', import.meta.url), 'utf8');
   assert.ok(renderer.includes("canvas.getContext('webgl2'"));
@@ -1179,7 +1179,7 @@ test('planet vehicle anchors render real sedan and sports-car GLBs without stret
   assert.ok(renderer.includes('/api/universe/vehicles/modern-sedan'));
   assert.ok(renderer.includes('/api/universe/vehicles/hot-hatch'));
   assert.ok(renderer.includes('cdn.mint.gg/owned-artifacts/'));
-  assert.ok(renderer.includes('cdn.3dassets.dev/assets/32494/v1/model.glb'));
+  assert.ok(renderer.includes('https://mint.gg/free-3d-models/download/blue-hatchback-car.glb'));
   assert.ok(renderer.includes('resourceBaseUrl: "https://cdn.mint.gg/owned-artifacts/"'));
   assert.ok(renderer.includes('resourceBaseUrl: "https://mint.gg/free-3d-models/download/"'));
   assert.ok(renderer.includes('loader.setResourcePath(asset.resourceBaseUrl)'));
