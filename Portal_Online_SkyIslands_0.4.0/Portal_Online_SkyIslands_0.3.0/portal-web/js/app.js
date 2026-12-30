@@ -33,6 +33,35 @@ let currentScene = null;
 let currentPlayer = null;
 let renderer = null;
 let portalVR = null;
+// Native iPhone/Android motion bridge used by Portal Player's H1 Alpha mode.
+// The phone supplies relative orientation only; WebXR remains the stereo path.
+let nativeH1Motion = null;
+window.addEventListener('portal:h1-motion-start', () => {
+  nativeH1Motion = {
+    baseYaw: Number(currentPlayer?.yaw) || 0,
+    basePitch: Number(currentPlayer?.pitch) || 0,
+    yaw: 0,
+    pitch: 0,
+    roll: 0
+  };
+});
+window.addEventListener('portal:h1-motion', (event) => {
+  const detail = event?.detail || {};
+  const finite = (value) => Number.isFinite(Number(value)) ? Number(value) : 0;
+  if (!nativeH1Motion) {
+    nativeH1Motion = {
+      baseYaw: Number(currentPlayer?.yaw) || 0,
+      basePitch: Number(currentPlayer?.pitch) || 0,
+      yaw: 0, pitch: 0, roll: 0
+    };
+  }
+  nativeH1Motion.yaw = Math.atan2(Math.sin(finite(detail.yaw)), Math.cos(finite(detail.yaw)));
+  nativeH1Motion.pitch = Math.max(-0.75, Math.min(1.15, finite(detail.pitch)));
+  nativeH1Motion.roll = Math.atan2(Math.sin(finite(detail.roll)), Math.cos(finite(detail.roll)));
+});
+window.addEventListener('portal:h1-motion-stop', () => {
+  nativeH1Motion = null;
+});
 let currentGame = null;
 let currentExperienceInventory = [];
 let scriptRuntime = null;
@@ -1189,6 +1218,7 @@ function leaveGame() {
   $('#gameStage').classList.remove('camera-pointer-locked');
   stopGameLoop();
   if (portalVR?.active) void portalVR.exit();
+  nativeH1Motion = null;
   disconnectMultiplayer(false);
   scriptRuntime?.stop();
   scriptRuntime = null;
@@ -1287,7 +1317,17 @@ function frame(timestamp, xrFrame = null, xrInput = null) {
   input.jump = !flying && (keys.has('Space') || touchJumpPressed || (vrControls && xrInput.jump));
   if (currentGame?.mode === 'sky-islands' && multiplayerRoomCode && !skyLocalAlive) input.jump = false;
   currentPlayer = stepPlayer(currentScene, currentPlayer, { ...input, fly: flying, flyVertical, speedMultiplier: currentVehicle?.speedMultiplier || (currentGame?.mode === 'portal-tag' ? 1.65 : 1) }, dt);
-  if (inVR) { currentPlayer.yaw = xrInput.playerYaw; currentPlayer.pitch = 0; }
+  if (inVR) {
+    currentPlayer.yaw = xrInput.playerYaw;
+    currentPlayer.pitch = 0;
+  } else if (nativeH1Motion) {
+    const yaw = nativeH1Motion.baseYaw + nativeH1Motion.yaw;
+    currentPlayer.yaw = Math.atan2(Math.sin(yaw), Math.cos(yaw));
+    currentPlayer.pitch = Math.max(
+      -0.75,
+      Math.min(1.15, nativeH1Motion.basePitch + nativeH1Motion.pitch)
+    );
+  }
   updatePortalVehicleModel();
   if (currentGame?.mode === 'planet' && multiplayerClient?.connected) syncRemoteVehicleModels();
   if (portalAccountToken && currentGame?.id && Date.now() - lastLocationSaveAt > 8000) void savePlayerLocation();
@@ -1334,7 +1374,7 @@ function frame(timestamp, xrFrame = null, xrInput = null) {
       'planet-solara': [0.37, 0.19, 0.1, 1]
     })[currentGame?.id];
     const renderOptions = {
-      firstPerson: currentGame?.mode === 'portal-tag',
+      firstPerson: currentGame?.mode === 'portal-tag' || Boolean(nativeH1Motion),
       ...(planetSky ? { clearColor: planetSky } : {})
     };
     if (inVR) {
