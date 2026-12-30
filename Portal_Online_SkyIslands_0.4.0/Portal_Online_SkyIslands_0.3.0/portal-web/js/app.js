@@ -86,9 +86,12 @@ function handlePhoneDeviceOrientation(event) {
     return;
   }
 
-  const yaw = wrapPhoneMotionDegrees(alpha - phoneMotionBaseline.alpha) * Math.PI / 180;
-  const pitch = Math.max(-0.75, Math.min(1.15,
-    wrapPhoneMotionDegrees(beta - phoneMotionBaseline.beta) * Math.PI / 180));
+  // Device alpha increases in the opposite direction to the game camera's
+  // expected yaw, so invert it. Beta is the phone's front/back tilt in portrait;
+  // use its direct delta (not angle wrapping) and invert for natural look-up.
+  const yaw = -wrapPhoneMotionDegrees(alpha - phoneMotionBaseline.alpha) * Math.PI / 180;
+  const pitch = Math.max(-1.15, Math.min(1.15,
+    -(beta - phoneMotionBaseline.beta) * Math.PI / 180));
   window.dispatchEvent(new CustomEvent('portal:h1-motion', {
     detail: { yaw, pitch, roll: 0 }
   }));
