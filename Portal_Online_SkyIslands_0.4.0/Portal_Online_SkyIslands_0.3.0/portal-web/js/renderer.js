@@ -19,7 +19,7 @@ void main() {
   vTangent = vec4(normalize(uNormalMatrix * aTangent.xyz), aTangent.w);
 }`;
 const FRAGMENT_SHADER = `
-precision highp float;
+precision mediump float;
 uniform vec4 uColor;
 uniform vec3 uCameraPosition;
 uniform float uMaterial;
@@ -760,7 +760,7 @@ export class PortalRenderer {
 
     const isPowerOfTwo = value => value > 0 && (value & (value - 1)) === 0;
     const powerOfTwo = isPowerOfTwo(width) && isPowerOfTwo(height);
-    const hasUploadedMipChain = mipLevelCount > 1;
+    const hasUploadedMipChain = powerOfTwo && mipLevelCount > 1;
     const minFilter = hasUploadedMipChain || (powerOfTwo && textureMap.generateMipmaps)
       ? gl.LINEAR_MIPMAP_LINEAR
       : gl.LINEAR;
@@ -850,9 +850,9 @@ export class PortalRenderer {
           roughness: Number.isFinite(sourceMaterial?.roughness) ? sourceMaterial.roughness : 1,
           normalScale: [Number(normalScale.x) || 0, Number(normalScale.y) || 0],
           emissive: [
-            (Number(emissive.r) || 0) * (Number(sourceMaterial?.emissiveIntensity) || 1),
-            (Number(emissive.g) || 0) * (Number(sourceMaterial?.emissiveIntensity) || 1),
-            (Number(emissive.b) || 0) * (Number(sourceMaterial?.emissiveIntensity) || 1)
+            (Number(emissive.r) || 0) * (Number.isFinite(sourceMaterial?.emissiveIntensity) ? sourceMaterial.emissiveIntensity : 1),
+            (Number(emissive.g) || 0) * (Number.isFinite(sourceMaterial?.emissiveIntensity) ? sourceMaterial.emissiveIntensity : 1),
+            (Number(emissive.b) || 0) * (Number.isFinite(sourceMaterial?.emissiveIntensity) ? sourceMaterial.emissiveIntensity : 1)
           ],
           occlusionStrength: Number.isFinite(sourceMaterial?.aoMapIntensity) ? sourceMaterial.aoMapIntensity : 1,
           alphaCutoff: Number(sourceMaterial?.alphaTest) || 0,
@@ -1104,7 +1104,7 @@ export class PortalRenderer {
       model[4] / (sy * sy), model[5] / (sy * sy), model[6] / (sy * sy),
       model[8] / (sz * sz), model[9] / (sz * sz), model[10] / (sz * sz)
     ]);
-    gl.uniformMatrix3fv(p.normal, false, normalMatrix);
+    gl.uniformMatrix3fv(p.normal,false,normalMatrix);
     gl.uniform4fv(p.color, color);
     gl.uniform3fv(p.camera, this.currentRenderCamera || [0, 0, 0]);
 
