@@ -189,6 +189,8 @@ async function togglePhoneMotionLook() {
     }
 
     phoneMotionBaseline = null;
+    // Remove any diagnostic panel created before phone look was activated.
+    document.querySelector('#portalVehicleModelDiagnostic')?.remove();
     phoneMotionLookActive = true;
     window.addEventListener('deviceorientation', handlePhoneDeviceOrientation, true);
     window.dispatchEvent(new Event('portal:h1-motion-start'));
@@ -285,7 +287,7 @@ function showToast(message) {
 }
 window.addEventListener('portal:vehicle-model-status', (event) => {
   // The detailed vehicle diagnostics are developer-only; never cover the mobile game view.
-  if (window.matchMedia('(max-width: 640px)').matches) return;
+  if (window.matchMedia('(pointer: coarse)').matches || window.matchMedia('(max-width: 900px)').matches) return;
   const detail = event.detail || {};
   if (detail.status !== 'error' && detail.status !== 'loaded') return;
   const panel = (() => {
