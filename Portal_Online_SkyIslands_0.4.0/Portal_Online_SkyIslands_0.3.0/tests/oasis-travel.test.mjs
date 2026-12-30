@@ -145,10 +145,27 @@ test('Portal decodes Meshopt geometry and KTX2 textures for Nexus and planetary 
   assert.ok(renderer.includes('MeshoptDecoder'));
   assert.ok(renderer.includes('.setKTX2Loader(ktx2Loader)'));
   assert.ok(renderer.includes('.setMeshoptDecoder(portalThree.MeshoptDecoder)'));
-  assert.ok(renderer.includes('.detectSupport(supportRenderer)'));
+  assert.ok(renderer.includes('ktx2Loader.detectSupport({ extensions: { has: () => false } })'));
   assert.ok(renderer.includes('isCompressedTexture'));
   assert.ok(renderer.includes('portal:vehicle-model-status'));
   assert.ok(app.includes('portal:vehicle-model-status'));
+});
+
+test('Planetary vehicle importer preserves glTF material groups, tangents and decoded PBR textures', async () => {
+  const renderer = await source('portal-web/js/renderer.js');
+  assert.ok(renderer.includes('textureMap.format !== THREE.RGBAFormat'));
+  assert.ok(renderer.includes('textureMap.mipmaps'));
+  assert.ok(renderer.includes('gl.texImage2D(gl.TEXTURE_2D, level, gl.RGBA, mip.width, mip.height'));
+  assert.ok(renderer.includes('geometry.groups?.length'));
+  assert.ok(renderer.includes('materials[group.materialIndex] || materials[0]'));
+  assert.ok(renderer.includes('geometry.computeTangents()'));
+  assert.ok(renderer.includes('uMetallicRoughnessTexture'));
+  assert.ok(renderer.includes('uNormalTexture'));
+  assert.ok(renderer.includes('uEmissiveTexture'));
+  assert.ok(renderer.includes('uOcclusionTexture'));
+  assert.ok(renderer.includes('linearToSrgb(mix(litColor, sky, fog))'));
+  assert.ok(renderer.includes('part.pbr'));
+  assert.ok(!renderer.includes('sourceMaterial = Array.isArray(node.material) ? node.material[0] : node.material'));
 });
 
 test('Portal loads CC0 hover cars and premium GTs for Nexus traffic and drivable vehicles', async () => {

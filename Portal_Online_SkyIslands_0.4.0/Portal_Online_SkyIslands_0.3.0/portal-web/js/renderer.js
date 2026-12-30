@@ -2,37 +2,122 @@ const VERTEX_SHADER = `
 attribute vec3 aPosition;
 attribute vec3 aNormal;
 attribute vec2 aUv;
+attribute vec4 aTangent;
 uniform mat4 uViewProjection;
 uniform mat4 uModel;
 uniform mat3 uNormalMatrix;
 varying vec3 vNormal;
 varying vec3 vWorldPosition;
 varying vec2 vUv;
+varying vec4 vTangent;
 void main() {
   vec4 worldPosition = uModel * vec4(aPosition, 1.0);
   gl_Position = uViewProjection * worldPosition;
   vNormal = normalize(uNormalMatrix * aNormal);
   vWorldPosition = worldPosition.xyz;
   vUv = aUv;
+  vTangent = vec4(normalize(uNormalMatrix * aTangent.xyz), aTangent.w);
 }`;
 const FRAGMENT_SHADER = `
-precision mediump float;
+precision highp float;
 uniform vec4 uColor;
 uniform vec3 uCameraPosition;
 uniform float uMaterial;
 uniform sampler2D uBaseColorTexture;
 uniform float uHasTexture;
+uniform float uVehiclePbr;
+uniform sampler2D uMetallicRoughnessTexture;
+uniform float uHasMetallicRoughnessTexture;
+uniform sampler2D uNormalTexture;
+uniform float uHasNormalTexture;
+uniform sampler2D uEmissiveTexture;
+uniform float uHasEmissiveTexture;
+uniform sampler2D uOcclusionTexture;
+uniform float uHasOcclusionTexture;
+uniform float uBaseColorSrgb;
+uniform float uEmissiveSrgb;
+uniform float uMetalnessFactor;
+uniform float uRoughnessFactor;
+uniform vec2 uNormalScale;
+uniform vec3 uEmissiveFactor;
+uniform float uOcclusionStrength;
+uniform float uAlphaCutoff;
 varying vec3 vNormal;
 varying vec3 vWorldPosition;
 varying vec2 vUv;
+varying vec4 vTangent;
+
+vec3 srgbToLinear(vec3 value) {
+  vec3 low = value / 12.92;
+  vec3 high = pow((value + 0.055) / 1.055, vec3(2.4));
+  return mix(low, high, step(vec3(0.04045), value));
+}
+vec3 linearToSrgb(vec3 value) {
+  vec3 safeValue = max(value, vec3(0.0));
+  vec3 low = safeValue * 12.92;
+  vec3 high = 1.055 * pow(safeValue, vec3(1.0 / 2.4)) - 0.055;
+  return mix(low, high, step(vec3(0.0031308), safeValue));
+}
 void main() {
+  vec3 viewDirection = normalize(uCameraPosition - vWorldPosition);
+  vec4 texel = uHasTexture > 0.5 ? texture2D(uBaseColorTexture, vUv) : vec4(1.0);
+  if (uVehiclePbr > 0.5) {
+    float alpha = uColor.a * texel.a;
+    if (alpha < uAlphaCutoff) discard;
+
+    vec3 baseSample = uBaseColorSrgb > 0.5 ? srgbToLinear(texel.rgb) : texel.rgb;
+    vec3 baseColor = max(uColor.rgb * baseSample, vec3(0.0));
+    vec3 normal = normalize(vNormal + vec3(0.00001));
+
+    if (uHasNormalTexture > 0.5) {
+      vec3 tangent = normalize(vTangent.xyz - normal * dot(normal, vTangent.xyz));
+      vec3 bitangent = normalize(cross(normal, tangent)) * vTangent.w;
+      vec3 sampledNormal = texture2D(uNormalTexture, vUv).xyz * 2.0 - 1.0;
+      sampledNormal.xy *= uNormalScale;
+      normal = normalize(mat3(tangent, bitangent, normal) * sampledNormal);
+    }
+
+    vec4 metalRoughSample = uHasMetallicRoughnessTexture > 0.5
+      ? texture2D(uMetallicRoughnessTexture, vUv) : vec4(1.0);
+    float metallic = clamp(uMetalnessFactor * metalRoughSample.b, 0.0, 1.0);
+    float roughness = clamp(uRoughnessFactor * metalRoughSample.g, 0.045, 1.0);
+
+    vec3 lightDirection = normalize(vec3(-0.45, 0.85, 0.42));
+    vec3 halfwayDirection = normalize(lightDirection + viewDirection);
+    float ndl = max(dot(normal, lightDirection), 0.0);
+    float ndv = max(dot(normal, viewDirection), 0.045);
+    float ndh = max(dot(normal, halfwayDirection), 0.0);
+    float roughnessSquared = roughness * roughness;
+    float specularPower = mix(180.0, 5.0, roughnessSquared);
+    float specularLobe = pow(ndh, specularPower);
+    vec3 f0 = mix(vec3(0.04), baseColor, metallic);
+    vec3 specular = f0 * specularLobe * mix(0.42, 0.075, roughness);
+    vec3 diffuse = baseColor * (1.0 - metallic) * (0.19 + ndl * 0.9);
+
+    float occlusion = 1.0;
+    if (uHasOcclusionTexture > 0.5) {
+      float sampledOcclusion = texture2D(uOcclusionTexture, vUv).r;
+      occlusion = mix(1.0, sampledOcclusion, clamp(uOcclusionStrength, 0.0, 1.0));
+    }
+    vec3 emissiveSample = uHasEmissiveTexture > 0.5 ? texture2D(uEmissiveTexture, vUv).rgb : vec3(1.0);
+    if (uEmissiveSrgb > 0.5) emissiveSample = srgbToLinear(emissiveSample);
+    vec3 emissive = uEmissiveFactor * emissiveSample;
+
+    float ambient = 0.24 + 0.13 * max(normal.y, 0.0);
+    vec3 litColor = diffuse * ambient * occlusion + diffuse * ndl * 0.78 + specular + emissive;
+    float fresnel = pow(1.0 - ndv, 5.0);
+    litColor += f0 * fresnel * 0.12;
+    float fog = smoothstep(48.0, 145.0, distance(uCameraPosition, vWorldPosition));
+    vec3 sky = vec3(0.47, 0.68, 0.82);
+    gl_FragColor = vec4(linearToSrgb(mix(litColor, sky, fog)), alpha);
+    return;
+  }
+
   vec3 n = normalize(vNormal + vec3(0.0001));
   vec3 lightDirection = normalize(vec3(-0.45, 0.85, 0.42));
-  vec3 viewDirection = normalize(uCameraPosition - vWorldPosition);
   float ndl = dot(n, lightDirection);
   float wrappedDiffuse = max((ndl + 0.30) / 1.30, 0.0);
   float ambient = 0.57 + 0.16 * max(n.y, 0.0) + 0.07 * max(-n.y, 0.0);
-  vec4 texel = uHasTexture > 0.5 ? texture2D(uBaseColorTexture, vUv) : vec4(1.0);
   vec3 base = uColor.rgb * texel.rgb;
   vec3 litColor = base * (ambient + wrappedDiffuse * 0.42);
   float specularPower = 26.0;
@@ -53,7 +138,6 @@ void main() {
     specularStrength = 0.0;
   }
   if (uMaterial > 3.5 && uMaterial < 4.5) {
-    // Skin has a broad, warm highlight and a restrained subsurface response.
     specularPower = 18.0;
     specularStrength = 0.075;
     specularTint = vec3(1.0, 0.86, 0.76);
@@ -61,14 +145,12 @@ void main() {
     litColor += vec3(1.0, 0.62, 0.43) * subsurface;
   }
   if (uMaterial > 4.5 && uMaterial < 5.5) {
-    // Cloth is softly lit and deliberately less glossy than skin or hair.
     specularPower = 38.0;
     specularStrength = 0.055;
     specularTint = vec3(0.82, 0.88, 1.0);
     litColor *= 0.98;
   }
   if (uMaterial > 5.5 && uMaterial < 6.5) {
-    // Hair catches a narrow directional sheen without looking metallic.
     specularPower = 42.0;
     specularStrength = 0.16;
     specularTint = vec3(0.88, 0.82, 1.0);
@@ -100,9 +182,26 @@ function program(gl) {
   gl.bindAttribLocation(p, 0, 'aPosition');
   gl.bindAttribLocation(p, 1, 'aNormal');
   gl.bindAttribLocation(p, 2, 'aUv');
+  gl.bindAttribLocation(p, 3, 'aTangent');
   gl.linkProgram(p);
   if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(`Portal WebGL link error: ${gl.getProgramInfoLog(p)}`);
-  return { handle: p, vp: gl.getUniformLocation(p, 'uViewProjection'), model: gl.getUniformLocation(p, 'uModel'), normal: gl.getUniformLocation(p, 'uNormalMatrix'), color: gl.getUniformLocation(p, 'uColor'), camera: gl.getUniformLocation(p, 'uCameraPosition'), material: gl.getUniformLocation(p, 'uMaterial'), texture: gl.getUniformLocation(p, 'uBaseColorTexture'), hasTexture: gl.getUniformLocation(p, 'uHasTexture') };
+  const uniform = (name) => gl.getUniformLocation(p, name);
+  return {
+    handle: p, vp: uniform('uViewProjection'), model: uniform('uModel'),
+    normal: uniform('uNormalMatrix'), color: uniform('uColor'),
+    camera: uniform('uCameraPosition'), material: uniform('uMaterial'),
+    texture: uniform('uBaseColorTexture'), hasTexture: uniform('uHasTexture'),
+    vehiclePbr: uniform('uVehiclePbr'),
+    metallicRoughnessTexture: uniform('uMetallicRoughnessTexture'),
+    hasMetallicRoughnessTexture: uniform('uHasMetallicRoughnessTexture'),
+    normalTexture: uniform('uNormalTexture'), hasNormalTexture: uniform('uHasNormalTexture'),
+    emissiveTexture: uniform('uEmissiveTexture'), hasEmissiveTexture: uniform('uHasEmissiveTexture'),
+    occlusionTexture: uniform('uOcclusionTexture'), hasOcclusionTexture: uniform('uHasOcclusionTexture'),
+    baseColorSrgb: uniform('uBaseColorSrgb'), emissiveSrgb: uniform('uEmissiveSrgb'),
+    metalnessFactor: uniform('uMetalnessFactor'), roughnessFactor: uniform('uRoughnessFactor'),
+    normalScale: uniform('uNormalScale'), emissiveFactor: uniform('uEmissiveFactor'),
+    occlusionStrength: uniform('uOcclusionStrength'), alphaCutoff: uniform('uAlphaCutoff')
+  };
 }
 function portalTextureProgram(gl) {
   const vertexSource = `
@@ -536,7 +635,7 @@ function smoothDampVector(current, target, velocity, smoothTime, deltaTime) {
 
 function createMesh(gl, data, mode = gl.TRIANGLES, strideFloats = 6) {
   const buffer = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buffer); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
-  return { buffer, count: data.length / strideFloats, mode, strideBytes: strideFloats * 4, hasUv: strideFloats >= 8 };
+  return { buffer, count: data.length / strideFloats, mode, strideBytes: strideFloats * 4, hasUv: strideFloats >= 8, hasTangent: strideFloats >= 12 };
 }
 function terrainData(terrain) {
   const d=[];
@@ -594,6 +693,7 @@ export class PortalRenderer {
     this.terrainCache=new WeakMap();
     this.avatarItemById = new Map();
     this.vehicleModels = new Map();
+    this.vehicleTextureCache = new WeakMap();
     void this.loadPortalVehicleModels();
     this.cameraEye=null; this.cameraTarget=null;
     this.cameraVelocity=[0,0,0]; this.cameraTargetVelocity=[0,0,0];
@@ -606,28 +706,251 @@ export class PortalRenderer {
       .filter((item) => item && typeof item.id === 'string' && Array.isArray(item.customGeometry))
       .map((item) => [item.id, item]));
   }
-  createVehicleTexture(textureMap) {
-    const image = textureMap?.image;
-    if (!image) return null;
+  createVehicleTexture(textureMap, THREE) {
+    if (!textureMap || typeof textureMap !== 'object') return null;
+    const cached = this.vehicleTextureCache.get(textureMap);
+    if (cached) return cached;
     const gl = this.gl;
     const texture = gl.createTexture();
-    if (!texture) return null;
+    if (!texture) throw new Error('Portal could not allocate a vehicle texture.');
     gl.bindTexture(gl.TEXTURE_2D, texture);
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image);
-    const width = Number(image.width || image.videoWidth || 0);
-    const height = Number(image.height || image.videoHeight || 0);
-    const powerOfTwo = value => value > 0 && (value & (value - 1)) === 0;
-    const canMip = powerOfTwo(width) && powerOfTwo(height);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, canMip ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    if (gl.UNPACK_COLORSPACE_CONVERSION_WEBGL !== undefined) {
+      gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
+    }
+
+    let width = 0;
+    let height = 0;
+    let mipLevelCount = 0;
+    const compressedMips = textureMap.isCompressedTexture ? textureMap.mipmaps : null;
+
+    // KTX2Loader can transcode Basis textures to ordinary RGBA8 when no
+    // compressed GPU formats are advertised. That is deliberate here: Portal's
+    // custom WebGL1 renderer can upload those decoded pixels directly.
+    if (textureMap.isCompressedTexture) {
+      if (textureMap.format !== THREE.RGBAFormat || textureMap.type !== THREE.UnsignedByteType
+        || !Array.isArray(compressedMips) || !compressedMips.length) {
+        gl.deleteTexture(texture);
+        throw new Error('Portal expected a decoded RGBA8 vehicle texture, but received an unsupported compressed format.');
+      }
+      width = compressedMips[0].width;
+      height = compressedMips[0].height;
+      for (let level = 0; level < compressedMips.length; level++) {
+        const mip = compressedMips[level];
+        if (!ArrayBuffer.isView(mip.data)) continue;
+        gl.texImage2D(gl.TEXTURE_2D, level, gl.RGBA, mip.width, mip.height, 0, gl.RGBA, gl.UNSIGNED_BYTE, mip.data);
+        mipLevelCount++;
+      }
+    } else {
+      const image = textureMap.image;
+      if (!image) {
+        gl.deleteTexture(texture);
+        return null;
+      }
+      width = Number(image.width || image.videoWidth || 0);
+      height = Number(image.height || image.videoHeight || 0);
+      if (ArrayBuffer.isView(image.data)) {
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, image.data);
+      } else {
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image);
+      }
+      mipLevelCount = 1;
+    }
+
+    const isPowerOfTwo = value => value > 0 && (value & (value - 1)) === 0;
+    const powerOfTwo = isPowerOfTwo(width) && isPowerOfTwo(height);
+    const hasUploadedMipChain = mipLevelCount > 1;
+    const minFilter = hasUploadedMipChain || (powerOfTwo && textureMap.generateMipmaps)
+      ? gl.LINEAR_MIPMAP_LINEAR
+      : gl.LINEAR;
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, minFilter);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-    const repeatS = textureMap.wrapS === 1000;
-    const repeatT = textureMap.wrapT === 1000;
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, repeatS && canMip ? gl.REPEAT : gl.CLAMP_TO_EDGE);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, repeatT && canMip ? gl.REPEAT : gl.CLAMP_TO_EDGE);
-    if (canMip) gl.generateMipmap(gl.TEXTURE_2D);
+    const wrap = (value) => value === 1000 ? gl.REPEAT : value === 1002 ? gl.MIRRORED_REPEAT : gl.CLAMP_TO_EDGE;
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, powerOfTwo ? wrap(textureMap.wrapS) : gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, powerOfTwo ? wrap(textureMap.wrapT) : gl.CLAMP_TO_EDGE);
+    if (!hasUploadedMipChain && powerOfTwo && textureMap.generateMipmaps) gl.generateMipmap(gl.TEXTURE_2D);
     gl.bindTexture(gl.TEXTURE_2D, null);
+    this.vehicleTextureCache.set(textureMap, texture);
     return texture;
+  }
+  async loadPortalVehicleModels() {
+    for (const key of ['hover-car', 'electric-gt']) {
+      window.dispatchEvent(new CustomEvent('portal:vehicle-model-status', {
+        detail: { key, status: 'loading', message: 'Decoding complete vehicle meshes and PBR materials.' }
+      }));
+    }
+    let ktx2Loader;
+    try {
+      const portalThree = await import('../vendor/portal-three.js');
+      const THREE = portalThree.THREE;
+      ktx2Loader = new portalThree.KTX2Loader()
+        .setTranscoderPath('/vendor/basis/')
+        .setWorkerLimit(2);
+
+      // Do not request GPU-compressed KTX2 output. The game's own WebGL1 renderer
+      // needs CPU-visible RGBA8 mip data so it can upload the same pixels itself.
+      // KTX2Loader's built-in uncompressed RGBA32 fallback preserves the source art.
+      ktx2Loader.detectSupport({ extensions: { has: () => false } });
+
+      const loader = new portalThree.GLTFLoader()
+        .setKTX2Loader(ktx2Loader)
+        .setMeshoptDecoder(portalThree.MeshoptDecoder);
+      await Promise.all([
+        this.loadPortalVehicleModel(loader, THREE, 'hover-car', '/api/universe/vehicles/hover-car', 'https://tevy.dev/models/hover-car/v1/lod0.glb'),
+        this.loadPortalVehicleModel(loader, THREE, 'electric-gt', '/api/universe/vehicles/electric-gt', 'https://tevy.dev/models/electric-gt/v1/lod0.glb')
+      ]);
+    } catch (error) {
+      console.warn('Portal could not initialize its detailed vehicle model decoders:', error);
+      for (const key of ['hover-car', 'electric-gt']) {
+        window.dispatchEvent(new CustomEvent('portal:vehicle-model-status', {
+          detail: { key, status: 'error', message: error?.message || String(error) }
+        }));
+      }
+    } finally {
+      ktx2Loader?.dispose();
+    }
+  }
+  async loadPortalVehicleModel(loader, THREE, key, url, directUrl) {
+    try {
+      let gltf;
+      try {
+        gltf = await loader.loadAsync(url);
+      } catch (proxyError) {
+        console.warn('Portal vehicle proxy failed for ' + key + '; retrying the CC0 source directly:', proxyError?.message || proxyError);
+        gltf = await loader.loadAsync(directUrl);
+      }
+      const root = gltf.scene;
+      root.updateMatrixWorld(true);
+      const bounds = new THREE.Box3().setFromObject(root);
+      const size = new THREE.Vector3();
+      const center = new THREE.Vector3();
+      bounds.getSize(size);
+      bounds.getCenter(center);
+      const longest = Math.max(size.x, size.y, size.z);
+      if (!Number.isFinite(longest) || longest < 0.001) throw new Error('Vehicle model has invalid dimensions.');
+      const factor = 4.6 / longest;
+      const parts = [];
+      const materialOptionsFor = (sourceMaterial) => {
+        const sourceColor = sourceMaterial?.color || new THREE.Color(0xffffff);
+        const normalScale = sourceMaterial?.normalScale || { x: 1, y: 1 };
+        const emissive = sourceMaterial?.emissive || new THREE.Color(0x000000);
+        const textures = {
+          baseColor: this.createVehicleTexture(sourceMaterial?.map, THREE),
+          metallicRoughness: this.createVehicleTexture(sourceMaterial?.metalnessMap || sourceMaterial?.roughnessMap, THREE),
+          normal: this.createVehicleTexture(sourceMaterial?.normalMap, THREE),
+          emissive: this.createVehicleTexture(sourceMaterial?.emissiveMap, THREE),
+          occlusion: this.createVehicleTexture(sourceMaterial?.aoMap, THREE)
+        };
+        return {
+          ...textures,
+          baseColorSrgb: sourceMaterial?.map?.colorSpace === THREE.SRGBColorSpace,
+          emissiveSrgb: sourceMaterial?.emissiveMap?.colorSpace === THREE.SRGBColorSpace,
+          metalness: Number.isFinite(sourceMaterial?.metalness) ? sourceMaterial.metalness : 0,
+          roughness: Number.isFinite(sourceMaterial?.roughness) ? sourceMaterial.roughness : 1,
+          normalScale: [Number(normalScale.x) || 0, Number(normalScale.y) || 0],
+          emissive: [
+            (Number(emissive.r) || 0) * (Number(sourceMaterial?.emissiveIntensity) || 1),
+            (Number(emissive.g) || 0) * (Number(sourceMaterial?.emissiveIntensity) || 1),
+            (Number(emissive.b) || 0) * (Number(sourceMaterial?.emissiveIntensity) || 1)
+          ],
+          occlusionStrength: Number.isFinite(sourceMaterial?.aoMapIntensity) ? sourceMaterial.aoMapIntensity : 1,
+          alphaCutoff: Number(sourceMaterial?.alphaTest) || 0,
+          transparent: Boolean(sourceMaterial?.transparent || Number(sourceMaterial?.opacity) < 1),
+          depthWrite: sourceMaterial?.depthWrite !== false
+        };
+      };
+
+      root.traverse((node) => {
+        if (!node.isMesh || !node.geometry?.attributes?.position) return;
+        let geometry = node.geometry.clone();
+        geometry.applyMatrix4(node.matrixWorld);
+        if (!geometry.attributes.normal) geometry.computeVertexNormals();
+        if (!geometry.attributes.tangent && geometry.index && geometry.attributes.uv) {
+          try { geometry.computeTangents(); } catch { /* use a stable generated tangent below */ }
+        }
+        const renderGeometry = geometry.index ? geometry.toNonIndexed() : geometry;
+        const positions = renderGeometry.attributes.position;
+        const normals = renderGeometry.attributes.normal;
+        const uvs = renderGeometry.attributes.uv;
+        const tangents = renderGeometry.attributes.tangent;
+        const materials = Array.isArray(node.material) ? node.material : [node.material];
+        const groups = renderGeometry.groups?.length
+          ? renderGeometry.groups
+          : [{ start: 0, count: positions.count, materialIndex: 0 }];
+
+        for (const group of groups) {
+          const start = Math.max(0, Math.min(positions.count, Number(group.start) || 0));
+          const count = Math.max(0, Math.min(positions.count - start, Number(group.count) || 0));
+          if (count < 3) continue;
+          const sourceMaterial = materials[group.materialIndex] || materials[0];
+          const data = new Float32Array(count * 12);
+          for (let i = 0; i < count; i++) {
+            const sourceIndex = start + i;
+            const offset = i * 12;
+            const nx = normals.getX(sourceIndex);
+            const ny = normals.getY(sourceIndex);
+            const nz = normals.getZ(sourceIndex);
+            data[offset] = (positions.getX(sourceIndex) - center.x) * factor;
+            data[offset + 1] = (positions.getY(sourceIndex) - bounds.min.y) * factor;
+            data[offset + 2] = (positions.getZ(sourceIndex) - center.z) * factor;
+            data[offset + 3] = nx;
+            data[offset + 4] = ny;
+            data[offset + 5] = nz;
+            data[offset + 6] = uvs ? uvs.getX(sourceIndex) : 0;
+            data[offset + 7] = uvs ? uvs.getY(sourceIndex) : 0;
+
+            if (tangents) {
+              data[offset + 8] = tangents.getX(sourceIndex);
+              data[offset + 9] = tangents.getY(sourceIndex);
+              data[offset + 10] = tangents.getZ(sourceIndex);
+              data[offset + 11] = tangents.getW(sourceIndex);
+            } else {
+              const reference = Math.abs(ny) < 0.9 ? [0, 1, 0] : [1, 0, 0];
+              let tx = reference[1] * nz - reference[2] * ny;
+              let ty = reference[2] * nx - reference[0] * nz;
+              let tz = reference[0] * ny - reference[1] * nx;
+              const length = Math.hypot(tx, ty, tz) || 1;
+              data[offset + 8] = tx / length;
+              data[offset + 9] = ty / length;
+              data[offset + 10] = tz / length;
+              data[offset + 11] = 1;
+            }
+          }
+          const color = sourceMaterial?.color || new THREE.Color(0x9aabc0);
+          const packedColor = [
+            Number(color.r) || 0, Number(color.g) || 0, Number(color.b) || 0,
+            Number.isFinite(sourceMaterial?.opacity) ? sourceMaterial.opacity : 1
+          ];
+          const materialOptions = materialOptionsFor(sourceMaterial);
+          const material = Number(sourceMaterial?.metalness) > 0.5 ? 'metal' : 'smoothplastic';
+          parts.push({
+            mesh: createMesh(this.gl, data, this.gl.TRIANGLES, 12),
+            color: packedColor, material,
+            texture: materialOptions.baseColor,
+            pbr: materialOptions
+          });
+        }
+        renderGeometry.dispose();
+        if (renderGeometry !== geometry) geometry.dispose();
+        else if (geometry !== node.geometry) geometry.dispose();
+      });
+
+      if (!parts.length) throw new Error('Vehicle model contains no renderable mesh groups.');
+      this.vehicleModels.set(key, parts);
+      const textureCount = new Set(parts.flatMap((part) => [
+        part.pbr.baseColor, part.pbr.metallicRoughness, part.pbr.normal, part.pbr.emissive, part.pbr.occlusion
+      ].filter(Boolean))).size;
+      console.info('Portal loaded ' + key + ': ' + parts.length + ' material groups and ' + textureCount + ' decoded textures.');
+      window.dispatchEvent(new CustomEvent('portal:vehicle-model-status', {
+        detail: { key, status: 'loaded', meshCount: parts.length, textureCount }
+      }));
+    } catch (error) {
+      console.warn('Portal could not load the ' + key + ' vehicle model:', error);
+      window.dispatchEvent(new CustomEvent('portal:vehicle-model-status', {
+        detail: { key, status: 'error', message: error?.message || String(error) }
+      }));
+    }
   }
   async loadPortalVehicleModels() {
     for (const key of ['hover-car', 'electric-gt']) {
@@ -747,31 +1070,92 @@ export class PortalRenderer {
     if(this.canvas.width!==w||this.canvas.height!==h){this.canvas.width=w;this.canvas.height=h;}
     this.gl.viewport(0,0,w,h);
   }
-  draw(mesh, vp, model, color, material = 'plastic', texture = null) {
-    const gl=this.gl,p=this.program;
+  draw(mesh, vp, model, color, material = 'plastic', texture = null, pbr = null) {
+    const gl = this.gl;
+    const p = this.program;
     const stride = mesh.strideBytes || 24;
-    gl.bindBuffer(gl.ARRAY_BUFFER,mesh.buffer);
-    gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,3,gl.FLOAT,false,stride,0);
-    gl.enableVertexAttribArray(1);gl.vertexAttribPointer(1,3,gl.FLOAT,false,stride,12);
-    if (mesh.hasUv) { gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2,2,gl.FLOAT,false,stride,24); }
-    else { gl.disableVertexAttribArray(2); gl.vertexAttrib2f(2,0,0); }
-    gl.uniform1f(p.hasTexture, texture ? 1 : 0);
-    if (texture) { gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D,texture); gl.uniform1i(p.texture,0); }
-    gl.uniformMatrix4fv(p.vp,false,vp);gl.uniformMatrix4fv(p.model,false,model);
-    const sx = Math.hypot(model[0],model[1],model[2]) || 1;
-    const sy = Math.hypot(model[4],model[5],model[6]) || 1;
-    const sz = Math.hypot(model[8],model[9],model[10]) || 1;
+    gl.bindBuffer(gl.ARRAY_BUFFER, mesh.buffer);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 3, gl.FLOAT, false, stride, 0);
+    gl.enableVertexAttribArray(1);
+    gl.vertexAttribPointer(1, 3, gl.FLOAT, false, stride, 12);
+    if (mesh.hasUv) {
+      gl.enableVertexAttribArray(2);
+      gl.vertexAttribPointer(2, 2, gl.FLOAT, false, stride, 24);
+    } else {
+      gl.disableVertexAttribArray(2);
+      gl.vertexAttrib2f(2, 0, 0);
+    }
+    if (mesh.hasTangent) {
+      gl.enableVertexAttribArray(3);
+      gl.vertexAttribPointer(3, 4, gl.FLOAT, false, stride, 32);
+    } else {
+      gl.disableVertexAttribArray(3);
+      gl.vertexAttrib4f(3, 1, 0, 0, 1);
+    }
+
+    gl.uniformMatrix4fv(p.vp, false, vp);
+    gl.uniformMatrix4fv(p.model, false, model);
+    const sx = Math.hypot(model[0], model[1], model[2]) || 1;
+    const sy = Math.hypot(model[4], model[5], model[6]) || 1;
+    const sz = Math.hypot(model[8], model[9], model[10]) || 1;
     const normalMatrix = new Float32Array([
-      model[0]/(sx*sx),model[1]/(sx*sx),model[2]/(sx*sx),
-      model[4]/(sy*sy),model[5]/(sy*sy),model[6]/(sy*sy),
-      model[8]/(sz*sz),model[9]/(sz*sz),model[10]/(sz*sz)
+      model[0] / (sx * sx), model[1] / (sx * sx), model[2] / (sx * sx),
+      model[4] / (sy * sy), model[5] / (sy * sy), model[6] / (sy * sy),
+      model[8] / (sz * sz), model[9] / (sz * sz), model[10] / (sz * sz)
     ]);
-    gl.uniformMatrix3fv(p.normal,false,normalMatrix);
-    gl.uniform4fv(p.color,color);
+    gl.uniformMatrix3fv(p.normal, false, normalMatrix);
+    gl.uniform4fv(p.color, color);
+    gl.uniform3fv(p.camera, this.currentRenderCamera || [0, 0, 0]);
+
     const materialCode = material === 'smoothplastic' ? 1 : material === 'metal' ? 2 : material === 'neon' ? 3
       : material === 'skin' ? 4 : material === 'fabric' ? 5 : material === 'hair' ? 6 : 0;
     gl.uniform1f(p.material, materialCode);
-    gl.drawArrays(mesh.mode,0,mesh.count);
+    gl.uniform1f(p.vehiclePbr, pbr ? 1 : 0);
+
+    if (pbr) {
+      const bindTexture = (unit, tex, samplerLocation, hasLocation) => {
+        gl.activeTexture(gl.TEXTURE0 + unit);
+        gl.bindTexture(gl.TEXTURE_2D, tex || null);
+        gl.uniform1i(samplerLocation, unit);
+        gl.uniform1f(hasLocation, tex ? 1 : 0);
+      };
+      bindTexture(0, pbr.baseColor, p.texture, p.hasTexture);
+      bindTexture(1, pbr.metallicRoughness, p.metallicRoughnessTexture, p.hasMetallicRoughnessTexture);
+      bindTexture(2, pbr.normal, p.normalTexture, p.hasNormalTexture);
+      bindTexture(3, pbr.emissive, p.emissiveTexture, p.hasEmissiveTexture);
+      bindTexture(4, pbr.occlusion, p.occlusionTexture, p.hasOcclusionTexture);
+      gl.uniform1f(p.baseColorSrgb, pbr.baseColorSrgb ? 1 : 0);
+      gl.uniform1f(p.emissiveSrgb, pbr.emissiveSrgb ? 1 : 0);
+      gl.uniform1f(p.metalnessFactor, pbr.metalness);
+      gl.uniform1f(p.roughnessFactor, pbr.roughness);
+      gl.uniform2fv(p.normalScale, pbr.normalScale);
+      gl.uniform3fv(p.emissiveFactor, pbr.emissive);
+      gl.uniform1f(p.occlusionStrength, pbr.occlusionStrength);
+      gl.uniform1f(p.alphaCutoff, pbr.alphaCutoff);
+      if (pbr.transparent) {
+        gl.enable(gl.BLEND);
+        gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+        gl.depthMask(pbr.depthWrite);
+      } else {
+        gl.disable(gl.BLEND);
+        gl.depthMask(true);
+      }
+    } else {
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, texture || null);
+      gl.uniform1i(p.texture, 0);
+      gl.uniform1f(p.hasTexture, texture ? 1 : 0);
+      gl.disable(gl.BLEND);
+      gl.depthMask(true);
+    }
+
+    gl.drawArrays(mesh.mode, 0, mesh.count);
+    if (pbr?.transparent) {
+      gl.depthMask(true);
+      gl.disable(gl.BLEND);
+    }
+    gl.activeTexture(gl.TEXTURE0);
   }
   modelFor(position, rotation, dimensions) {
     let m=translate(position[0],position[1],position[2]);
@@ -843,7 +1227,7 @@ export class PortalRenderer {
     gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT); gl.useProgram(this.program.handle);
     const view=lookAt(mat4(),eye,target,[0,1,0]);
     const proj=perspective(mat4(),(options.fieldOfView??62)*Math.PI/180,width/Math.max(1,height),.08,600);
-    const vp=multiply(mat4(),proj,view); gl.uniform3fv(this.program.camera,eye);
+    const vp=multiply(mat4(),proj,view); this.currentRenderCamera = eye; gl.uniform3fv(this.program.camera,eye);
     if(options.sceneVisible!==false){
       this.draw(this.grid,vp,identity(mat4()),[.19,.28,.35,.55]);
       if(scene.terrain?.enabled){
@@ -862,7 +1246,7 @@ export class PortalRenderer {
             const anchor = [...entity.position];
             anchor[1] -= (Number(entity.scale?.[1]) || 0.62) * 0.5;
             const vehicleMatrix = this.modelFor(anchor, entity.rotation, [1, 1, 1]);
-            for (const part of vehicleParts) this.draw(part.mesh, vp, vehicleMatrix, part.color, part.material, part.texture);
+            for (const part of vehicleParts) this.draw(part.mesh, vp, vehicleMatrix, part.color, part.material, part.texture, part.pbr);
           }
           continue;
         }
