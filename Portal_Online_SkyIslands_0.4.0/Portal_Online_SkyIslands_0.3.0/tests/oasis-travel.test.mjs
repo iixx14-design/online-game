@@ -166,6 +166,20 @@ test('vehicle model loading falls back to the official CC0 URLs and reports fail
   assert.ok(app.includes('portalVehicleModelDiagnostic'));
 });
 
+test('vehicle loaders use explicit version-pinned Three.js URLs instead of unresolved bare imports', async () => {
+  const renderer = await source('portal-web/js/renderer.js');
+  const nexus = await source('portal-web/js/universe-3d.js');
+  const threeUrl = 'https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js';
+  const addonBase = 'https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/';
+  assert.ok(renderer.includes("import('" + threeUrl + "')"));
+  assert.ok(renderer.includes("import('" + addonBase + "loaders/GLTFLoader.js')"));
+  assert.ok(renderer.includes("import('" + addonBase + "loaders/KTX2Loader.js')"));
+  assert.ok(renderer.includes("import('" + addonBase + "libs/meshopt_decoder.module.js')"));
+  assert.ok(!renderer.includes("import('three')"));
+  assert.ok(nexus.includes('from "' + threeUrl + '"'));
+  assert.ok(nexus.includes('from "' + addonBase + 'loaders/GLTFLoader.js"'));
+});
+
 test('Portal displays model-loader startup, success, and browser module errors', async () => {
   const index = await source('portal-web/index.html');
   const nexus = await source('portal-web/js/universe-3d.js');
