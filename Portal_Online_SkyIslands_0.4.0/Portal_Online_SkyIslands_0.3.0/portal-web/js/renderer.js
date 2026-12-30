@@ -641,25 +641,22 @@ export class PortalRenderer {
     try {
       // Tevy GLBs use Meshopt geometry and KTX2 textures. Configure both
       // decoders before asking GLTFLoader to parse either vehicle.
-      const [threeModule, loaderModule, ktx2Module, meshoptModule] = await Promise.all([
-        import('https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js'),
-        import('https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/loaders/GLTFLoader.js'),
-        import('https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/loaders/KTX2Loader.js'),
-        import('https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/libs/meshopt_decoder.module.js')
-      ]);
-      THREE = threeModule;
+      // Three.js and its loaders are bundled and served by Portal itself.
+      // Do not fetch runtime modules from a third-party CDN.
+      const portalThree = await import('../vendor/portal-three.js');
+      THREE = portalThree.THREE;
       supportRenderer = new THREE.WebGLRenderer({
         canvas: document.createElement('canvas'),
         alpha: true,
         antialias: false,
         powerPreference: 'low-power'
       });
-      ktx2Loader = new ktx2Module.KTX2Loader();
-      ktx2Loader.setTranscoderPath('https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/libs/basis/');
+      ktx2Loader = new portalThree.KTX2Loader();
+      ktx2Loader.setTranscoderPath('/vendor/basis/');
       ktx2Loader.detectSupport(supportRenderer);
-      const loader = new loaderModule.GLTFLoader()
+      const loader = new portalThree.GLTFLoader()
         .setKTX2Loader(ktx2Loader)
-        .setMeshoptDecoder(meshoptModule.MeshoptDecoder);
+        .setMeshoptDecoder(portalThree.MeshoptDecoder);
       await Promise.all([
         this.loadPortalVehicleModel(loader, THREE, 'shuttle', '/api/universe/vehicles/shuttle', 'https://tevy.dev/models/scifi-shuttle/v1/lod0.glb'),
         this.loadPortalVehicleModel(loader, THREE, 'rover', '/api/universe/vehicles/rover', 'https://tevy.dev/models/planetary-rover/v1/lod0.glb')
