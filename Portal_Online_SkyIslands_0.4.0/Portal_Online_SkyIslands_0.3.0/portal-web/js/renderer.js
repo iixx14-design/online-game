@@ -642,10 +642,10 @@ export class PortalRenderer {
       // Tevy GLBs use Meshopt geometry and KTX2 textures. Configure both
       // decoders before asking GLTFLoader to parse either vehicle.
       const [threeModule, loaderModule, ktx2Module, meshoptModule] = await Promise.all([
-        import('three'),
-        import('three/addons/loaders/GLTFLoader.js'),
-        import('three/addons/loaders/KTX2Loader.js'),
-        import('three/addons/libs/meshopt_decoder.module.js')
+        import('https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js'),
+        import('https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/loaders/GLTFLoader.js'),
+        import('https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/loaders/KTX2Loader.js'),
+        import('https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/libs/meshopt_decoder.module.js')
       ]);
       THREE = threeModule;
       supportRenderer = new THREE.WebGLRenderer({
