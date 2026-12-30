@@ -106,9 +106,9 @@ function readPhoneJoyConInput() {
   const pads = Array.from(navigator.getGamepads?.() || []).filter(pad => pad?.connected);
   const joyCons = pads.filter(pad => /joy.?con|nintendo/i.test(pad.id || ""));
   if (!joyCons.length) return null;
-  const left = joyCons.find(pad => /\\(L\\)|left/i.test(pad.id || ""));
-  const right = joyCons.find(pad => /\\(R\\)|right/i.test(pad.id || ""));
-  const combined = joyCons.find(pad => /L\\s*\\+\\s*R|left.*right|right.*left/i.test(pad.id || ""));
+  const left = joyCons.find(pad => /\(L\)|left/i.test(pad.id || ""));
+  const right = joyCons.find(pad => /\(R\)|right/i.test(pad.id || ""));
+  const combined = joyCons.find(pad => /L\s*\+\s*R|left.*right|right.*left/i.test(pad.id || ""));
   const unknown = joyCons.filter(pad => pad !== left && pad !== right && pad !== combined);
   const leftPad = left || combined || unknown[0] || null;
   const rightPad = right || combined || unknown[1] || null;
