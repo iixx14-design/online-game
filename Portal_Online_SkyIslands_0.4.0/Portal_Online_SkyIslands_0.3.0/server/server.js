@@ -153,6 +153,44 @@ const PORTAL_VEHICLE_MODEL_URLS = Object.freeze({
   shuttle: 'https://tevy.dev/models/scifi-shuttle/v1/lod0.glb',
   rover: 'https://tevy.dev/models/planetary-rover/v1/lod0.glb'
 });
+function inspectPortalGlbMaterials(bytes) {
+  try {
+    if (!Buffer.isBuffer(bytes) || bytes.length < 20 || bytes.toString('ascii', 0, 4) !== 'glTF') return null;
+    let offset = 12;
+    let document = null;
+    while (offset + 8 <= bytes.length) {
+      const chunkLength = bytes.readUInt32LE(offset);
+      const chunkType = bytes.readUInt32LE(offset + 4);
+      const chunkStart = offset + 8;
+      if (chunkStart + chunkLength > bytes.length) return null;
+      if (chunkType === 0x4e4f534a) {
+        document = JSON.parse(bytes.toString('utf8', chunkStart, chunkStart + chunkLength).trim());
+        break;
+      }
+      offset = chunkStart + chunkLength;
+    }
+    if (!document) return null;
+    const materials = Array.isArray(document.materials) ? document.materials : [];
+    const images = Array.isArray(document.images) ? document.images : [];
+    const textures = Array.isArray(document.textures) ? document.textures : [];
+    const count = (selector) => materials.filter(selector).length;
+    return {
+      materialCount: materials.length,
+      textureCount: textures.length,
+      imageCount: images.length,
+      embeddedImageCount: images.filter((image) =>
+        Number.isInteger(image?.bufferView) || /^data:/i.test(String(image?.uri || ''))).length,
+      baseColorMaterialCount: count((material) => Boolean(material?.pbrMetallicRoughness?.baseColorTexture)),
+      metallicRoughnessMaterialCount: count((material) => Boolean(material?.pbrMetallicRoughness?.metallicRoughnessTexture)),
+      normalMaterialCount: count((material) => Boolean(material?.normalTexture)),
+      occlusionMaterialCount: count((material) => Boolean(material?.occlusionTexture)),
+      emissiveMaterialCount: count((material) => Boolean(material?.emissiveTexture))
+    };
+  } catch {
+    return null;
+  }
+}
+
 const portalVehicleModelCache = new Map();
 
 async function servePortalVehicleModel(req, res, pathname) {
@@ -176,7 +214,9 @@ async function servePortalVehicleModel(req, res, pathname) {
       if (bytes.length < 20 || bytes.length > 12 * 1024 * 1024 || bytes.toString('ascii', 0, 4) !== 'glTF') {
         throw new Error('Vehicle model response is not a valid, suitably sized GLB file (type: ' + contentType.slice(0, 100) + ', bytes: ' + bytes.length + ').');
       }
-      console.info('Portal cached CC0 vehicle model:', slug, bytes.length, 'bytes; source type:', contentType.slice(0, 100));
+      const glbMaterials = inspectPortalGlbMaterials(bytes);
+      console.info('Portal cached CC0 vehicle model:', slug, bytes.length, 'bytes; source type:', contentType.slice(0, 100),
+        '; GLB material textures:', glbMaterials ? JSON.stringify(glbMaterials) : 'could not inspect GLB JSON');
       cached = { bytes, expiresAt: Date.now() + 24 * 60 * 60 * 1000 };
       portalVehicleModelCache.set(slug, cached);
     }
