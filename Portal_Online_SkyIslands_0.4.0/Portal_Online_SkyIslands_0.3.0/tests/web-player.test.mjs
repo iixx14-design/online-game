@@ -392,7 +392,7 @@ test('Portal logo uses a deep navy pixel frame and a purple pixel swirl', async 
   assert.ok(icon.includes('stroke="#c04bff"'));
   assert.ok(icon.includes('shape-rendering="crispEdges"'));
   assert.equal(manifest.icons[0].src, './icons/portal.svg');
-  assert.match(sw,/const CACHE_NAME = 'portal-online-play-1.4.0'/);
+  assert.match(sw,/const CACHE_NAME = 'portal-online-play-1.4.1'/);
 });
 
 
@@ -408,7 +408,7 @@ test('Portal home hero uses the shared pixel Nether portal logo', async () => {
   assert.ok(css.includes('background:rgba(95,25,180,.2)'));
   assert.ok(!css.includes('border-color: rgba(75,211,234,.5)'));
   assert.ok(css.includes('background:#55119c'));
-  assert.match(sw,/const CACHE_NAME = 'portal-online-play-1.4.0'/);
+  assert.match(sw,/const CACHE_NAME = 'portal-online-play-1.4.1'/);
 });
 
 
@@ -453,7 +453,7 @@ test('Portal public server browser and Roblox-style in-game menu expose their ac
   assert.ok(server.includes("pathname === '/api/servers'"));
   assert.ok(css.includes('.game-menu-overlay'));
   assert.ok(css.includes('.social-columns'));
-  assert.match(sw,/const CACHE_NAME = 'portal-online-play-1.4.0'/);
+  assert.match(sw,/const CACHE_NAME = 'portal-online-play-1.4.1'/);
 });
 
 test('Portal account service creates persistent friend request and friendship tables', async () => {
@@ -637,7 +637,7 @@ test('Portal avatar uses a sculpted head profile and curved, surface-aware facia
   assert.ok(renderer.includes('Facial details follow the sculpted jaw and cheek profile'));
   assert.ok(renderer.includes('Hairline follows the forehead and temples; broad swept locks create a proper fringe'));
   assert.ok(css.includes('The avatar editor uses the real in-game renderer'));
-  assert.match(sw,/const CACHE_NAME = 'portal-online-play-1.4.0'/);
+  assert.match(sw,/const CACHE_NAME = 'portal-online-play-1.4.1'/);
 });
 
 test('avatar head uses a shaped profile while hair styles remain fitted around a shared scalp', async () => {
@@ -1176,11 +1176,10 @@ test('planet vehicle anchors render real sedan and textured hatchback GLBs witho
   assert.ok(renderer.includes('context: this.gl'));
   assert.ok(renderer.includes('function preparePortalRoadCar(source, THREE, targetLength = 4.6)'));
   assert.ok(renderer.includes('new THREE.GLTFLoader()') || renderer.includes('new portalThree.GLTFLoader()'));
-  assert.ok(renderer.includes('/api/universe/vehicles/modern-sedan'));
-  assert.ok(renderer.includes('/api/universe/vehicles/hot-hatch'));
-  assert.ok(renderer.includes('cdn.mint.gg/owned-artifacts/'));
-  assert.ok(renderer.includes('https://mint.gg/free-3d-models/download/blue-city-car.glb'));
-  assert.ok(renderer.includes('resourceBaseUrl: "https://cdn.mint.gg/owned-artifacts/"'));
+  assert.ok(renderer.includes('/api/universe/vehicles/modern-sedan?asset=blue-sedan-car-v1'));
+  assert.ok(renderer.includes('/api/universe/vehicles/hot-hatch?asset=blue-hatchback-car-v1'));
+  assert.ok(renderer.includes('https://mint.gg/free-3d-models/download/blue-sedan-car.glb'));
+  assert.ok(renderer.includes('https://mint.gg/free-3d-models/download/blue-hatchback-car.glb'));
   assert.ok(renderer.includes('resourceBaseUrl: "https://mint.gg/free-3d-models/download/"'));
   assert.ok(renderer.includes('loader.setResourcePath(asset.resourceBaseUrl)'));
   assert.ok(renderer.includes('baseColorTextureCount'));
@@ -1198,8 +1197,8 @@ test('planet vehicle anchors render real sedan and textured hatchback GLBs witho
   assert.ok(renderer.includes('renderer.render(vehicleScene, vehicleCamera)'));
   assert.ok(renderer.includes('group.scale.setScalar(1)'));
   assert.ok(renderer.includes('const horizontalLength = Math.max(sourceSize.x, sourceSize.z)'));
-  assert.ok(server.includes("'modern-sedan': 'https://cdn.mint.gg/owned-artifacts/"));
-  assert.ok(server.includes("'hot-hatch': 'https://mint.gg/free-3d-models/download/blue-city-car.glb'"));
+  assert.ok(server.includes("'modern-sedan': 'https://mint.gg/free-3d-models/download/blue-sedan-car.glb'"));
+  assert.ok(server.includes("'hot-hatch': 'https://mint.gg/free-3d-models/download/blue-hatchback-car.glb'"));
   assert.ok(server.includes('function inspectPortalGlbMaterials(bytes)'));
   assert.ok(server.includes('baseColorMaterialCount'));
   assert.ok(!renderer.includes('createPortalHoverVehicle'));
