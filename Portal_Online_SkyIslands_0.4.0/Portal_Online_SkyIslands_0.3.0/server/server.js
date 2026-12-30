@@ -144,9 +144,9 @@ async function servePolyHavenModelFiles(req, res, pathname) {
 }
 
 const PORTAL_VEHICLE_MODEL_URLS = Object.freeze({
-  // CC0 road cars used by Portal planet vehicle anchors.
-  'modern-sedan': 'https://cdn.mint.gg/owned-artifacts/a60a5a2cef62fb81063937cdadca51d8dce06bd6f2336c466f22bbfd9282a922',
-  'hot-hatch': 'https://mint.gg/free-3d-models/download/blue-city-car.glb',
+  // Verified CC0 Mint GLBs whose materials reference embedded PBR maps.
+  'modern-sedan': 'https://mint.gg/free-3d-models/download/blue-sedan-car.glb',
+  'hot-hatch': 'https://mint.gg/free-3d-models/download/blue-hatchback-car.glb',
   // Keep existing CC0 vehicles available for older saved scenes and the Nexus.
   'hover-car': 'https://tevy.dev/models/hover-car/v1/lod0.glb',
   'electric-gt': 'https://tevy.dev/models/electric-gt/v1/lod0.glb',
@@ -217,13 +217,17 @@ async function servePortalVehicleModel(req, res, pathname) {
       const glbMaterials = inspectPortalGlbMaterials(bytes);
       console.info('Portal cached CC0 vehicle model:', slug, bytes.length, 'bytes; source type:', contentType.slice(0, 100),
         '; GLB material textures:', glbMaterials ? JSON.stringify(glbMaterials) : 'could not inspect GLB JSON');
+      if (['modern-sedan', 'hot-hatch'].includes(slug)
+        && (!glbMaterials || glbMaterials.baseColorMaterialCount < 1 || glbMaterials.embeddedImageCount < 1)) {
+        throw new Error('The selected road-car GLB is missing an embedded base-colour material texture.');
+      }
       cached = { bytes, expiresAt: Date.now() + 24 * 60 * 60 * 1000 };
       portalVehicleModelCache.set(slug, cached);
     }
     res.writeHead(200, {
       'content-type': 'model/gltf-binary',
       'content-length': cached.bytes.length,
-      'cache-control': 'public, max-age=86400',
+      'cache-control': 'public, max-age=300',
       'x-content-type-options': 'nosniff',
       'cross-origin-resource-policy': 'same-origin'
     });
