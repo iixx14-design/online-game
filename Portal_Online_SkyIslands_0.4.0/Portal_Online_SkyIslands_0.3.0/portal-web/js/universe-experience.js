@@ -460,7 +460,23 @@ function buildHub() {
   browse.insertBefore(hub, browse.querySelector(".hero") || browse.firstChild);
   document.body.classList.add("portal-universe-ready");
   $("#universeExploreButton", hub).addEventListener("click", openGate);
-  nexusScene = mountPortalNexus($("#portalNexusCanvas", hub));
+  window.dispatchEvent(new CustomEvent("portal:nexus-renderer-status", { detail: { status: "starting" } }));
+  try {
+    nexusScene = mountPortalNexus($("#portalNexusCanvas", hub));
+    if (!nexusScene) throw new Error("The Nexus 3D renderer did not mount. Check WebGL or the Three.js module imports.");
+    window.dispatchEvent(new CustomEvent("portal:nexus-renderer-status", { detail: { status: "mounted" } }));
+    Promise.allSettled(nexusScene.modelLoads || []).then((results) => {
+      const failed = results.filter((result) => result.status === "rejected").length;
+      window.dispatchEvent(new CustomEvent("portal:nexus-renderer-status", {
+        detail: { status: failed ? "partial" : "scene ready", message: results.length + " Nexus asset tasks finished; vehicle status is listed separately." }
+      }));
+    });
+  } catch (error) {
+    console.error("Portal Nexus startup failed:", error);
+    window.dispatchEvent(new CustomEvent("portal:nexus-renderer-status", {
+      detail: { status: "error", message: error?.message || String(error) }
+    }));
+  }
   $("#universeEnterPlazaButton", hub).addEventListener("click", () => enter("portal-plaza"));
   $("#universeLibraryButton", hub).addEventListener("click", () => api()?.navigate?.("library"));
   $("#universeIdentityButton", hub).addEventListener("click", () => $("#accountButton")?.click());
