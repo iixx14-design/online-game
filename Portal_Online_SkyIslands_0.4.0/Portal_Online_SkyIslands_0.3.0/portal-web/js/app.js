@@ -119,8 +119,31 @@ window.addEventListener('portal:vehicle-model-status', (event) => {
   const detail = event.detail || {};
   if (detail.status !== 'error') return;
   const label = String(detail.key || 'vehicle').replace(/[^a-z0-9 -]/gi, '').slice(0, 30);
-  const reason = String(detail.message || 'Unknown model loading error').slice(0, 110);
+  const reason = String(detail.message || 'Unknown model loading error').slice(0, 180);
   showToast('Portal ' + label + ' model failed to load: ' + reason);
+  // Keep the actual loader error visible so a failed external asset cannot
+  // silently look like an unchanged placeholder vehicle.
+  let panel = document.querySelector('#portalVehicleModelDiagnostic');
+  if (!panel) {
+    panel = document.createElement('section');
+    panel.id = 'portalVehicleModelDiagnostic';
+    panel.setAttribute('role', 'status');
+    panel.setAttribute('aria-live', 'polite');
+    Object.assign(panel.style, {
+      position: 'fixed', zIndex: '10000', right: '12px', bottom: '12px',
+      width: 'min(440px, calc(100vw - 24px))', padding: '12px 14px',
+      border: '1px solid rgba(255,154,120,.55)', borderRadius: '12px',
+      background: 'rgba(24,18,28,.96)', color: '#fff2ec',
+      boxShadow: '0 12px 34px rgba(0,0,0,.4)', font: '12px/1.45 system-ui,sans-serif',
+      overflowWrap: 'anywhere'
+    });
+    document.body.append(panel);
+  }
+  const line = document.createElement('p');
+  line.style.margin = '0 0 5px';
+  line.textContent = label + ': ' + reason;
+  panel.append(line);
+  while (panel.childElementCount > 4) panel.firstElementChild.remove();
 });
 function showMessage(message) {
   const box = $('#playerMessage');
