@@ -1168,23 +1168,27 @@ test('Portal vehicle load diagnostics expose visible mesh, triangle and dimensio
 });
 
 
-test('planet vehicles use separate sculpted Portal hovercraft instead of generic boxy car meshes', async () => {
+test('planet vehicle anchors render real sedan and sports-car GLBs without stretching to physics boxes', async () => {
   const renderer = await readFile(new URL('../portal-web/js/renderer.js', import.meta.url), 'utf8');
+  const server = await readFile(new URL('../server/server.js', import.meta.url), 'utf8');
   assert.ok(renderer.includes("canvas.getContext('webgl2'"));
   assert.ok(renderer.includes('new THREE.WebGLRenderer({'));
   assert.ok(renderer.includes('context: this.gl'));
-  assert.ok(renderer.includes('function createPortalHoverVehicle(THREE, variant)'));
-  assert.ok(renderer.includes('new THREE.ExtrudeGeometry('));
-  assert.ok(renderer.includes('new THREE.SphereGeometry('));
-  assert.ok(renderer.includes('new THREE.TorusGeometry('));
+  assert.ok(renderer.includes('function preparePortalRoadCar(source, THREE, targetLength = 4.6)'));
+  assert.ok(renderer.includes('new THREE.GLTFLoader()') || renderer.includes('new portalThree.GLTFLoader()'));
+  assert.ok(renderer.includes('/api/universe/vehicles/modern-sedan'));
+  assert.ok(renderer.includes('/api/universe/vehicles/hot-hatch'));
+  assert.ok(renderer.includes('cdn.mint.gg/owned-artifacts/'));
+  assert.ok(renderer.includes('cdn.3dassets.dev/assets/32494/v1/model.glb'));
   assert.ok(renderer.includes('nativeVehicleTemplates'));
   assert.ok(renderer.includes('"nexus-drift-skiff"'));
   assert.ok(renderer.includes('"portal-pulse-courier"'));
-  assert.ok(renderer.includes('"nexus-shuttle"'));
   assert.ok(renderer.includes('this.renderNativeVehicleModels(scene, this.cameraEye, this.cameraTarget'));
   assert.ok(renderer.includes('renderer.autoClear = false'));
   assert.ok(renderer.includes('renderer.render(vehicleScene, vehicleCamera)'));
-  assert.ok(renderer.includes('"portal-procedural-webgl2"'));
-  assert.ok(renderer.includes('group.scale.set('));
-  assert.ok(!renderer.includes('this.nativeVehicleSource = model'));
+  assert.ok(renderer.includes('group.scale.setScalar(1)'));
+  assert.ok(renderer.includes('const horizontalLength = Math.max(sourceSize.x, sourceSize.z)'));
+  assert.ok(server.includes("'modern-sedan': 'https://cdn.mint.gg/owned-artifacts/"));
+  assert.ok(server.includes("'hot-hatch': 'https://cdn.3dassets.dev/assets/32494/v1/model.glb'"));
+  assert.ok(!renderer.includes('createPortalHoverVehicle'));
 });
