@@ -656,8 +656,8 @@ export class PortalRenderer {
         .setKTX2Loader(ktx2Loader)
         .setMeshoptDecoder(meshoptModule.MeshoptDecoder);
       await Promise.all([
-        this.loadPortalVehicleModel(loader, THREE, 'shuttle', '/api/universe/vehicles/shuttle'),
-        this.loadPortalVehicleModel(loader, THREE, 'rover', '/api/universe/vehicles/rover')
+        this.loadPortalVehicleModel(loader, THREE, 'shuttle', '/api/universe/vehicles/shuttle', 'https://tevy.dev/models/scifi-shuttle/v1/lod0.glb'),
+        this.loadPortalVehicleModel(loader, THREE, 'rover', '/api/universe/vehicles/rover', 'https://tevy.dev/models/planetary-rover/v1/lod0.glb')
       ]);
     } catch (error) {
       console.warn('Portal could not initialize its detailed vehicle model decoders:', error);
@@ -671,9 +671,15 @@ export class PortalRenderer {
       supportRenderer?.dispose();
     }
   }
-  async loadPortalVehicleModel(loader, THREE, key, url) {
+  async loadPortalVehicleModel(loader, THREE, key, url, directUrl) {
     try {
-      const gltf = await loader.loadAsync(url);
+      let gltf;
+      try {
+        gltf = await loader.loadAsync(url);
+      } catch (proxyError) {
+        console.warn('Portal vehicle proxy failed for ' + key + '; retrying the CC0 source directly:', proxyError?.message || proxyError);
+        gltf = await loader.loadAsync(directUrl);
+      }
       const root = gltf.scene;
       root.updateMatrixWorld(true);
       const bounds = new THREE.Box3().setFromObject(root);
