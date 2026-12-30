@@ -156,7 +156,7 @@ test('Planetary vehicle importer preserves glTF material groups, tangents and de
   assert.ok(renderer.includes('textureMap.format !== THREE.RGBAFormat'));
   assert.ok(renderer.includes('textureMap.mipmaps'));
   assert.ok(renderer.includes('gl.texImage2D(gl.TEXTURE_2D, level, gl.RGBA, mip.width, mip.height'));
-  assert.ok(renderer.includes('geometry.groups?.length'));
+  assert.ok(renderer.includes('renderGeometry.groups?.length'));
   assert.ok(renderer.includes('materials[group.materialIndex] || materials[0]'));
   assert.ok(renderer.includes('geometry.computeTangents()'));
   assert.ok(renderer.includes('uMetallicRoughnessTexture'));
