@@ -380,7 +380,13 @@ export function mountPortalNexus(canvas) {
   // every ship so mobile clients do not download four copies.
   async function loadPortalNexusShuttles() {
     try {
-      const gltf = await modelLoader.loadAsync("/api/universe/vehicles/shuttle");
+      let gltf;
+      try {
+        gltf = await modelLoader.loadAsync("/api/universe/vehicles/shuttle");
+      } catch (proxyError) {
+        console.warn("Portal shuttle proxy failed; retrying the original CC0 source directly:", proxyError?.message || proxyError);
+        gltf = await modelLoader.loadAsync("https://tevy.dev/models/scifi-shuttle/v1/lod0.glb");
+      }
       const source = gltf.scene;
       source.updateMatrixWorld(true);
       const bounds = new THREE.Box3().setFromObject(source);
