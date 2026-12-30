@@ -1121,7 +1121,17 @@
       window.addEventListener('portal:vehicle-model-status', (event) => {
         sawVehicleStatus = true;
         const detail = event.detail || {};
-        const extra = detail.meshCount ? detail.meshCount + ' meshes converted.' : detail.message;
+        const metrics = [];
+        if (Number.isFinite(Number(detail.meshCount))) metrics.push(Number(detail.meshCount) + ' visible meshes');
+        if (Number.isFinite(Number(detail.triangleCount))) metrics.push(Number(detail.triangleCount).toLocaleString() + ' triangles');
+        if (detail.dimensions && ['x', 'y', 'z'].every((axis) => Number.isFinite(Number(detail.dimensions[axis])))) {
+          metrics.push([detail.dimensions.x, detail.dimensions.y, detail.dimensions.z].map((value) => Number(value).toFixed(2)).join(' × ') + ' m');
+        }
+        if (Number.isFinite(Number(detail.materialGroupCount))) metrics.push(detail.materialGroupCount + ' material groups');
+        if (Number.isFinite(Number(detail.textureCount))) metrics.push(detail.textureCount + ' textures');
+        if (Array.isArray(detail.nodeNames) && detail.nodeNames.length) metrics.push('nodes: ' + detail.nodeNames.join(', '));
+        if (detail.message) metrics.push(clean(detail.message, 180));
+        const extra = metrics.join(' · ') || (detail.status === 'loaded' ? 'Model loaded but supplied no geometry metrics.' : detail.message);
         update(detail.key || 'Vehicle', detail.status || 'unknown', extra);
       });
       window.addEventListener('portal:nexus-renderer-status', (event) => {

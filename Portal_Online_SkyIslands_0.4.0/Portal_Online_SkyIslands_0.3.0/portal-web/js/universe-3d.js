@@ -437,6 +437,29 @@ export function mountPortalNexus(canvas) {
         "electric-gt",
         "https://tevy.dev/models/electric-gt/v1/lod0.glb"
       );
+      // Measure the real, visible GLB geometry before cloning it into the Nexus.
+      const diagnosticVehicle = gtGltf.scene.clone(true);
+      pruneVehicleHelperMeshes(diagnosticVehicle);
+      const vehicleBounds = new THREE.Box3().setFromObject(diagnosticVehicle);
+      const vehicleSize = vehicleBounds.getSize(new THREE.Vector3());
+      let vehicleMeshCount = 0;
+      let vehicleTriangleCount = 0;
+      const vehicleNodeNames = [];
+      diagnosticVehicle.traverse((object) => {
+        if (!object.isMesh || !object.geometry?.attributes?.position) return;
+        vehicleMeshCount++;
+        const indexCount = object.geometry.index?.count ?? object.geometry.attributes.position.count;
+        vehicleTriangleCount += Math.floor(indexCount / 3);
+        if (vehicleNodeNames.length < 8) {
+          vehicleNodeNames.push(String(object.name || object.type || 'unnamed').slice(0, 48));
+        }
+      });
+      const vehicleDimensions = {
+        x: Number(vehicleSize.x.toFixed(2)),
+        y: Number(vehicleSize.y.toFixed(2)),
+        z: Number(vehicleSize.z.toFixed(2))
+      };
+      diagnosticVehicle.clear();
       // One detailed GT model is cloned for the traffic and display stands.
       // This avoids the deliberately faceted hover-car asset being mistaken
       // for a normal road car.
@@ -475,9 +498,14 @@ export function mountPortalNexus(canvas) {
         scene.add(display);
       });
 
-      console.info("Portal loaded detailed CC0 Electric GT traffic and display cars.");
+      console.info("Portal loaded detailed CC0 Electric GT traffic and display cars:",
+        vehicleMeshCount, "visible meshes,", vehicleTriangleCount, "triangles,", vehicleDimensions, vehicleNodeNames);
       window.dispatchEvent(new CustomEvent("portal:vehicle-model-status", {
-        detail: { key: "nexus-electric-gt", status: "loaded" }
+        detail: {
+          key: "nexus-electric-gt", status: "loaded", pipeline: "nexus-three",
+          meshCount: vehicleMeshCount, triangleCount: vehicleTriangleCount,
+          dimensions: vehicleDimensions, nodeNames: vehicleNodeNames
+        }
       }));
     } catch (error) {
       // Do not leave fake primitive ships visible when the real model fails.

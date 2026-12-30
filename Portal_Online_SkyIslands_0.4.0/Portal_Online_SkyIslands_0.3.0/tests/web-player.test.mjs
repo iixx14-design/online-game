@@ -1151,3 +1151,18 @@ test('Portal server supports shared multi-instance public room routing and orpha
   assert.ok(roomHub.includes('listClusterRooms()'));
   assert.ok(accounts.includes('portal_cluster_rooms'));
 });
+
+
+test('Portal vehicle load diagnostics expose visible mesh, triangle and dimension data', async () => {
+  const renderer = await readFile(new URL('../portal-web/js/renderer.js', import.meta.url), 'utf8');
+  const nexus = await readFile(new URL('../portal-web/js/universe-3d.js', import.meta.url), 'utf8');
+  const html = await readFile(new URL('../portal-web/index.html', import.meta.url), 'utf8');
+  assert.ok(renderer.includes('meshCount: visibleVehicleMeshes.length'));
+  assert.ok(renderer.includes('triangleCount'));
+  assert.ok(renderer.includes("pipeline: 'planet-webgl'"));
+  assert.ok(nexus.includes('vehicleMeshCount'));
+  assert.ok(nexus.includes('vehicleTriangleCount'));
+  assert.ok(nexus.includes('pipeline: "nexus-three"'));
+  assert.ok(html.includes("detail.triangleCount"));
+  assert.ok(html.includes("' visible meshes'"));
+});

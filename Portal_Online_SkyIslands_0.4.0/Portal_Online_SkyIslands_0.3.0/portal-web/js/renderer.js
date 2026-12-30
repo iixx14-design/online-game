@@ -968,9 +968,25 @@ export class PortalRenderer {
       const textureCount = new Set(parts.flatMap((part) => [
         part.pbr.baseColor, part.pbr.metallicRoughness, part.pbr.normal, part.pbr.emissive, part.pbr.occlusion
       ].filter(Boolean))).size;
-      console.info('Portal loaded ' + key + ': ' + parts.length + ' material groups and ' + textureCount + ' decoded textures.');
+      // Count source meshes and actual triangles separately from material groups.
+      // A one-cube fallback can no longer look like a "loaded" multi-mesh vehicle.
+      const triangleCount = parts.reduce((total, part) => total + Math.floor(part.mesh.count / 3), 0);
+      const dimensions = {
+        x: Number(size.x.toFixed(2)),
+        y: Number(size.y.toFixed(2)),
+        z: Number(size.z.toFixed(2))
+      };
+      const nodeNames = visibleVehicleMeshes.slice(0, 8)
+        .map((node) => String(node.name || node.type || 'unnamed').slice(0, 48));
+      console.info('Portal loaded ' + key + ': ' + visibleVehicleMeshes.length
+        + ' visible meshes, ' + triangleCount + ' triangles, ' + parts.length
+        + ' material groups and ' + textureCount + ' decoded textures.', dimensions, nodeNames);
       window.dispatchEvent(new CustomEvent('portal:vehicle-model-status', {
-        detail: { key, status: 'loaded', meshCount: parts.length, textureCount }
+        detail: {
+          key, status: 'loaded', pipeline: 'planet-webgl',
+          meshCount: visibleVehicleMeshes.length, triangleCount,
+          materialGroupCount: parts.length, textureCount, dimensions, nodeNames
+        }
       }));
     } catch (error) {
       console.warn('Portal could not load the ' + key + ' vehicle model:', error);
