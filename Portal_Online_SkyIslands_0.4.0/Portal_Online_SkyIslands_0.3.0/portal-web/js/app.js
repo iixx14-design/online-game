@@ -62,6 +62,100 @@ window.addEventListener('portal:h1-motion', (event) => {
 window.addEventListener('portal:h1-motion-stop', () => {
   nativeH1Motion = null;
 });
+
+// Browser-only sensor fallback for testing head-look on an iPhone.
+// Full headset VR continues to use PortalVR/WebXR below.
+let phoneMotionLookActive = false;
+let phoneMotionBaseline = null;
+
+function wrapPhoneMotionDegrees(value) {
+  return ((value + 540) % 360) - 180;
+}
+
+function handlePhoneDeviceOrientation(event) {
+  if (!phoneMotionLookActive || !currentPlayer) return;
+  if (event.alpha == null || event.beta == null) return;
+  const alpha = Number(event.alpha);
+  const beta = Number(event.beta);
+  if (!Number.isFinite(alpha) || !Number.isFinite(beta)) return;
+
+  // The first valid reading establishes the neutral forward direction.
+  if (!phoneMotionBaseline) {
+    phoneMotionBaseline = { alpha, beta };
+    showToast('PHONE LOOK calibrated · move your phone to look around.');
+    return;
+  }
+
+  const yaw = wrapPhoneMotionDegrees(alpha - phoneMotionBaseline.alpha) * Math.PI / 180;
+  const pitch = Math.max(-0.75, Math.min(1.15,
+    wrapPhoneMotionDegrees(beta - phoneMotionBaseline.beta) * Math.PI / 180));
+  window.dispatchEvent(new CustomEvent('portal:h1-motion', {
+    detail: { yaw, pitch, roll: 0 }
+  }));
+}
+
+function updatePhoneMotionButton() {
+  const button = $('#phoneMotionButton');
+  if (!button) return;
+  button.textContent = phoneMotionLookActive ? 'STOP LOOK' : 'PHONE LOOK';
+  button.classList.toggle('is-active', phoneMotionLookActive);
+  button.setAttribute('aria-pressed', String(phoneMotionLookActive));
+  button.title = phoneMotionLookActive
+    ? 'Stop phone motion head-look'
+    : 'Use this phone’s motion sensors for temporary head-look testing';
+}
+
+function stopPhoneMotionLook(quiet = false) {
+  if (!phoneMotionLookActive) return;
+  phoneMotionLookActive = false;
+  phoneMotionBaseline = null;
+  window.removeEventListener('deviceorientation', handlePhoneDeviceOrientation, true);
+  window.dispatchEvent(new Event('portal:h1-motion-stop'));
+  updatePhoneMotionButton();
+  if (!quiet) showToast('Phone look stopped.');
+}
+
+async function togglePhoneMotionLook() {
+  if (phoneMotionLookActive) {
+    stopPhoneMotionLook();
+    return;
+  }
+  if (!currentScene || !currentPlayer) {
+    showToast('Enter a Portal world before enabling phone look.');
+    return;
+  }
+  if (portalVR?.active) {
+    showToast('Exit H1 VR before using phone look.');
+    return;
+  }
+
+  const Orientation = window.DeviceOrientationEvent;
+  if (!Orientation) {
+    showToast('This browser does not expose device-orientation sensors.');
+    return;
+  }
+
+  try {
+    // iOS Safari requires this permission request to originate from a tap.
+    if (typeof Orientation.requestPermission === 'function') {
+      const permission = await Orientation.requestPermission();
+      if (permission !== 'granted') {
+        showToast('Motion access was not granted. Allow motion access and try again.');
+        return;
+      }
+    }
+
+    phoneMotionBaseline = null;
+    phoneMotionLookActive = true;
+    window.addEventListener('deviceorientation', handlePhoneDeviceOrientation, true);
+    window.dispatchEvent(new Event('portal:h1-motion-start'));
+    updatePhoneMotionButton();
+    showToast('Phone look enabled · hold your phone upright and move it gently to calibrate.');
+  } catch (error) {
+    stopPhoneMotionLook(true);
+    showToast(error?.message || 'Could not enable phone motion access.');
+  }
+}
 let currentGame = null;
 let currentExperienceInventory = [];
 let scriptRuntime = null;
@@ -1138,6 +1232,7 @@ function zoomCamera(amount) {
 }
 
 function startGame(scene, title = 'Imported Portal world', creator = 'Local file', gameId = '', mode = '', options = {}) {
+  stopPhoneMotionLook(true);
   scriptRuntime?.stop();
   scriptRuntime = null;
   stopGameLoop();
@@ -1239,6 +1334,7 @@ function leaveGame() {
   $('#gameStage').classList.remove('camera-pointer-locked');
   stopGameLoop();
   if (portalVR?.active) void portalVR.exit();
+  stopPhoneMotionLook(true);
   nativeH1Motion = null;
   disconnectMultiplayer(false);
   scriptRuntime?.stop();
@@ -4123,6 +4219,12 @@ function wirePlayerButtons() {
   $('#adminVoiceLeaveButton').addEventListener('click',leaveAdminVoice);
   $('#cameraZoomIn').addEventListener('click', () => zoomCamera(-1.1));
   $('#cameraZoomOut').addEventListener('click', () => zoomCamera(1.1));
+  const phoneMotionButton = $('#phoneMotionButton');
+  if (phoneMotionButton) {
+    phoneMotionButton.hidden = typeof window.DeviceOrientationEvent === 'undefined';
+    phoneMotionButton.addEventListener('click', () => void togglePhoneMotionLook());
+    updatePhoneMotionButton();
+  }
   $('#openCacheButton').addEventListener('click', () => {
     if (!multiplayerClient?.connected) { showToast('Join an online Sky Islands room first.'); return; }
     try { multiplayerClient.openNearestCache(); } catch (error) { showToast(error.message); }
@@ -4407,6 +4509,7 @@ portalVR = new PortalVR({
   getPlayer: () => currentPlayer,
   onFrame: (timestamp, xrFrame, controls) => frame(timestamp, xrFrame, controls),
   onEnter: () => {
+    stopPhoneMotionLook(true);
     stopGameLoop();
     document.body.classList.add('portal-vr-active');
     renderer?.setCameraMode(true);
