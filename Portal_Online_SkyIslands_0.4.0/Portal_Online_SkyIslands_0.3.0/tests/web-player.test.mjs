@@ -1185,6 +1185,9 @@ test('planet vehicle anchors render real sedan and textured hatchback GLBs witho
   assert.ok(renderer.includes('loader.setResourcePath(asset.resourceBaseUrl)'));
   assert.ok(renderer.includes('baseColorTextureCount'));
   assert.ok(renderer.includes('material.map.needsUpdate = true'));
+  assert.ok(renderer.includes('function portalRoadCarTextureStats(root)'));
+  assert.ok(renderer.includes('decodedMaterialTextureCount'));
+  assert.ok(renderer.includes('const result = await this.loadPortalVehicleModel'));
   assert.ok(renderer.includes('baseColorImageCount'));
   assert.ok(renderer.includes('textureStats: prepared.map'));
   assert.ok(renderer.includes('nativeVehicleTemplates'));
@@ -1197,5 +1200,7 @@ test('planet vehicle anchors render real sedan and textured hatchback GLBs witho
   assert.ok(renderer.includes('const horizontalLength = Math.max(sourceSize.x, sourceSize.z)'));
   assert.ok(server.includes("'modern-sedan': 'https://cdn.mint.gg/owned-artifacts/"));
   assert.ok(server.includes("'hot-hatch': 'https://mint.gg/free-3d-models/download/blue-city-car.glb'"));
+  assert.ok(server.includes('function inspectPortalGlbMaterials(bytes)'));
+  assert.ok(server.includes('baseColorMaterialCount'));
   assert.ok(!renderer.includes('createPortalHoverVehicle'));
 });
