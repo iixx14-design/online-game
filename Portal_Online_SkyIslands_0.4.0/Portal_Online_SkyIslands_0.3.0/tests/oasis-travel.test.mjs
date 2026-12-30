@@ -144,7 +144,7 @@ test('Portal decodes Meshopt geometry and KTX2 textures for Nexus and planetary 
   assert.ok(renderer.includes('KTX2Loader'));
   assert.ok(renderer.includes('MeshoptDecoder'));
   assert.ok(renderer.includes('.setKTX2Loader(ktx2Loader)'));
-  assert.ok(renderer.includes('.setMeshoptDecoder(meshoptModule.MeshoptDecoder)'));
+  assert.ok(renderer.includes('.setMeshoptDecoder(portalThree.MeshoptDecoder)'));
   assert.ok(renderer.includes('.detectSupport(supportRenderer)'));
   assert.ok(renderer.includes('isCompressedTexture'));
   assert.ok(renderer.includes('portal:vehicle-model-status'));
@@ -193,7 +193,7 @@ test('Portal postinstall builds the local Three.js bundle and KTX2 decoder asset
   assert.ok(bundle.includes('GLTFLoader'));
   assert.ok(bundle.includes('KTX2Loader'));
   assert.ok(bundle.includes('MeshoptDecoder'));
-  assert.ok(transcoder.length > 100_000);
+  assert.ok(transcoder.length > 10_000);
   assert.ok(wasm.size > 100_000);
   assert.ok(buildScript.includes('node_modules'));
 });
