@@ -144,6 +144,10 @@ async function servePolyHavenModelFiles(req, res, pathname) {
 }
 
 const PORTAL_VEHICLE_MODEL_URLS = Object.freeze({
+  // Original CC0 personal vehicles used by Portal Nexus and planetary worlds.
+  'hover-car': 'https://tevy.dev/models/hover-car/v1/lod0.glb',
+  'electric-gt': 'https://tevy.dev/models/electric-gt/v1/lod0.glb',
+  // Keep the earlier transport assets available for older saved scenes.
   shuttle: 'https://tevy.dev/models/scifi-shuttle/v1/lod0.glb',
   rover: 'https://tevy.dev/models/planetary-rover/v1/lod0.glb'
 });

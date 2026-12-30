@@ -151,15 +151,24 @@ test('Portal decodes Meshopt geometry and KTX2 textures for Nexus and planetary 
   assert.ok(app.includes('portal:vehicle-model-status'));
 });
 
-test('vehicle model loading falls back to the official CC0 URLs and reports failures visibly', async () => {
+test('Portal loads CC0 hover cars and premium GTs for Nexus traffic and drivable vehicles', async () => {
   const nexus = await source('portal-web/js/universe-3d.js');
   const renderer = await source('portal-web/js/renderer.js');
   const server = await source('server/server.js');
   const app = await source('portal-web/js/app.js');
-  assert.ok(nexus.includes('https://tevy.dev/models/scifi-shuttle/v1/lod0.glb'));
-  assert.ok(nexus.includes('retrying the original CC0 source directly'));
-  assert.ok(renderer.includes('https://tevy.dev/models/scifi-shuttle/v1/lod0.glb'));
-  assert.ok(renderer.includes('https://tevy.dev/models/planetary-rover/v1/lod0.glb'));
+  assert.ok(server.includes("'hover-car': 'https://tevy.dev/models/hover-car/v1/lod0.glb'"));
+  assert.ok(server.includes("'electric-gt': 'https://tevy.dev/models/electric-gt/v1/lod0.glb'"));
+  assert.ok(nexus.includes('/api/universe/vehicles/hover-car'));
+  assert.ok(nexus.includes('/api/universe/vehicles/electric-gt'));
+  assert.ok(nexus.includes('https://tevy.dev/models/hover-car/v1/lod0.glb'));
+  assert.ok(nexus.includes('https://tevy.dev/models/electric-gt/v1/lod0.glb'));
+  assert.ok(nexus.includes('prepareVehicleModel(hoverGltf.scene, 4.8)'));
+  assert.ok(nexus.includes('prepareVehicleModel(gtGltf.scene, 5.05)'));
+  assert.ok(nexus.includes('padRim'));
+  assert.ok(renderer.includes('https://tevy.dev/models/hover-car/v1/lod0.glb'));
+  assert.ok(renderer.includes('https://tevy.dev/models/electric-gt/v1/lod0.glb'));
+  assert.ok(renderer.includes("? 'electric-gt' : 'hover-car'"));
+  assert.ok(renderer.includes('const factor = 4.6 / longest;'));
   assert.ok(renderer.includes('retrying the CC0 source directly'));
   assert.ok(server.includes("bytes.toString('ascii', 0, 4) !== 'glTF'"));
   assert.ok(!server.includes('Vehicle model host returned an unexpected content type.'));

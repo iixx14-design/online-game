@@ -630,7 +630,7 @@ export class PortalRenderer {
     return texture;
   }
   async loadPortalVehicleModels() {
-    for (const key of ['shuttle', 'rover']) {
+    for (const key of ['hover-car', 'electric-gt']) {
       window.dispatchEvent(new CustomEvent('portal:vehicle-model-status', {
         detail: { key, status: 'loading', message: 'Preparing Three.js and vehicle decoders.' }
       }));
@@ -658,12 +658,12 @@ export class PortalRenderer {
         .setKTX2Loader(ktx2Loader)
         .setMeshoptDecoder(portalThree.MeshoptDecoder);
       await Promise.all([
-        this.loadPortalVehicleModel(loader, THREE, 'shuttle', '/api/universe/vehicles/shuttle', 'https://tevy.dev/models/scifi-shuttle/v1/lod0.glb'),
-        this.loadPortalVehicleModel(loader, THREE, 'rover', '/api/universe/vehicles/rover', 'https://tevy.dev/models/planetary-rover/v1/lod0.glb')
+        this.loadPortalVehicleModel(loader, THREE, 'hover-car', '/api/universe/vehicles/hover-car', 'https://tevy.dev/models/hover-car/v1/lod0.glb'),
+        this.loadPortalVehicleModel(loader, THREE, 'electric-gt', '/api/universe/vehicles/electric-gt', 'https://tevy.dev/models/electric-gt/v1/lod0.glb')
       ]);
     } catch (error) {
       console.warn('Portal could not initialize its detailed vehicle model decoders:', error);
-      for (const key of ['shuttle', 'rover']) {
+      for (const key of ['hover-car', 'electric-gt']) {
         window.dispatchEvent(new CustomEvent('portal:vehicle-model-status', {
           detail: { key, status: 'error', message: error?.message || String(error) }
         }));
@@ -691,7 +691,7 @@ export class PortalRenderer {
       bounds.getCenter(center);
       const longest = Math.max(size.x, size.y, size.z);
       if (!Number.isFinite(longest) || longest < 0.001) throw new Error('Vehicle model has invalid dimensions.');
-      const factor = 5.8 / longest;
+      const factor = 4.6 / longest;
       const parts = [];
       root.traverse((node) => {
         if (!node.isMesh || !node.geometry?.attributes?.position) return;
@@ -855,7 +855,7 @@ export class PortalRenderer {
         if(!entity.active||(entity.name==='Spawn'||entity.name.startsWith('Spawn '))||entity.name.startsWith('Player ')) continue;
         const isVehicleEntity = entity.name.startsWith('Vehicle:') || entity.name.startsWith('Nexus hover shuttle');
         const isVehicleHull = entity.name.endsWith(':hull') || entity.name === 'Nexus hover shuttle hull';
-        const vehicleKey = entity.name.includes('portal-pulse-courier') ? 'rover' : 'shuttle';
+        const vehicleKey = entity.name.includes('portal-pulse-courier') ? 'electric-gt' : 'hover-car';
         const vehicleParts = isVehicleEntity ? this.vehicleModels.get(vehicleKey) : null;
         if (vehicleParts) {
           if (isVehicleHull) {

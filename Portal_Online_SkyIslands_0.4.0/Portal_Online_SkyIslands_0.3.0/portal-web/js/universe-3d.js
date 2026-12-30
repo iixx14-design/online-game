@@ -274,8 +274,8 @@ export function mountPortalNexus(canvas) {
     engine.position.x = -1.45;
     ship.add(engine);
     ship.userData.phase = i * Math.PI / 2;
-    ship.userData.radius = 13 + i * 2.1;
-    ship.userData.speed = 0.08 + i * 0.012;
+    ship.userData.radius = 14 + i * 2.5;
+    ship.userData.speed = 0.075 + i * 0.01;
     ships.push(ship);
     scene.add(ship);
   }
@@ -376,50 +376,106 @@ export function mountPortalNexus(canvas) {
     .setKTX2Loader(ktx2Loader)
     .setMeshoptDecoder(MeshoptDecoder);
 
-  // Replace the Nexus fly-by placeholders with the same full-detail CC0
-  // shuttle used by the planetary vehicle system. Load once, then clone for
-  // every ship so mobile clients do not download four copies.
+  // Nexus traffic uses compact CC0 hover cars, while the two front display
+  // pads showcase a higher-detail electric grand tourer. Each model is fetched
+  // once and cloned so repeated vehicles do not trigger duplicate downloads.
   async function loadPortalNexusShuttles() {
     window.dispatchEvent(new CustomEvent("portal:vehicle-model-status", {
-      detail: { key: "nexus-shuttle", status: "loading", message: "Requesting the detailed CC0 shuttle model." }
+      detail: { key: "nexus-shuttle", status: "loading", message: "Loading city hover cars and premium display vehicles." }
     }));
-    try {
-      let gltf;
+
+    const loadVehicleAsset = async (slug, directUrl) => {
       try {
-        gltf = await modelLoader.loadAsync("/api/universe/vehicles/shuttle");
+        return await modelLoader.loadAsync("/api/universe/vehicles/" + slug);
       } catch (proxyError) {
-        console.warn("Portal shuttle proxy failed; retrying the original CC0 source directly:", proxyError?.message || proxyError);
-        gltf = await modelLoader.loadAsync("https://tevy.dev/models/scifi-shuttle/v1/lod0.glb");
+        console.warn("Portal " + slug + " proxy failed; retrying the original CC0 model:", proxyError?.message || proxyError);
+        return modelLoader.loadAsync(directUrl);
       }
-      const source = gltf.scene;
+    };
+
+    const prepareVehicleModel = (source, targetLength) => {
       source.updateMatrixWorld(true);
-      const bounds = new THREE.Box3().setFromObject(source);
-      const dimensions = bounds.getSize(new THREE.Vector3());
-      const longest = Math.max(dimensions.x, dimensions.y, dimensions.z, 0.001);
-      const scale = 7.4 / longest;
-      ships.forEach((ship) => {
-        const model = source.clone(true);
-        model.scale.setScalar(scale);
-        model.position.y = -bounds.min.y * scale;
-        model.traverse((object) => {
-          if (!object.isMesh) return;
-          object.castShadow = renderer.shadowMap.enabled;
-          object.receiveShadow = renderer.shadowMap.enabled;
-          const materials = Array.isArray(object.material) ? object.material : [object.material];
-          materials.forEach((material) => {
-            if (material?.map && !material.map.isCompressedTexture) material.map.colorSpace = THREE.SRGBColorSpace;
-            if (material) material.needsUpdate = true;
-          });
+      const sourceBounds = new THREE.Box3().setFromObject(source);
+      const sourceSize = sourceBounds.getSize(new THREE.Vector3());
+      const horizontalLength = Math.max(sourceSize.x, sourceSize.z, 0.001);
+      const scale = targetLength / horizontalLength;
+      const model = source.clone(true);
+      model.scale.setScalar(scale);
+      model.updateMatrixWorld(true);
+      const modelBounds = new THREE.Box3().setFromObject(model);
+      const center = modelBounds.getCenter(new THREE.Vector3());
+      model.position.set(-center.x, -modelBounds.min.y, -center.z);
+      model.traverse((object) => {
+        if (!object.isMesh) return;
+        object.castShadow = renderer.shadowMap.enabled;
+        object.receiveShadow = renderer.shadowMap.enabled;
+        const materials = Array.isArray(object.material) ? object.material : [object.material];
+        materials.forEach((material) => {
+          if (material?.map && !material.map.isCompressedTexture) material.map.colorSpace = THREE.SRGBColorSpace;
+          if (material) material.needsUpdate = true;
         });
+      });
+      return model;
+    };
+
+    try {
+      const hoverGltf = await loadVehicleAsset(
+        "hover-car",
+        "https://tevy.dev/models/hover-car/v1/lod0.glb"
+      );
+      ships.forEach((ship) => {
         ship.clear();
-        ship.add(model);
+        ship.add(prepareVehicleModel(hoverGltf.scene, 4.8));
         ship.userData.modelLoaded = true;
       });
-      console.info("Portal loaded the detailed CC0 Nexus shuttle model.");
-      window.dispatchEvent(new CustomEvent("portal:vehicle-model-status", { detail: { key: "nexus-shuttle", status: "loaded" } }));
+
+      // Park two high-detail road cars on illuminated display pads in the
+      // foreground, instead of filling the Nexus with oversized shuttles.
+      try {
+        const gtGltf = await loadVehicleAsset(
+          "electric-gt",
+          "https://tevy.dev/models/electric-gt/v1/lod0.glb"
+        );
+        const displaySpots = [
+          { x: -8.8, z: 10.1, rotation: 0.16 },
+          { x: 8.8, z: 10.1, rotation: -0.16 }
+        ];
+        displaySpots.forEach((spot) => {
+          const pad = new THREE.Mesh(
+            new THREE.CylinderGeometry(3.05, 3.18, 0.12, 56),
+            mat(0x121d31, 0.42, 0.72)
+          );
+          pad.position.set(spot.x, 0.79, spot.z);
+          pad.receiveShadow = true;
+          scene.add(pad);
+
+          const padRim = new THREE.Mesh(
+            new THREE.TorusGeometry(2.92, 0.045, 8, 72),
+            new THREE.MeshBasicMaterial({ color: 0x55d7e8, transparent: true, opacity: 0.78 })
+          );
+          padRim.rotation.x = Math.PI / 2;
+          padRim.position.set(spot.x, 0.87, spot.z);
+          scene.add(padRim);
+
+          const display = new THREE.Group();
+          display.position.set(spot.x, 0.87, spot.z);
+          display.rotation.y = spot.rotation;
+          display.add(prepareVehicleModel(gtGltf.scene, 5.05));
+          scene.add(display);
+        });
+      } catch (displayError) {
+        console.warn("Portal Nexus premium display cars could not be loaded:", displayError?.message || displayError);
+      }
+
+      console.info("Portal loaded CC0 hover-car traffic and premium Nexus display cars.");
+      window.dispatchEvent(new CustomEvent("portal:vehicle-model-status", {
+        detail: { key: "nexus-shuttle", status: "loaded" }
+      }));
     } catch (error) {
-      console.warn("Portal could not load the detailed Nexus shuttle model:", error?.message || error);
-      window.dispatchEvent(new CustomEvent("portal:vehicle-model-status", { detail: { key: "nexus-shuttle", status: "error", message: error?.message || String(error) } }));
+      console.warn("Portal could not load the Nexus hover-car model:", error?.message || error);
+      window.dispatchEvent(new CustomEvent("portal:vehicle-model-status", {
+        detail: { key: "nexus-shuttle", status: "error", message: error?.message || String(error) }
+      }));
     }
   }
 
@@ -776,7 +832,7 @@ export function mountPortalNexus(canvas) {
     planetHalo.rotation.z = time * 0.025;
     ships.forEach((ship) => {
       const angle = time * ship.userData.speed + ship.userData.phase;
-      ship.position.set(Math.cos(angle) * ship.userData.radius, 4.5 + Math.sin(time * 0.8 + ship.userData.phase) * 0.8, Math.sin(angle) * ship.userData.radius - 5);
+      ship.position.set(Math.cos(angle) * ship.userData.radius, 2.8 + Math.sin(time * 0.8 + ship.userData.phase) * 0.38, Math.sin(angle) * ship.userData.radius - 5);
       ship.rotation.y = -angle + Math.PI / 2;
     });
     renderer.render(scene, camera);
