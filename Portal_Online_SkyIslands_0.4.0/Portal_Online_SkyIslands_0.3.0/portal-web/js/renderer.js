@@ -630,6 +630,11 @@ export class PortalRenderer {
     return texture;
   }
   async loadPortalVehicleModels() {
+    for (const key of ['shuttle', 'rover']) {
+      window.dispatchEvent(new CustomEvent('portal:vehicle-model-status', {
+        detail: { key, status: 'loading', message: 'Preparing Three.js and vehicle decoders.' }
+      }));
+    }
     let THREE;
     let supportRenderer;
     let ktx2Loader;
