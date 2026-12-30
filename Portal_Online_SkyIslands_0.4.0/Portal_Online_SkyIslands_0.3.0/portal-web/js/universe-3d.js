@@ -1,7 +1,4 @@
-import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js";
-import { GLTFLoader } from "https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/loaders/GLTFLoader.js";
-import { KTX2Loader } from "https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/loaders/KTX2Loader.js";
-import { MeshoptDecoder } from "https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/libs/meshopt_decoder.module.js";
+import { THREE, GLTFLoader, KTX2Loader, MeshoptDecoder } from "../vendor/portal-three.js";
 
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 
@@ -373,7 +370,7 @@ export function mountPortalNexus(canvas) {
   // Load real, human-made CC0 glTF architecture from Poly Haven through
   // Portal's allowlisted server proxy. Low-resolution textures keep mobile use sane.
   const ktx2Loader = new KTX2Loader()
-    .setTranscoderPath("https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/libs/basis/")
+    .setTranscoderPath("/vendor/basis/")
     .detectSupport(renderer);
   const modelLoader = new GLTFLoader()
     .setKTX2Loader(ktx2Loader)
