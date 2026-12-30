@@ -1670,6 +1670,16 @@ code { color:#c8baff; }
   cursor: not-allowed;
   filter: saturate(.55);
 }
+/* Phone motion is a temporary sensor test, shown only on touch devices. */
+.phone-motion-button { display: none; }
+.phone-motion-button.is-active {
+  border-color: rgba(99, 229, 198, .88);
+  background: linear-gradient(135deg, rgba(22, 126, 116, .96), rgba(24, 66, 91, .96));
+  box-shadow: 0 0 22px rgba(67, 225, 194, .2), inset 0 1px 0 rgba(255,255,255,.12);
+}
+@media (pointer: coarse) {
+  .phone-motion-button { display: inline-flex; align-items: center; justify-content: center; }
+}
 @media (max-width: 620px) {
   .portal-vr-button { min-height: 34px; padding: 0 10px; font-size: 10px; }
 }
