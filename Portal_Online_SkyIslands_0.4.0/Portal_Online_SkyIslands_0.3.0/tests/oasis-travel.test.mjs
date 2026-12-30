@@ -181,8 +181,8 @@ test('Portal planet vehicle anchors load licensed road cars while the Nexus keep
   const renderer = await source('portal-web/js/renderer.js');
   const server = await source('server/server.js');
   const app = await source('portal-web/js/app.js');
-  assert.ok(server.includes("'modern-sedan': 'https://cdn.mint.gg/owned-artifacts/"));
-  assert.ok(server.includes("'hot-hatch': 'https://mint.gg/free-3d-models/download/blue-city-car.glb'"));
+  assert.ok(server.includes("'modern-sedan': 'https://mint.gg/free-3d-models/download/blue-sedan-car.glb'"));
+  assert.ok(server.includes("'hot-hatch': 'https://mint.gg/free-3d-models/download/blue-hatchback-car.glb'"));
   assert.ok(server.includes("'electric-gt': 'https://tevy.dev/models/electric-gt/v1/lod0.glb'"));
   assert.ok(renderer.includes('preparePortalRoadCar(gltf.scene, THREE, 4.6)'));
   assert.ok(renderer.includes('const horizontalLength = Math.max(sourceSize.x, sourceSize.z)'));
@@ -272,7 +272,7 @@ test('Nexus distinguishes Portal connectivity from public server activity', asyn
 
 test('vehicle renderer updates cannot be trapped behind the old service-worker cache', async () => {
   const worker = await source('portal-web/service-worker.js');
-  assert.ok(worker.includes('portal-online-play-1.4.0'));
+  assert.ok(worker.includes('portal-online-play-1.4.1'));
   assert.ok(worker.includes('./js/universe-3d.js'));
   assert.ok(worker.includes("request.destination === 'script'"));
   assert.ok(worker.includes("fetch(request, { cache: 'no-store' })"));
