@@ -1148,10 +1148,15 @@ export class PortalRenderer {
         if(!entity.active||(entity.name==='Spawn'||entity.name.startsWith('Spawn '))||entity.name.startsWith('Player ')) continue;
         const isVehicleEntity = entity.name.startsWith('Vehicle:') || entity.name.startsWith('Nexus hover shuttle');
         const isVehicleHull = entity.name.endsWith(':hull') || entity.name === 'Nexus hover shuttle hull';
-        const vehicleKey = entity.name.includes('portal-pulse-courier') ? 'electric-gt' : 'hover-car';
+        const vehicleKey = entity.name.toLowerCase().includes('hover') ? 'hover-car' : 'electric-gt';
         const vehicleParts = isVehicleEntity ? this.vehicleModels.get(vehicleKey) : null;
-        if (vehicleParts) {
-          if (isVehicleHull) {
+        if (isVehicleEntity) {
+          // Vehicle scene definitions still carry legacy primitive pieces for
+          // physics/boarding compatibility. Never render those as the visible
+          // car: that was the source of the stacked-box appearance. The GLB is
+          // the sole visual representation; a failed load remains hidden and
+          // reports through portal:vehicle-model-status.
+          if (isVehicleHull && vehicleParts) {
             const anchor = [...entity.position];
             anchor[1] -= (Number(entity.scale?.[1]) || 0.62) * 0.5;
             const vehicleMatrix = this.modelFor(anchor, entity.rotation, [1, 1, 1]);

@@ -172,7 +172,7 @@ test('Planetary vehicle importer preserves glTF material groups, tangents and de
   assert.ok(renderer.includes('materials[group.materialIndex] || materials[0]'));
 });
 
-test('Portal loads CC0 hover cars and premium GTs for Nexus traffic and drivable vehicles', async () => {
+test('Portal uses detailed Electric GT geometry for Nexus traffic and drivable cars', async () => {
   const nexus = await source('portal-web/js/universe-3d.js');
   const renderer = await source('portal-web/js/renderer.js');
   const server = await source('server/server.js');
@@ -181,14 +181,19 @@ test('Portal loads CC0 hover cars and premium GTs for Nexus traffic and drivable
   assert.ok(server.includes("'electric-gt': 'https://tevy.dev/models/electric-gt/v1/lod0.glb'"));
   assert.ok(nexus.includes('"/api/universe/vehicles/" + slug'));
   assert.ok(nexus.includes('"/api/universe/vehicles/" + slug'));
-  assert.ok(nexus.includes('https://tevy.dev/models/hover-car/v1/lod0.glb'));
   assert.ok(nexus.includes('https://tevy.dev/models/electric-gt/v1/lod0.glb'));
-  assert.ok(nexus.includes('prepareVehicleModel(hoverGltf.scene, 4.8)'));
+  assert.ok(nexus.includes('prepareVehicleModel(gtGltf.scene, 4.8)'));
   assert.ok(nexus.includes('prepareVehicleModel(gtGltf.scene, 5.05)'));
+  assert.ok(nexus.includes('ship.visible = false'));
+  assert.ok(nexus.includes('ship.visible = true'));
+  assert.ok(!nexus.includes('new THREE.CapsuleGeometry(0.42, 2.3, 5, 10)'));
   assert.ok(nexus.includes('padRim'));
   assert.ok(renderer.includes('https://tevy.dev/models/hover-car/v1/lod0.glb'));
   assert.ok(renderer.includes('https://tevy.dev/models/electric-gt/v1/lod0.glb'));
-  assert.ok(renderer.includes("? 'electric-gt' : 'hover-car'"));
+  assert.ok(renderer.includes("entity.name.toLowerCase().includes('hover') ? 'hover-car' : 'electric-gt'"));
+  assert.ok(renderer.includes('if (isVehicleEntity) {'));
+  assert.ok(renderer.includes('if (isVehicleHull && vehicleParts)'));
+  assert.ok(renderer.includes('The GLB is'));
   assert.ok(renderer.includes('const factor = 4.6 / longest;'));
   assert.ok(renderer.includes('retrying the CC0 source directly'));
   assert.ok(server.includes("bytes.toString('ascii', 0, 4) !== 'glTF'"));

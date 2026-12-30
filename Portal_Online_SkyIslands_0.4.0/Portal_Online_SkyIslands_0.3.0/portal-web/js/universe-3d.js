@@ -260,21 +260,13 @@ export function mountPortalNexus(canvas) {
   }
 
   const ships = [];
-  for (let i = 0; i < 4; i++) {
+  // Keep the Nexus traffic deliberately small and use actual road-car geometry.
+  // Empty groups are hidden until the CC0 glTF has decoded; no capsule/cube stand-ins.
+  for (let i = 0; i < 2; i++) {
     const ship = new THREE.Group();
-    const hull = new THREE.Mesh(new THREE.CapsuleGeometry(0.42, 2.3, 5, 10), mat(0x7889ad, 0.3, 0.78));
-    hull.rotation.z = Math.PI / 2;
-    hull.castShadow = true;
-    ship.add(hull);
-    const cockpit = new THREE.Mesh(new THREE.SphereGeometry(0.48, 18, 12), glassMaterial);
-    cockpit.position.set(0.65, 0.18, 0);
-    cockpit.scale.set(1.35, 0.52, 0.7);
-    ship.add(cockpit);
-    const engine = new THREE.Mesh(new THREE.SphereGeometry(0.19, 14, 10), new THREE.MeshBasicMaterial({ color: 0x5be5ff }));
-    engine.position.x = -1.45;
-    ship.add(engine);
-    ship.userData.phase = i * Math.PI / 2;
-    ship.userData.radius = 14 + i * 2.5;
+    ship.visible = false;
+    ship.userData.phase = i * Math.PI;
+    ship.userData.radius = 14 + i * 4;
     ship.userData.speed = 0.075 + i * 0.01;
     ships.push(ship);
     scene.add(ship);
@@ -419,62 +411,58 @@ export function mountPortalNexus(canvas) {
     };
 
     try {
-      const hoverGltf = await loadVehicleAsset(
-        "hover-car",
-        "https://tevy.dev/models/hover-car/v1/lod0.glb"
+      const gtGltf = await loadVehicleAsset(
+        "electric-gt",
+        "https://tevy.dev/models/electric-gt/v1/lod0.glb"
       );
+      // One detailed GT model is cloned for the traffic and display stands.
+      // This avoids the deliberately faceted hover-car asset being mistaken
+      // for a normal road car.
       ships.forEach((ship) => {
         ship.clear();
-        ship.add(prepareVehicleModel(hoverGltf.scene, 4.8));
+        ship.add(prepareVehicleModel(gtGltf.scene, 4.8));
+        ship.visible = true;
         ship.userData.modelLoaded = true;
       });
 
-      // Park two high-detail road cars on illuminated display pads in the
-      // foreground, instead of filling the Nexus with oversized shuttles.
-      try {
-        const gtGltf = await loadVehicleAsset(
-          "electric-gt",
-          "https://tevy.dev/models/electric-gt/v1/lod0.glb"
+      const displaySpots = [
+        { x: -8.8, z: 10.1, rotation: 0.16 },
+        { x: 8.8, z: 10.1, rotation: -0.16 }
+      ];
+      displaySpots.forEach((spot) => {
+        const pad = new THREE.Mesh(
+          new THREE.CylinderGeometry(3.05, 3.18, 0.12, 56),
+          mat(0x121d31, 0.42, 0.72)
         );
-        const displaySpots = [
-          { x: -8.8, z: 10.1, rotation: 0.16 },
-          { x: 8.8, z: 10.1, rotation: -0.16 }
-        ];
-        displaySpots.forEach((spot) => {
-          const pad = new THREE.Mesh(
-            new THREE.CylinderGeometry(3.05, 3.18, 0.12, 56),
-            mat(0x121d31, 0.42, 0.72)
-          );
-          pad.position.set(spot.x, 0.79, spot.z);
-          pad.receiveShadow = true;
-          scene.add(pad);
+        pad.position.set(spot.x, 0.79, spot.z);
+        pad.receiveShadow = true;
+        scene.add(pad);
 
-          const padRim = new THREE.Mesh(
-            new THREE.TorusGeometry(2.92, 0.045, 8, 72),
-            new THREE.MeshBasicMaterial({ color: 0x55d7e8, transparent: true, opacity: 0.78 })
-          );
-          padRim.rotation.x = Math.PI / 2;
-          padRim.position.set(spot.x, 0.87, spot.z);
-          scene.add(padRim);
+        const padRim = new THREE.Mesh(
+          new THREE.TorusGeometry(2.92, 0.045, 8, 72),
+          new THREE.MeshBasicMaterial({ color: 0x55d7e8, transparent: true, opacity: 0.78 })
+        );
+        padRim.rotation.x = Math.PI / 2;
+        padRim.position.set(spot.x, 0.87, spot.z);
+        scene.add(padRim);
 
-          const display = new THREE.Group();
-          display.position.set(spot.x, 0.87, spot.z);
-          display.rotation.y = spot.rotation;
-          display.add(prepareVehicleModel(gtGltf.scene, 5.05));
-          scene.add(display);
-        });
-      } catch (displayError) {
-        console.warn("Portal Nexus premium display cars could not be loaded:", displayError?.message || displayError);
-      }
+        const display = new THREE.Group();
+        display.position.set(spot.x, 0.87, spot.z);
+        display.rotation.y = spot.rotation;
+        display.add(prepareVehicleModel(gtGltf.scene, 5.05));
+        scene.add(display);
+      });
 
       console.info("Portal loaded CC0 hover-car traffic and premium Nexus display cars.");
       window.dispatchEvent(new CustomEvent("portal:vehicle-model-status", {
         detail: { key: "nexus-shuttle", status: "loaded" }
       }));
     } catch (error) {
-      console.warn("Portal could not load the Nexus hover-car model:", error?.message || error);
+      // Do not leave fake primitive ships visible when the real model fails.
+      ships.forEach((ship) => { ship.clear(); ship.visible = false; });
+      console.warn("Portal could not load the Nexus Electric GT model:", error?.message || error);
       window.dispatchEvent(new CustomEvent("portal:vehicle-model-status", {
-        detail: { key: "nexus-shuttle", status: "error", message: error?.message || String(error) }
+        detail: { key: "nexus-electric-gt", status: "error", message: error?.message || String(error) }
       }));
     }
   }
