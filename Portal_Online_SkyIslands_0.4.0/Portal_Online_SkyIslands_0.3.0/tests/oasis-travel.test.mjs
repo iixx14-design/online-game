@@ -182,7 +182,7 @@ test('Portal planet vehicle anchors load licensed road cars while the Nexus keep
   const server = await source('server/server.js');
   const app = await source('portal-web/js/app.js');
   assert.ok(server.includes("'modern-sedan': 'https://cdn.mint.gg/owned-artifacts/"));
-  assert.ok(server.includes("'hot-hatch': 'https://mint.gg/free-3d-models/download/blue-hatchback-car.glb'"));
+  assert.ok(server.includes("'hot-hatch': 'https://mint.gg/free-3d-models/download/blue-city-car.glb'"));
   assert.ok(server.includes("'electric-gt': 'https://tevy.dev/models/electric-gt/v1/lod0.glb'"));
   assert.ok(renderer.includes('preparePortalRoadCar(gltf.scene, THREE, 4.6)'));
   assert.ok(renderer.includes('const horizontalLength = Math.max(sourceSize.x, sourceSize.z)'));
@@ -204,6 +204,7 @@ test('Portal planet vehicle anchors load licensed road cars while the Nexus keep
   assert.ok(nexus.includes('ship.visible = false'));
   assert.ok(nexus.includes('ship.visible = true'));
   assert.ok(app.includes('portalVehicleModelDiagnostic'));
+  assert.ok(app.includes('Portal vehicle texture check'));
 });
 
 test('Nexus and planetary vehicle renderers load Three.js only from Portal-hosted modules', async () => {
