@@ -6,6 +6,7 @@ import { PortalMultiplayer, PortalVoiceChat } from './multiplayer.js';
 import { initAvatarCreator } from './avatar-creator.js';
 import { initAvatarItemWorkshop } from './avatar-item-workshop.js';
 import { initPortalPlanetManagement } from './planet-management.js';
+import { initPortalModelLibrary } from './portal-model-library.js';
 import { serializeWorldScene } from './world-format.js';
 import { PortalScriptRuntime } from './script-runtime.js';
 import {
@@ -323,6 +324,7 @@ let avatarCatalogItems = [];
 let avatarCreator = null;
 let avatarItemWorkshop = null;
 let planetManagement = null;
+let modelLibrary = null;
 let adminFlyEnabled = false;
 let adminImmortalEnabled = false;
 let adminFlyUpPressed = false;
@@ -685,9 +687,10 @@ function ensureVehicleHud() {
     hud = document.createElement('div');
     hud.id = 'portalVehicleHud';
     hud.className = 'portal-vehicle-hud';
-    hud.innerHTML = '<div class="portal-vehicle-caption" id="portalVehicleCaption">PLANETARY VEHICLES</div><button type="button" class="portal-vehicle-action" id="portalVehicleBoardButton">E · BOARD VEHICLE</button><button type="button" class="portal-vehicle-action portal-vehicle-warp" id="portalVehicleLightspeedButton">L · LIGHTSPEED ATLAS</button>';
+    hud.innerHTML = '<div class="portal-vehicle-caption" id="portalVehicleCaption">PLANETARY VEHICLES</div><button type="button" class="portal-vehicle-action" id="portalVehicleBoardButton">E · BOARD VEHICLE</button><button type="button" class="portal-vehicle-action portal-vehicle-warp" id="portalVehicleLightspeedButton">L · LIGHTSPEED ATLAS</button><button type="button" class="portal-vehicle-action portal-model-place-action" id="portalModelPlaceButton">＋ · PLACE MODEL</button>';
     playerView.append(hud);
     $('#portalVehicleBoardButton').addEventListener('click', togglePortalVehicle);
+    $('#portalModelPlaceButton').addEventListener('click', () => void modelLibrary?.openPlacementPanel());
     $('#portalVehicleLightspeedButton').addEventListener('click', () => {
       if (!currentVehicle?.lightSpeed) { showToast('Board the Pulse Courier to plot a lightspeed route.'); return; }
       $('#worldGateButton')?.click();
@@ -1020,6 +1023,7 @@ async function signOutPortalAccount() {
 
 window.addEventListener('portal:account-updated', () => {
   void planetManagement?.refresh();
+  void modelLibrary?.refresh();
   if (currentGame?.id && !currentGame.adminOnly && !supportPlaySession) {
     void loadExperienceInventoryFor(currentGame.id);
   } else {
@@ -1060,6 +1064,14 @@ function wireAccount() {
     onWalletChanged: () => { if (!$('#creatorView').hidden) void loadCreatorDashboard(); }
   });
   void planetManagement.refresh();
+  modelLibrary = initPortalModelLibrary({
+    getToken: () => portalAccountToken,
+    canModerate: () => isPortalAdmin(),
+    getCurrentPlanetId: () => catalog.find((game) => game.id === currentGame?.id)?.planetId || '',
+    getPlayerTransform: () => currentPlayer ? { position:[...currentPlayer.position], yaw:Number(currentPlayer.yaw)||0 } : null,
+    onPlacementsUpdated: (placements) => { if (currentScene) currentScene.portalModelPlacements = placements; }
+  });
+  void modelLibrary.refresh();
   $('#editCharacterButton').addEventListener('click', () => {
     closeAccountDialog();
     openAvatarPage();
@@ -1349,6 +1361,18 @@ async function playGame(game, options = {}, preparedScene = null) {
     // Load both the destination and its location-specific inventory before changing
     // regions. The transit overlay stays up while this handoff is in progress.
     const scene = preparedScene || await loadGameScene(game);
+    if (game.mode === 'planet' && game.planetId) {
+      try {
+        const placementsResponse = await fetch('/api/universe/planets/' + encodeURIComponent(game.planetId) + '/models', { cache:'no-store' });
+        const placementsData = await placementsResponse.json().catch(() => ({}));
+        scene.portalModelPlacements = placementsResponse.ok && Array.isArray(placementsData.placements) ? placementsData.placements : [];
+      } catch (placementError) {
+        console.warn('Portal planet model placements could not be loaded:', placementError?.message || placementError);
+        scene.portalModelPlacements = [];
+      }
+    } else {
+      scene.portalModelPlacements = [];
+    }
     await loadExperienceInventoryFor(game.id);
     if (travelSession) prepareRegionHandoff();
     else disconnectMultiplayer(false);
@@ -3616,6 +3640,8 @@ function setView(view) {
   if (view === 'creator') {
     void loadCreatorDashboard();
     void avatarItemWorkshop?.refresh();
+    void planetManagement?.refresh();
+    void modelLibrary?.refresh();
   }
   if (view === 'admin') void loadAdminPanel();
   if (view === 'marketplace') void loadMarketplace();
@@ -3628,6 +3654,8 @@ function wireNavigation() {
   $('#refreshCreatorButton').addEventListener('click', () => {
     void loadCreatorDashboard();
     void avatarItemWorkshop?.refresh();
+    void planetManagement?.refresh();
+    void modelLibrary?.refresh();
   });
   window.addEventListener('keydown', (event) => {
     if (event.code === 'KeyF' && !playerView.hidden
@@ -4866,3 +4894,10 @@ window.setInterval(() => {
     if (activeDirectMessageFriend) void loadDirectMessages(true);
   }
 }, 10_000);
+window.setInterval(() => {
+  if (!playerView.hidden && currentGame?.mode === 'planet' && portalAccountToken) {
+    void modelLibrary?.refreshPlanetPlacements().catch((error) => {
+      console.warn('Portal planet model placement refresh failed:', error?.message || error);
+    });
+  }
+}, 15_000);

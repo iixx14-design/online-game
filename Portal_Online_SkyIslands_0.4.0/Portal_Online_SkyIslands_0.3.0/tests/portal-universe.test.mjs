@@ -78,7 +78,7 @@ test('Portal Studio has been removed from the Player and its build', async () =>
   assert.doesNotMatch(playerCss + refreshCss, /\.studio-[a-z-]+/i);
   assert.doesNotMatch(serviceWorker, /studio\.js/);
   assert.match(serviceWorker, /world-format\.js/);
-  assert.match(serviceWorker, /portal-online-play-1\.5\.2/);
+  assert.match(serviceWorker, /portal-online-play-1\.5\.3/);
   assert.ok(!pkg.scripts.test.includes('studio.test.mjs'));
   await assert.rejects(read('../portal-web/js/studio.js'), { code: 'ENOENT' });
   await assert.rejects(read('./studio.test.mjs'), { code: 'ENOENT' });
@@ -101,12 +101,17 @@ test('planet model permissions are owner-controlled and default closed', () => {
     actorId:'planet-owner',planetOwnerId:'planet-owner',modelOwnerId:'planet-owner',
     modelStatus:'draft',allowCommunityModels:false
   });
-  assert.equal(ownDraft,true);
+  assert.equal(ownDraft,false);
   const ownApproved = canPlaceCommunityModel({
     actorId:'planet-owner',planetOwnerId:'planet-owner',modelOwnerId:'creator',
     modelStatus:'approved',allowCommunityModels:false
   });
   assert.equal(ownApproved,true);
+  const ownModelApproved = canPlaceCommunityModel({
+    actorId:'planet-owner',planetOwnerId:'planet-owner',modelOwnerId:'planet-owner',
+    modelStatus:'approved',allowCommunityModels:false
+  });
+  assert.equal(ownModelApproved,true);
   const guestDenied = canPlaceCommunityModel({
     actorId:'creator',planetOwnerId:'planet-owner',modelOwnerId:'creator',
     modelStatus:'approved',allowCommunityModels:false

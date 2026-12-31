@@ -168,6 +168,68 @@
       </article>
     </section>
 
+
+    <section class="creator-panel portal-model-library" aria-labelledby="portalModelLibraryTitle">
+      <div class="portal-model-library-heading">
+        <div>
+          <p class="eyebrow">PORTAL 3D ASSET LIBRARY</p>
+          <h2 id="portalModelLibraryTitle">Import a 3D model</h2>
+          <p class="creator-muted">Upload a self-contained GLB, preview it, then submit it for moderator review. Only approved models can be placed in Portal planets.</p>
+        </div>
+        <span class="avatar-workshop-mark">3D</span>
+      </div>
+      <div class="portal-model-library-layout">
+        <div class="portal-model-preview-column">
+          <div class="portal-model-preview-title"><strong>Live model preview</strong><span>ROTATING PREVIEW</span></div>
+          <canvas id="portalModelPreviewCanvas" aria-label="Rotating preview of the selected 3D model" role="img"></canvas>
+          <p class="creator-muted" id="portalModelPreviewStatus" role="status" aria-live="polite">Choose a GLB file to preview it here. Character, NPC and creature models must include a skinned skeleton.</p>
+        </div>
+        <form id="portalModelUploadForm" class="creator-form portal-model-upload-form">
+          <h3>Model details</h3>
+          <label for="portalModelName">Model name</label>
+          <input id="portalModelName" maxlength="64" minlength="2" placeholder="My character model" required>
+          <label for="portalModelDescription">Description <span>Optional · 320 characters</span></label>
+          <textarea id="portalModelDescription" rows="3" maxlength="320" placeholder="Describe this model."></textarea>
+          <label for="portalModelCategory">Model type</label>
+          <select id="portalModelCategory" required>
+            <option value="character">Human character (rigged)</option>
+            <option value="npc">NPC (rigged)</option>
+            <option value="creature">Creature (rigged)</option>
+            <option value="vehicle">Vehicle</option>
+            <option value="building">Building</option>
+            <option value="furniture">Furniture</option>
+            <option value="prop">Prop / object</option>
+          </select>
+          <label for="portalModelFile">3D model file (.glb only)</label>
+          <input id="portalModelFile" type="file" accept=".glb,model/gltf-binary" required>
+          <label class="portal-model-rights-check" for="portalModelRightsConfirmed"><input id="portalModelRightsConfirmed" type="checkbox" required> I created this model or have permission to upload and share it, including its embedded textures.</label>
+          <div class="portal-model-upload-rules">
+            <strong>Portal import restrictions</strong>
+            <ul>
+              <li>Maximum 12 MB per model.</li>
+              <li>Textures must be embedded PNG, JPEG or WebP images.</li>
+              <li>External files and download links are blocked.</li>
+              <li>Character, NPC and creature models require a real skeleton.</li>
+              <li>Every upload is private until a moderator approves it.</li>
+            </ul>
+          </div>
+          <button class="button button-primary" id="portalModelUploadButton" type="submit">Submit model for review</button>
+          <p class="creator-muted" id="portalModelUploadStatus" role="status" aria-live="polite">Sign in to import a model.</p>
+        </form>
+      </div>
+      <div class="portal-model-library-assets">
+        <div><h3>Your imported models</h3><p class="creator-muted">Rejected models stay in your library with the moderator's reason. Approved models can be placed where planet permissions allow.</p></div>
+        <div id="portalMyModels"><p class="creator-muted">Sign in to view your model library.</p></div>
+      </div>
+    </section>
+
+    <section class="creator-panel moderation-panel portal-model-moderation" id="portalModelModerationPanel" hidden>
+      <p class="eyebrow">3D MODEL REVIEW</p>
+      <h2>Community model submissions</h2>
+      <p class="creator-muted">Preview submitted GLBs and approve or reject them. Approved models can be placed in planets under the planet owner's permissions.</p>
+      <div id="portalModelModerationQueue"><p class="creator-muted">No 3D models are waiting for review.</p></div>
+    </section>
+
     <section class="creator-panel avatar-item-workshop" aria-labelledby="avatarItemWorkshopTitle">
       <div class="avatar-item-workshop-heading">
         <div>

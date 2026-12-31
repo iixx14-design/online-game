@@ -1050,6 +1050,10 @@ export class PortalRenderer {
     this.nativeVehicleTemplates = null;
     this.nativeVehicleGroupConstructor = null;
     this.nativeVehicleGroups = new Map();
+    this.nativePlanetModelGroups = new Map();
+    this.nativePlanetModelLoadRequests = new Map();
+    this.nativePlanetModelIds = new Set();
+    this.nativeModelGLTFLoader = null;
     this.nativeAvatarTemplates = new Map();
     this.nativeAccessoryTemplates = new Map();
     this.nativeAvatarGroups = new Map();
@@ -1225,6 +1229,10 @@ export class PortalRenderer {
       }
       const loader = new portalThree.GLTFLoader()
         .setKTX2Loader(ktx2Loader)
+        .setMeshoptDecoder(portalThree.MeshoptDecoder);
+      // Imported user models are embedded, approved GLBs. Keep a separate loader
+      // so vendor resource paths never leak into community model requests.
+      this.nativeModelGLTFLoader = new portalThree.GLTFLoader()
         .setMeshoptDecoder(portalThree.MeshoptDecoder);
 
       // Avatar downloads run independently so large character GLBs never hold
@@ -1970,6 +1978,101 @@ export class PortalRenderer {
     }
     this.gl.viewport(0,0,w,h);
   }
+  syncNativePlanetModels(placements, THREE, dt, eye) {
+    const source = Array.isArray(placements) ? placements : [];
+    const nearest = source
+      .filter((item) => item && /^[0-9a-f-]{36}$/i.test(String(item.id || ''))
+        && /^[0-9a-f-]{36}$/i.test(String(item.modelId || ''))
+        && Array.isArray(item.position) && item.position.length === 3
+        && item.position.every((value) => Number.isFinite(Number(value))))
+      .map((item) => ({
+        item,
+        distance: Math.hypot(
+          Number(item.position[0]) - Number(eye?.[0] || 0),
+          Number(item.position[1]) - Number(eye?.[1] || 0),
+          Number(item.position[2]) - Number(eye?.[2] || 0)
+        )
+      }))
+      .filter((entry) => entry.distance < 100)
+      .sort((a,b) => a.distance - b.distance)
+      .slice(0,12);
+    const wanted = new Set(nearest.map((entry) => entry.item.id));
+    this.nativePlanetModelIds = wanted;
+    const loader = this.nativeModelGLTFLoader;
+    const scene = this.nativeVehicleScene;
+    if (!loader || !scene) return;
+
+    for (const {item} of nearest) {
+      const placementId = item.id;
+      let group = this.nativePlanetModelGroups.get(placementId);
+      if (!group && !this.nativePlanetModelLoadRequests.has(placementId)) {
+        const request = loader.loadAsync('/api/universe/models/' + encodeURIComponent(item.modelId))
+          .then((gltf) => {
+            if (!this.nativePlanetModelIds.has(placementId)) return;
+            const model = gltf.scene;
+            model.updateMatrixWorld(true);
+            const bounds = new THREE.Box3().setFromObject(model);
+            if (bounds.isEmpty()) throw new Error('Approved Portal model has no visible mesh.');
+            const size = bounds.getSize(new THREE.Vector3());
+            const targetHeight = ['character','npc','creature'].includes(item.category) ? 1.8 : 2.25;
+            const fitScale = targetHeight / Math.max(0.01,size.y);
+            model.scale.setScalar(fitScale);
+            const center = bounds.getCenter(new THREE.Vector3());
+            model.position.set(-center.x*fitScale,-bounds.min.y*fitScale,-center.z*fitScale);
+            model.traverse((node) => {
+              if (!node.isMesh) return;
+              node.castShadow = true;
+              node.receiveShadow = true;
+              const materials = Array.isArray(node.material) ? node.material : [node.material];
+              for (const material of materials) {
+                if (!material) continue;
+                if (material.map) material.map.colorSpace = THREE.SRGBColorSpace;
+                material.needsUpdate = true;
+              }
+            });
+            const wrapper = new THREE.Group();
+            wrapper.name = 'Portal community model · ' + String(item.name || placementId).slice(0,64);
+            wrapper.add(model);
+            if (Array.isArray(gltf.animations) && gltf.animations.length) {
+              const mixer = new THREE.AnimationMixer(model);
+              mixer.clipAction(gltf.animations[0]).play();
+              wrapper.userData.portalAnimationMixer = mixer;
+            }
+            wrapper.userData.portalPlacementId = placementId;
+            wrapper.userData.portalModelId = item.modelId;
+            scene.add(wrapper);
+            this.nativePlanetModelGroups.set(placementId,wrapper);
+          })
+          .catch((error) => console.warn('Portal could not load approved planet model:', item.modelId, error?.message || error))
+          .finally(() => this.nativePlanetModelLoadRequests.delete(placementId));
+        this.nativePlanetModelLoadRequests.set(placementId,request);
+      }
+      group = this.nativePlanetModelGroups.get(placementId);
+      if (!group) continue;
+      group.position.set(Number(item.position[0]),Number(item.position[1]),Number(item.position[2]));
+      group.rotation.set(0,Number(item.yaw)||0,0);
+      group.scale.setScalar(Math.max(0.1,Math.min(5,Number(item.scale)||1)));
+      group.userData.portalAnimationMixer?.update(Math.max(1/240,Math.min(Number(dt)||1/60,0.05)));
+    }
+
+    for (const [placementId,group] of this.nativePlanetModelGroups) {
+      if (wanted.has(placementId)) continue;
+      group.userData.portalAnimationMixer?.stopAllAction?.();
+      scene.remove(group);
+      group.traverse((node) => {
+        if (!node.isMesh) return;
+        node.geometry?.dispose?.();
+        const materials = Array.isArray(node.material) ? node.material : [node.material];
+        for (const material of materials) {
+          if (!material) continue;
+          for (const value of Object.values(material)) if (value?.isTexture) value.dispose?.();
+          material.dispose?.();
+        }
+      });
+      this.nativePlanetModelGroups.delete(placementId);
+    }
+  }
+
   renderNativeVehicleModels(scene, eye, target, width, height, fieldOfView, phoneJoyConHands = null, avatarState = null, dt = 1 / 60) {
     const renderer = this.nativeVehicleRenderer;
     const vehicleScene = this.nativeVehicleScene;
@@ -1977,6 +2080,7 @@ export class PortalRenderer {
     const templates = this.nativeVehicleTemplates;
     const Group = this.nativeVehicleGroupConstructor;
     const entities = Array.isArray(scene?.entities) ? scene.entities : [];
+    const planetPlacements = Array.isArray(scene?.portalModelPlacements) ? scene.portalModelPlacements : [];
     const isVehicleEntity = (entity) =>
       entity?.name?.startsWith("Vehicle:") || entity?.name?.startsWith("Nexus hover shuttle");
     const vehicleEntities = entities.filter(isVehicleEntity);
@@ -1997,7 +2101,8 @@ export class PortalRenderer {
     const vehicleModelsAvailable = Boolean(templates?.size && this.nativeVehicleModelsReady);
     const avatarModelsAvailable = Boolean(this.nativeAvatarModelsReady && this.nativeAvatarTemplates?.size);
     if (!renderer || !vehicleScene || !vehicleCamera || !Group
-      || (!vehicleModelsAvailable && !avatarModelsAvailable && !phoneJoyConHands)) return;
+      || (!vehicleModelsAvailable && !avatarModelsAvailable && !phoneJoyConHands
+        && !planetPlacements.length && !this.nativePlanetModelGroups.size)) return;
     if (!Array.isArray(scene?.entities)) {
       emitDiagnostic({
         stage: "skipped",
@@ -2049,6 +2154,7 @@ export class PortalRenderer {
     if (avatarModelsAvailable && avatarState) {
       this.syncNativeAvatarModels(avatarState, this.nativeThree, this.cloneSkinnedModel, dt);
     }
+    this.syncNativePlanetModels(planetPlacements,this.nativeThree,dt,eye);
 
     renderer.resetState();
     renderer.autoClear = false;

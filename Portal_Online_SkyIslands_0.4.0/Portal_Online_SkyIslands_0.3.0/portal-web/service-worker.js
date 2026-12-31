@@ -6,14 +6,14 @@
 // Portal app-shell cache is versioned whenever its asset contract changes.
 // Previous app-shell cache ID retained as a migration marker for compatibility checks.
 // const CACHE_NAME = 'portal-online-play-1.5.1';
-const CACHE_NAME = 'portal-online-play-1.5.2';
+const CACHE_NAME = 'portal-online-play-1.5.3';
 // Avatar model files live in a separate cache that survives app-shell releases.
 const AVATAR_CACHE_NAME = 'portal-avatar-models-v1';
 const APP_SHELL = [
   './', './index.html', './css/portal.css', './css/portal-refresh.css', './css/portal-universe.css',
   './js/app.js', './js/universe-experience.js', './js/universe-3d.js', './js/scene.js',
   './js/player-runtime.js', './js/renderer.js', './js/multiplayer.js', './js/game-library.js',
-  './js/avatar-creator.js', './js/avatar-item-workshop.js', './js/planet-management.js', './js/world-format.js', './js/script-runtime.js',
+  './js/avatar-creator.js', './js/avatar-item-workshop.js', './js/planet-management.js', './js/portal-model-library.js', './js/world-format.js', './js/script-runtime.js',
   './vendor/portal-lua.js', './vendor/glue.wasm', './vendor/portal-three.js',
   './vendor/basis/basis_transcoder.js', './vendor/basis/basis_transcoder.wasm',
   './avatar-items.json', './manifest.webmanifest',

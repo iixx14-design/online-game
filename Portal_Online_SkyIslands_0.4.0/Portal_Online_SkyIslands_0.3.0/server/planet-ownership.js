@@ -8,8 +8,8 @@ export function canPlaceCommunityModel({
 } = {}) {
   if (!actorId || !planetOwnerId || !modelOwnerId) return false;
 
-  // Planet owners can use their own private drafts on their own planet.
-  if (actorId === planetOwnerId && modelOwnerId === actorId) return true;
+  // A model must pass moderation before it can appear in any public planet.
+  if (modelStatus !== 'approved') return false;
 
   // Planet owners can curate approved community assets on their own planet.
   if (actorId === planetOwnerId) return modelStatus === 'approved';
