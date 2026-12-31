@@ -206,7 +206,9 @@ test('Portal planet vehicle anchors load licensed road cars while the Nexus keep
   assert.ok(app.includes('portalVehicleModelDiagnostic'));
   assert.ok(app.includes('Portal vehicle texture check'));
   assert.ok(app.includes('Render path:'));
-  assert.ok(app.includes('Other material maps exist, but no base-colour paint map is assigned.'));
+  assert.ok(app.includes('GLB has '));
+  assert.ok(app.includes('The GLB contains paint maps, but Three.js could not attach them to the car materials.'));
+  assert.ok(app.includes('The downloaded GLB material data contains no base-colour paint slot.'));
 });
 
 test('Nexus and planetary vehicle renderers load Three.js only from Portal-hosted modules', async () => {
