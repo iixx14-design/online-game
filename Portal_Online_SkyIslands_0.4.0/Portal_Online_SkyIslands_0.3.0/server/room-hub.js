@@ -11,6 +11,12 @@ const PORTAL_TAG_GAME_ID = 'portal-tag';
 const ADMIN_VOICE_GAME_ID = 'admin-voice-lounge';
 const PORTAL_CONNECTED_WORLD_GAME_ID = 'portal-connected-world';
 const PORTAL_CONNECTED_WORLD_MAX_PLAYERS = 16;
+const CONNECTED_WORLD_PLANET_OFFSETS = Object.freeze({
+  'planet-vesper': [-150, 0],
+  'planet-verdant': [0, -150],
+  'planet-cryostation': [150, 0],
+  'planet-solara': [0, -300]
+});
 const TAG_ROUND_MS = 150_000;
 const TAG_TOUCH_DISTANCE = 2.35;
 const TAG_COOLDOWN_MS = 1100;
@@ -96,6 +102,7 @@ function safeState(value, gameId = '') {
     grounded: Boolean(value.grounded),
     flying: Boolean(value.flying),
     vehicleId: (gameId.startsWith('planet-') || gameId === PORTAL_CONNECTED_WORLD_GAME_ID) && ['nexus-drift-skiff', 'portal-pulse-courier'].includes(value.vehicleId) ? value.vehicleId : '',
+    regionId: gameId === PORTAL_CONNECTED_WORLD_GAME_ID && Object.hasOwn(CONNECTED_WORLD_PLANET_OFFSETS, value.regionId) ? value.regionId : '',
     emote: value.emote === 'wave' ? 'wave' : '',
     avatar: safeAvatar(value.avatar)
   };
@@ -572,9 +579,13 @@ export class RoomHub {
     const boardingVehicle = Boolean(state.vehicleId && state.vehicleId !== player.state?.vehicleId);
     if (boardingVehicle) {
       const seatX = state.vehicleId === 'portal-pulse-courier' ? -4 : 4;
-      const seat = [seatX, 8];
-      const isAtSeat = Math.hypot(state.position[0] - seat[0], state.position[2] - seat[1]) <= 3.2
-        && Math.abs(state.position[1] - 1.05) <= 2.2;
+      const regionOffset = room.gameId === PORTAL_CONNECTED_WORLD_GAME_ID
+        ? CONNECTED_WORLD_PLANET_OFFSETS[state.regionId]
+        : [0, 0];
+      const seat = regionOffset ? [seatX + regionOffset[0], 8 + regionOffset[1]] : null;
+      const isAtSeat = Boolean(seat
+        && Math.hypot(state.position[0] - seat[0], state.position[2] - seat[1]) <= 3.2
+        && Math.abs(state.position[1] - 1.05) <= 2.2);
       const approachedSeat = !player.hasReceivedState || distanceXZ(player.state.position, seat) <= 8;
       if (!isAtSeat || !approachedSeat) return false;
     }
