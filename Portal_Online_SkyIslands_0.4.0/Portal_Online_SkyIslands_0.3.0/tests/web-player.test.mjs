@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { parseScene, makeDemoScene, formatBytesBalance } from '../portal-web/js/scene.js';
 import { createPlayer, stepPlayer } from '../portal-web/js/player-runtime.js';
-import { PortalRenderer, transformPortalPoint } from '../portal-web/js/renderer.js';
+import { PortalRenderer, transformPortalPoint, restorePortalRoadCarBaseColorMaps } from '../portal-web/js/renderer.js';
 import {
   addRecentlyPlayedGame, getFavoriteGames, getRecentlyPlayedGames,
   loadGameLibrary, saveGameLibrary, toggleFavoriteGame
@@ -1168,23 +1168,57 @@ test('Portal vehicle load diagnostics expose visible mesh, triangle and dimensio
 });
 
 
+test('Portal restores an embedded base-colour texture from the GLTF parser when a material map is missing', async () => {
+  const texture = { colorSpace: '', needsUpdate: false };
+  const material = { map: null, needsUpdate: false };
+  const mesh = { isMesh: true, material };
+  const scene = { traverse(callback) { callback(mesh); } };
+  const parser = {
+    json: {
+      materials: [{ pbrMetallicRoughness: { baseColorTexture: { index: 0 } } }],
+      textures: [{}],
+      images: [{ bufferView: 0 }]
+    },
+    associations: new Map([[material, { materials: 0 }]]),
+    async assignTexture(params, slot, textureInfo, colorSpace) {
+      assert.equal(slot, 'map');
+      assert.equal(textureInfo.index, 0);
+      assert.equal(colorSpace, 'srgb');
+      params.map = texture;
+      return texture;
+    }
+  };
+  const result = await restorePortalRoadCarBaseColorMaps({ scene, parser }, { SRGBColorSpace: 'srgb' });
+  assert.equal(material.map, texture);
+  assert.equal(texture.colorSpace, 'srgb');
+  assert.equal(texture.needsUpdate, true);
+  assert.equal(material.needsUpdate, true);
+  assert.equal(result.glbBaseColorMaterialCount, 1);
+  assert.equal(result.glbEmbeddedImageCount, 1);
+  assert.equal(result.restoredBaseColorMapCount, 1);
+});
+
 test('planet vehicle anchors render real sedan and textured hatchback GLBs without stretching to physics boxes', async () => {
   const renderer = await readFile(new URL('../portal-web/js/renderer.js', import.meta.url), 'utf8');
   const server = await readFile(new URL('../server/server.js', import.meta.url), 'utf8');
   assert.ok(renderer.includes("canvas.getContext('webgl2'"));
   assert.ok(renderer.includes('new THREE.WebGLRenderer({'));
   assert.ok(renderer.includes('context: this.gl'));
-  assert.ok(renderer.includes('function preparePortalRoadCar(source, THREE, targetLength = 4.6)'));
+  assert.ok(renderer.includes('async function preparePortalRoadCar(gltf, THREE, targetLength = 4.6)'));
   assert.ok(renderer.includes('new THREE.GLTFLoader()') || renderer.includes('new portalThree.GLTFLoader()'));
   assert.ok(renderer.includes('/api/universe/vehicles/modern-sedan?asset=blue-sedan-car-v1'));
   assert.ok(renderer.includes('/api/universe/vehicles/hot-hatch?asset=blue-hatchback-car-v1'));
-  assert.ok(renderer.includes('https://mint.gg/free-3d-models/download/blue-sedan-car.glb'));
-  assert.ok(renderer.includes('https://mint.gg/free-3d-models/download/blue-hatchback-car.glb'));
+  assert.ok(renderer.includes('url: "/api/universe/vehicles/modern-sedan?asset=blue-sedan-car-v1"'));
+  assert.ok(renderer.includes('url: "/api/universe/vehicles/hot-hatch?asset=blue-hatchback-car-v1"'));
   assert.ok(renderer.includes('resourceBaseUrl: "https://mint.gg/free-3d-models/download/"'));
   assert.ok(renderer.includes('loader.setResourcePath(asset.resourceBaseUrl)'));
   assert.ok(renderer.includes('baseColorTextureCount'));
   assert.ok(renderer.includes('material.map.needsUpdate = true'));
   assert.ok(renderer.includes('function portalRoadCarTextureStats(root)'));
+  assert.ok(renderer.includes('restorePortalRoadCarBaseColorMaps'));
+  assert.ok(renderer.includes('parser.assignTexture'));
+  assert.ok(renderer.includes('glbBaseColorMaterialCount'));
+  assert.ok(!renderer.includes('retrying the original CC0 GLB'));
   assert.ok(renderer.includes('decodedMaterialTextureCount'));
   assert.ok(renderer.includes('const result = await this.loadPortalVehicleModel'));
   assert.ok(renderer.includes('baseColorImageCount'));
