@@ -1067,11 +1067,17 @@ function wireAccount() {
 async function refreshPublishedCatalog() {
   try {
     const response = await fetch('/api/games', { cache: 'no-store' });
-    if (!response.ok) throw new Error('Published games could not be refreshed.');
+    if (!response.ok) throw new Error('Published locations could not be refreshed.');
     const data = await response.json();
     const published = Array.isArray(data.games)
-      ? data.games.filter((game) => game && game.published === true
-        && typeof game.id === 'string' && typeof game.title === 'string' && typeof game.scene === 'string')
+      ? data.games
+        .filter((location) => location && location.published === true
+          && typeof location.id === 'string' && typeof location.title === 'string' && typeof location.scene === 'string')
+        .map((location) => ({
+          ...location,
+          universeId: 'portal',
+          locationType: typeof location.locationType === 'string' ? location.locationType : 'location'
+        }))
       : [];
     const deletedIds = new Set(Array.isArray(data.deletedIds) ? data.deletedIds : []);
     catalog = [...builtInCatalog, ...published].filter((game) => !deletedIds.has(game.id));
@@ -1098,12 +1104,22 @@ async function loadCatalog() {
     if (!response.ok) throw new Error(`Catalog request returned ${response.status}`);
     const data = await response.json();
     if (!Array.isArray(data.games)) throw new Error('Catalog format is invalid.');
-    builtInCatalog = data.games.filter((game) => game && typeof game.id === 'string' && typeof game.title === 'string' && typeof game.scene === 'string');
+    if (data.universe?.id !== 'portal') throw new Error('Portal must load its single canonical universe.');
+    builtInCatalog = data.games
+      .filter((location) => location && typeof location.id === 'string'
+        && typeof location.title === 'string' && typeof location.scene === 'string')
+      .map((location) => ({
+        ...location,
+        universeId: 'portal',
+        locationType: typeof location.locationType === 'string' ? location.locationType : 'location'
+      }));
   } catch (error) {
     builtInCatalog = [{
-      id: 'portal-first-world', title: 'Portal First World', creator: 'Portal Team', category: 'Showcase',
-      description: 'A small playground to try the Portal browser player.', scene: './games/first-world.cpworld',
-      accent: 'linear-gradient(135deg,#5f55c9,#2d9eae)', symbol: '✦', status: 'preview'
+      id: 'portal-first-world', title: 'Nexus Training District', creator: 'Portal Team', category: 'District',
+      description: 'A quiet training district inside Portal Nexus. Learn movement and get comfortable in the shared universe.',
+      scene: './games/first-world.cpworld', accent: 'linear-gradient(135deg,#5f55c9,#2d9eae)', symbol: '✦',
+      status: 'preview', universeId: 'portal', locationType: 'district',
+      parentLocationId: 'portal-plaza', parentLocationTitle: 'Portal Nexus'
     }];
     console.warn('Portal catalog could not be loaded:', error);
   }
