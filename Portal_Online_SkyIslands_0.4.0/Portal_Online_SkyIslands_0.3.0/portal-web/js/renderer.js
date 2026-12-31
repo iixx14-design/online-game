@@ -1562,13 +1562,35 @@ export class PortalRenderer {
     const vehicleCamera = this.nativeVehicleCamera;
     const templates = this.nativeVehicleTemplates;
     const Group = this.nativeVehicleGroupConstructor;
-    if (!renderer || !vehicleScene || !vehicleCamera || !templates?.size || !Group || !Array.isArray(scene?.entities)) return;
-
-    const hulls = scene.entities.filter((entity) =>
+    const entities = Array.isArray(scene?.entities) ? scene.entities : [];
+    const isVehicleEntity = (entity) =>
+      entity?.name?.startsWith("Vehicle:") || entity?.name?.startsWith("Nexus hover shuttle");
+    const vehicleEntities = entities.filter(isVehicleEntity);
+    const hulls = vehicleEntities.filter((entity) =>
       entity?.active !== false
-      && (entity.name?.startsWith("Vehicle:") || entity.name?.startsWith("Nexus hover shuttle"))
       && (entity.name?.endsWith(":hull") || entity.name === "Nexus hover shuttle hull")
     );
+    const emitDiagnostic = (detail) => {
+      if (this.nativeVehicleGpuReportSent) return;
+      this.nativeVehicleGpuReportSent = true;
+      window.dispatchEvent(new CustomEvent("portal:vehicle-render-status", { detail }));
+    };
+
+    // The vehicle loader is asynchronous. Do not report the normal initial
+    // frames while it is still preparing the GLBs, but always report once the
+    // loaded templates reach the actual render pass—even when there are no
+    // matching scene anchors or Three.js throws.
+    if (!renderer || !vehicleScene || !vehicleCamera || !templates?.size || !Group) return;
+    if (!Array.isArray(scene?.entities)) {
+      emitDiagnostic({
+        stage: "skipped",
+        reason: "The active scene did not provide an entities array.",
+        hullCount: 0, groupCount: this.nativeVehicleGroups.size,
+        vehicleEntityCount: 0, vehicleEntityNames: []
+      });
+      return;
+    }
+
     const wanted = new Set();
     for (const entity of hulls) {
       wanted.add(entity.name);
@@ -1594,8 +1616,6 @@ export class PortalRenderer {
         (Number(entity.position?.[1]) || 0) - (Number(entity.scale?.[1]) || 0.62) * 0.5,
         Number(entity.position?.[2]) || 0
       );
-      // The GLB is fitted uniformly to a real car length. Do not stretch it
-      // into the old rectangular physics hull's width/height/depth proportions.
       group.scale.setScalar(1);
       group.rotation.set(
         Number(entity.rotation?.[0]) || 0,
@@ -1627,8 +1647,6 @@ export class PortalRenderer {
     );
     vehicleCamera.updateProjectionMatrix();
     vehicleCamera.updateMatrixWorld(true);
-    // Place the CC0 rigged hands in camera space. Stick movement changes their
-    // horizontal/vertical offsets; shoulder buttons flex the individual fingers.
     if (this.phoneHandGroups && this.nativeThree) {
       const THREE = this.nativeThree;
       for (const side of ["left", "right"]) {
@@ -1654,66 +1672,73 @@ export class PortalRenderer {
         }
       }
     }
-    // Clear stale WebGL errors from Portal's world pass so the one-time
-    // vehicle report isolates errors raised while Three.js draws this scene.
+
+    // Isolate renderer errors from the earlier custom WebGL world pass.
     for (let i = 0; i < 8; i++) {
       if (this.gl.getError() === this.gl.NO_ERROR) break;
     }
-    // Keep Portal's colour/depth buffers so terrain and scenery still occlude the car.
-    renderer.render(vehicleScene, vehicleCamera);
-
-    // Texture decode alone does not prove a textured mesh reached the GPU.
-    // Report the real scene inputs and Three.js draw counters on first planet
-    // vehicle render, so we can separate missing anchors/UVs from upload errors.
-    if (hulls.length && !this.nativeVehicleGpuReportSent) {
-      this.nativeVehicleGpuReportSent = true;
-      const vehicleStats = {
-        meshCount: 0,
-        uv0MeshCount: 0,
-        uv1MeshCount: 0,
-        paintMapCount: 0,
-        decodedPaintMapCount: 0
-      };
-      for (const entity of hulls) {
-        const group = this.nativeVehicleGroups.get(entity.name);
-        group?.traverse((node) => {
-          if (!node.isMesh || !node.geometry) return;
-          vehicleStats.meshCount++;
-          if (node.geometry.attributes?.uv) vehicleStats.uv0MeshCount++;
-          if (node.geometry.attributes?.uv1) vehicleStats.uv1MeshCount++;
-          const materials = Array.isArray(node.material) ? node.material : [node.material];
-          for (const material of materials) {
-            const map = material?.map;
-            if (!map) continue;
-            vehicleStats.paintMapCount++;
-            const image = map.image || map.source?.data;
-            if (Number(image?.width || image?.videoWidth || image?.naturalWidth || 0) > 0) {
-              vehicleStats.decodedPaintMapCount++;
-            }
-          }
-        });
-      }
-      const glError = this.gl.getError();
-      const errorNames = {
-        [this.gl.INVALID_ENUM]: "INVALID_ENUM",
-        [this.gl.INVALID_VALUE]: "INVALID_VALUE",
-        [this.gl.INVALID_OPERATION]: "INVALID_OPERATION",
-        [this.gl.OUT_OF_MEMORY]: "OUT_OF_MEMORY",
-        [this.gl.CONTEXT_LOST_WEBGL]: "CONTEXT_LOST_WEBGL"
-      };
-      window.dispatchEvent(new CustomEvent("portal:vehicle-render-status", {
-        detail: {
-          hullCount: hulls.length,
-          groupCount: this.nativeVehicleGroups.size,
-          ...vehicleStats,
-          drawCalls: Number(renderer.info?.render?.calls) || 0,
-          triangles: Number(renderer.info?.render?.triangles) || 0,
-          gpuTextureCount: Number(renderer.info?.memory?.textures) || 0,
-          glError,
-          glErrorName: errorNames[glError] || (glError === this.gl.NO_ERROR ? "none" : "unknown")
-        }
-      }));
+    let renderError = "";
+    try {
+      renderer.render(vehicleScene, vehicleCamera);
+    } catch (error) {
+      renderError = String(error?.message || error).slice(0, 220);
+      console.warn("Portal Three.js vehicle draw failed:", error);
     }
+
+    const vehicleStats = {
+      meshCount: 0,
+      uv0MeshCount: 0,
+      uv1MeshCount: 0,
+      paintMapCount: 0,
+      decodedPaintMapCount: 0
+    };
+    for (const entity of hulls) {
+      const group = this.nativeVehicleGroups.get(entity.name);
+      group?.traverse((node) => {
+        if (!node.isMesh || !node.geometry) return;
+        vehicleStats.meshCount++;
+        if (node.geometry.attributes?.uv) vehicleStats.uv0MeshCount++;
+        if (node.geometry.attributes?.uv1) vehicleStats.uv1MeshCount++;
+        const materials = Array.isArray(node.material) ? node.material : [node.material];
+        for (const material of materials) {
+          const map = material?.map;
+          if (!map) continue;
+          vehicleStats.paintMapCount++;
+          const image = map.image || map.source?.data;
+          if (Number(image?.width || image?.videoWidth || image?.naturalWidth || 0) > 0) {
+            vehicleStats.decodedPaintMapCount++;
+          }
+        }
+      });
+    }
+    const glError = this.gl.getError();
+    const errorNames = {
+      [this.gl.INVALID_ENUM]: "INVALID_ENUM",
+      [this.gl.INVALID_VALUE]: "INVALID_VALUE",
+      [this.gl.INVALID_OPERATION]: "INVALID_OPERATION",
+      [this.gl.OUT_OF_MEMORY]: "OUT_OF_MEMORY",
+      [this.gl.CONTEXT_LOST_WEBGL]: "CONTEXT_LOST_WEBGL"
+    };
+    emitDiagnostic({
+      stage: renderError ? "threw" : "rendered",
+      reason: renderError,
+      hullCount: hulls.length,
+      groupCount: this.nativeVehicleGroups.size,
+      vehicleEntityCount: vehicleEntities.length,
+      vehicleEntityNames: vehicleEntities.slice(0, 10).map((entity) => String(entity.name).slice(0, 72)),
+      hullNames: hulls.slice(0, 6).map((entity) => String(entity.name).slice(0, 72)),
+      canvasWidth: this.canvas.width,
+      canvasHeight: this.canvas.height,
+      drawingBufferWidth: this.gl.drawingBufferWidth,
+      drawingBufferHeight: this.gl.drawingBufferHeight,
+      contextLost: Boolean(this.gl.isContextLost?.()),
+      ...vehicleStats,
+      drawCalls: Number(renderer.info?.render?.calls) || 0,
+      triangles: Number(renderer.info?.render?.triangles) || 0,
+      gpuTextureCount: Number(renderer.info?.memory?.textures) || 0,
+      glError,
+      glErrorName: errorNames[glError] || (glError === this.gl.NO_ERROR ? "none" : "unknown")
+    });
   }
   draw(mesh, vp, model, color, material = 'plastic', texture = null, pbr = null) {
     const gl = this.gl;
