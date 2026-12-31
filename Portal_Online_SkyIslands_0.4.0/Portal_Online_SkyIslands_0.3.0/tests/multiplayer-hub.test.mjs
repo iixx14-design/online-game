@@ -456,3 +456,22 @@ test('persistent lobby restoration rejects invalid codes and conflicting room id
   const roomCode = player.last('room_created').roomCode;
   assert.equal(hub.restorePersistentRoom(roomCode, 'portal-first-world'), false);
 });
+
+test('moves the same connected player socket from one Portal region room to another', () => {
+  const hub = new RoomHub();
+  const traveller = new FakePeer();
+  hub.createPublicRoom(traveller, 'Traveller', 'portal-plaza');
+  const firstRoom = traveller.last('room_created').roomCode;
+  const firstPlayerId = traveller.last('room_created').playerId;
+  assert.equal(hub.membership.get(traveller).roomCode, firstRoom);
+
+  hub.quickJoinPublicRoom(traveller, 'Traveller', 'planet-vesper');
+  const arrival = traveller.last('room_joined');
+
+  assert.equal(arrival.gameId, 'planet-vesper');
+  assert.equal(hub.membership.get(traveller).roomCode, arrival.roomCode);
+  assert.notEqual(arrival.playerId, firstPlayerId);
+  assert.equal(hub.rooms.get(firstRoom).players.size, 0);
+  assert.equal(hub.rooms.get(arrival.roomCode).players.size, 1);
+  assert.equal(hub.getStats().players, 1);
+});
