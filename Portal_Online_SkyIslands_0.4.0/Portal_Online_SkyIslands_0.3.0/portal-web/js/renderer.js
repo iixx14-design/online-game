@@ -751,8 +751,103 @@ function portalRoadCarTextureStats(root) {
   };
 }
 
-function preparePortalRoadCar(source, THREE, targetLength = 4.6) {
-  const model = source.clone(true);
+function portalRoadCarDocumentTextureStats(gltfDocument) {
+  const materials = Array.isArray(gltfDocument?.materials) ? gltfDocument.materials : [];
+  const textures = Array.isArray(gltfDocument?.textures) ? gltfDocument.textures : [];
+  const images = Array.isArray(gltfDocument?.images) ? gltfDocument.images : [];
+  const count = (selector) => materials.filter(selector).length;
+  return {
+    glbMaterialCount: materials.length,
+    glbTextureCount: textures.length,
+    glbImageCount: images.length,
+    glbEmbeddedImageCount: images.filter((image) =>
+      Number.isInteger(image?.bufferView) || /^data:/i.test(String(image?.uri || ''))).length,
+    glbBaseColorMaterialCount: count((material) => Boolean(material?.pbrMetallicRoughness?.baseColorTexture)),
+    glbMetallicRoughnessMaterialCount: count((material) => Boolean(material?.pbrMetallicRoughness?.metallicRoughnessTexture)),
+    glbNormalMaterialCount: count((material) => Boolean(material?.normalTexture)),
+    glbOcclusionMaterialCount: count((material) => Boolean(material?.occlusionTexture)),
+    glbEmissiveMaterialCount: count((material) => Boolean(material?.emissiveTexture))
+  };
+}
+
+export async function restorePortalRoadCarBaseColorMaps(gltf, THREE) {
+  const parser = gltf?.parser;
+  const document = parser?.json;
+  const documentStats = portalRoadCarDocumentTextureStats(document);
+  const materials = Array.isArray(document?.materials) ? document.materials : [];
+  if (!parser || !gltf?.scene || !materials.length) return {
+    ...documentStats,
+    restoredBaseColorMapCount: 0
+  };
+
+  const targetsByIndex = new Map();
+  const allSceneMaterials = new Set();
+  const addTarget = (index, material) => {
+    if (!Number.isInteger(index) || !material) return;
+    if (!targetsByIndex.has(index)) targetsByIndex.set(index, new Set());
+    targetsByIndex.get(index).add(material);
+  };
+
+  gltf.scene.traverse((node) => {
+    if (!node.isMesh) return;
+    const nodeMaterials = Array.isArray(node.material) ? node.material : [node.material];
+    for (const material of nodeMaterials) {
+      if (!material) continue;
+      allSceneMaterials.add(material);
+      const association = parser.associations?.get(material);
+      addTarget(association?.materials, material);
+    }
+  });
+
+  // Mint's road-car files are deliberately single-mesh/single-material GLBs.
+  // Keep this fallback narrow: it is safe only when both sides contain one
+  // material, and avoids relying on loader-private associations in that case.
+  if (materials.length === 1 && allSceneMaterials.size === 1 && !targetsByIndex.has(0)) {
+    addTarget(0, [...allSceneMaterials][0]);
+  }
+
+  let restoredBaseColorMapCount = 0;
+  for (let materialIndex = 0; materialIndex < materials.length; materialIndex++) {
+    const textureInfo = materials[materialIndex]?.pbrMetallicRoughness?.baseColorTexture;
+    if (!textureInfo || !Number.isInteger(textureInfo.index)) continue;
+    const targets = [...(targetsByIndex.get(materialIndex) || [])];
+    if (!targets.length) continue;
+    if (targets.every((material) => material.map)) continue;
+
+    // GLTFLoader normally performs this assignment during material creation.
+    // Ask its parser for the same texture dependency and use assignTexture
+    // where available so KHR_texture_transform and UV channel settings survive.
+    let texture = null;
+    if (typeof parser.assignTexture === "function") {
+      const materialParams = {};
+      texture = await parser.assignTexture(
+        materialParams, "map", textureInfo, THREE.SRGBColorSpace
+      ) || materialParams.map || null;
+    }
+    if (!texture && typeof parser.getDependency === "function") {
+      texture = await parser.getDependency("texture", textureInfo.index);
+    }
+    if (!texture) {
+      throw new Error("The GLB contains a base-colour texture, but Three.js could not decode its embedded image.");
+    }
+    texture.colorSpace = THREE.SRGBColorSpace;
+    texture.needsUpdate = true;
+    for (const material of targets) {
+      if (!material.map) {
+        material.map = texture;
+        restoredBaseColorMapCount++;
+      }
+      material.needsUpdate = true;
+    }
+  }
+
+  return { ...documentStats, restoredBaseColorMapCount };
+}
+
+async function preparePortalRoadCar(gltf, THREE, targetLength = 4.6) {
+  if (!gltf?.scene) throw new Error("The road-car GLB did not contain a scene.");
+  const documentTextureStats = await restorePortalRoadCarBaseColorMaps(gltf, THREE);
+  const model = gltf.scene.clone(true);
   removeVehicleHelperNodes(model);
   const sourceBounds = new THREE.Box3().setFromObject(model);
   if (sourceBounds.isEmpty()) throw new Error("The road-car GLB contains no visible geometry.");
@@ -780,8 +875,8 @@ function preparePortalRoadCar(source, THREE, targetLength = 4.6) {
     triangleCount += Math.floor(count / 3);
     node.castShadow = false;
     node.receiveShadow = false;
-    const materials = Array.isArray(node.material) ? node.material : [node.material];
-    for (const material of materials) {
+    const nodeMaterials = Array.isArray(node.material) ? node.material : [node.material];
+    for (const material of nodeMaterials) {
       if (!material) continue;
       if (material.map) {
         material.map.colorSpace = THREE.SRGBColorSpace;
@@ -798,12 +893,18 @@ function preparePortalRoadCar(source, THREE, targetLength = 4.6) {
   });
   if (!meshCount || !triangleCount) throw new Error("The road-car GLB contains no visible triangles.");
   const textureStats = portalRoadCarTextureStats(model);
+  if (documentTextureStats.glbBaseColorMaterialCount > 0 && textureStats.baseColorTextureCount === 0) {
+    throw new Error("The GLB contains an embedded base-colour map, but no Three.js material received it.");
+  }
   const dimensions = {
     x: Number(sourceSize.x.toFixed(2)),
     y: Number(sourceSize.y.toFixed(2)),
     z: Number(sourceSize.z.toFixed(2))
   };
-  return { model, meshCount, triangleCount, dimensions, ...textureStats };
+  return {
+    model, meshCount, triangleCount, dimensions,
+    ...textureStats, ...documentTextureStats
+  };
 }
 
 export class PortalRenderer {
@@ -1032,7 +1133,6 @@ export class PortalRenderer {
           // Versioned same-origin URL prevents reuse of an older GLB cached
           // before the material/texture source correction.
           url: "/api/universe/vehicles/modern-sedan?asset=blue-sedan-car-v1",
-          directUrl: "https://mint.gg/free-3d-models/download/blue-sedan-car.glb",
           resourceBaseUrl: "https://mint.gg/free-3d-models/download/"
         },
         {
@@ -1040,7 +1140,6 @@ export class PortalRenderer {
           key: "hot-hatch",
           label: "Hot Hatch",
           url: "/api/universe/vehicles/hot-hatch?asset=blue-hatchback-car-v1",
-          directUrl: "https://mint.gg/free-3d-models/download/blue-hatchback-car.glb",
           resourceBaseUrl: "https://mint.gg/free-3d-models/download/"
         }
       ];
@@ -1052,15 +1151,12 @@ export class PortalRenderer {
           // Keep the original folder as the base for any optional external
           // resources while the same-origin route proxies the binary itself.
           loader.setResourcePath(asset.resourceBaseUrl);
-          let gltf;
-          try {
-            gltf = await loader.loadAsync(asset.url);
-          } catch (proxyError) {
-            console.warn("Portal " + asset.label + " proxy failed; retrying the original CC0 GLB:", proxyError?.message || proxyError);
-            gltf = await loader.loadAsync(asset.directUrl);
-          }
+          // Keep the same-origin, GLB-validated proxy as the only model source.
+          // A direct-host fallback used to mask proxy errors and could silently
+          // load a different response with no usable material assignments.
+          const gltf = await loader.loadAsync(asset.url);
           if (nativeRenderer) {
-            const result = preparePortalRoadCar(gltf.scene, THREE, 4.6);
+            const result = await preparePortalRoadCar(gltf, THREE, 4.6);
             this.nativeVehicleTemplates.set(asset.variant, result.model);
             this.vehicleModels.set(asset.variant, []);
             if (result.baseColorTextureCount === 0) {
@@ -1073,7 +1169,7 @@ export class PortalRenderer {
             }
             prepared.push({ ...asset, ...result });
           } else {
-            const result = await this.loadPortalVehicleModel(loader, THREE, asset.variant, asset.url, asset.directUrl);
+            const result = await this.loadPortalVehicleModel(loader, THREE, asset.variant, asset.url);
             prepared.push({ ...asset, ...result });
           }
         } catch (assetError) {
@@ -1106,7 +1202,15 @@ export class PortalRenderer {
             baseColorTextureCount: item.baseColorTextureCount || 0,
             baseColorImageCount: item.baseColorImageCount || 0,
             baseColorTextureSizes: item.baseColorTextureSizes || [],
-            materialTextureCount: item.materialTextureCount || 0
+            materialTextureCount: item.materialTextureCount || 0,
+            decodedMaterialTextureCount: item.decodedMaterialTextureCount || 0,
+            pbrTextureCounts: item.pbrTextureCounts || {},
+            glbMaterialCount: item.glbMaterialCount || 0,
+            glbTextureCount: item.glbTextureCount || 0,
+            glbImageCount: item.glbImageCount || 0,
+            glbEmbeddedImageCount: item.glbEmbeddedImageCount || 0,
+            glbBaseColorMaterialCount: item.glbBaseColorMaterialCount || 0,
+            restoredBaseColorMapCount: item.restoredBaseColorMapCount || 0
           }))
         }
       }));
@@ -1120,16 +1224,11 @@ export class PortalRenderer {
       ktx2Loader?.dispose();
     }
   }
-  async loadPortalVehicleModel(loader, THREE, key, url, directUrl) {
+  async loadPortalVehicleModel(loader, THREE, key, url) {
     try {
-      let gltf;
-      try {
-        gltf = await loader.loadAsync(url);
-      } catch (proxyError) {
-        console.warn('Portal vehicle proxy failed for ' + key + '; retrying the CC0 source directly:', proxyError?.message || proxyError);
-        gltf = await loader.loadAsync(directUrl);
-      }
+      const gltf = await loader.loadAsync(url);
       const root = gltf.scene;
+      const documentTextureStats = await restorePortalRoadCarBaseColorMaps(gltf, THREE);
       const textureStats = portalRoadCarTextureStats(root);
       root.updateMatrixWorld(true);
 
@@ -1282,20 +1381,23 @@ export class PortalRenderer {
       };
       const nodeNames = visibleVehicleMeshes.slice(0, 8)
         .map((node) => String(node.name || node.type || 'unnamed').slice(0, 48));
+      if (documentTextureStats.glbBaseColorMaterialCount > 0 && textureStats.baseColorTextureCount === 0) {
+        throw new Error('The GLB contains an embedded base-colour map, but no Three.js material received it.');
+      }
       console.info('Portal loaded ' + key + ': ' + visibleVehicleMeshes.length
         + ' visible meshes, ' + triangleCount + ' triangles, ' + parts.length
-        + ' material groups and ' + textureCount + ' uploaded textures.', dimensions, nodeNames, textureStats);
+        + ' material groups and ' + textureCount + ' uploaded textures.', dimensions, nodeNames, textureStats, documentTextureStats);
       window.dispatchEvent(new CustomEvent('portal:vehicle-model-status', {
         detail: {
           key, status: 'loaded', pipeline: 'planet-webgl',
           meshCount: visibleVehicleMeshes.length, triangleCount,
           materialGroupCount: parts.length, textureCount, dimensions, nodeNames,
-          ...textureStats
+          ...textureStats, ...documentTextureStats
         }
       }));
       return {
         meshCount: visibleVehicleMeshes.length, triangleCount, dimensions,
-        textureCount, ...textureStats
+        textureCount, ...textureStats, ...documentTextureStats
       };
     } catch (error) {
       console.warn('Portal could not load the ' + key + ' vehicle model:', error);
