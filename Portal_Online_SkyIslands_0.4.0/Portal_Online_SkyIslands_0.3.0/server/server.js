@@ -207,31 +207,6 @@ const PORTAL_AVATAR_ASSET_URLS = Object.freeze({
 });
 const portalAvatarAssetCache = new Map();
 
-async function fetchPortalAvatarModel(sourceUrl, slug) {
-  let lastError = null;
-  for (let attempt = 0; attempt < 3; attempt++) {
-    let response;
-    try {
-      response = await fetch(sourceUrl, {
-        headers: { 'User-Agent': 'Portal/0.4.0 (CC0 avatar model asset proxy)', 'Accept': '*/*' },
-        signal: AbortSignal.timeout(15000)
-      });
-    } catch (error) {
-      lastError = error;
-      if (attempt === 2) throw error;
-      await new Promise((resolve) => setTimeout(resolve, 300 * (attempt + 1)));
-      continue;
-    }
-    if (response.ok) return response;
-    const failure = new Error('Avatar model host returned HTTP ' + response.status + ' for ' + slug);
-    if (response.status !== 429 && response.status < 500) throw failure;
-    lastError = failure;
-    if (attempt === 2) throw failure;
-    await new Promise((resolve) => setTimeout(resolve, 300 * (attempt + 1)));
-  }
-  throw lastError || new Error('Avatar model host could not be reached for ' + slug);
-}
-
 async function servePortalAvatarAsset(req, res, pathname) {
   if (req.method !== 'GET' && req.method !== 'HEAD') return sendJson(res, 405, { error: 'GET only.' });
   const slug = pathname.slice('/api/universe/avatars/'.length);
@@ -239,10 +214,12 @@ async function servePortalAvatarAsset(req, res, pathname) {
   if (!sourceUrl) return sendJson(res, 404, { error: 'This avatar model is not in the Portal CC0 asset allowlist.' });
   try {
     let cached = portalAvatarAssetCache.get(slug);
-    // Avatar GLBs are immutable CC0 assets. Keep them for the lifetime of this
-    // process instead of forcing an avoidable third-party download every day.
-    if (!cached) {
-      const response = await fetchPortalAvatarModel(sourceUrl, slug);
+    if (!cached || cached.expiresAt < Date.now()) {
+      const response = await fetch(sourceUrl, {
+        headers: { 'User-Agent': 'Portal/0.4.0 (CC0 avatar model asset proxy)', 'Accept': '*/*' },
+        signal: AbortSignal.timeout(25000)
+      });
+      if (!response.ok) throw new Error('Avatar model host returned HTTP ' + response.status);
       const contentType = response.headers.get('content-type') || 'unspecified';
       const bytes = Buffer.from(await response.arrayBuffer());
       const isCharacter = slug === 'man-base' || slug === 'woman-base';
@@ -262,14 +239,14 @@ async function servePortalAvatarAsset(req, res, pathname) {
       if (isCharacter && glbInfo.embeddedImageCount < 1) {
         throw new Error('The selected player avatar must include embedded texture images.');
       }
-      cached = { bytes };
+      cached = { bytes, expiresAt: Date.now() + 24 * 60 * 60 * 1000 };
       portalAvatarAssetCache.set(slug, cached);
       console.info('Portal cached CC0 avatar asset:', slug, bytes.length, 'bytes;', JSON.stringify(glbInfo));
     }
     res.writeHead(200, {
       'content-type': 'model/gltf-binary',
       'content-length': cached.bytes.length,
-      'cache-control': 'public, max-age=31536000, immutable',
+      'cache-control': 'public, max-age=3600',
       'x-content-type-options': 'nosniff',
       'cross-origin-resource-policy': 'same-origin'
     });

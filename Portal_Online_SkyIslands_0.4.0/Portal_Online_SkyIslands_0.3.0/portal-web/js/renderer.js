@@ -1392,11 +1392,11 @@ export class PortalRenderer {
     this.nativeAccessoryTemplates = new Map();
     this.nativeAvatarAnimationDonor = null;
     const assets = [
-      { key: 'man', url: '/api/universe/avatars/man-base?v=1', kind: 'character' },
-      { key: 'woman', url: '/api/universe/avatars/woman-base?v=1', kind: 'character' },
-      { key: 'movement-donor', url: '/api/universe/avatars/movement-donor?v=1', kind: 'animation-donor' },
-      { key: 'cap', url: '/api/universe/avatars/baseball-cap?v=1', kind: 'accessory' },
-      { key: 'headphones', url: '/api/universe/avatars/headphones?v=1', kind: 'accessory' }
+      { key: 'man', url: '/api/universe/avatars/man-base', kind: 'character' },
+      { key: 'woman', url: '/api/universe/avatars/woman-base', kind: 'character' },
+      { key: 'movement-donor', url: '/api/universe/avatars/movement-donor', kind: 'animation-donor' },
+      { key: 'cap', url: '/api/universe/avatars/baseball-cap', kind: 'accessory' },
+      { key: 'headphones', url: '/api/universe/avatars/headphones', kind: 'accessory' }
     ];
     const errors = [];
     for (const asset of assets) {

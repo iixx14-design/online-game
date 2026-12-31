@@ -2148,7 +2148,7 @@ export async function handleAccountRequest(req, res, pathname, roomHub = null, c
       if (title.length < 3 || title.length > 60) { send(res, 400, { error: 'Game title must be between 3 and 60 characters.' }); return true; }
       if (description.length > 2000) { send(res, 400, { error: 'Description cannot exceed 2,000 characters.' }); return true; }
       if (!validatePublishProject(project)) {
-        send(res, 400, { error: 'The submitted project is not a valid Portal world. Export it again from Portal Studio.' });
+        send(res, 400, { error: 'The submitted file is not a valid Portal location.' });
         return true;
       }
       const projectText = JSON.stringify(project);

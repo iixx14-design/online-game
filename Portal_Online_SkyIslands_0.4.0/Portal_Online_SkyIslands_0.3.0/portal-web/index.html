@@ -4,13 +4,13 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#090c17">
-  <meta name="description" content="Portal — discover and play community-created worlds.">
+  <meta name="description" content="Portal — one persistent virtual universe of connected places.">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Portal">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <link rel="apple-touch-icon" href="./icons/portal.svg">
-  <title>Portal — Play something new</title>
+  <title>Portal — One Connected Universe</title>
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./icons/portal.svg" type="image/svg+xml">
   <link rel="stylesheet" href="./css/portal.css">
@@ -35,8 +35,7 @@
       <button class="nav-link" data-view="friends">Friends</button>
       <button class="nav-link" data-view="creator">Creator</button>
       <button class="nav-link" data-view="marketplace">Marketplace</button>
-      <button class="nav-link studio-nav-link" id="studioNavButton" data-view="studio">Studio</button>
-      <button class="nav-link" id="adminNavButton" data-view="admin" hidden>Admin</button>
+            <button class="nav-link" id="adminNavButton" data-view="admin" hidden>Admin</button>
     </nav>
     <div class="topbar-actions">
       <button class="button button-quiet" id="installButton" hidden>Install</button>
@@ -47,12 +46,12 @@
   <main id="browseView" class="browse-view">
     <section class="hero">
       <div class="hero-copy">
-        <p class="eyebrow">A universe of player-made worlds</p>
-        <h1>Find your next<br><span>favourite world.</span></h1>
-        <p class="hero-subtitle">Jump in, explore something new, and play wherever you are.</p>
+        <p class="eyebrow">ONE PERSISTENT UNIVERSE</p>
+        <h1>One universe.<br><span>Endless places.</span></h1>
+        <p class="hero-subtitle">Travel between cities, planets, stations and activities without leaving Portal's shared universe.</p>
         <div class="hero-actions">
-          <a class="button button-primary" href="#games">Explore games <span aria-hidden="true">↗</span></a>
-          <label class="button button-secondary import-button" for="sceneUpload">Open a game file</label>
+          <a class="button button-primary" href="#games">Explore places <span aria-hidden="true">↗</span></a>
+          <label class="button button-secondary import-button" for="sceneUpload">Open a location file</label>
           <input id="sceneUpload" class="visually-hidden" type="file" accept=".cpworld,.world,text/plain">
         </div>
       </div>
@@ -69,36 +68,36 @@
       <div class="section-heading">
         <div>
           <p class="eyebrow">Explore</p>
-          <h2 id="sectionTitle">Discover games</h2>
+          <h2 id="sectionTitle">Explore Portal locations</h2>
         </div>
         <div class="search-wrap">
           <span aria-hidden="true">⌕</span>
-          <input id="searchInput" type="search" placeholder="Search worlds" autocomplete="off">
+          <input id="searchInput" type="search" placeholder="Search locations" autocomplete="off">
         </div>
       </div>
-      <div class="category-row" id="categoryRow" aria-label="Game categories">
-        <button class="category-chip selected" data-category="All">All</button>
-        <button class="category-chip" data-category="Adventure">Adventure</button>
-        <button class="category-chip" data-category="Obby">Obby</button>
-        <button class="category-chip" data-category="Sandbox">Sandbox</button>
-        <button class="category-chip" data-category="Showcase">Showcase</button>
-        <button class="category-chip" data-category="Recently played">Recently played</button>
+      <div class="category-row" id="categoryRow" aria-label="Location categories">
+        <button class="category-chip selected" data-category="All">All places</button>
+        <button class="category-chip" data-category="city">Cities</button>
+        <button class="category-chip" data-category="planet">Planets</button>
+        <button class="category-chip" data-category="district">Districts</button>
+        <button class="category-chip" data-category="activity">Activities</button>
+        <button class="category-chip" data-category="Recently played">Recently visited</button>
       </div>
       <div id="gameGrid" class="game-grid" aria-live="polite"></div>
       <div class="empty-state" id="emptyState" hidden>
-        <p id="emptyStateMessage">No games match that search.</p>
-        <button id="browseFromLibraryButton" class="button button-secondary" type="button" hidden>Discover games</button>
+        <p id="emptyStateMessage">No locations match that search.</p>
+        <button id="browseFromLibraryButton" class="button button-secondary" type="button" hidden>Explore locations</button>
       </div>
     </section>
 
     <section class="creator-callout">
       <div class="callout-icon">✦</div>
       <div>
-        <p class="eyebrow">Made something?</p>
-        <h2>Bring your world to Portal.</h2>
-        <p>Build worlds in Portal Studio, playtest them in the Player, and submit finished projects for review before they appear in the public catalogue. You can also open a saved <code>.cpworld</code> scene directly.</p>
+        <p class="eyebrow">ADD TO THE UNIVERSE</p>
+        <h2>Bring a new place to Portal.</h2>
+        <p>Submit a location for review and, once approved, it becomes another place in the same Portal universe. You can also open a saved <code>.cpworld</code> location file.</p>
       </div>
-      <label class="button button-secondary" for="sceneUploadBottom">Open scene</label>
+      <label class="button button-secondary" for="sceneUploadBottom">Open location file</label>
       <input id="sceneUploadBottom" class="visually-hidden" type="file" accept=".cpworld,.world,text/plain">
     </section>
 
@@ -109,7 +108,7 @@
       <div>
         <p class="eyebrow">PORTAL CREATOR HUB</p>
         <h1>Creator dashboard</h1>
-        <p class="page-description">Manage Bytes, create avatar items for the community shop, and publish games after review.</p>
+        <p class="page-description">Contribute new locations and avatar items to Portal. Approved places become part of the same shared universe.</p>
       </div>
       <button class="button button-quiet" id="refreshCreatorButton" type="button">Refresh</button>
     </div>
@@ -136,16 +135,16 @@
 
       <article class="creator-panel publish-panel">
         <p class="eyebrow">PUBLISHING REVIEW</p>
-        <h2>Request to publish a game</h2>
-        <p class="creator-muted">Your game stays private during review. Once you approve it, it appears in the public catalogue for every Portal player.</p>
+        <h2>Submit a new location</h2>
+        <p class="creator-muted">Your location stays private during review. Once approved, it becomes a destination in the shared Portal universe for every player.</p>
         <form id="publishRequestForm" class="creator-form">
-          <label for="publishTitle">Game title</label>
-          <input id="publishTitle" name="title" maxlength="60" minlength="3" placeholder="My Portal game" required>
+          <label for="publishTitle">Location name</label>
+          <input id="publishTitle" name="title" maxlength="60" minlength="3" placeholder="My Portal location" required>
           <label for="publishDescription">Description</label>
-          <textarea id="publishDescription" name="description" rows="3" maxlength="2000" placeholder="Describe what players do in your game."></textarea>
-          <label for="publishProjectFile">Project file (.cpworld, .world or JSON export)</label>
+          <textarea id="publishDescription" name="description" rows="3" maxlength="2000" placeholder="Describe this place and what players can do there."></textarea>
+          <label for="publishProjectFile">Location file (.cpworld, .world or JSON export)</label>
           <input id="publishProjectFile" name="project" type="file" accept=".cpworld,.world,.json,.portalproject,application/json,text/plain" required>
-          <button class="button button-primary" type="submit">Send publishing request</button>
+          <button class="button button-primary" type="submit">Submit location for review</button>
           <p class="creator-muted" id="publishRequestStatus" role="status" aria-live="polite"></p>
         </form>
         <div class="creator-ledger">
@@ -293,7 +292,7 @@
 
     <section class="creator-panel moderation-panel" id="creatorModerationPanel" hidden>
       <p class="eyebrow">OWNER REVIEW QUEUE</p>
-      <h2>Games waiting for approval</h2>
+      <h2>Locations waiting for approval</h2>
       <p class="creator-muted">Only configured Portal moderators can see this queue and approve or reject submissions.</p>
       <div id="moderationQueue"><p class="creator-muted">No pending requests.</p></div>
     </section>
@@ -302,13 +301,13 @@
       <div class="creator-panel-heading">
         <div>
           <p class="eyebrow">PORTAL EXPERIENCE MARKETPLACE</p>
-          <h2 id="experienceProductsTitle">Create a world product</h2>
-          <p class="creator-muted">List passes and items for your own approved experiences. Drafts are private until moderation approves them.</p>
+          <h2 id="experienceProductsTitle">Create a location item</h2>
+          <p class="creator-muted">List passes and items for an approved Portal location. Drafts stay private until moderation approves them.</p>
         </div>
       </div>
       <form class="creator-form experience-product-form" id="experienceProductForm">
         <input id="experienceProductId" type="hidden" value="">
-        <label for="experienceProductGame">Approved experience</label>
+        <label for="experienceProductGame">Approved location</label>
         <select id="experienceProductGame" required>
           <option value="">Loading your approved experiences…</option>
         </select>
@@ -346,11 +345,11 @@
     <section class="creator-panel moderation-panel" id="eventManagerPanel" hidden>
       <p class="eyebrow">PORTAL LIVE EVENTS</p>
       <h2>Schedule a universe event</h2>
-      <p class="creator-muted">Create a public meetup, launch event or community session in an approved Portal world. Players can RSVP from the Universe home page.</p>
+      <p class="creator-muted">Create a public meetup or community event at a Portal location. Players can RSVP from the Universe home page.</p>
       <form class="creator-form event-schedule-form" id="eventScheduleForm">
-        <label for="eventGameId">Destination world</label>
+        <label for="eventGameId">Destination location</label>
         <select id="eventGameId" required>
-          <option value="">Loading Portal worlds…</option>
+          <option value="">Loading Portal locations…</option>
         </select>
         <label for="eventTitle">Event name</label>
         <input id="eventTitle" maxlength="80" minlength="3" placeholder="Portal community meetup" required>
@@ -381,8 +380,8 @@
     <div class="page-heading marketplace-heading">
       <div>
         <p class="eyebrow">PORTAL EXPERIENCE MARKETPLACE</p>
-        <h1>Make every world yours.</h1>
-        <p class="page-description">Discover creator-made passes and items for approved Portal experiences. Purchases use Bytes and stay connected to your account.</p>
+        <h1>Make your character yours.</h1>
+        <p class="page-description">Discover items used in places across the Portal universe. Purchases use Bytes and stay connected to your account.</p>
       </div>
       <button class="button button-quiet" id="refreshMarketplaceButton" type="button">Refresh</button>
     </div>
@@ -392,7 +391,7 @@
         <input id="marketplaceSearch" type="search" maxlength="80" placeholder="Search passes and items" autocomplete="off">
       </label>
       <select id="marketplaceGameFilter" aria-label="Filter by experience">
-        <option value="">All experiences</option>
+        <option value="">All locations</option>
       </select>
     </div>
     <p class="page-status" id="marketplaceStatus" role="status" aria-live="polite">Loading approved experience products…</p>
@@ -402,318 +401,7 @@
     <p class="marketplace-safety-note">Only products approved by Portal moderators are listed. Bytes are beta credits, not real money; real-money purchases and cashouts are not enabled.</p>
   </main>
 
-  <main id="studioView" class="browse-view portal-subpage studio-page" hidden>
-    <section class="studio-shell" aria-label="Portal Studio editor">
-      <header class="studio-appbar">
-        <div class="studio-app-brand">
-          <img src="./icons/portal.svg" alt="" width="28" height="28">
-          <div><strong>Portal Studio</strong><span>WORLD EDITOR</span></div>
-        </div>
-        <div class="studio-document-title">
-          <span>PROJECT</span>
-          <input id="studioProjectName" maxlength="60" value="Untitled world" autocomplete="off" aria-label="Project name">
-        </div>
-        <div class="studio-app-state">
-          <span class="studio-state-dot"></span>
-          <span class="studio-local-badge">LOCAL DRAFT</span>
-        </div>
-      </header>
-
-      <nav class="studio-ribbon-tabs" role="tablist" aria-label="Studio ribbon">
-        <button type="button" class="studio-ribbon-tab is-active" data-studio-ribbon-tab="home" role="tab" aria-selected="true">Home</button>
-        <button type="button" class="studio-ribbon-tab" data-studio-ribbon-tab="model" role="tab" aria-selected="false">Model</button>
-        <button type="button" class="studio-ribbon-tab" data-studio-ribbon-tab="terrain" role="tab" aria-selected="false">Terrain</button>
-        <button type="button" class="studio-ribbon-tab" data-studio-ribbon-tab="test" role="tab" aria-selected="false">Test</button>
-        <button type="button" class="studio-ribbon-tab" data-studio-ribbon-tab="view" role="tab" aria-selected="false">View</button>
-      </nav>
-
-      <section class="studio-ribbon" aria-label="Studio commands">
-        <div class="studio-ribbon-panel is-active" data-studio-ribbon-panel="home" role="tabpanel">
-          <div class="studio-ribbon-group">
-            <div class="studio-ribbon-actions">
-              <button class="studio-ribbon-button" id="studioUndoButton" type="button" title="Undo (Ctrl+Z)" disabled><span>↶</span><small>Undo</small></button>
-              <button class="studio-ribbon-button" id="studioRedoButton" type="button" title="Redo (Ctrl+Y)" disabled><span>↷</span><small>Redo</small></button>
-            </div>
-            <span class="studio-ribbon-group-label">History</span>
-          </div>
-          <div class="studio-ribbon-group">
-            <div class="studio-ribbon-actions">
-              <button class="studio-ribbon-button" id="studioNewButton" type="button"><span>＋</span><small>New</small></button>
-              <button class="studio-ribbon-button" id="studioImportButton" type="button"><span>⇧</span><small>Import</small></button>
-              <button class="studio-ribbon-button" id="studioSaveButton" type="button"><span>▣</span><small>Save</small></button>
-              <button class="studio-ribbon-button" id="studioExportButton" type="button"><span>⇩</span><small>Export</small></button>
-              <input id="studioImportInput" class="visually-hidden" type="file" accept=".cpworld,.world,text/plain">
-            </div>
-            <span class="studio-ribbon-group-label">Project</span>
-          </div>
-          <div class="studio-ribbon-group">
-            <div class="studio-ribbon-actions">
-              <button class="studio-ribbon-button" id="studioDuplicateButton" type="button"><span>▢</span><small>Duplicate</small></button>
-              <button class="studio-ribbon-button studio-ribbon-danger" id="studioDeleteButton" type="button"><span>×</span><small>Delete</small></button>
-            </div>
-            <span class="studio-ribbon-group-label">Edit</span>
-          </div>
-        </div>
-
-        <div class="studio-ribbon-panel" data-studio-ribbon-panel="model" role="tabpanel" hidden>
-          <div class="studio-ribbon-group">
-            <div class="studio-ribbon-actions studio-transform-tools">
-              <button class="studio-ribbon-button is-pressed" id="studioMoveToolButton" data-studio-tool-mode="move" type="button" aria-pressed="true" title="Move tool (W)"><span>↔</span><small>Move</small></button>
-              <button class="studio-ribbon-button" id="studioRotateToolButton" data-studio-tool-mode="rotate" type="button" aria-pressed="false" title="Rotate tool (E)"><span>⤾</span><small>Rotate</small></button>
-              <button class="studio-ribbon-button" id="studioScaleToolButton" data-studio-tool-mode="scale" type="button" aria-pressed="false" title="Scale tool (R)"><span>⤢</span><small>Scale</small></button>
-            </div>
-            <span class="studio-ribbon-group-label">Tools · W / E / R</span>
-          </div>
-          <div class="studio-ribbon-group">
-            <div class="studio-ribbon-actions">
-              <button class="studio-ribbon-button" id="studioRotateLeftButton" type="button"><span>↶90°</span><small>Rotate left</small></button>
-              <button class="studio-ribbon-button" id="studioRotateRightButton" type="button"><span>↷90°</span><small>Rotate right</small></button>
-            </div>
-            <span class="studio-ribbon-group-label">Rotate</span>
-          </div>
-          <div class="studio-ribbon-group">
-            <div class="studio-ribbon-actions">
-              <button class="studio-ribbon-button" id="studioScaleDownButton" type="button"><span>−</span><small>Scale 0.5×</small></button>
-              <button class="studio-ribbon-button" id="studioScaleUpButton" type="button"><span>＋</span><small>Scale 2×</small></button>
-              <button class="studio-ribbon-button" id="studioResetTransformButton" type="button"><span>⌖</span><small>Reset</small></button>
-            </div>
-            <span class="studio-ribbon-group-label">Transform</span>
-          </div>
-          <div class="studio-ribbon-group">
-            <div class="studio-ribbon-actions studio-snap-ribbon">
-              <label class="studio-snap-field">Move snap
-                <select id="studioSnapSize" aria-label="Position snap size">
-                  <option value="0">Off</option>
-                  <option value="0.25">0.25</option>
-                  <option value="0.5">0.5</option>
-                  <option value="1" selected>1</option>
-                  <option value="2.5">2.5</option>
-                  <option value="5">5</option>
-                </select>
-              </label>
-            </div>
-            <span class="studio-ribbon-group-label">Snap to grid</span>
-          </div>
-        </div>
-
-        <div class="studio-ribbon-panel" data-studio-ribbon-panel="terrain" role="tabpanel" hidden>
-          <div class="studio-ribbon-group studio-terrain-enable-group">
-            <div class="studio-ribbon-actions">
-              <button class="studio-ribbon-button" id="studioTerrainEnableButton" type="button"><span>▰</span><small>Enable terrain</small></button>
-              <button class="studio-ribbon-button" id="studioTerrainStopButton" type="button"><span>↖</span><small>Selection mode</small></button>
-            </div>
-            <span class="studio-ribbon-group-label" id="studioTerrainModeLabel">Selection mode</span>
-          </div>
-          <div class="studio-ribbon-group">
-            <div class="studio-ribbon-actions studio-terrain-tools">
-              <button class="studio-ribbon-button" data-studio-terrain-tool="raise" type="button" aria-pressed="false"><span>＋</span><small>Raise</small></button>
-              <button class="studio-ribbon-button" data-studio-terrain-tool="lower" type="button" aria-pressed="false"><span>−</span><small>Lower</small></button>
-              <button class="studio-ribbon-button" data-studio-terrain-tool="smooth" type="button" aria-pressed="false"><span>≈</span><small>Smooth</small></button>
-              <button class="studio-ribbon-button" data-studio-terrain-tool="flatten" type="button" aria-pressed="false"><span>▱</span><small>Flatten</small></button>
-            </div>
-            <span class="studio-ribbon-group-label">Sculpt</span>
-          </div>
-          <div class="studio-ribbon-group studio-terrain-settings">
-            <div class="studio-terrain-slider">
-              <label for="studioTerrainRadius">Brush radius <output id="studioTerrainRadiusValue">4</output></label>
-              <input id="studioTerrainRadius" type="range" min="1" max="24" step="1" value="4">
-            </div>
-            <div class="studio-terrain-slider">
-              <label for="studioTerrainStrength">Strength <output id="studioTerrainStrengthValue">0.8</output></label>
-              <input id="studioTerrainStrength" type="range" min="0.1" max="3" step="0.1" value="0.8">
-            </div>
-            <span class="studio-ribbon-group-label">Brush</span>
-          </div>
-          <div class="studio-ribbon-group studio-terrain-paint">
-            <div class="studio-ribbon-actions">
-              <label class="studio-terrain-colour-label">Terrain colour<input id="studioTerrainColor" type="color" value="#4f956b"></label>
-              <button class="studio-ribbon-button" data-studio-terrain-tool="paint" type="button" aria-pressed="false"><span>▧</span><small>Paint</small></button>
-            </div>
-            <span class="studio-ribbon-group-label">Paint</span>
-          </div>
-        </div>
-
-        <div class="studio-ribbon-panel" data-studio-ribbon-panel="test" role="tabpanel" hidden>
-          <div class="studio-ribbon-group">
-            <div class="studio-ribbon-actions">
-              <button class="studio-ribbon-button studio-ribbon-play" id="studioPlaytestButton" type="button"><span>▶</span><small>Play</small></button>
-            </div>
-            <span class="studio-ribbon-group-label">Test</span>
-          </div>
-          <div class="studio-publish-row">
-            <label for="studioProjectDescription">Game description</label>
-            <textarea id="studioProjectDescription" rows="2" maxlength="2000" placeholder="Describe what players do in your game."></textarea>
-            <button class="button button-primary" id="studioPublishRequestButton" type="button">Request to publish</button>
-            <p class="studio-publish-hint">Submissions stay private until approved in the Creator dashboard.</p>
-          </div>
-        </div>
-
-        <div class="studio-ribbon-panel" data-studio-ribbon-panel="view" role="tabpanel" hidden>
-          <div class="studio-ribbon-group">
-            <div class="studio-ribbon-actions">
-              <button type="button" class="studio-ribbon-button is-pressed" data-studio-panel-toggle="toolbox" aria-pressed="true"><span>▤</span><small>Toolbox</small></button>
-              <button type="button" class="studio-ribbon-button is-pressed" data-studio-panel-toggle="explorer" aria-pressed="true"><span>☷</span><small>Explorer</small></button>
-              <button type="button" class="studio-ribbon-button is-pressed" data-studio-panel-toggle="properties" aria-pressed="true"><span>☷</span><small>Properties</small></button>
-            </div>
-            <span class="studio-ribbon-group-label">Panels</span>
-          </div>
-          <div class="studio-ribbon-group">
-            <div class="studio-ribbon-actions">
-              <button class="studio-ribbon-button" id="studioResetViewButton" type="button"><span>⌖</span><small>Reset camera</small></button>
-            </div>
-            <span class="studio-ribbon-group-label">Viewport</span>
-          </div>
-        </div>
-      </section>
-
-      <div class="studio-workspace" id="studioWorkspace">
-        <aside class="studio-side-panel studio-toolbox" id="studioToolbox">
-          <div class="studio-panel-heading"><h2>Toolbox</h2><span>INSERT</span></div>
-          <label class="studio-search-field">Search toolbox
-            <input id="studioToolboxSearch" type="search" placeholder="Find a part…" autocomplete="off">
-          </label>
-          <p class="studio-tool-section-label">BASIC PARTS</p>
-          <div class="studio-tool-list" aria-label="Insert objects">
-            <button type="button" class="studio-tool-card" data-studio-add="block" data-studio-tool="part block basic">
-              <span class="studio-tool-icon studio-tool-cube">▦</span><span><strong>Block</strong><small>Basic solid part</small></span><kbd>+</kbd>
-            </button>
-            <button type="button" class="studio-tool-card" data-studio-add="sphere" data-studio-tool="sphere ball round">
-              <span class="studio-tool-icon studio-tool-sphere">●</span><span><strong>Sphere</strong><small>Round part</small></span><kbd>+</kbd>
-            </button>
-            <button type="button" class="studio-tool-card" data-studio-add="cylinder" data-studio-tool="cylinder tube column">
-              <span class="studio-tool-icon studio-tool-cylinder">▮</span><span><strong>Cylinder</strong><small>Round column</small></span><kbd>+</kbd>
-            </button>
-            <button type="button" class="studio-tool-card" data-studio-add="wedge" data-studio-tool="wedge ramp slope">
-              <span class="studio-tool-icon studio-tool-wedge">◢</span><span><strong>Wedge</strong><small>Sloped part</small></span><kbd>+</kbd>
-            </button>
-            <button type="button" class="studio-tool-card" data-studio-add="platform" data-studio-tool="platform floor">
-              <span class="studio-tool-icon studio-tool-platform">▰</span><span><strong>Platform</strong><small>Wide surface</small></span><kbd>+</kbd>
-            </button>
-            <button type="button" class="studio-tool-card" data-studio-add="spawn" data-studio-tool="spawn point player">
-              <span class="studio-tool-icon studio-tool-spawn">⌖</span><span><strong>Spawn</strong><small>Player start point</small></span><kbd>+</kbd>
-            </button>
-          </div>
-          <div class="studio-toolbox-note"><strong>Tip</strong><p>Choose an item to insert it into your world. Select it in Explorer to edit its properties.</p></div>
-        </aside>
-
-        <section class="studio-viewport-panel" aria-label="3D world viewport">
-          <div class="studio-viewport-topbar">
-            <div class="studio-viewport-tab"><span class="studio-viewport-tab-dot"></span><strong>3D View</strong><span>×</span></div>
-            <div class="studio-viewport-tools">
-              <span>Left click selects · Right drag orbits · Mouse capture · Esc releases</span>
-              <button type="button" id="studioMouseLockButton" aria-pressed="false" title="Capture mouse for Studio camera controls">Lock mouse</button>
-              <button type="button" id="studioResetViewQuickButton">Reset</button>
-            </div>
-          </div>
-          <canvas id="studioCanvas" class="studio-canvas" aria-label="Interactive 3D Studio viewport" tabindex="0"></canvas>
-          <svg id="studioGizmo" class="studio-gizmo" aria-label="Selected object transform handles" hidden></svg>
-          <div id="studioCapturedCursor" class="studio-captured-cursor" aria-hidden="true" hidden>
-            <svg viewBox="0 0 24 30" focusable="false" aria-hidden="true">
-              <path d="M2 1.5 2.2 23l5.2-5 4 9 4.1-1.8-4.1-8.8 7.3-.1Z" fill="#fff" stroke="#151820" stroke-width="1.8" stroke-linejoin="round"/>
-            </svg>
-          </div>
-          <div class="studio-viewport-footer"><span>WORLD EDITOR</span><span id="studioViewportStatus">Ready</span></div>
-        </section>
-
-        <div class="studio-dock-stack">
-          <aside class="studio-side-panel studio-explorer" id="studioExplorerPanel">
-            <div class="studio-panel-heading"><h2>Explorer</h2><span id="studioObjectCount">0 objects</span></div>
-            <label class="studio-search-field">Find object
-              <input id="studioHierarchySearch" type="search" placeholder="Search by name…" autocomplete="off">
-            </label>
-            <div class="studio-hierarchy" id="studioHierarchy" role="listbox" aria-label="World objects"></div>
-            <div class="studio-explorer-actions">
-              <button type="button" id="studioNewFolderButton">+ Folder</button>
-              <button type="button" id="studioRenameFolderButton">Rename folder</button>
-              <button type="button" id="studioDeleteFolderButton">Delete folder</button>
-              <button type="button" id="studioRenameSelectedButton">Rename part</button>
-              <button type="button" id="studioDeleteSelectedButton">Delete part</button>
-            </div>
-          </aside>
-
-          <section class="studio-side-panel studio-inspector" id="studioPropertiesPanel">
-            <div class="studio-panel-heading"><h2>Properties</h2><span id="studioSelectedType">—</span></div>
-            <div id="studioNoSelection" class="studio-no-selection">Select an object in Explorer to edit its properties.</div>
-            <form id="studioInspectorForm" class="studio-inspector-form" hidden>
-              <label>Object name<input id="studioObjectName" maxlength="80" autocomplete="off"></label>
-              <label class="studio-active-toggle"><input id="studioObjectActive" type="checkbox"> Visible in game</label>
-              <label>Folder
-                <select id="studioObjectFolder">
-                  <option value="0">Workspace (root)</option>
-                </select>
-              </label>
-              <fieldset>
-                <legend>Appearance</legend>
-                <label>Shape
-                  <select id="studioObjectShape">
-                    <option value="block">Block</option>
-                    <option value="sphere">Sphere</option>
-                    <option value="cylinder">Cylinder</option>
-                    <option value="wedge">Wedge</option>
-                  </select>
-                </label>
-                <div class="studio-appearance-grid">
-                  <label>Color<input id="studioObjectColor" type="color" value="#56a6d9"></label>
-                  <label>Material
-                    <select id="studioObjectMaterial">
-                      <option value="plastic">Plastic</option>
-                      <option value="smoothplastic">Smooth plastic</option>
-                      <option value="metal">Metal</option>
-                      <option value="neon">Neon</option>
-                    </select>
-                  </label>
-                </div>
-              </fieldset>
-              <fieldset>
-                <legend>Position</legend>
-                <div class="studio-number-grid">
-                  <label>X<input type="number" step="0.1" data-transform="position.0"></label>
-                  <label>Y<input type="number" step="0.1" data-transform="position.1"></label>
-                  <label>Z<input type="number" step="0.1" data-transform="position.2"></label>
-                </div>
-              </fieldset>
-              <fieldset>
-                <legend>Rotation (degrees)</legend>
-                <div class="studio-number-grid">
-                  <label>X<input type="number" step="1" data-transform="rotation.0"></label>
-                  <label>Y<input type="number" step="1" data-transform="rotation.1"></label>
-                  <label>Z<input type="number" step="1" data-transform="rotation.2"></label>
-                </div>
-              </fieldset>
-              <fieldset>
-                <legend>Size</legend>
-                <div class="studio-number-grid">
-                  <label>X<input type="number" min="0.05" step="0.1" data-transform="scale.0"></label>
-                  <label>Y<input type="number" min="0.05" step="0.1" data-transform="scale.1"></label>
-                  <label>Z<input type="number" min="0.05" step="0.1" data-transform="scale.2"></label>
-                </div>
-              </fieldset>
-              <fieldset class="studio-script-fieldset">
-                <legend>Lua 5.4</legend>
-                <p class="studio-script-hint">Real Lua syntax. Define onStart() and onUpdate(dt). The part API supports SetColor, MoveTo, MoveBy, Rotate, SetSize and SetVisible.</p>
-                <textarea id="studioObjectScript" rows="12" maxlength="4000" spellcheck="false" aria-label="Lua 5.4 source code" placeholder="local spinSpeed = math.rad(35)&#10;&#10;function onStart()&#10;  print(&quot;Hello Portal!&quot;)&#10;  part:SetColor(&quot;#f4b942&quot;)&#10;end&#10;&#10;function onUpdate(dt)&#10;  part:Rotate(0, spinSpeed * dt, 0)&#10;end"></textarea>
-                <div class="studio-script-actions">
-                  <button type="button" id="studioScriptExampleButton">Load example</button>
-                  <button type="button" id="studioApplyScriptButton">Apply script</button>
-                </div>
-                <p id="studioScriptStatus" class="studio-script-status" role="status">No script attached yet.</p>
-              </fieldset>
-            </form>
-            <p class="studio-inspector-note">Changes are reflected in the viewport. Save your draft to keep a local copy.</p>
-          </section>
-        </div>
-      </div>
-
-      <footer class="studio-statusbar">
-        <span class="studio-statusbar-brand">PORTAL STUDIO</span>
-        <span class="studio-status" id="studioStatus" role="status" aria-live="polite">Ready to build.</span>
-        <span class="studio-statusbar-hint">Ctrl/⌘ Z Undo · Ctrl/⌘ Y Redo · Ctrl/⌘ S Save</span>
-      </footer>
-      <section class="studio-next-step">
-        <div><p class="eyebrow">NEXT MILESTONES</p><h2>Growing Portal Studio</h2><p>Explorer folders, terrain sculpting and sandboxed Lua 5.4 scripts are available in local projects and Studio playtests. Scripts currently run in the browser game simulation, not as server-authoritative multiplayer logic. Cloud project sync, advanced terrain materials and the separate native Windows app are still future milestones.</p></div>
-      </section>
-    </section>
-  </main>
+  <!-- The editor has been removed; approved locations join Portal's shared universe. -->
 
   <main id="adminView" class="browse-view portal-subpage admin-page" hidden aria-label="Admin dashboard"></main>
 
@@ -722,7 +410,7 @@
       <div>
         <p class="eyebrow">PUBLIC SERVERS</p>
         <h1 id="serversPageTitle">Servers</h1>
-        <p class="page-description" id="serversPageDescription">Choose a specific public server to join, or create one. Use Play on a game card for automatic matchmaking.</p>
+        <p class="page-description" id="serversPageDescription">Choose a live location server, or create a private place instance for your group.</p>
       </div>
       <button class="button button-quiet" id="refreshServersButton" type="button">Refresh</button>
     </div>
@@ -757,7 +445,7 @@
           <div class="avatar-option-grid" id="avatarOptionGrid" aria-live="polite"></div>
         </div>
       </div>
-      <p class="avatar-marketplace-note">Preview community items for free, then buy and equip the ones you like. Make your own avatar items in the Creator Hub and submit them for approval.</p>
+      <p class="avatar-marketplace-note">Preview community items for free, then buy and equip them. You can contribute your own avatar parts through the Creator Hub.</p>
       <p class="avatar-status" id="avatarStatus" role="status" aria-live="polite"></p>
       <button class="button button-primary avatar-save-button" id="saveCharacterButton" type="button">Save character</button>
     </section>
@@ -855,19 +543,10 @@
         <span id="playingGameSubtitle">Browser preview</span>
       </div>
       <div class="player-toolbar-actions">
-        <button class="icon-button" id="worldGateButton" type="button" title="Travel to another Portal world" aria-label="Open world gate">◎</button>
+        <button class="icon-button" id="worldGateButton" type="button" title="Travel to another Portal location" aria-label="Open the Portal Universe Atlas">◎</button>
         <button class="portal-vr-button phone-motion-button" id="phoneMotionButton" type="button" aria-label="Enable phone motion head-look" aria-pressed="false" title="Use phone motion sensors for head-look testing">PHONE LOOK</button>
         <button class="portal-vr-button" id="portalVrButton" type="button" disabled title="Enter Portal VR on your H1 headset">H1 VR</button>
         <button class="icon-button" id="fullscreenButton" type="button" title="Fullscreen" aria-label="Enter fullscreen">⛶</button>
-      </div>
-    </div>
-    <div id="studioPlaytestBar" class="studio-playtest-bar" hidden>
-      <span class="studio-playtest-indicator">STUDIO PLAYTEST</span>
-      <span id="studioPlaytestStatus">Running your local project</span>
-      <div>
-        <button type="button" id="studioPlaytestPauseButton">Pause</button>
-        <button type="button" id="studioPlaytestRestartButton">Restart</button>
-        <button type="button" id="studioPlaytestStopButton">Stop test</button>
       </div>
     </div>
     <section class="game-stage" id="gameStage" aria-label="Game viewport">
@@ -1068,7 +747,7 @@
         <button class="text-button leave-room-button" id="leaveRoomButton">Leave room</button>
       </div>
       <p class="friends-status" id="friendsStatus" role="status">Private rooms support up to 8 players.</p>
-      <p class="friends-footnote">Private rooms let you play together and use the in-game player list and server chat. Public servers are available from each game card. Keep personal information private.</p>
+      <p class="friends-footnote">Private rooms let you play together and use the in-game player list and server chat. Public servers are available at each location. Keep personal information private.</p>
     </section>
   </div>
 

@@ -6,18 +6,20 @@
       "title": "Portal Nexus",
       "creator": "Portal Team",
       "category": "Social Universe",
-      "description": "Portal's shared universe gateway. Meet players, move through the neon-lit Nexus district, explore the world network and choose your next destination together.",
+      "description": "The Nexus is Portal's central city and arrival district. Meet other players, use the transit gates and set out for any other place in the same universe.",
       "scene": "./games/portal-plaza.cpworld",
       "accent": "linear-gradient(135deg,#203b67,#6556d5 52%,#39a9bd)",
       "symbol": "◈",
-      "status": "online-preview"
+      "status": "online-preview",
+      "universeId": "portal",
+      "locationType": "city"
     },
     {
       "id": "planet-vesper",
       "planetId": "ember",
       "title": "Vesper",
       "category": "Planet",
-      "description": "A twilight world of violet mesas, luminous canyons and old gate ruins.",
+      "description": "A twilight planet in the Portal universe, with violet mesas, luminous canyons and old gate ruins.",
       "price": 50,
       "symbol": "✧",
       "accent": "linear-gradient(135deg,#211744,#7955ba 55%,#e47ebc)",
@@ -25,14 +27,16 @@
       "creator": "Portal Team",
       "status": "online-preview",
       "mode": "planet",
-      "travelCostBytes": 50
+      "travelCostBytes": 50,
+      "universeId": "portal",
+      "locationType": "planet"
     },
     {
       "id": "planet-verdant",
       "planetId": "verdant",
       "title": "Verdant Reach",
       "category": "Planet",
-      "description": "A living green world of sky-high canopies, ancient trees and hidden landing clearings.",
+      "description": "A living planet in the Portal universe, with sky-high canopies, ancient trees and hidden landing clearings.",
       "price": 70,
       "symbol": "❋",
       "accent": "linear-gradient(135deg,#123d37,#329b72 55%,#b5d77b)",
@@ -40,14 +44,16 @@
       "creator": "Portal Team",
       "status": "online-preview",
       "mode": "planet",
-      "travelCostBytes": 70
+      "travelCostBytes": 70,
+      "universeId": "portal",
+      "locationType": "planet"
     },
     {
       "id": "planet-cryostation",
       "planetId": "frost",
       "title": "Cryostation",
       "category": "Planet",
-      "description": "A frozen frontier with blue ice spires, orbital towers and a quiet starfield.",
+      "description": "A frozen frontier planet in the Portal universe, with blue ice spires, orbital towers and a quiet starfield.",
       "price": 90,
       "symbol": "❄",
       "accent": "linear-gradient(135deg,#122d53,#4a9cc7 55%,#c9eeff)",
@@ -55,14 +61,16 @@
       "creator": "Portal Team",
       "status": "online-preview",
       "mode": "planet",
-      "travelCostBytes": 90
+      "travelCostBytes": 90,
+      "universeId": "portal",
+      "locationType": "planet"
     },
     {
       "id": "planet-solara",
       "planetId": "solara",
       "title": "Solara Dunes",
       "category": "Planet",
-      "description": "A golden desert planet with copper dunes, relics and a sunlit transit beacon.",
+      "description": "A golden desert planet in the Portal universe, with copper dunes, relics and a sunlit transit beacon.",
       "price": 120,
       "symbol": "☼",
       "accent": "linear-gradient(135deg,#5b291d,#ca7b42 55%,#f3d37e)",
@@ -70,41 +78,55 @@
       "creator": "Portal Team",
       "status": "online-preview",
       "mode": "planet",
-      "travelCostBytes": 120
+      "travelCostBytes": 120,
+      "universeId": "portal",
+      "locationType": "planet"
     },
     {
       "id": "sky-islands-survival",
-      "title": "Sky Islands Survival",
+      "title": "Sky Isles Survival",
       "creator": "Portal Team",
-      "category": "Adventure",
-      "description": "Loot floating-island caches, build cloud bridges and be the last player still on the islands. Play with a friend online.",
+      "category": "Activity",
+      "description": "A survival challenge in the floating Sky Isles above Verdant Reach. Search caches, build cloud bridges and outlast the storm with other Portal travellers.",
       "scene": "./games/sky-islands-survival.cpworld",
       "accent": "linear-gradient(135deg,#36b6c4,#6c58d8 55%,#a56be9)",
       "symbol": "☁",
       "status": "online-preview",
-      "mode": "sky-islands"
+      "mode": "sky-islands",
+      "universeId": "portal",
+      "locationType": "activity",
+      "parentLocationId": "planet-verdant",
+      "parentLocationTitle": "Verdant Reach"
     },
     {
       "id": "portal-first-world",
-      "title": "Portal First World",
+      "title": "Nexus Training District",
       "creator": "Portal Team",
-      "category": "Showcase",
-      "description": "A small playground to try the Portal browser player.",
+      "category": "District",
+      "description": "A quiet training district inside Portal Nexus. Learn movement and get comfortable in the shared universe.",
       "scene": "./games/first-world.cpworld",
       "accent": "linear-gradient(135deg,#5f55c9,#2d9eae)",
       "symbol": "✦",
-      "status": "preview"
+      "status": "preview",
+      "universeId": "portal",
+      "locationType": "district",
+      "parentLocationId": "portal-plaza",
+      "parentLocationTitle": "Portal Nexus"
     },
     {
       "id": "sky-platforms",
-      "title": "Sky Platforms",
+      "title": "Cloudwalk Park",
       "creator": "Portal Team",
-      "category": "Obby",
-      "description": "Hop between floating platforms and find the tallest block.",
+      "category": "Activity",
+      "description": "A parkour activity set among the high canopy bridges and floating platforms of Verdant Reach.",
       "scene": "./games/sky-platforms.cpworld",
       "accent": "linear-gradient(135deg,#377bc1,#8059c8)",
       "symbol": "⬡",
-      "status": "preview"
+      "status": "preview",
+      "universeId": "portal",
+      "locationType": "activity",
+      "parentLocationId": "planet-verdant",
+      "parentLocationTitle": "Verdant Reach"
     },
     {
       "id": "admin-voice-lounge",
@@ -117,19 +139,34 @@
       "accent": "linear-gradient(135deg,#151b3d,#5b4ab3 55%,#2d9eae)",
       "symbol": "◈",
       "status": "online-preview",
-      "adminOnly": true
+      "adminOnly": true,
+      "universeId": "portal",
+      "locationType": "private-district",
+      "parentLocationId": "portal-plaza",
+      "parentLocationTitle": "Portal Nexus"
     },
     {
       "id": "portal-tag",
-      "title": "Portal Tag",
+      "title": "Portal Tag Arena",
       "creator": "Portal Team",
-      "category": "Action",
-      "description": "A lightning-fast game of tag. Chase, dodge and dive through paired portals to pass the tag before the timer runs out.",
+      "category": "Activity",
+      "description": "A fast-paced sport played in the Portal Nexus Arena District. Chase, dodge and dive through paired portals to pass the tag.",
       "scene": "./games/portal-tag.cpworld",
       "accent": "linear-gradient(135deg,#7c3aed,#0ea5e9 55%,#111827)",
       "symbol": "◉",
       "status": "online-preview",
-      "mode": "portal-tag"
+      "mode": "portal-tag",
+      "universeId": "portal",
+      "locationType": "activity",
+      "parentLocationId": "portal-plaza",
+      "parentLocationTitle": "Portal Nexus"
     }
-  ]
+  ],
+  "universe": {
+    "id": "portal",
+    "name": "Portal",
+    "description": "One persistent virtual universe. Planets, cities, stations, districts and activities are locations inside this same universe, not separate universes.",
+    "persistence": "shared-player-identity-and-inventory",
+    "locationModel": "Each catalogue entry is a place or activity within Portal. Region IDs identify simulation areas, not independent universes."
+  }
 }

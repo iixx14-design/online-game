@@ -1,8 +1,18 @@
-# Portal shared worlds, events and experience marketplace
+# Portal universe, locations, events and marketplace
 
 This document describes the current implementation and the steps required to operate it safely.
 
-## 1. Shared-world cluster
+## 1. One universe, many locations
+
+Portal has one canonical fictional universe: `portal`. Its Nexus city, planets, stations, districts and activities are places inside that same universe. The catalogue's `universeId` identifies this shared universe; a location's existing `gameId` is only the API/runtime identifier for the scene and simulation region.
+
+Activities such as Sky Isles Survival or Portal Tag Arena are attached to a parent location. They do not create another player identity, wallet or fictional universe. The player's Portal account, character, Byte balance, inventory, friends and Passport remain the same while travelling.
+
+A destination change can load a separate scene and connect to a different region room. That is a current implementation boundary, not a lore boundary: region IDs and server shards are infrastructure details inside Portal. The prototype is not yet a single seamless terrain where every distant area is physically streamed without a transition.
+
+Portal Studio has been removed. Community locations are contributed as files for review; approved locations are added to the same Portal universe.
+
+## 2. Region-server cluster inside the shared universe
 
 Portal keeps live WebSocket connections and active player simulation in a RoomHub on each Node process. The PostgreSQL cluster directory coordinates which process owns each public room.
 
@@ -40,7 +50,7 @@ The current relay uses PostgreSQL notifications and deliberately rejects message
 
 For a much larger fleet, migrate the realtime relay to a dedicated low-latency transport such as NATS or Redis Pub/Sub, partition rooms into explicit shards, add dedicated simulation workers, and persist game state snapshots/events only where each game's recovery model requires it. Keep PostgreSQL as the system of record for accounts, marketplace transactions, events, and the room directory.
 
-## 2. Live events
+## 3. Live events
 
 The Universe home page loads `GET /api/events` and refreshes the schedule periodically. Signed-in users can RSVP or cancel an RSVP. The server serializes capacity checks by locking the event row, so simultaneous RSVP requests cannot exceed the configured capacity.
 
@@ -48,7 +58,7 @@ Only OWNER and ADMIN 2 can create or cancel events. An event must target a built
 
 The web service advances scheduled events to live and ended every 30 seconds. The API also computes a live status from timestamps when it returns the schedule, so a delayed status-maintenance tick does not block the UI.
 
-## 3. Experience marketplace
+## 4. Location marketplace
 
 Creators can submit a pass or item for one of their own approved published experiences. New entries remain private drafts until submitted. Only moderator-approved products appear in `GET /api/marketplace`. Rejected and draft products can be edited and resubmitted.
 
@@ -68,7 +78,7 @@ The buyer's inventory is available through `GET /api/marketplace/inventory` and 
 
 Bytes marketplace purchases are internal credits only. This release does not add real-money Byte top-ups, payment-provider setup, creator cashout, refunds or tax handling.
 
-## 4. Operations and rollout
+## 5. Operations and rollout
 
 Before enabling more than one live instance:
 

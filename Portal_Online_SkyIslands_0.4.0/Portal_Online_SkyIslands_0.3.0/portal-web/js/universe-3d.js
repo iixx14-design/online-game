@@ -300,7 +300,7 @@ export function mountPortalNexus(canvas) {
   const kioskTargets = [];
   const kioskData = [
     { id: "vesper", title: "VESPER", subtitle: "VOLCANIC FRONTIER", color: 0xff8a55, position: [-10, 0, 1] },
-    { id: "verdant", title: "VERDANT REACH", subtitle: "LIVING WORLD", color: 0x62db9a, position: [10, 0, 1] },
+    { id: "verdant", title: "VERDANT REACH", subtitle: "PLANET · PORTAL UNIVERSE", color: 0x62db9a, position: [10, 0, 1] },
     { id: "cryostation", title: "CRYOSTATION", subtitle: "ICE ORBIT", color: 0x79cfff, position: [-16, 0, -9] },
     { id: "solara", title: "SOLARA", subtitle: "DESERT SYSTEM", color: 0xffd06a, position: [16, 0, -9] }
   ];
@@ -326,7 +326,7 @@ export function mountPortalNexus(canvas) {
     ctx.fillText(subtitle, 32, 158, 450);
     ctx.fillStyle = "#aebcda";
     ctx.font = "700 15px system-ui, sans-serif";
-    ctx.fillText("TOUCH TO OPEN PLANETARY ATLAS", 32, 260);
+    ctx.fillText("TOUCH TO OPEN UNIVERSE ATLAS", 32, 260);
     const texture = new THREE.CanvasTexture(canvasTexture);
     texture.colorSpace = THREE.SRGBColorSpace;
     return texture;
@@ -593,17 +593,17 @@ export function mountPortalNexus(canvas) {
     ctx.stroke();
     ctx.fillStyle = "#dce8ff";
     ctx.font = "800 42px system-ui, sans-serif";
-    ctx.fillText(String(world.title || "UNKNOWN WORLD").toUpperCase().slice(0, 25), 42, 105, 650);
+    ctx.fillText(String(world.title || "UNKNOWN LOCATION").toUpperCase().slice(0, 25), 42, 105, 650);
     ctx.fillStyle = accent;
     ctx.font = "700 20px system-ui, sans-serif";
-    ctx.fillText(String(world.category || world.mode || "DESTINATION").toUpperCase().slice(0, 34), 44, 151);
+    ctx.fillText(String(world.locationType || world.category || world.mode || "DESTINATION").toUpperCase().slice(0, 34), 44, 151);
     ctx.fillStyle = "#b8c7e4";
     ctx.font = "500 19px system-ui, sans-serif";
     const description = String(world.description || "A destination in the Portal universe.");
     ctx.fillText(description.slice(0, 56), 44, 224, 640);
     ctx.fillStyle = "#eef3ff";
     ctx.font = "800 22px system-ui, sans-serif";
-    ctx.fillText(world.mode === "planet" ? "TELEPORT · " + Number(world.travelCostBytes || 0) + " BYTES" : "ENTER WORLD", 44, 365);
+    ctx.fillText(world.mode === "planet" ? "TELEPORT · " + Number(world.travelCostBytes || 0) + " BYTES" : "VISIT LOCATION", 44, 365);
     ctx.fillStyle = "#94a5c6";
     ctx.font = "700 16px system-ui, sans-serif";
     ctx.fillText(world.lightSpeed ? "LIGHTSPEED ROUTE AVAILABLE" : "SELECT TO VIEW DESTINATION", 44, 410);
@@ -672,10 +672,10 @@ export function mountPortalNexus(canvas) {
     const hctx = headerCanvas.getContext("2d");
     hctx.fillStyle = "#dce8ff";
     hctx.font = "900 58px system-ui, sans-serif";
-    hctx.fillText("PLANETARY ATLAS", 28, 76);
+    hctx.fillText("PORTAL UNIVERSE ATLAS", 28, 76);
     hctx.fillStyle = "#9eadd0";
     hctx.font = "700 25px system-ui, sans-serif";
-    hctx.fillText("PAGE " + (atlasPage + 1) + " / " + pageCount + "  ·  SELECT A DESTINATION", 30, 124);
+    hctx.fillText("PAGE " + (atlasPage + 1) + " / " + pageCount + "  ·  PLACES IN ONE UNIVERSE", 30, 124);
     atlasHeaderTexture?.dispose();
     atlasHeaderTexture = new THREE.CanvasTexture(headerCanvas);
     atlasHeaderTexture.colorSpace = THREE.SRGBColorSpace;

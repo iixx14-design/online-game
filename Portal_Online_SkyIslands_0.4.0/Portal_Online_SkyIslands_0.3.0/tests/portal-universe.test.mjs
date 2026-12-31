@@ -1,0 +1,84 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { readFile } from 'node:fs/promises';
+
+const read = (relativePath) => readFile(new URL(relativePath, import.meta.url), 'utf8');
+
+test('every built-in destination belongs to the single Portal universe', async () => {
+  const catalog = JSON.parse(await read('../portal-web/games/catalog.json'));
+  assert.equal(catalog.universe.id, 'portal');
+  assert.equal(catalog.universe.name, 'Portal');
+  assert.ok(catalog.games.length >= 5);
+  for (const location of catalog.games) {
+    assert.equal(location.universeId, 'portal', location.id);
+    assert.ok(location.locationType, `missing locationType for ${location.id}`);
+  }
+});
+
+test('activities are attached to existing places, not separate universes', async () => {
+  const catalog = JSON.parse(await read('../portal-web/games/catalog.json'));
+  const byId = new Map(catalog.games.map((location) => [location.id, location]));
+  const activities = catalog.games.filter((location) => location.locationType === 'activity');
+  assert.ok(activities.length >= 2);
+  for (const activity of activities) {
+    const parent = byId.get(activity.parentLocationId);
+    assert.ok(parent, `missing parent location for ${activity.id}`);
+    assert.equal(parent.universeId, 'portal');
+    assert.equal(activity.universeId, parent.universeId);
+    assert.ok(activity.parentLocationTitle);
+  }
+});
+
+test('all approved community contributions are attached to Portal, not new universes', async () => {
+  const app = await read('../portal-web/js/app.js');
+  assert.match(app, /universeId: 'portal'/);
+  assert.match(app, /locationType: typeof location\.locationType === 'string' \? location\.locationType : 'location'/);
+  assert.match(app, /data\.universe\?\.id !== 'portal'/);
+});
+
+test('the location browser filters by places and its primary action travels', async () => {
+  const app = await read('../portal-web/js/app.js');
+  const html = await read('../portal-web/index.html');
+  assert.match(app, /\(game\.locationType \|\| game\.category\) === activeCategory/);
+  assert.match(app, /play\.textContent = 'TRAVEL'/);
+  assert.match(html, /data-category="city">Cities/);
+  assert.match(html, /data-category="planet">Planets/);
+  assert.match(html, /data-category="district">Districts/);
+  assert.match(html, /data-category="activity">Activities/);
+});
+
+test('the Nexus atlas presents destinations as places in one universe', async () => {
+  const experience = await read('../portal-web/js/universe-experience.js');
+  const renderer = await read('../portal-web/js/universe-3d.js');
+  assert.match(experience, /\(g\.universeId \|\| "portal"\) === "portal"/);
+  assert.match(experience, /PORTAL UNIVERSE ATLAS/);
+  assert.match(experience, /Every destination belongs to the same Portal universe/);
+  assert.match(renderer, /PORTAL UNIVERSE ATLAS/);
+});
+
+test('Portal Studio has been removed from the Player and its build', async () => {
+  const html = await read('../portal-web/index.html');
+  const app = await read('../portal-web/js/app.js');
+  const pkg = JSON.parse(await read('../package.json'));
+  const playerCss = await read('../portal-web/css/portal.css');
+  const refreshCss = await read('../portal-web/css/portal-refresh.css');
+  const serviceWorker = await read('../portal-web/service-worker.js');
+  assert.doesNotMatch(html, /studioNavButton|studioView|data-view="studio"|Portal Studio/i);
+  assert.doesNotMatch(app, /initPortalStudio|studioPlaytest|studioView|studio\.js/);
+  assert.match(app, /world-format\.js/);
+  assert.doesNotMatch(playerCss + refreshCss, /\.studio-[a-z-]+/i);
+  assert.doesNotMatch(serviceWorker, /studio\.js/);
+  assert.match(serviceWorker, /world-format\.js/);
+  assert.match(serviceWorker, /portal-online-play-1\.4\.5/);
+  assert.ok(!pkg.scripts.test.includes('studio.test.mjs'));
+  await assert.rejects(read('../portal-web/js/studio.js'), { code: 'ENOENT' });
+  await assert.rejects(read('./studio.test.mjs'), { code: 'ENOENT' });
+});
+
+test('region server IDs are documented as infrastructure inside the shared universe', async () => {
+  const docs = await read('../docs/portal-shared-worlds-events-marketplace.md');
+  assert.match(docs, /one canonical fictional universe: `portal`/);
+  assert.match(docs, /location's existing `gameId` is only the API\/runtime identifier/);
+  assert.match(docs, /same Portal universe/);
+  assert.match(docs, /Portal Studio has been removed/);
+});
