@@ -1,6 +1,6 @@
 # Portal — One Connected Universe
 
-Portal is a browser-based virtual universe prototype. The Nexus, planets, stations, districts and activities are all places inside one shared universe called Portal. It is not a launcher for disconnected games.
+Portal is a browser-based virtual universe prototype. The Nexus, planets, stations, districts and activities are all places inside one shared universe called Portal. It is not a launcher for disconnected games. Every destination shares the same Portal account, character, Bytes and inventory; crossing a region boundary does not create another universe.
 
 ## What's included
 
