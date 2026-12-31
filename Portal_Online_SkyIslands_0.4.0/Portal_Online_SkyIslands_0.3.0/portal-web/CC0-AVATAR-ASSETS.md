@@ -7,7 +7,7 @@
 | Man Base Mesh — rigged Walk/Run | https://grab3d.com/models/characters/man-base-character/ | CC0 1.0 | High-detail textured human base character with its own rigged movement clips |
 | Woman Base Mesh — rigged Walk/Run | https://grab3d.com/models/characters/woman-base-character/ | CC0 1.0 | High-detail textured human base character with its own rigged movement clips |
 
-Both player models are CC0 1.0: free for personal and commercial use without attribution. The model pages describe a real-sized human mesh at about 1.8 m, with a rigged Walk/Run version and embedded PBR textures. Portal restores missing base-colour texture maps from the GLB parser before rendering.
+Both player models are CC0 1.0: free for personal and commercial use without attribution. These are high-detail base meshes, not finished game outfits: each is a real-sized human A-pose with a rigged Walk/Run version and embedded PBR textures. Portal restores missing base-colour texture maps from the GLB parser before rendering. Because the source rigs do not include an Idle clip, Portal now blends the model's own Walk clip at a very low rate while idle; it does not retarget a foreign skeleton.
 
 ## Optional accessories
 

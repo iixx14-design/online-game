@@ -1191,10 +1191,11 @@ export class PortalRenderer {
           this.nativeVehicleGroupConstructor = THREE.Group;
           this.nativeVehicleTemplates = new Map();
           this.nativeVehicleScene.add(new THREE.HemisphereLight(0xdce9ff, 0x263244, 1.85));
-          const keyLight = new THREE.DirectionalLight(0xffefd9, 2.8);
+          // Neutral daylight keeps warm skin albedo from turning orange under the avatar's close-up lighting.
+          const keyLight = new THREE.DirectionalLight(0xf8fbff, 2.25);
           keyLight.position.set(-5, 9, 7);
           this.nativeVehicleScene.add(keyLight);
-          const fillLight = new THREE.DirectionalLight(0x9ec8ff, 1.2);
+          const fillLight = new THREE.DirectionalLight(0xb9d0f0, 0.85);
           fillLight.position.set(6, 4, -5);
           this.nativeVehicleScene.add(fillLight);
           const rimLight = new THREE.DirectionalLight(0xffffff, 0.72);
@@ -1600,8 +1601,13 @@ export class PortalRenderer {
     const idleClip = findClip(/idle|stand|breath/);
     const walkClip = findClip(/walk/);
     const runClip = findClip(/run|jog/);
+    // Some high-detail base meshes ship with Walk/Run only. Keep the same
+    // skeleton moving gently at idle instead of leaving the character frozen
+    // in the source A-pose; never borrow motion from a different rig.
+    const idleUsesWalkFallback = !idleClip && Boolean(walkClip);
     const actions = {
-      idle: idleClip ? mixer.clipAction(idleClip) : null,
+      idle: idleClip ? mixer.clipAction(idleClip)
+        : (walkClip ? mixer.clipAction(walkClip) : null),
       walk: walkClip ? mixer.clipAction(walkClip) : null,
       run: runClip ? mixer.clipAction(runClip) : null
     };
@@ -1660,6 +1666,7 @@ export class PortalRenderer {
       mixer,
       actions,
       currentAction: null,
+      idleUsesWalkFallback,
       restPose: bones.map((entry) => ({ bone: entry.bone, quaternion: entry.restQuaternion.clone() }))
     };
     return wrapper;
@@ -1734,7 +1741,9 @@ export class PortalRenderer {
         for (const bone of data.restPose) bone.bone.quaternion.copy(bone.quaternion);
       }
       if (nextAction) {
-        nextAction.setEffectiveTimeScale(actionKey === 'run' ? 1.15 : .92);
+        const idleFallback = actionKey === 'idle' && data.idleUsesWalkFallback;
+        nextAction.setEffectiveTimeScale(actionKey === 'run' ? 1.15 : (idleFallback ? .08 : .92));
+        nextAction.setEffectiveWeight(idleFallback ? .42 : 1);
         data.mixer.update(delta);
       } else {
         const idleTime = Number(motion?.time) || 0;
