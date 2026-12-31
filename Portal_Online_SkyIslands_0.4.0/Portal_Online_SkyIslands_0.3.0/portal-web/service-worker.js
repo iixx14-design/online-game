@@ -4,7 +4,9 @@
 // portal-online-play-1.2.1
 // portal-online-play-1.2.9
 // Portal app-shell cache is versioned whenever its asset contract changes.
-const CACHE_NAME = 'portal-online-play-1.4.6';
+const CACHE_NAME = 'portal-online-play-1.4.7';
+// Avatar model files live in a separate cache that survives app-shell releases.
+const AVATAR_CACHE_NAME = 'portal-avatar-models-v1';
 const APP_SHELL = [
   './', './index.html', './css/portal.css', './css/portal-refresh.css', './css/portal-universe.css',
   './js/app.js', './js/universe-experience.js', './js/universe-3d.js', './js/scene.js',
@@ -27,7 +29,7 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((key) => key !== CACHE_NAME).map((key) => caches.delete(key))))
+      .then((keys) => Promise.all(keys.filter((key) => key !== CACHE_NAME && key !== AVATAR_CACHE_NAME).map((key) => caches.delete(key))))
       .then(() => self.clients.claim())
   );
 });
@@ -38,7 +40,25 @@ self.addEventListener('fetch', (event) => {
 
   const url = new URL(request.url);
 
-  // Never cache account, travel, model, or other API responses in the offline shell.
+  // Keep the player GLBs in a durable cache separate from the app shell.
+  // This preserves the character files across app updates and server restarts.
+  if (url.pathname.startsWith('/api/universe/avatars/')) {
+    event.respondWith((async () => {
+      const cache = await caches.open(AVATAR_CACHE_NAME);
+      const cached = await cache.match(request);
+      if (cached) return cached;
+      const response = await fetch(request, { cache: 'no-store' });
+      const type = response.headers.get('content-type') || '';
+      const size = Number(response.headers.get('content-length') || 0);
+      if (response.ok && type.includes('model/gltf-binary') && size > 20) {
+        await cache.put(request, response.clone());
+      }
+      return response;
+    })());
+    return;
+  }
+
+  // Account, travel and other API responses are never stored in the app shell.
   if (url.pathname.startsWith('/api/')) return;
 
   // Game scenes and catalog data can change independently of the app shell.

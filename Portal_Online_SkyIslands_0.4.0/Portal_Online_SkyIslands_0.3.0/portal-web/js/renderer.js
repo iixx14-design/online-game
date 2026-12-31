@@ -1392,25 +1392,56 @@ export class PortalRenderer {
     this.nativeAccessoryTemplates = new Map();
     this.nativeAvatarAnimationDonor = null;
     const assets = [
-      { key: 'man', url: '/api/universe/avatars/man-base', kind: 'character' },
-      { key: 'woman', url: '/api/universe/avatars/woman-base', kind: 'character' },
+      { key: 'man', url: '/api/universe/avatars/man-base?v=casual-v1', kind: 'character' },
+      { key: 'woman', url: '/api/universe/avatars/woman-base?v=casual-v1', kind: 'character' },
       { key: 'movement-donor', url: '/api/universe/avatars/movement-donor', kind: 'animation-donor' },
       { key: 'cap', url: '/api/universe/avatars/baseball-cap', kind: 'accessory' },
       { key: 'headphones', url: '/api/universe/avatars/headphones', kind: 'accessory' }
     ];
     const errors = [];
-    for (const asset of assets) {
+    const publishStatus = () => {
+      this.nativeAvatarModelsReady = this.nativeAvatarTemplates.size > 0;
+      if (!this.nativeAvatarModelsReady) this.realisticAvatarKeys.clear();
+      window.dispatchEvent(new CustomEvent('portal:avatar-model-status', {
+        detail: {
+          status: this.nativeAvatarModelsReady ? 'loaded' : 'error',
+          characterModels: [...this.nativeAvatarTemplates.keys()],
+          accessoryModels: [...this.nativeAccessoryTemplates.keys()],
+          animations: Object.fromEntries([...this.nativeAvatarTemplates].map(([key, value]) => [
+            key, value.animations.map((clip) => clip.name)
+          ])),
+          textures: Object.fromEntries([...this.nativeAvatarTemplates].map(([key, value]) => [
+            key, value.textureStats
+          ])),
+          errors: [...errors]
+        }
+      }));
+    };
+    const loadWithRetry = async (url) => {
+      let lastError = null;
+      for (let attempt = 0; attempt < 3; attempt++) {
+        try {
+          return await loader.loadAsync(url);
+        } catch (error) {
+          lastError = error;
+          if (attempt < 2) {
+            await new Promise((resolve) => setTimeout(resolve, 300 * (attempt + 1)));
+          }
+        }
+      }
+      throw lastError || new Error('The avatar model could not be downloaded.');
+    };
+    const loadAsset = async (asset) => {
       try {
-        const gltf = await loader.loadAsync(asset.url);
+        const gltf = await loadWithRetry(asset.url);
         const model = gltf.scene;
         model.updateMatrixWorld(true);
 
         const documentTextureStats = portalRoadCarDocumentTextureStats(gltf.parser?.json);
         let textureStats = portalRoadCarTextureStats(model);
         if (asset.kind === 'character') {
-          // Avatar GLBs have embedded PBR maps. GLTFLoader can leave the
-          // base-colour slot empty on these single-material exports, so use
-          // the same parser/decode repair path that fixed Portal's road cars.
+          // The finished player models have embedded colour maps. Keep the
+          // repair path for exporters which omit the Three.js material map.
           const restored = await restorePortalRoadCarBaseColorMaps(gltf, THREE);
           textureStats = portalRoadCarTextureStats(model);
           if (documentTextureStats.glbBaseColorMaterialCount > 0
@@ -1468,14 +1499,12 @@ export class PortalRenderer {
           if (asset.kind === 'character') {
             this.nativeAvatarTemplates.set(asset.key, prepared);
           } else {
-            // Keep the donor invisible. Only its safe locomotion/gesture clips
-            // are retargeted onto Portal's existing high-detail human meshes.
             this.nativeAvatarAnimationDonor = prepared;
           }
         } else {
           this.nativeAccessoryTemplates.set(asset.key, prepared);
         }
-        console.info('Portal loaded CC0 avatar asset:', asset.key, {
+        console.info('Portal loaded avatar model asset:', asset.key, {
           height: Number(size.y.toFixed(3)),
           animations: prepared.animations.map((clip) => clip.name),
           skinnedMeshes: skinnedMeshCount,
@@ -1485,38 +1514,47 @@ export class PortalRenderer {
       } catch (assetError) {
         const message = assetError?.message || String(assetError);
         errors.push(asset.key + ': ' + message);
-        console.warn('Portal could not load CC0 avatar asset ' + asset.key + ':', assetError);
+        console.warn('Portal could not load avatar model asset ' + asset.key + ':', assetError);
       }
-    }
+    };
+
+    // The player body is essential. Load both bodies together and publish
+    // readiness immediately; optional assets must never hold up entering play.
+    const characterAssets = assets.filter((asset) => asset.kind === 'character');
+    await Promise.all(characterAssets.map(loadAsset));
+    publishStatus();
+
+    // Load optional clips and accessories after the character can already render.
+    const optionalAssets = assets.filter((asset) => asset.kind !== 'character');
+    await Promise.all(optionalAssets.map(loadAsset));
 
     if (this.nativeAvatarAnimationDonor && typeof this.retargetAvatarClip === 'function') {
       for (const [variant, template] of this.nativeAvatarTemplates) {
         const retargeted = this.retargetNativeAvatarClips(template, this.nativeAvatarAnimationDonor);
         if (retargeted.length) {
-          // Preserve all clips authored for the human rig. In particular,
-          // never replace its neutral bind-pose idle with another rig's idle.
+          // Preserve native Idle/Walk/Run from the finished clothed character; never replace its neutral bind-pose idle with a foreign rig.
           template.animations = [...template.animations, ...retargeted];
+          // Groups may already exist because the body renders while optional
+          // assets load. Add new one-shot actions to those live mixers too.
+          for (const group of this.nativeAvatarGroups.values()) {
+            if (group.userData.portalAvatarVariant !== variant) continue;
+            for (const key of ['jump', 'wave']) {
+              const clip = template.animations.find((item) =>
+                new RegExp(key, 'i').test(String(item.name || '')));
+              if (!clip) continue;
+              const action = group.userData.mixer.clipAction(clip);
+              action.setLoop(THREE.LoopOnce, 1);
+              action.clampWhenFinished = true;
+              action.enabled = true;
+              group.userData.actions[key] = action;
+            }
+          }
         }
-        console.info('Portal prepared extra CC0 avatar animations:', variant, retargeted.map((clip) => clip.name));
+        console.info('Portal prepared extra avatar animations:', variant, retargeted.map((clip) => clip.name));
       }
     }
 
-    this.nativeAvatarModelsReady = this.nativeAvatarTemplates.size > 0;
-    this.realisticAvatarKeys.clear();
-    window.dispatchEvent(new CustomEvent('portal:avatar-model-status', {
-      detail: {
-        status: this.nativeAvatarModelsReady ? 'loaded' : 'error',
-        characterModels: [...this.nativeAvatarTemplates.keys()],
-        accessoryModels: [...this.nativeAccessoryTemplates.keys()],
-        animations: Object.fromEntries([...this.nativeAvatarTemplates].map(([key, value]) => [
-          key, value.animations.map((clip) => clip.name)
-        ])),
-        textures: Object.fromEntries([...this.nativeAvatarTemplates].map(([key, value]) => [
-          key, value.textureStats
-        ])),
-        errors
-      }
-    }));
+    publishStatus();
   }
   retargetNativeAvatarClips(targetTemplate, donorTemplate) {
     if (typeof this.retargetAvatarClip !== 'function') return [];
