@@ -8,6 +8,7 @@ import { initAvatarItemWorkshop } from './avatar-item-workshop.js';
 import { serializeWorldScene } from './world-format.js';
 import {
   PORTAL_CONNECTED_REGION_LAYOUT,
+  PORTAL_CONNECTED_WORLD_ROOM_ID,
   buildPortalConnectedWorld,
   getPortalConnectedRegion,
   getPortalConnectedRegionAt,
@@ -780,7 +781,6 @@ function updatePortalVehicleModel() {
 
 function capturePlanetVehicleBlueprints(scene) {
   vehicleBlueprints = new Map();
-  remoteVehicleModels.clear();
   for (const model of remoteVehicleModels.values()) {
     for (const entity of model.entities || []) {
       const index = scene?.entities?.indexOf(entity) ?? -1;
@@ -788,14 +788,14 @@ function capturePlanetVehicleBlueprints(scene) {
     }
   }
   remoteVehicleModels.clear();
-  if (!scene || currentGame?.mode !== 'planet') return;
-  const regionId = scene.portalConnectedWorld?.activeRegionId || '';
-  const belongsToRegion = (entity) => !regionId || !entity._portalRegionId || entity._portalRegionId === regionId;
-  const seats = scene.entities.filter((entity) => belongsToRegion(entity) && entity.name.startsWith('Player Vehicle Seat:'));
+  if (!scene || (currentGame?.mode !== 'planet' && !scene.portalConnectedWorld)) return;
+  // A shared-world client needs the vehicle blueprints for every streamed region,
+  // not just the region currently shown in the location HUD.
+  const seats = scene.entities.filter((entity) => entity.name.startsWith('Player Vehicle Seat:'));
   for (const seat of seats) {
     const id = seat.name.slice('Player Vehicle Seat:'.length);
     const origin = [...seat.position];
-    const parts = scene.entities.filter((entity) => belongsToRegion(entity) && entity.name.startsWith('Vehicle:' + id + ':'));
+    const parts = scene.entities.filter((entity) => entity.name.startsWith('Vehicle:' + id + ':'));
     vehicleBlueprints.set(id, parts.map((entity) => ({
       name: entity.name.slice(('Vehicle:' + id + ':').length),
       offset: entity.position.map((value, index) => value - origin[index]),
@@ -806,7 +806,7 @@ function capturePlanetVehicleBlueprints(scene) {
 }
 
 function syncRemoteVehicleModels() {
-  if (!currentScene || currentGame?.mode !== 'planet') return;
+  if (!currentScene || (currentGame?.mode !== 'planet' && !currentGame?.connectedUniverse)) return;
   const active = new Set();
   for (const remote of remotePlayers.values()) {
     const vehicleId = remote.state?.vehicleId;
@@ -1343,6 +1343,12 @@ async function loadConnectedWorldScene(startingRegionId) {
   return buildPortalConnectedWorld(entries, startingRegionId);
 }
 
+function getMultiplayerRoomGameId(gameId = currentGame?.id) {
+  return currentGame?.connectedUniverse && connectedWorldState
+    ? PORTAL_CONNECTED_WORLD_ROOM_ID
+    : String(gameId || '');
+}
+
 function showConnectedWorldRegion(region) {
   if (!region || !currentGame) return;
   $('#playingGameTitle').textContent = region.title;
@@ -1360,7 +1366,6 @@ function setConnectedWorldRegion(regionId) {
   const region = getPortalConnectedRegion(regionId);
   const game = catalog.find((entry) => entry.id === regionId);
   if (!region || !game || !connectedWorldState || !currentGame || !currentScene || !currentPlayer) return false;
-  currentVehicle = null;
   currentGame = {
     ...currentGame,
     title: game.title,
@@ -1372,10 +1377,6 @@ function setConnectedWorldRegion(regionId) {
   };
   connectedWorldState.activeRegionId = region.id;
   updatePortalConnectedWorldStreaming(currentScene, currentPlayer.position, region.id);
-  multiplayerRoomCode = '';
-  multiplayerPlayerId = '';
-  remotePlayers.clear();
-  adminVoicePlayers.clear();
   capturePlanetVehicleBlueprints(currentScene);
   renderer?.setCameraMode(false);
   showConnectedWorldRegion(region);
@@ -1392,6 +1393,7 @@ async function switchConnectedWorldRegion(regionId, options = {}) {
     await savePlayerLocation(true);
     if (!setConnectedWorldRegion(region.id)) return false;
     if (options.spawnAtRegion) {
+      currentVehicle = null;
       const spawn = getPortalConnectedWorldSpawn(currentScene, region.id);
       if (!spawn) throw new Error('The destination region has no safe arrival point.');
       currentPlayer.position = [spawn.position[0], spawn.position[1] + 0.9, spawn.position[2]];
@@ -1403,25 +1405,12 @@ async function switchConnectedWorldRegion(regionId, options = {}) {
       updatePortalConnectedWorldStreaming(currentScene, currentPlayer.position, region.id);
     }
     void loadExperienceInventoryFor(region.id);
-    if (!multiplayerClient) {
-      multiplayerClient = new PortalMultiplayer({
-        onMessage: handleMultiplayerMessage,
-        onStatus: handleNetworkStatus,
-        getAuthToken: () => portalAccountToken
-      });
-    }
-    preserveConnectedPositionOnRoomJoin = true;
-    try {
-      await multiplayerClient.quickJoinPublicRoomAndWait(getPlayerDisplayName(), region.id);
-    } catch (error) {
-      preserveConnectedPositionOnRoomJoin = false;
-      if (!error?.reported) showToast(error?.message || 'You can keep exploring locally, but this region’s multiplayer connection failed.');
-    }
+    // All connected locations share the same world room and global coordinates.
+    // Moving between regions changes the active simulation area, not the socket.
     await savePlayerLocation(true);
     return true;
   })().catch((error) => {
-    preserveConnectedPositionOnRoomJoin = false;
-    showToast(error?.message || 'Portal could not connect to that region.');
+    showToast(error?.message || 'Portal could not move to that region.');
     return false;
   }).finally(() => {
     connectedRegionHandoffPromise = null;
@@ -1501,9 +1490,9 @@ async function playGame(game, options = {}, preparedScene = null) {
     if (travelSession) {
       // Re-use the already-open WebSocket. The server moves this socket from its
       // previous region room to the destination room without reconnecting transport.
-      await multiplayerClient.quickJoinPublicRoomAndWait(getPlayerDisplayName(), game.id);
+      await multiplayerClient.quickJoinPublicRoomAndWait(getPlayerDisplayName(), getMultiplayerRoomGameId(game.id));
     } else {
-      await multiplayerClient.quickJoinPublicRoom(getPlayerDisplayName(), game.id);
+      await multiplayerClient.quickJoinPublicRoom(getPlayerDisplayName(), getMultiplayerRoomGameId(game.id));
     }
   } catch (error) {
     if (travelSession && currentGame?.id && !playerView.hidden) {
@@ -1826,7 +1815,7 @@ function frame(timestamp, xrFrame = null, xrInput = null) {
   }
   updateConnectedWorldStreaming(timestamp);
   updatePortalVehicleModel();
-  if (currentGame?.mode === 'planet' && multiplayerClient?.connected) syncRemoteVehicleModels();
+  if ((currentGame?.mode === 'planet' || currentGame?.connectedUniverse) && multiplayerClient?.connected) syncRemoteVehicleModels();
   if (portalAccountToken && currentGame?.id && Date.now() - lastLocationSaveAt > 8000) void savePlayerLocation();
   if (currentGame?.mode === 'portal-tag' && currentPlayer && currentScene) {
     portalTagPortalCooldown = Math.max(0, portalTagPortalCooldown - dt);
@@ -1985,7 +1974,7 @@ async function createPublicServer() {
     startGame(scene, selectedServerGame.title, selectedServerGame.creator || 'Portal creator', selectedServerGame.id, selectedServerGame.mode || '', { connectedUniverse: isPortalConnectedWorldLocation(selectedServerGame.id), activeRegionId: selectedServerGame.id });
     disconnectMultiplayer(false);
     multiplayerClient = new PortalMultiplayer({ onMessage: handleMultiplayerMessage, onStatus: handleNetworkStatus, getAuthToken: () => portalAccountToken });
-    await multiplayerClient.createPublicRoom(getPlayerDisplayName(), currentGame.id);
+    await multiplayerClient.createPublicRoom(getPlayerDisplayName(), getMultiplayerRoomGameId(currentGame.id));
   } catch (error) {
     showToast(error.message || 'Could not create a public server.');
   }
@@ -2000,7 +1989,7 @@ async function joinPublicServer(roomCode) {
     startGame(scene, selectedServerGame.title, selectedServerGame.creator || 'Portal creator', selectedServerGame.id, selectedServerGame.mode || '', { connectedUniverse: isPortalConnectedWorldLocation(selectedServerGame.id), activeRegionId: selectedServerGame.id });
     disconnectMultiplayer(false);
     multiplayerClient = new PortalMultiplayer({ onMessage: handleMultiplayerMessage, onStatus: handleNetworkStatus, getAuthToken: () => portalAccountToken });
-    await multiplayerClient.joinRoom(roomCode, getPlayerDisplayName(), currentGame.id);
+    await multiplayerClient.joinRoom(roomCode, getPlayerDisplayName(), getMultiplayerRoomGameId(currentGame.id));
   } catch (error) {
     showToast(error.message || 'Could not join that server.');
   }
@@ -3384,7 +3373,7 @@ async function startAdminSupportGame(supportView, game) {
       onStatus:handleNetworkStatus,
       getAuthToken:()=>supportPlaySession?.token || ''
     });
-    await multiplayerClient.quickJoinPublicRoom(getPlayerDisplayName(), game.id);
+    await multiplayerClient.quickJoinPublicRoom(getPlayerDisplayName(), getMultiplayerRoomGameId(game.id));
     showToast('Joining ' + game.title + ' as ' + supportPlaySession.targetUsername + '…');
   } catch(error) {
     await finishAdminSupportPlay({message:error.message || 'Staff play session could not enter the game.'});
@@ -4462,7 +4451,7 @@ async function createFriendRoom() {
   try {
     await accountRestorePromise;
     setFriendsStatus('Connecting to the Portal server…');
-    await multiplayerClient.createRoom(getPlayerDisplayName(), currentGame.id);
+    await multiplayerClient.createRoom(getPlayerDisplayName(), getMultiplayerRoomGameId(currentGame.id));
   } catch (error) {
     setFriendsStatus(error.message);
   }
@@ -4483,7 +4472,7 @@ async function joinFriendRoom(rawCode) {
   try {
     await accountRestorePromise;
     setFriendsStatus('Connecting to your friend’s room…');
-    await multiplayerClient.joinRoom(code, getPlayerDisplayName(), currentGame.id);
+    await multiplayerClient.joinRoom(code, getPlayerDisplayName(), getMultiplayerRoomGameId(currentGame.id));
   } catch (error) {
     setFriendsStatus(error.message);
   }
