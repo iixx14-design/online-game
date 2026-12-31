@@ -1344,7 +1344,7 @@ async function loadConnectedWorldScene(startingRegionId) {
 }
 
 function getMultiplayerRoomGameId(gameId = currentGame?.id) {
-  return currentGame?.connectedUniverse && connectedWorldState
+  return isPortalConnectedWorldLocation(gameId)
     ? PORTAL_CONNECTED_WORLD_ROOM_ID
     : String(gameId || '');
 }
@@ -1933,7 +1933,7 @@ async function refreshPublicServers() {
   status.textContent = 'Finding public servers…';
   list.replaceChildren();
   try {
-    const response = await fetch('/api/servers?gameId=' + encodeURIComponent(selectedServerGame.id), { cache: 'no-store' });
+    const response = await fetch('/api/servers?gameId=' + encodeURIComponent(getMultiplayerRoomGameId(selectedServerGame.id)), { cache: 'no-store' });
     const data = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(data.error || 'Could not load servers.');
     const servers = Array.isArray(data.servers) ? data.servers : [];
