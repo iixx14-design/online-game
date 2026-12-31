@@ -8,9 +8,17 @@ Portal has one canonical fictional universe: `portal`. Its Nexus city, planets, 
 
 Activities such as Sky Isles Survival or Portal Tag Arena are attached to a parent location. They do not create another player identity, wallet or fictional universe. The player's Portal account, character, Byte balance, inventory, friends and Passport remain the same while travelling.
 
-A destination change can load a separate scene and connect to a different region room. That is a current implementation boundary, not a lore boundary: region IDs and server shards are infrastructure details inside Portal. The prototype is not yet a single seamless terrain where every distant area is physically streamed without a transition.
+The first built-in connected-world runtime now loads seven Portal-maintained regions into one global coordinate scene: Portal Nexus, Nexus Training District, Vesper, Verdant Reach, Cryostation, Cloudwalk Park and Solara Dunes. Physical causeways connect the Nexus to the Training District and the three nearby planets; Verdant Reach branches to Cloudwalk Park and Solara Dunes. These are walkable regions of one scene, not separate games that share only a catalogue label.
+
+Walking across a region border does not replace the scene or reconnect the player's WebSocket. The client keeps global player coordinates, activates nearby region entities for rendering and collision within a 225-unit radius, and updates the active region used for the player's saved location and region-specific inventory. Atlas travel can move the player to a region's arrival point without loading a second scene. All roaming players use the shared `portal-connected-world` multiplayer room (16-player prototype limit), so player states and vehicles share the same world coordinate system across region boundaries.
+
+Sky Isles Survival and Portal Tag remain separate activity instances because their round rules, world objects and match state are not part of the free-roaming world. They still use the same Portal account, character, wallet, inventory, friends and Passport.
+
+This is a finite first connected landmass, not an infinite universe or fully simulated spherical planets. All seven built-in region files are downloaded and combined when entering the connected world; the current 225-unit streaming step activates or deactivates region entities locally. Network-level chunk delivery, spatially-aware multiplayer shards, higher player capacity and durable live-world object persistence remain later scalability milestones.
 
 Portal Studio has been removed. Community locations are contributed as files for review; approved locations are added to the same Portal universe.
+
+The shared free-roam room is deliberately distinct from a region's saved-location ID. All connected-world clients join `portal-connected-world` and exchange global player coordinates without switching rooms at physical region boundaries. This first shared room admits up to 16 players; standard rooms retain the existing eight-player limit, and Sky Isles Survival keeps its four-player match limit.
 
 ## 2. Region-server cluster inside the shared universe
 
