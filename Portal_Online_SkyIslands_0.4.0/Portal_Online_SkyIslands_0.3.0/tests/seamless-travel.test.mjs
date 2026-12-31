@@ -16,18 +16,21 @@ test('Portal preloads nearby official destination scenes with a bounded cache', 
   assert.match(universe, /prefetchLocationScenes/);
 });
 
-test('travelling between regions reuses the existing multiplayer transport and awaits arrival', async () => {
+test('connected-region movement keeps one multiplayer session and global coordinates', async () => {
   const app = await read('../portal-web/js/app.js');
   const multiplayer = await read('../portal-web/js/multiplayer.js');
-  assert.match(app, /function prepareRegionHandoff\(\)/);
-  assert.match(app, /if \(travelSession\) prepareRegionHandoff\(\)/);
-  assert.match(app, /quickJoinPublicRoomAndWait\(getPlayerDisplayName\(\), game\.id\)/);
+  const hub = await read('../server/room-hub.js');
+  assert.match(app, /function getMultiplayerRoomGameId\(gameId = currentGame\?\.id\)/);
+  assert.match(app, /PORTAL_CONNECTED_WORLD_ROOM_ID/);
+  assert.match(app, /quickJoinPublicRoomAndWait\(getPlayerDisplayName\(\), getMultiplayerRoomGameId\(game\.id\)\)/);
   assert.match(app, /pauseUntilJoined: travelSession/);
-  assert.match(app, /gamePaused = false;\s*previousFrame = 0;/);
+  assert.match(app, /async function switchConnectedWorldRegion\(regionId, options = \{\}\)/);
+  assert.match(app, /updatePortalConnectedWorldStreaming\(currentScene, currentPlayer\.position, region\.id\)/);
+  const regionSwitch = app.match(/async function switchConnectedWorldRegion\([\s\S]*?\n\}/)?.[0] || '';
+  assert.ok(regionSwitch);
+  assert.doesNotMatch(regionSwitch, /quickJoinPublicRoom|joinRoom\(/);
   assert.match(multiplayer, /async quickJoinPublicRoomAndWait\(/);
-  assert.match(multiplayer, /this\.pendingRoomAction/);
-  assert.match(multiplayer, /this\.#settlePendingRoomAction\(message\)/);
-  assert.match(multiplayer, /this\.#settlePendingRoomAction\(null, error\)/);
+  assert.match(hub, /PORTAL_CONNECTED_WORLD_MAX_PLAYERS = 16/);
 });
 
 test('planet and activity travel save the current location before the region handoff', async () => {
