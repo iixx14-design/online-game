@@ -1,21 +1,28 @@
-# Portal CC0 avatar assets
+# Portal avatar asset credits
 
-Portal uses these free glTF Binary (GLB) models for its realistic player-avatar renderer.
+## Active player characters
 
 | Asset | Source | License | Portal use |
 |---|---|---|---|
-| Man Base Mesh — rigged Walk/Run | https://grab3d.com/models/characters/man-base-character/ | CC0 1.0 | Realistic base character and walk/run animation |
-| Woman Base Mesh — rigged Walk/Run | https://grab3d.com/models/characters/woman-base-character/ | CC0 1.0 | Realistic base character and walk/run animation |
-| Cozy Villager Doctor — animation donor only | https://grab3d.com/models/characters/cozy-villager-doctor/ | CC0 1.0 | One-shot jump and wave clips retargeted to Portal's human rigs; donor mesh is never shown |
-| Baseball cap, plain | https://www.innerscene.com/tools/library/3d-parts/baseball-cap-plain-72dd756d | CC0 | Optional 3D avatar headwear |
-| Travel Fold — on-Ear Headphones | https://www.innerscene.com/tools/library/3d-parts/travel-fold-on-ear-headphones-93b9fe55 | CC0 | Optional 3D avatar headphones |
+| Casual Man | https://vinish.dev/free-3d-models/people/ | CC BY 4.0 | Finished clothed male character with painted face, fabric textures, and native Idle/Walk/Run clips |
+| Casual Woman | https://vinish.dev/free-3d-models/people/ | CC BY 4.0 | Finished clothed female character with painted face, fabric textures, and native Idle/Walk/Run clips |
 
-CC0 allows the models to be copied, modified and redistributed without attribution. Portal keeps these source links here as a provenance record even though attribution is not required.
+Required attribution: **“Casual Man” and “Casual Woman” by vinish.dev**, https://vinish.dev/free-3d-models/people/, licensed under **Creative Commons Attribution 4.0 (CC BY 4.0)**. Portal uses the GLB files with their supplied materials and animations.
+
+The models are each a single skinned mesh on a 17-bone humanoid rig. The source lists the Casual Man at 1.79 m and Casual Woman at 1.67 m. Both models include cloth textures, painted faces, and looping Idle, Walk and Run clips.
+
+## Optional animation and accessories
+
+| Asset | Source | License | Portal use |
+|---|---|---|---|
+| Cozy Villager Doctor | https://grab3d.com/models/characters/cozy-villager-doctor/ | CC0 1.0 | Animation donor only; its mesh is never shown. Only Jump and Wave clips are retargeted onto the player rigs. |
+| Baseball cap, plain | https://www.innerscene.com/tools/library/3d-parts/baseball-cap-plain-72dd756d | CC0 | Optional 3D avatar headwear |
+| Travel Fold — on-Ear Headphones | https://www.innerscene.com/tools/library/3d-parts/travel-fold-on-ear-headphones-93b9fe55 | CC0 | Optional 3D avatar headwear |
 
 ## Delivery and performance
 
-The server downloads only these allowlisted files through `/api/universe/avatars/:asset`. It validates the GLB container, limits the response size, checks that characters have a skin, animation and embedded texture, and caches each file in memory. The browser requests the models from Portal's same-origin route.
+The server downloads allowlisted GLB files through `/api/universe/avatars/:asset`. It validates the GLB signature, size, skinned rig, animation clips and embedded images before serving a player body.
 
-The Three.js renderer shares the already-loaded model templates between player instances. Avatar base-colour maps are restored from the GLTF parser when a character material is missing its map; Portal verifies that a decoded texture reaches each high-detail character. A separate CC0 animation donor contributes only one-shot jump and wave clips; its own character mesh is never rendered. Original human-rig walk/run clips remain in place, and the neutral idle pose stays on the human rig rather than being retargeted from another skeleton. The in-game Wave button sends a short, server-whitelisted emote to nearby players. The normal desktop WebGL 2 view draws up to four nearby realistic characters. Saved custom avatar-part IDs no longer force the old procedural body renderer: all players use the rigged human model. The current CC0 headwear choices are cap and headphones; the WebXR path still uses the lightweight renderer for compatibility.
+The browser stores avatar model responses in the separate `portal-avatar-models-v1` Cache Storage cache. This cache is intentionally preserved when the normal Portal app-shell cache changes. The male and female body models load together and become usable before optional accessories and extra emotes finish loading.
 
-These are independent CC0 community assets. They are not models taken from Grand Theft Auto VI or other proprietary game files.
+The normal desktop WebGL 2 view draws up to four nearby realistic characters. WebXR continues to use its lightweight compatibility character renderer.
