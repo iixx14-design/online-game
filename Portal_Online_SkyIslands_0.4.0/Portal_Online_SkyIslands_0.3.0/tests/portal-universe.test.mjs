@@ -56,8 +56,8 @@ test('the browser atlas uses the reliable destination modal outside VR', async (
   assert.match(experience, /document\.body\.classList\.contains\("nexus-vr-active"\) && nexusScene\?\.openAtlas\?\.\(destinations\)/);
   assert.match(experience, /renderGate\(\);\s*gate\.hidden = false;/);
   assert.match(experience, /const atlasOpen = Boolean\(\(gate && !gate\.hidden\) \|\| document\.body\.classList\.contains\("nexus-atlas-open"\)\)/);
-  assert.match(experience, /const hubScreen = Boolean\(\$\("#browseView"\) && !\$\("#browseView"\)\.hidden/);
-  assert.match(experience, /if \(!playerScreen && !hubScreen\) \|\| \(playerScreen && \(chatOpen \|\| gameMenuOpen\)\)\) return/);
+  assert.ok(experience.includes('const hubScreen = Boolean($("#browseView") && !$("#browseView").hidden'));
+  assert.ok(experience.includes('if ((!playerScreen && !hubScreen) || (playerScreen && (chatOpen || gameMenuOpen))) return;'));
   assert.match(renderer, /PORTAL UNIVERSE ATLAS/);
 });
 
