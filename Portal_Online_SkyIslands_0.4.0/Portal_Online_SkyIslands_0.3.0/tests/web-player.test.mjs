@@ -782,7 +782,7 @@ test('approved community locations appear for everyone and load their saved Port
   const server = await readFile(new URL('../server/accounts.js', import.meta.url), 'utf8');
   const dispatcher = await readFile(new URL('../server/server.js', import.meta.url), 'utf8');
   assert.match(app, /fetch\('\/api\/games', \{ cache: 'no-store' \}\)/);
-  assert.match(app, /game\.published === true/);
+  assert.match(app, /location\.published === true/);
   assert.match(app, /window\.setInterval\(\(\) => \{\s*if \(activeView === 'discover' && playerView\.hidden\) void refreshPublishedCatalog\(\);\s*\}, 30_000\)/);
   assert.match(app, /serializeWorldScene\(payload\.project/);
   assert.match(server, /WHERE r\.status='approved'/);
