@@ -60,7 +60,7 @@ function enter(id, method = "teleport") {
   if (id === state.currentGameId) { closeGate(); notice("You are already at this location."); return; }
   closeGate();
   if (transition) {
-    $("#universeTravelTitle", transition).textContent = method === "lightspeed" ? "LIGHTSPEED TO " + clean(world.title, "new world").toUpperCase() : (world.mode === "planet" ? "Teleporting to " : "Entering ") + clean(world.title, "new world");
+    $("#universeTravelTitle", transition).textContent = method === "lightspeed" ? "LIGHTSPEED TO " + clean(world.title, "new destination").toUpperCase() : (world.mode === "planet" ? "Teleporting to " : "Entering ") + clean(world.title, "new destination");
     transition.hidden = false;
     transition.classList.remove("is-leaving");
     void transition.offsetWidth;
@@ -115,7 +115,7 @@ function renderFeatured(world) {
   art.append(make("span", "universe-featured-halo"), make("span", "universe-featured-symbol", clean(world.symbol, "◈")), make("span", "universe-featured-badge", "FEATURED DESTINATION"));
   const body = make("div", "universe-featured-details");
   body.append(make("span", "universe-world-category", clean(world.locationType, world.category || "LOCATION").toUpperCase()), make("h3", "", world.title), make("p", "", clean(world.description, "Explore another place in the Portal universe.")), make("span", "universe-world-activity", activity(world.id)));
-  const button = make("button", "universe-featured-enter", world.id === state.currentGameId ? "YOU ARE HERE" : "ENTER THIS WORLD");
+  const button = make("button", "universe-featured-enter", world.id === state.currentGameId ? "YOU ARE HERE" : "TRAVEL HERE");
   button.type = "button"; button.disabled = world.id === state.currentGameId; button.addEventListener("click", () => enter(world.id));
   body.append(button); feature.append(art, body); slot.append(feature);
 }
@@ -289,7 +289,7 @@ function renderEvents() {
     return;
   }
   if (!events.length) {
-    host.append(make('p', 'universe-events-empty', 'No live events are scheduled yet. Check back for Portal meetups, game launches and community events.'));
+    host.append(make('p', 'universe-events-empty', 'No live events are scheduled yet. Check back for Portal meetups, Portal launches and community events.'));
     return;
   }
   for (const event of events) {
@@ -538,7 +538,7 @@ function createGate() {
   gate.id = "portalWorldGate";
   gate.className = "universe-gate-modal";
   gate.hidden = true;
-  gate.innerHTML = '<button class="universe-gate-backdrop" type="button" data-gate-close aria-label="Close world gate"></button><section class="universe-gate-dialog" role="dialog" aria-modal="true" aria-labelledby="universeGateTitle"><header class="universe-gate-header"><div><p class="universe-section-kicker">PORTAL UNIVERSE ATLAS</p><h2 id="universeGateTitle">Choose a destination</h2><p>Every destination belongs to the same Portal universe. Use a gate or travel aboard a Pulse Courier at lightspeed.</p></div><button type="button" class="universe-gate-close" data-gate-close aria-label="Close">×</button></header><div class="universe-gate-current" id="universeGateCurrent">CURRENT LOCATION · Portal</div><div class="universe-gate-world-grid" id="universeGateWorldGrid"></div><footer class="universe-gate-footer"><span>PORTAL GATES · ONE SHARED UNIVERSE</span><span>LIGHTSPEED · PULSE COURIER</span></footer></section>';
+  gate.innerHTML = '<button class="universe-gate-backdrop" type="button" data-gate-close aria-label="Close destination atlas"></button><section class="universe-gate-dialog" role="dialog" aria-modal="true" aria-labelledby="universeGateTitle"><header class="universe-gate-header"><div><p class="universe-section-kicker">PORTAL UNIVERSE ATLAS</p><h2 id="universeGateTitle">Choose a destination</h2><p>Every destination belongs to the same Portal universe. Use a gate or travel aboard a Pulse Courier at lightspeed.</p></div><button type="button" class="universe-gate-close" data-gate-close aria-label="Close">×</button></header><div class="universe-gate-current" id="universeGateCurrent">CURRENT LOCATION · Portal</div><div class="universe-gate-world-grid" id="universeGateWorldGrid"></div><footer class="universe-gate-footer"><span>PORTAL GATES · ONE SHARED UNIVERSE</span><span>LIGHTSPEED · PULSE COURIER</span></footer></section>';
   document.body.append(gate);
   gate.addEventListener("click", (event) => { if (event.target.closest("[data-gate-close]")) closeGate(); });
 }
@@ -588,7 +588,7 @@ function start() {
   transition = document.createElement("div");
   transition.className = "universe-travel-transition";
   transition.hidden = true;
-  transition.innerHTML = '<div class="universe-transition-portal"><span></span><span></span><span></span></div><p class="universe-transition-kicker">PORTAL TRANSIT</p><strong id="universeTravelTitle">Entering a new world</strong><span class="universe-transition-caption">Establishing destination link…</span>';
+  transition.innerHTML = '<div class="universe-transition-portal"><span></span><span></span><span></span></div><p class="universe-transition-kicker">PORTAL TRANSIT</p><strong id="universeTravelTitle">Travelling to a new place</strong><span class="universe-transition-caption">Establishing destination link…</span>';
   document.body.append(transition);
   $("#worldGateButton")?.addEventListener("click", openGate);
   window.addEventListener("keydown", (event) => {
