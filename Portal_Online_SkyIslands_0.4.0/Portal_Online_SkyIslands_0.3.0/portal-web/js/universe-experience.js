@@ -24,6 +24,7 @@ let eventsError = '';
 let eventActions = new Set();
 let started = false;
 let nexusScene = null;
+let atlasOpening = false;
 let passport = null;
 let passportLoading = false;
 let passportLoaded = false;
@@ -498,7 +499,7 @@ function buildHub() {
   hub.innerHTML = '<div class="nexus-immersive-stage"><canvas id="portalNexusCanvas" aria-label="Interactive 3D Portal Nexus environment"></canvas><div class="nexus-vignette"></div><div class="nexus-hud nexus-hud-top"><div class="nexus-brand-lockup"><span class="nexus-brand-glyph">P</span><span><strong>PORTAL NEXUS</strong><small>ONE UNIVERSE · LIVE</small></span></div><div class="nexus-hud-status"><span class="universe-live-pulse"></span><span id="universeNetworkStatus">CONNECTING TO NETWORK</span></div><div class="nexus-top-actions"><button type="button" class="nexus-menu-button" id="nexusMenuButton" aria-expanded="false">MENU</button><button type="button" class="nexus-vr-button" id="nexusVrButton" disabled>ENTER H1 VR</button><button type="button" class="nexus-account-button" id="universeIdentityButton">SIGN IN</button></div></div><div class="nexus-hud nexus-hud-bottom"><div class="nexus-location"><span class="nexus-location-kicker">CURRENT DESTINATION</span><strong>THE NEXUS</strong><small>Your starting point for the Portal universe</small></div><div class="nexus-actions"><button type="button" class="nexus-action nexus-action-primary" id="universeEnterPlazaButton">ENTER THE NEXUS</button><button type="button" class="nexus-action" id="universeExploreButton">UNIVERSE ATLAS</button><button type="button" class="nexus-action nexus-action-quiet" data-universe-view="friends">SOCIAL</button></div></div><div class="nexus-world-hint" aria-hidden="true"><span class="nexus-hint-key">G</span> OPEN UNIVERSE ATLAS</div><div class="nexus-mobile-look" aria-hidden="true">DRAG TO LOOK · TAP A PLANET KIOSK TO TRAVEL</div><a class="nexus-asset-credit" href="https://polyhaven.com" target="_blank" rel="noopener noreferrer">3D ASSETS · POWERED BY POLY HAVEN</a><div id="universeNotice" class="universe-notice" role="status" aria-live="polite"></div></div><div class="nexus-hidden-data" aria-hidden="true"><span id="universeGreeting">WELCOME TO PORTAL</span><span id="universeWorldCount">—</span><span id="universeServerCount">—</span><span id="universePlayerCount">—</span><span id="universeSavedCount">—</span><div id="universeFeatureSlot"></div><span id="universeIdentity">Your Portal identity</span><div id="universePassportSlot"></div><div id="universeEventsCount"></div><div id="universeEventsList"></div><div id="universeRecentList"></div><div id="universeAtlas"><div id="universeAtlasCount"></div><div id="universeWorldGrid"></div></div></div>';
   browse.insertBefore(hub, browse.querySelector(".hero") || browse.firstChild);
   document.body.classList.add("portal-universe-ready");
-  $("#universeExploreButton", hub).addEventListener("click", openGate);
+  
   $("#nexusVrButton", hub).addEventListener("click", () => {
     if (nexusScene?.enterVR) void nexusScene.enterVR();
     else notice("The Portal Nexus renderer is not ready yet.");
@@ -545,51 +546,100 @@ function createGate() {
 function renderGate() {
   if (!gate) return;
   const grid = $("#universeGateWorldGrid", gate);
+  const available = games();
   $("#universeGateCurrent", gate).textContent = "CURRENT LOCATION · " + (state.currentGameTitle || "Portal");
   grid.replaceChildren();
-  games().forEach((g) => grid.append(tile(g, true)));
-  if (!games().length) grid.append(make("p", "universe-empty-copy", "No destinations are available right now."));
-}
-function openGate() {
-  sync();
-  const available = games();
-  if (!available.length) { notice("No destinations are available right now."); return; }
-  const destinations = available.map((world) => ({
-    ...world,
-    lightSpeed: Boolean(state.vehicle?.lightSpeed),
-    activity: activity(world.id)
-  }));
-  // Warm official scenes while the atlas is open so a selected destination can
-  // move straight into transit instead of starting a cold download.
-  void api()?.prefetchLocationScenes?.(destinations
-    .filter((world) => world.creator === 'Portal Team')
-    .map((world) => world.id));
-
-  // In a normal browser, use the accessible DOM atlas as the primary interface.
-  // The canvas-only hologram remains available inside the actual VR session.
-  if (document.body.classList.contains("nexus-vr-active") && nexusScene?.openAtlas?.(destinations)) {
-    document.body.classList.add("nexus-atlas-open");
-    return;
+  available.forEach((g) => grid.append(tile(g, true)));
+  if (!available.length) {
+    grid.append(make("p", "universe-empty-copy", "No destinations loaded yet. Use RETRY to check the Portal Atlas again."));
+    const retry = make("button", "universe-world-enter", "RETRY ATLAS");
+    retry.type = "button";
+    retry.addEventListener("click", () => { void openGate(); });
+    grid.append(retry);
   }
-  nexusScene?.closeAtlas?.();
-  document.body.classList.remove("nexus-atlas-open");
-  renderGate();
-  gate.hidden = false;
-  document.body.classList.add("universe-gate-open");
-  $(".universe-gate-close", gate)?.focus({ preventScroll: true });
+}
+async function openGate() {
+  if (atlasOpening) return;
+  atlasOpening = true;
+  try {
+    sync();
+    let available = games();
+
+    // Do not let an empty startup snapshot make the Atlas button appear dead.
+    // Retry the built-in catalogue directly if the Player bridge has not filled
+    // its catalogue yet (or its initial API refresh failed).
+    if (!available.length) {
+      try {
+        const response = await fetch("./games/catalog.json", { cache: "no-store" });
+        if (!response.ok) throw new Error("Catalogue request returned HTTP " + response.status + ".");
+        const data = await response.json();
+        if (Array.isArray(data.games)) {
+          state.games = data.games
+            .filter((world) => world && typeof world.id === "string" && typeof world.title === "string")
+            .map((world) => ({
+              ...world,
+              universeId: "portal",
+              locationType: typeof world.locationType === "string" ? world.locationType : (world.category || "location")
+            }));
+          available = games();
+        }
+      } catch (error) {
+        console.warn("Portal Atlas catalogue retry failed:", error?.message || error);
+      }
+    }
+
+    if (!gate || !document.body.contains(gate)) createGate();
+    const destinations = available.map((world) => ({
+      ...world,
+      lightSpeed: Boolean(state.vehicle?.lightSpeed),
+      activity: activity(world.id)
+    }));
+
+    // Warm official scenes while the atlas is open so a selected destination can
+    // move straight into transit instead of starting a cold download.
+    void api()?.prefetchLocationScenes?.(destinations
+      .filter((world) => world.creator === "Portal Team")
+      .map((world) => world.id));
+
+    // In a normal browser, use the accessible DOM atlas as the primary interface.
+    // The canvas-only hologram remains available inside the actual VR session.
+    if (document.body.classList.contains("nexus-vr-active") && nexusScene?.openAtlas?.(destinations)) {
+      document.body.classList.add("nexus-atlas-open");
+      return;
+    }
+    nexusScene?.closeAtlas?.();
+    document.body.classList.remove("nexus-atlas-open");
+    renderGate();
+    gate.hidden = false;
+    gate.style.display = "grid";
+    document.body.classList.add("universe-gate-open");
+    $(".universe-gate-close", gate)?.focus({ preventScroll: true });
+    if (!available.length) notice("The Atlas opened, but Portal has not loaded any destinations yet. Use RETRY ATLAS.");
+  } catch (error) {
+    console.error("Portal Atlas could not open:", error);
+    if (!gate || !document.body.contains(gate)) createGate();
+    renderGate();
+    gate.hidden = false;
+    gate.style.display = "grid";
+    document.body.classList.add("universe-gate-open");
+    notice("Portal Atlas could not load: " + (error?.message || "unknown error"));
+  } finally {
+    atlasOpening = false;
+  }
 }
 function closeGate() {
   nexusScene?.closeAtlas?.();
   document.body.classList.remove("nexus-atlas-open");
   if (!gate) return;
   gate.hidden = true;
+  gate.style.display = "none";
   document.body.classList.remove("universe-gate-open");
   $("#worldGateButton")?.focus({ preventScroll: true });
 }
 function start() {
   if (started) return; started = true;
   buildHub(); createGate();
-  window.addEventListener("portal:nexus-open-atlas", openGate);
+  window.addEventListener("portal:nexus-open-atlas", () => { void openGate(); });
   window.addEventListener("portal:nexus-select-world", (event) => {
     const worldId = event.detail?.worldId;
     if (typeof worldId === "string" && games().some((world) => world.id === worldId)) enter(worldId);
@@ -600,7 +650,12 @@ function start() {
   transition.hidden = true;
   transition.innerHTML = '<div class="universe-transition-portal"><span></span><span></span><span></span></div><p class="universe-transition-kicker">PORTAL TRANSIT</p><strong id="universeTravelTitle">Travelling to a new place</strong><span class="universe-transition-caption">Preparing destination · keeping your Portal session</span>';
   document.body.append(transition);
-  $("#worldGateButton")?.addEventListener("click", openGate);
+  document.addEventListener("click", (event) => {
+    const trigger = event.target instanceof Element ? event.target.closest("#universeExploreButton, #worldGateButton") : null;
+    if (!trigger) return;
+    event.preventDefault();
+    void openGate();
+  }, true);
   window.addEventListener("keydown", (event) => {
     if (event.code === "Escape" && ((gate && !gate.hidden) || document.body.classList.contains("nexus-atlas-open"))) { event.preventDefault(); closeGate(); return; }
     if (event.code === "KeyE" && !event.repeat && !$("#playerView")?.hidden) {
@@ -621,7 +676,7 @@ function start() {
       if ((!playerScreen && !hubScreen) || (playerScreen && (chatOpen || gameMenuOpen))) return;
       event.preventDefault();
       const atlasOpen = Boolean((gate && !gate.hidden) || document.body.classList.contains("nexus-atlas-open"));
-      atlasOpen ? closeGate() : openGate();
+      atlasOpen ? closeGate() : void openGate();
     }
   });
   window.addEventListener("portal:catalog-updated", () => { sync(); void refreshLive(); });
