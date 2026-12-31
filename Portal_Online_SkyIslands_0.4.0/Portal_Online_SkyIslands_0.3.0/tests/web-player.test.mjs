@@ -1332,7 +1332,13 @@ test('planet vehicle anchors render real sedan and textured hatchback GLBs witho
   assert.ok(!renderer.includes('renderer.setSize(width, height, false)'));
   assert.ok(renderer.includes('renderer.render(vehicleScene, vehicleCamera)'));
   assert.ok(renderer.includes('nativeVehicleGpuReportSent'));
+  assert.ok(renderer.includes('nativeVehicleModelsReady'));
+  assert.ok(renderer.includes('!this.nativeVehicleModelsReady'));
+  assert.ok(renderer.includes('this.nativeVehicleModelsReady = true'));
   assert.ok(renderer.includes('portal:vehicle-render-status'));
+  assert.ok(app.includes('portalVehicleRenderDiagnostic'));
+  assert.ok(app.includes('appendPortalVehicleRenderDiagnostic'));
+  assert.ok(sw.includes("portal-online-play-1.4.3"));
   assert.ok(renderer.includes('renderer.info?.render?.calls'));
   assert.ok(renderer.includes('geometry.attributes?.uv'));
   assert.ok(renderer.includes('vehicleEntityNames'));
