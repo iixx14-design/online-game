@@ -612,7 +612,13 @@ function start() {
         if (nearbyGate) { event.preventDefault(); openGate(); return; }
       }
     }
-    if (event.code === "KeyG" && !$("#playerView")?.hidden && !event.repeat && !["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName) && $("#gameChatOverlay")?.hidden && $("#gameMenuOverlay")?.hidden) {
+    if (event.code === "KeyG" && !event.repeat && !["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName)) {
+      const playerScreen = Boolean($("#playerView") && !$("#playerView").hidden);
+      const hubScreen = Boolean($("#browseView") && !$("#browseView").hidden
+        && document.body.classList.contains("portal-universe-ready"));
+      const chatOpen = Boolean($("#gameChatOverlay") && !$("#gameChatOverlay").hidden);
+      const gameMenuOpen = Boolean($("#gameMenuOverlay") && !$("#gameMenuOverlay").hidden);
+      if ((!playerScreen && !hubScreen) || (playerScreen && (chatOpen || gameMenuOpen))) return;
       event.preventDefault();
       const atlasOpen = Boolean((gate && !gate.hidden) || document.body.classList.contains("nexus-atlas-open"));
       atlasOpen ? closeGate() : openGate();
