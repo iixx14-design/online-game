@@ -899,7 +899,7 @@ export class RoomHub {
   }
 }
 
-export const roomLimits = Object.freeze({ maxPlayers: MAX_PLAYERS_PER_ROOM, maxConnectedWorldPlayers: PORTAL_CONNECTED_WORLD_MAX_PLAYERS, maxRooms: MAX_ROOMS });
+export const roomLimits = Object.freeze({ maxPlayers: MAX_PLAYERS_PER_ROOM, maxRooms: MAX_ROOMS });
 export const skyIslandsRules = Object.freeze({
   gameId: SKY_GAME_ID, minPlayers: 2, maxPlayers: MAX_PLAYERS_PER_ROOM,
   countdownMs: SKY_COUNTDOWN_MS, cacheReward: SKY_CACHE_REWARD,
