@@ -1048,6 +1048,7 @@ export class PortalRenderer {
     this.nativeVehicleGroupConstructor = null;
     this.nativeVehicleGroups = new Map();
     this.nativeVehicleGpuReportSent = false;
+    this.nativeVehicleModelsReady = false;
     this.cube=createMesh(gl,roundedCubeData()); this.avatarPart=createMesh(gl,roundedCubeData(.075,9)); this.avatarBeveledPart=createMesh(gl,roundedCubeData(.16,12)); this.avatarSphere=createMesh(gl,sphereData());
     this.avatarHead=createMesh(gl,profileMeshData(HUMAN_HEAD_PROFILE,40)); this.avatarTorso=createMesh(gl,profileMeshData(HUMAN_TORSO_PROFILE,40)); this.avatarPelvis=createMesh(gl,profileMeshData(HUMAN_PELVIS_PROFILE,36)); this.avatarCapsule=createMesh(gl,profileMeshData(HUMAN_CAPSULE_PROFILE,28));
     this.avatarSmileCurve=createMesh(gl,facialCurveData(SMILE_CURVE_POINTS,.055,10)); this.avatarBrowCurve=createMesh(gl,facialCurveData(BROW_CURVE_POINTS,.055,8));
@@ -1324,6 +1325,10 @@ export class PortalRenderer {
       }
       const meshCount = prepared.reduce((sum, item) => sum + (item.meshCount || 0), 0);
       const triangleCount = prepared.reduce((sum, item) => sum + (item.triangleCount || 0), 0);
+      // The one-shot GPU report must not run while only the first GLB has
+      // finished loading: the UI diagnostic panel is created by the loaded
+      // status event below. Mark readiness only after the complete asset pass.
+      this.nativeVehicleModelsReady = true;
       window.dispatchEvent(new CustomEvent("portal:vehicle-model-status", {
         detail: {
           key: statusKey, status: "loaded",
@@ -1580,7 +1585,8 @@ export class PortalRenderer {
     // frames while it is still preparing the GLBs, but always report once the
     // loaded templates reach the actual render pass—even when there are no
     // matching scene anchors or Three.js throws.
-    if (!renderer || !vehicleScene || !vehicleCamera || !templates?.size || !Group) return;
+    if (!renderer || !vehicleScene || !vehicleCamera || !templates?.size || !Group
+      || !this.nativeVehicleModelsReady) return;
     if (!Array.isArray(scene?.entities)) {
       emitDiagnostic({
         stage: "skipped",
