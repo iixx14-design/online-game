@@ -818,17 +818,33 @@ export async function restorePortalRoadCarBaseColorMaps(gltf, THREE) {
     // Ask its parser for the same texture dependency and use assignTexture
     // where available so KHR_texture_transform and UV channel settings survive.
     let texture = null;
+    let assignmentError = null;
     if (typeof parser.assignTexture === "function") {
       const materialParams = {};
-      texture = await parser.assignTexture(
-        materialParams, "map", textureInfo, THREE.SRGBColorSpace
-      ) || materialParams.map || null;
+      try {
+        texture = await parser.assignTexture(
+          materialParams, "map", textureInfo, THREE.SRGBColorSpace
+        ) || materialParams.map || null;
+      } catch (error) {
+        // Keep going: the parser's texture dependency may still be usable even
+        // when its material-parameter helper rejects an optional texture step.
+        assignmentError = error;
+      }
     }
+    let dependencyError = null;
     if (!texture && typeof parser.getDependency === "function") {
-      texture = await parser.getDependency("texture", textureInfo.index);
+      try {
+        texture = await parser.getDependency("texture", textureInfo.index);
+      } catch (error) {
+        dependencyError = error;
+      }
     }
     if (!texture) {
-      throw new Error("The GLB contains a base-colour texture, but Three.js could not decode its embedded image.");
+      const reason = dependencyError?.message || assignmentError?.message;
+      throw new Error(
+        "The GLB contains a base-colour texture, but Three.js could not decode its embedded image."
+        + (reason ? " " + String(reason).slice(0, 180) : "")
+      );
     }
     texture.colorSpace = THREE.SRGBColorSpace;
     texture.needsUpdate = true;
@@ -1145,6 +1161,7 @@ export class PortalRenderer {
       ];
 
       const prepared = [];
+      const assetErrors = [];
       for (const asset of assets) {
         try {
           // These selected Mint models package PBR images inside one GLB.
@@ -1173,9 +1190,11 @@ export class PortalRenderer {
             prepared.push({ ...asset, ...result });
           }
         } catch (assetError) {
-          console.warn("Portal could not load " + asset.label + ":", assetError?.message || assetError);
+          const message = assetError?.message || String(assetError);
+          assetErrors.push(asset.label + ": " + message);
+          console.warn("Portal could not load " + asset.label + ":", assetError);
           window.dispatchEvent(new CustomEvent("portal:vehicle-model-status", {
-            detail: { key: asset.key, status: "error", message: assetError?.message || String(assetError) }
+            detail: { key: asset.key, status: "error", message }
           }));
         }
       }
@@ -1187,7 +1206,12 @@ export class PortalRenderer {
         this.vehicleModels.set("nexus-shuttle", []);
       }
 
-      if (!prepared.length) throw new Error("Portal could not load either road-car model.");
+      if (!prepared.length) {
+        throw new Error(
+          "Portal could not load either road-car model. "
+          + (assetErrors.length ? assetErrors.join(" | ") : "No model was prepared.")
+        );
+      }
       const meshCount = prepared.reduce((sum, item) => sum + (item.meshCount || 0), 0);
       const triangleCount = prepared.reduce((sum, item) => sum + (item.triangleCount || 0), 0);
       window.dispatchEvent(new CustomEvent("portal:vehicle-model-status", {
