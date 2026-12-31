@@ -15,7 +15,7 @@ The models are each a single skinned mesh on a 17-bone humanoid rig. The source 
 
 | Asset | Source | License | Portal use |
 |---|---|---|---|
-| Cozy Villager Doctor | https://grab3d.com/models/characters/cozy-villager-doctor/ | CC0 1.0 | Animation donor only; its mesh is never shown. Only Jump and Wave clips are retargeted onto the player rigs. |
+| Cozy Villager Doctor | https://grab3d.com/models/characters/cozy-villager-doctor/ | CC0 1.0 | animation donor only; its mesh is never shown. Only Jump and Wave clips are retargeted onto the player rigs. |
 | Baseball cap, plain | https://www.innerscene.com/tools/library/3d-parts/baseball-cap-plain-72dd756d | CC0 | Optional 3D avatar headwear |
 | Travel Fold — on-Ear Headphones | https://www.innerscene.com/tools/library/3d-parts/travel-fold-on-ear-headphones-93b9fe55 | CC0 | Optional 3D avatar headwear |
 
