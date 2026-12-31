@@ -33,7 +33,11 @@ let passportRefreshAgain = false;
 
 function api() { return window.PortalExperienceBridge || null; }
 function clean(value, fallback) { return typeof value === "string" && value.trim() ? value.trim() : fallback; }
-function games() { return (state.games || []).filter((g) => g && g.id && g.title && (!g.adminOnly || state.isAdmin)); }
+function games() {
+  return (state.games || []).filter((g) => g && g.id && g.title
+    && (!g.adminOnly || state.isAdmin)
+    && (g.universeId || "portal") === "portal");
+}
 function make(tag, cls, value) { const el = document.createElement(tag); if (cls) el.className = cls; if (value !== undefined) el.textContent = value; return el; }
 function activity(id) {
   const item = live.get(id);
@@ -53,7 +57,7 @@ function notice(message) {
 function enter(id, method = "teleport") {
   const world = games().find((g) => g.id === id);
   if (!world) { notice("That destination is no longer available. Refresh Portal and try again."); sync(); return; }
-  if (id === state.currentGameId) { closeGate(); notice("You are already in this world."); return; }
+  if (id === state.currentGameId) { closeGate(); notice("You are already at this location."); return; }
   closeGate();
   if (transition) {
     $("#universeTravelTitle", transition).textContent = method === "lightspeed" ? "LIGHTSPEED TO " + clean(world.title, "new world").toUpperCase() : (world.mode === "planet" ? "Teleporting to " : "Entering ") + clean(world.title, "new world");
@@ -81,12 +85,12 @@ function tile(world, compact) {
   const card = make("article", compact ? "universe-world-tile universe-world-tile-compact" : "universe-world-tile");
   const art = make("div", "universe-world-art");
   art.style.setProperty("--world-accent", clean(world.accent, "linear-gradient(135deg,#4559a8,#805ce8)"));
-  art.append(make("span", "universe-world-symbol", clean(world.symbol, "◈")), make("span", "universe-world-tag", clean(world.category, "WORLD").toUpperCase()));
+  art.append(make("span", "universe-world-symbol", clean(world.symbol, "◈")), make("span", "universe-world-tag", clean(world.locationType, world.category || "LOCATION").toUpperCase()));
   const body = make("div", "universe-world-body");
   const isPlanet = world.mode === "planet";
   const alreadyThere = world.id === state.currentGameId;
-  body.append(make("h3", "", clean(world.title, "Untitled world")), make("p", "", clean(world.description, "A world in the Portal universe.")), make("span", "universe-world-activity", activity(world.id)));
-  const button = make("button", "universe-world-enter", alreadyThere ? "CURRENT WORLD" : isPlanet ? "TELEPORT · " + Number(world.travelCostBytes || 0) + " B" : "ENTER WORLD");
+  body.append(make("h3", "", clean(world.title, "Untitled world")), make("p", "", clean(world.description, "A place in the Portal universe.")), make("span", "universe-world-activity", activity(world.id)));
+  const button = make("button", "universe-world-enter", alreadyThere ? "CURRENT LOCATION" : isPlanet ? "TELEPORT · " + Number(world.travelCostBytes || 0) + " B" : "TRAVEL TO LOCATION");
   button.type = "button";
   button.disabled = alreadyThere;
   button.addEventListener("click", () => enter(world.id, "teleport"));
@@ -104,13 +108,13 @@ function renderFeatured(world) {
   const slot = $("#universeFeatureSlot");
   if (!slot) return;
   slot.replaceChildren();
-  if (!world) { slot.append(make("p", "universe-empty-copy", "Published experiences will appear here after approval.")); return; }
+  if (!world) { slot.append(make("p", "universe-empty-copy", "New locations will appear here after Portal review.")); return; }
   const feature = make("article", "universe-featured-world");
   const art = make("div", "universe-featured-art");
   art.style.setProperty("--world-accent", clean(world.accent, "linear-gradient(135deg,#4559a8,#805ce8)"));
   art.append(make("span", "universe-featured-halo"), make("span", "universe-featured-symbol", clean(world.symbol, "◈")), make("span", "universe-featured-badge", "FEATURED DESTINATION"));
   const body = make("div", "universe-featured-details");
-  body.append(make("span", "universe-world-category", clean(world.category, "WORLD").toUpperCase()), make("h3", "", world.title), make("p", "", clean(world.description, "Explore a Portal destination.")), make("span", "universe-world-activity", activity(world.id)));
+  body.append(make("span", "universe-world-category", clean(world.locationType, world.category || "LOCATION").toUpperCase()), make("h3", "", world.title), make("p", "", clean(world.description, "Explore another place in the Portal universe.")), make("span", "universe-world-activity", activity(world.id)));
   const button = make("button", "universe-featured-enter", world.id === state.currentGameId ? "YOU ARE HERE" : "ENTER THIS WORLD");
   button.type = "button"; button.disabled = world.id === state.currentGameId; button.addEventListener("click", () => enter(world.id));
   body.append(button); feature.append(art, body); slot.append(feature);
@@ -132,7 +136,7 @@ function renderPassport() {
 
   if (!state.username) {
     const empty = make("div", "universe-passport-empty");
-    empty.append(make("strong", "", "Your journey starts here"), make("p", "", "Sign in to save your level, world visits and achievements across devices."));
+    empty.append(make("strong", "", "Your journey starts here"), make("p", "", "Sign in to save your level, location visits and achievements across devices."));
     slot.append(empty);
     return;
   }
@@ -167,7 +171,7 @@ function renderPassport() {
     make("div", "", ""),
     make("div", "", "")
   );
-  metrics.children[0].append(make("strong", "", String(passport.uniqueWorlds || 0)), make("span", "", "WORLDS"));
+  metrics.children[0].append(make("strong", "", String(passport.uniqueWorlds || 0)), make("span", "", "LOCATIONS"));
   metrics.children[1].append(make("strong", "", String(passport.totalVisits || 0)), make("span", "", "VISITS"));
   const badges = make("div", "universe-passport-badges");
   (passport.badges || []).forEach((badge) => {
@@ -183,7 +187,7 @@ function renderPassport() {
   const visited = make("div", "universe-passport-worlds");
   visited.append(make("span", "universe-passport-subhead", "RECENTLY EXPLORED"));
   const recentWorlds = (passport.worlds || []).slice(0, 3);
-  if (!recentWorlds.length) visited.append(make("p", "universe-passport-status", "Enter a public Portal world to add it to your Passport."));
+  if (!recentWorlds.length) visited.append(make("p", "universe-passport-status", "Visit a Portal location to add it to your Passport."));
   recentWorlds.forEach((entry) => {
     const world = games().find((game) => game.id === entry.gameId);
     const line = make("div", "universe-passport-world");
@@ -293,7 +297,7 @@ function renderEvents() {
     const top = make('div', 'universe-event-top');
     const status = eventStatus(event);
     const statusBadge = make('span', 'universe-event-status ' + (status === 'LIVE NOW' ? 'live' : status === 'ENDED' ? 'ended' : 'upcoming'), status);
-    const type = make('span', 'universe-event-type', clean(games().find((game) => game.id === event.gameId)?.title, 'PORTAL WORLD'));
+    const type = make('span', 'universe-event-type', clean(games().find((game) => game.id === event.gameId)?.title, 'PORTAL LOCATION'));
     top.append(statusBadge, type);
     const title = make('h3', '', clean(event.title, 'Portal event'));
     const description = make('p', 'universe-event-description', clean(event.description, 'Join the Portal community for this event.'));
@@ -325,7 +329,7 @@ function renderEvents() {
     }
     actions.append(action);
     if (status === 'LIVE NOW' || status === 'UPCOMING') {
-      const travel = make('button', 'universe-event-travel', status === 'LIVE NOW' ? 'ENTER WORLD ↗' : 'VIEW WORLD ↗');
+      const travel = make('button', 'universe-event-travel', status === 'LIVE NOW' ? 'TRAVEL THERE ↗' : 'VIEW LOCATION ↗');
       travel.type = 'button';
       travel.addEventListener('click', () => enter(event.gameId));
       actions.append(travel);
@@ -376,7 +380,7 @@ function render() {
       const empty = make("div", "universe-recent-empty");
       empty.append(make("span", "universe-empty-icon", "◈"), make("div", "", ""));
       const text = empty.lastElementChild;
-      text.append(make("strong", "", "Your journey starts here"), make("p", "", "Enter a world and Portal will keep it here for your next visit."));
+      text.append(make("strong", "", "Your journey starts here"), make("p", "", "Visit a location and Portal will save your journey here."));
       recent.append(empty);
     } else items.forEach((g) => recent.append(tile(g, true)));
   }
@@ -491,7 +495,7 @@ function buildHub() {
   const hub = document.createElement("section");
   hub.id = "portalUniverseHub";
   hub.className = "universe-hub";
-  hub.innerHTML = '<div class="nexus-immersive-stage"><canvas id="portalNexusCanvas" aria-label="Interactive 3D Portal Nexus environment"></canvas><div class="nexus-vignette"></div><div class="nexus-hud nexus-hud-top"><div class="nexus-brand-lockup"><span class="nexus-brand-glyph">P</span><span><strong>PORTAL NEXUS</strong><small>WORLD NETWORK · LIVE</small></span></div><div class="nexus-hud-status"><span class="universe-live-pulse"></span><span id="universeNetworkStatus">CONNECTING TO NETWORK</span></div><div class="nexus-top-actions"><button type="button" class="nexus-menu-button" id="nexusMenuButton" aria-expanded="false">MENU</button><button type="button" class="nexus-vr-button" id="nexusVrButton" disabled>ENTER H1 VR</button><button type="button" class="nexus-account-button" id="universeIdentityButton">SIGN IN</button></div></div><div class="nexus-hud nexus-hud-bottom"><div class="nexus-location"><span class="nexus-location-kicker">CURRENT DESTINATION</span><strong>THE NEXUS</strong><small>Your gateway to every Portal world</small></div><div class="nexus-actions"><button type="button" class="nexus-action nexus-action-primary" id="universeEnterPlazaButton">ENTER THE NEXUS</button><button type="button" class="nexus-action" id="universeExploreButton">PLANETARY ATLAS</button><button type="button" class="nexus-action nexus-action-quiet" data-universe-view="friends">SOCIAL</button></div></div><div class="nexus-world-hint" aria-hidden="true"><span class="nexus-hint-key">G</span> OPEN PLANETARY ATLAS</div><div class="nexus-mobile-look" aria-hidden="true">DRAG TO LOOK · TAP A PLANET KIOSK TO TRAVEL</div><a class="nexus-asset-credit" href="https://polyhaven.com" target="_blank" rel="noopener noreferrer">3D ASSETS · POWERED BY POLY HAVEN</a><div id="universeNotice" class="universe-notice" role="status" aria-live="polite"></div></div><div class="nexus-hidden-data" aria-hidden="true"><span id="universeGreeting">WELCOME TO PORTAL</span><span id="universeWorldCount">—</span><span id="universeServerCount">—</span><span id="universePlayerCount">—</span><span id="universeSavedCount">—</span><div id="universeFeatureSlot"></div><span id="universeIdentity">Your Portal identity</span><div id="universePassportSlot"></div><div id="universeEventsCount"></div><div id="universeEventsList"></div><div id="universeRecentList"></div><div id="universeAtlas"><div id="universeAtlasCount"></div><div id="universeWorldGrid"></div></div></div>';
+  hub.innerHTML = '<div class="nexus-immersive-stage"><canvas id="portalNexusCanvas" aria-label="Interactive 3D Portal Nexus environment"></canvas><div class="nexus-vignette"></div><div class="nexus-hud nexus-hud-top"><div class="nexus-brand-lockup"><span class="nexus-brand-glyph">P</span><span><strong>PORTAL NEXUS</strong><small>ONE UNIVERSE · LIVE</small></span></div><div class="nexus-hud-status"><span class="universe-live-pulse"></span><span id="universeNetworkStatus">CONNECTING TO NETWORK</span></div><div class="nexus-top-actions"><button type="button" class="nexus-menu-button" id="nexusMenuButton" aria-expanded="false">MENU</button><button type="button" class="nexus-vr-button" id="nexusVrButton" disabled>ENTER H1 VR</button><button type="button" class="nexus-account-button" id="universeIdentityButton">SIGN IN</button></div></div><div class="nexus-hud nexus-hud-bottom"><div class="nexus-location"><span class="nexus-location-kicker">CURRENT DESTINATION</span><strong>THE NEXUS</strong><small>Your starting point for the Portal universe</small></div><div class="nexus-actions"><button type="button" class="nexus-action nexus-action-primary" id="universeEnterPlazaButton">ENTER THE NEXUS</button><button type="button" class="nexus-action" id="universeExploreButton">UNIVERSE ATLAS</button><button type="button" class="nexus-action nexus-action-quiet" data-universe-view="friends">SOCIAL</button></div></div><div class="nexus-world-hint" aria-hidden="true"><span class="nexus-hint-key">G</span> OPEN UNIVERSE ATLAS</div><div class="nexus-mobile-look" aria-hidden="true">DRAG TO LOOK · TAP A PLANET KIOSK TO TRAVEL</div><a class="nexus-asset-credit" href="https://polyhaven.com" target="_blank" rel="noopener noreferrer">3D ASSETS · POWERED BY POLY HAVEN</a><div id="universeNotice" class="universe-notice" role="status" aria-live="polite"></div></div><div class="nexus-hidden-data" aria-hidden="true"><span id="universeGreeting">WELCOME TO PORTAL</span><span id="universeWorldCount">—</span><span id="universeServerCount">—</span><span id="universePlayerCount">—</span><span id="universeSavedCount">—</span><div id="universeFeatureSlot"></div><span id="universeIdentity">Your Portal identity</span><div id="universePassportSlot"></div><div id="universeEventsCount"></div><div id="universeEventsList"></div><div id="universeRecentList"></div><div id="universeAtlas"><div id="universeAtlasCount"></div><div id="universeWorldGrid"></div></div></div>';
   browse.insertBefore(hub, browse.querySelector(".hero") || browse.firstChild);
   document.body.classList.add("portal-universe-ready");
   $("#universeExploreButton", hub).addEventListener("click", openGate);
@@ -534,7 +538,7 @@ function createGate() {
   gate.id = "portalWorldGate";
   gate.className = "universe-gate-modal";
   gate.hidden = true;
-  gate.innerHTML = '<button class="universe-gate-backdrop" type="button" data-gate-close aria-label="Close world gate"></button><section class="universe-gate-dialog" role="dialog" aria-modal="true" aria-labelledby="universeGateTitle"><header class="universe-gate-header"><div><p class="universe-section-kicker">OASIS PLANETARY TRANSIT</p><h2 id="universeGateTitle">Choose a planet</h2><p>Teleportation costs Bytes. Board a Pulse Courier to cross the system at lightspeed without a teleport fare.</p></div><button type="button" class="universe-gate-close" data-gate-close aria-label="Close">×</button></header><div class="universe-gate-current" id="universeGateCurrent">CURRENT LOCATION · Portal</div><div class="universe-gate-world-grid" id="universeGateWorldGrid"></div><footer class="universe-gate-footer"><span>PLANETARY GATES · BYTE-CHARGED TELEPORTS</span><span>LIGHTSPEED · PULSE COURIER ONLY</span></footer></section>';
+  gate.innerHTML = '<button class="universe-gate-backdrop" type="button" data-gate-close aria-label="Close world gate"></button><section class="universe-gate-dialog" role="dialog" aria-modal="true" aria-labelledby="universeGateTitle"><header class="universe-gate-header"><div><p class="universe-section-kicker">PORTAL UNIVERSE ATLAS</p><h2 id="universeGateTitle">Choose a destination</h2><p>Every destination belongs to the same Portal universe. Use a gate or travel aboard a Pulse Courier at lightspeed.</p></div><button type="button" class="universe-gate-close" data-gate-close aria-label="Close">×</button></header><div class="universe-gate-current" id="universeGateCurrent">CURRENT LOCATION · Portal</div><div class="universe-gate-world-grid" id="universeGateWorldGrid"></div><footer class="universe-gate-footer"><span>PORTAL GATES · ONE SHARED UNIVERSE</span><span>LIGHTSPEED · PULSE COURIER</span></footer></section>';
   document.body.append(gate);
   gate.addEventListener("click", (event) => { if (event.target.closest("[data-gate-close]")) closeGate(); });
 }
@@ -613,7 +617,7 @@ function start() {
   const title = $("#sectionTitle");
   if (title && typeof MutationObserver !== "undefined") new MutationObserver(sync).observe(title, { childList: true, characterData: true, subtree: true });
   const button = $("#worldGateButton");
-  if (button) { button.title = "Open the Portal planetary atlas · G"; button.setAttribute("aria-label", "Open the Portal planetary atlas"); }
+  if (button) { button.title = "Open the Portal Universe Atlas · G"; button.setAttribute("aria-label", "Open the Portal Universe Atlas"); }
   sync();
   void refreshPortalHealth();
   void refreshLive();
