@@ -1042,6 +1042,8 @@ export class PortalRenderer {
     this.nativeVehicleScene = null;
     this.nativeThree = null;
     this.cloneSkinnedModel = null;
+    this.retargetAvatarClip = null;
+    this.nativeAvatarAnimationDonor = null;
     this.phoneHandGroups = null;
     this.phoneHandBoneRest = null;
     this.nativeVehicleCamera = null;
@@ -1165,6 +1167,7 @@ export class PortalRenderer {
       const THREE = portalThree.THREE;
       this.nativeThree = THREE;
       this.cloneSkinnedModel = portalThree.cloneSkinnedModel;
+      this.retargetAvatarClip = portalThree.retargetClip;
       const version = String(this.gl.getParameter(this.gl.VERSION) || "");
       let nativeRenderer = null;
 
@@ -1387,9 +1390,11 @@ export class PortalRenderer {
   async loadPortalAvatarModels(loader, THREE, portalThree) {
     this.nativeAvatarTemplates = new Map();
     this.nativeAccessoryTemplates = new Map();
+    this.nativeAvatarAnimationDonor = null;
     const assets = [
       { key: 'man', url: '/api/universe/avatars/man-base', kind: 'character' },
       { key: 'woman', url: '/api/universe/avatars/woman-base', kind: 'character' },
+      { key: 'movement-donor', url: '/api/universe/avatars/movement-donor', kind: 'animation-donor' },
       { key: 'cap', url: '/api/universe/avatars/baseball-cap', kind: 'accessory' },
       { key: 'headphones', url: '/api/universe/avatars/headphones', kind: 'accessory' }
     ];
@@ -1399,6 +1404,22 @@ export class PortalRenderer {
         const gltf = await loader.loadAsync(asset.url);
         const model = gltf.scene;
         model.updateMatrixWorld(true);
+
+        const documentTextureStats = portalRoadCarDocumentTextureStats(gltf.parser?.json);
+        let textureStats = portalRoadCarTextureStats(model);
+        if (asset.kind === 'character') {
+          // Avatar GLBs have embedded PBR maps. GLTFLoader can leave the
+          // base-colour slot empty on these single-material exports, so use
+          // the same parser/decode repair path that fixed Portal's road cars.
+          const restored = await restorePortalRoadCarBaseColorMaps(gltf, THREE);
+          textureStats = portalRoadCarTextureStats(model);
+          if (documentTextureStats.glbBaseColorMaterialCount > 0
+            && (!textureStats.baseColorTextureCount || !textureStats.baseColorImageCount)) {
+            throw new Error('The character GLB contains base-colour images, but its Three.js material map could not be decoded.'
+              + ' Restored maps: ' + restored.restoredBaseColorMapCount + '.');
+          }
+        }
+
         const bounds = new THREE.Box3().setFromObject(model);
         const size = bounds.getSize(new THREE.Vector3());
         if (!Number.isFinite(size.y) || size.y <= 0) {
@@ -1411,13 +1432,25 @@ export class PortalRenderer {
           const materials = Array.isArray(node.material) ? node.material : [node.material];
           for (const material of materials) {
             if (!material) continue;
-            if (material.map) material.map.colorSpace = THREE.SRGBColorSpace;
+            for (const texture of [
+              material.map, material.metalnessMap, material.roughnessMap,
+              material.normalMap, material.emissiveMap, material.aoMap
+            ]) {
+              if (!texture) continue;
+              if (texture === material.map || texture === material.emissiveMap) {
+                texture.colorSpace = THREE.SRGBColorSpace;
+              }
+              texture.needsUpdate = true;
+            }
             material.needsUpdate = true;
           }
         });
+
         const prepared = {
           scene: model,
           animations: Array.isArray(gltf.animations) ? gltf.animations : [],
+          textureStats,
+          documentTextureStats,
           bounds: {
             min: bounds.min.toArray(),
             max: bounds.max.toArray(),
@@ -1427,21 +1460,27 @@ export class PortalRenderer {
           }
         };
         let skinnedMeshCount = 0;
-        if (asset.kind === 'character') {
+        if (asset.kind === 'character' || asset.kind === 'animation-donor') {
           model.traverse((node) => { if (node.isSkinnedMesh) skinnedMeshCount++; });
           if (!skinnedMeshCount || !prepared.animations.length) {
-            throw new Error('The character must contain a skinned mesh and animation clips.');
+            throw new Error('The character asset must contain a skinned mesh and animation clips.');
           }
-          this.nativeAvatarTemplates.set(asset.key, prepared);
+          if (asset.kind === 'character') {
+            this.nativeAvatarTemplates.set(asset.key, prepared);
+          } else {
+            // Keep the donor invisible. Only its safe locomotion/gesture clips
+            // are retargeted onto Portal's existing high-detail human meshes.
+            this.nativeAvatarAnimationDonor = prepared;
+          }
         } else {
           this.nativeAccessoryTemplates.set(asset.key, prepared);
         }
         console.info('Portal loaded CC0 avatar asset:', asset.key, {
           height: Number(size.y.toFixed(3)),
           animations: prepared.animations.map((clip) => clip.name),
-          skinnedMeshes: asset.kind === 'character'
-            ? (model.children.length ? skinnedMeshCount : 0)
-            : 0
+          skinnedMeshes: skinnedMeshCount,
+          textures: textureStats,
+          glbTextures: documentTextureStats
         });
       } catch (assetError) {
         const message = assetError?.message || String(assetError);
@@ -1449,6 +1488,20 @@ export class PortalRenderer {
         console.warn('Portal could not load CC0 avatar asset ' + asset.key + ':', assetError);
       }
     }
+
+    if (this.nativeAvatarAnimationDonor && typeof this.retargetAvatarClip === 'function') {
+      for (const [variant, template] of this.nativeAvatarTemplates) {
+        const retargeted = this.retargetNativeAvatarClips(template, this.nativeAvatarAnimationDonor);
+        if (retargeted.length) {
+          template.animations = [
+            ...template.animations.filter((clip) => !/idle|stand|breath/i.test(String(clip.name || ''))),
+            ...retargeted
+          ];
+        }
+        console.info('Portal prepared extra CC0 avatar animations:', variant, retargeted.map((clip) => clip.name));
+      }
+    }
+
     this.nativeAvatarModelsReady = this.nativeAvatarTemplates.size > 0;
     this.realisticAvatarKeys.clear();
     window.dispatchEvent(new CustomEvent('portal:avatar-model-status', {
@@ -1456,9 +1509,120 @@ export class PortalRenderer {
         status: this.nativeAvatarModelsReady ? 'loaded' : 'error',
         characterModels: [...this.nativeAvatarTemplates.keys()],
         accessoryModels: [...this.nativeAccessoryTemplates.keys()],
+        animations: Object.fromEntries([...this.nativeAvatarTemplates].map(([key, value]) => [
+          key, value.animations.map((clip) => clip.name)
+        ])),
+        textures: Object.fromEntries([...this.nativeAvatarTemplates].map(([key, value]) => [
+          key, value.textureStats
+        ])),
         errors
       }
     }));
+  }
+  retargetNativeAvatarClips(targetTemplate, donorTemplate) {
+    if (typeof this.retargetAvatarClip !== 'function') return [];
+    let targetMesh = null;
+    let sourceMesh = null;
+    targetTemplate.scene.traverse((node) => {
+      if (!targetMesh && node.isSkinnedMesh && node.skeleton) targetMesh = node;
+    });
+    donorTemplate.scene.traverse((node) => {
+      if (!sourceMesh && node.isSkinnedMesh && node.skeleton) sourceMesh = node;
+    });
+    if (!targetMesh || !sourceMesh) {
+      console.warn('Portal avatar animation retarget skipped: a rigged source or target mesh was missing.');
+      return [];
+    }
+
+    const normalize = (name) => String(name || '')
+      .toLowerCase()
+      .replace(/mixamorig|armature|skeleton/g, '')
+      .replace(/[^a-z0-9]/g, '');
+    const sourceByName = new Map(sourceMesh.skeleton.bones.map((bone) => [normalize(bone.name), bone.name]));
+    const sourceName = (role, side = '') => {
+      const exact = sourceByName.get(normalize(role + side));
+      if (exact) return exact;
+      const aliases = {
+        hips: ['hip', 'pelvis'],
+        chest: ['upperchest', 'spine2'],
+        spine: ['spine1', 'spine']
+      };
+      for (const alias of aliases[role] || []) {
+        const found = sourceByName.get(normalize(alias + side));
+        if (found) return found;
+      }
+      return null;
+    };
+    const sideOf = (name) => {
+      if (/(?:left|\.l|_l)$/i.test(name) || /(?:^|[^a-z])l(?:$|[^a-z])/i.test(name)) return '.L';
+      if (/(?:right|\.r|_r)$/i.test(name) || /(?:^|[^a-z])r(?:$|[^a-z])/i.test(name)) return '.R';
+      const compact = normalize(name);
+      if (compact.endsWith('left') || compact.endsWith('l')) return '.L';
+      if (compact.endsWith('right') || compact.endsWith('r')) return '.R';
+      return '';
+    };
+
+    const names = {};
+    let mappedCount = 0;
+    let spineCount = 0;
+    for (const bone of targetMesh.skeleton.bones) {
+      const raw = String(bone.name || '');
+      const compact = normalize(raw);
+      const side = sideOf(raw);
+      let role = '';
+      if (/^(hips?|pelvis)$/.test(compact)) role = 'hips';
+      else if (compact.includes('chest')) role = 'chest';
+      else if (compact.includes('spine')) {
+        role = /spine(?:2|3|upper)/.test(compact) || spineCount > 0 ? 'chest' : 'spine';
+        spineCount++;
+      } else if (compact.includes('neck')) role = 'neck';
+      else if (compact.includes('head') && !/(helper|end|tip)/.test(compact)) role = 'head';
+      else if (/shoulder|clavicle/.test(compact)) role = 'shoulder';
+      else if (/forearm|lowerarm|elbow/.test(compact)) role = 'lowerArm';
+      else if (/upperarm|armupper|bicep/.test(compact)) role = 'upperArm';
+      else if (/(?:^|left|right)arm$/.test(compact)) role = 'upperArm';
+      else if (/hand|wrist/.test(compact)) role = 'hand';
+      else if (/upperleg|thigh/.test(compact)) role = 'upperLeg';
+      else if (/lowerleg|calf|shin/.test(compact)) role = 'lowerLeg';
+      else if (/foot|ankle/.test(compact)) role = 'foot';
+      if (!role) continue;
+      const found = sourceName(role, side);
+      if (found) {
+        names[raw] = found;
+        mappedCount++;
+      }
+    }
+    if (mappedCount < 10) {
+      console.warn('Portal avatar animation retarget has too few matching bones:', mappedCount,
+        'target:', targetMesh.skeleton.bones.map((bone) => bone.name),
+        'donor:', sourceMesh.skeleton.bones.map((bone) => bone.name));
+      return [];
+    }
+
+    const requested = [
+      { key: 'idle', pattern: /idle|stand|breath/i },
+      { key: 'jump', pattern: /jump/i },
+      { key: 'wave', pattern: /wave/i }
+    ];
+    const clips = [];
+    for (const item of requested) {
+      const sourceClip = donorTemplate.animations.find((clip) => item.pattern.test(String(clip.name || '')));
+      if (!sourceClip) continue;
+      try {
+        const clip = this.retargetAvatarClip(targetMesh, sourceMesh, sourceClip, {
+          names,
+          hip: sourceName('hips') || 'hips',
+          preserveBoneMatrix: true,
+          preserveBonePositions: true,
+          useFirstFramePosition: false
+        });
+        clip.name = 'Portal ' + item.key;
+        clips.push(clip);
+      } catch (error) {
+        console.warn('Portal could not retarget the CC0 ' + item.key + ' animation:', error?.message || error);
+      }
+    }
+    return clips;
   }
   realisticAvatarVariant(player, key) {
     const avatar = player?.avatar || {};
@@ -1541,13 +1705,24 @@ export class PortalRenderer {
     const idleClip = findClip(/idle|stand|breath/);
     const walkClip = findClip(/walk/);
     const runClip = findClip(/run|jog/);
+    const jumpClip = findClip(/jump/);
+    const waveClip = findClip(/wave/);
     const actions = {
       idle: idleClip ? mixer.clipAction(idleClip) : null,
       walk: walkClip ? mixer.clipAction(walkClip) : null,
-      run: runClip ? mixer.clipAction(runClip) : null
+      run: runClip ? mixer.clipAction(runClip) : null,
+      jump: jumpClip ? mixer.clipAction(jumpClip) : null,
+      wave: waveClip ? mixer.clipAction(waveClip) : null
     };
-    for (const action of Object.values(actions)) {
-      if (action) action.setLoop(THREE.LoopRepeat, Infinity).enabled = true;
+    for (const [name, action] of Object.entries(actions)) {
+      if (!action) continue;
+      if (name === 'jump' || name === 'wave') {
+        action.setLoop(THREE.LoopOnce, 1);
+        action.clampWhenFinished = true;
+      } else {
+        action.setLoop(THREE.LoopRepeat, Infinity);
+      }
+      action.enabled = true;
     }
 
     const selectedAccessory = accessoryKey || 'accessory-none';
@@ -1652,11 +1827,17 @@ export class PortalRenderer {
       const yaw = Number(entry.player.facingYaw ?? entry.player.yaw) || 0;
       const motionKey = entry.key;
       const motion = avatarState.motions?.get(motionKey);
-      const moving = Boolean(motion && motion.walk > .055 && motion.air < .82);
-      const actionKey = !moving ? 'idle' : (motion.walk > .76 ? 'run' : 'walk');
       const data = group.userData;
+      const moving = Boolean(motion && motion.walk > .055 && motion.air < .82);
+      const airborne = Boolean(motion && motion.air > .24);
+      const actionKey = entry.player.emote === 'wave' && data.actions.wave
+        ? 'wave'
+        : (airborne && data.actions.jump ? 'jump'
+          : (!moving ? 'idle' : (motion.walk > .76 ? 'run' : 'walk')));
       const nextAction = data.actions[actionKey] || (actionKey === 'run' ? data.actions.walk : null)
-        || (actionKey === 'walk' ? data.actions.run : null);
+        || (actionKey === 'walk' ? data.actions.run : null)
+        || (actionKey === 'jump' ? data.actions.idle : null)
+        || (actionKey === 'wave' ? data.actions.idle : null);
       if (nextAction && data.currentAction !== nextAction) {
         data.currentAction?.fadeOut?.(.16);
         nextAction.reset().fadeIn(.16).play();

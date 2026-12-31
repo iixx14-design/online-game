@@ -89,6 +89,7 @@ function safeState(value, gameId = '') {
     grounded: Boolean(value.grounded),
     flying: Boolean(value.flying),
     vehicleId: gameId.startsWith('planet-') && ['nexus-drift-skiff', 'portal-pulse-courier'].includes(value.vehicleId) ? value.vehicleId : '',
+    emote: value.emote === 'wave' ? 'wave' : '',
     avatar: safeAvatar(value.avatar)
   };
 }
