@@ -9,6 +9,7 @@ export const PORTAL_CONNECTED_REGION_LAYOUT = Object.freeze([
   Object.freeze({ id: "planet-solara", title: "Solara Dunes", x: 0, z: -300, halfExtent: 48, mode: "planet", roomId: "planet-solara" })
 ]);
 
+export const PORTAL_CONNECTED_WORLD_ROOM_ID = "portal-connected-world";
 export const PORTAL_CONNECTED_WORLD_STREAM_RADIUS = 225;
 export const PORTAL_CONNECTED_WORLD_REGION_HYSTERESIS = 24;
 
