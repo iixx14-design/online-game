@@ -5,6 +5,7 @@ import { PortalVR } from './portal-vr.js';
 import { PortalMultiplayer, PortalVoiceChat } from './multiplayer.js';
 import { initAvatarCreator } from './avatar-creator.js';
 import { initAvatarItemWorkshop } from './avatar-item-workshop.js';
+import { initPortalPlanetManagement } from './planet-management.js';
 import { serializeWorldScene } from './world-format.js';
 import { PortalScriptRuntime } from './script-runtime.js';
 import {
@@ -321,6 +322,7 @@ let avatarSelections = { ...DEFAULT_AVATAR };
 let avatarCatalogItems = [];
 let avatarCreator = null;
 let avatarItemWorkshop = null;
+let planetManagement = null;
 let adminFlyEnabled = false;
 let adminImmortalEnabled = false;
 let adminFlyUpPressed = false;
@@ -1017,6 +1019,7 @@ async function signOutPortalAccount() {
 }
 
 window.addEventListener('portal:account-updated', () => {
+  void planetManagement?.refresh();
   if (currentGame?.id && !currentGame.adminOnly && !supportPlaySession) {
     void loadExperienceInventoryFor(currentGame.id);
   } else {
@@ -1051,6 +1054,12 @@ function wireAccount() {
     getToken: () => portalAccountToken,
     onChanged: () => { if (!$('#creatorView').hidden) void loadCreatorDashboard(); }
   });
+  planetManagement = initPortalPlanetManagement({
+    getToken: () => portalAccountToken,
+    onSignInRequired: () => openAccountDialog(),
+    onWalletChanged: () => { if (!$('#creatorView').hidden) void loadCreatorDashboard(); }
+  });
+  void planetManagement.refresh();
   $('#editCharacterButton').addEventListener('click', () => {
     closeAccountDialog();
     openAvatarPage();

@@ -106,3 +106,18 @@ end
 ```
 
 Use `experience:HasItem(productId)` for an item and `experience:HasProduct(productId)` for either product type. The functions return a boolean, are read-only and use only the signed-in player's inventory for the currently loaded experience. They do not award, remove or transfer ownership.
+
+
+## 9. Planet ownership and community model permissions
+
+Portal's four built-in planets (Vesper, Verdant Reach, Cryostation and Solara Dunes) can be purchased as places inside the one shared Portal universe. The first beta price is 1,000 Bytes per planet, matching the current one-time beta wallet grant. These are test-credit prices only: real-money Byte top-ups and planet resale/transfer are not enabled.
+
+Ownership is stored in \`portal_planet_ownership\`, separately from player travel and Passport records. A planet has at most one owner. Ownership is not a separate game account or universe. If an account is deleted, its planet becomes unowned and its community-model permission is reset.
+
+Community model use is opt-in per planet. \`allow_community_models\` defaults to \`false\`. Only the recorded planet owner can change it. The model-placement policy is centralised in \`server/planet-ownership.js\` and exposed to server-side importer/placement routes through \`authorizePortalModelPlacement\` in \`server/accounts.js\`:
+- A planet owner can use their own private/draft model on their own planet.
+- A planet owner can curate approved community models on their own planet.
+- Another creator can place only their own approved model when the planet owner has enabled community models.
+- Unapproved community models cannot be placed on someone else's planet.
+
+The UI checkbox is not the security boundary. Future model-import and placement endpoints must call the server-side authorization helper and must never trust client-supplied owner IDs or approval states.

@@ -1,4 +1,5 @@
 import { validatePortalScript } from '../portal-web/js/script-runtime.js';
+import { canPlaceCommunityModel } from './planet-ownership.js';
 import { createHash, randomBytes, scrypt as scryptCallback, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 import { readFile } from 'node:fs/promises';
@@ -6,11 +7,13 @@ const scrypt = promisify(scryptCallback);
 const SESSION_DAYS = 30;
 const MAX_BODY_BYTES = 16 * 1024;
 const attempts = new Map();
+// Temporary beta-test price: one planet costs the 1,000 starter Bytes.
+// Real-money Byte top-ups remain disabled; adjust these values before launch.
 const PORTAL_PLANETS = Object.freeze([
-  { id: 'ember', title: 'Vesper', gameId: 'planet-vesper', teleportCost: 50 },
-  { id: 'verdant', title: 'Verdant Reach', gameId: 'planet-verdant', teleportCost: 70 },
-  { id: 'frost', title: 'Cryostation', gameId: 'planet-cryostation', teleportCost: 90 },
-  { id: 'solara', title: 'Solara Dunes', gameId: 'planet-solara', teleportCost: 120 }
+  { id: 'ember', title: 'Vesper', gameId: 'planet-vesper', teleportCost: 50, purchasePriceBytes: 1000 },
+  { id: 'verdant', title: 'Verdant Reach', gameId: 'planet-verdant', teleportCost: 70, purchasePriceBytes: 1000 },
+  { id: 'frost', title: 'Cryostation', gameId: 'planet-cryostation', teleportCost: 90, purchasePriceBytes: 1000 },
+  { id: 'solara', title: 'Solara Dunes', gameId: 'planet-solara', teleportCost: 120, purchasePriceBytes: 1000 }
 ]);
 let poolPromise;
 
@@ -381,7 +384,29 @@ export async function initializeAccounts() {
     );
     CREATE INDEX IF NOT EXISTS portal_admin_audit_created_idx ON portal_admin_audit(created_at DESC);
     ALTER TABLE portal_avatar_inventory ALTER COLUMN transaction_id DROP NOT NULL;
+    CREATE TABLE IF NOT EXISTS portal_planet_ownership (
+      planet_id VARCHAR(32) PRIMARY KEY,
+      game_id VARCHAR(100) NOT NULL UNIQUE,
+      owner_id UUID REFERENCES portal_accounts(id) ON DELETE SET NULL,
+      purchase_price_bytes BIGINT NOT NULL CHECK (purchase_price_bytes BETWEEN 1 AND 10000000),
+      allow_community_models BOOLEAN NOT NULL DEFAULT FALSE,
+      purchased_at TIMESTAMPTZ,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+    CREATE INDEX IF NOT EXISTS portal_planet_ownership_owner_idx
+      ON portal_planet_ownership(owner_id) WHERE owner_id IS NOT NULL;
   `);
+  for (const planet of PORTAL_PLANETS) {
+    await db.query(
+      `INSERT INTO portal_planet_ownership (planet_id,game_id,purchase_price_bytes)
+       VALUES ($1,$2,$3)
+       ON CONFLICT (planet_id) DO UPDATE SET
+         game_id=EXCLUDED.game_id,
+         purchase_price_bytes=CASE WHEN portal_planet_ownership.owner_id IS NULL
+           THEN EXCLUDED.purchase_price_bytes ELSE portal_planet_ownership.purchase_price_bytes END`,
+      [planet.id, planet.gameId, planet.purchasePriceBytes]
+    );
+  }
   await ensurePortalStoreAccount(db);
   await ensurePortalAdminRoles(db);
   return true;
@@ -700,6 +725,21 @@ async function authenticatedAccountId(db, req) {
     [tokenHash(token)]
   );
   return result.rows[0]?.account_id || null;
+}
+
+// Shared server-side rule for every model placement/import endpoint.
+export async function authorizePortalModelPlacement(db, { planetId, actorId, modelOwnerId, modelStatus }) {
+  if (!db || !planetId || !actorId || !modelOwnerId) return false;
+  const result = await db.query(
+    'SELECT owner_id AS "planetOwnerId", allow_community_models AS "allowCommunityModels" ' +
+    'FROM portal_planet_ownership WHERE planet_id=$1 LIMIT 1',
+    [planetId]
+  );
+  const planet = result.rows[0];
+  return canPlaceCommunityModel({
+    actorId, planetOwnerId: planet?.planetOwnerId, modelOwnerId, modelStatus,
+    allowCommunityModels: Boolean(planet?.allowCommunityModels)
+  });
 }
 
 let avatarCatalogPromise;
@@ -1534,7 +1574,8 @@ export async function handleAccountRequest(req, res, pathname, roomHub = null, c
             username: lockedTarget.username,
             previousRole: lockedTarget.role
           });
-          await client.query('DELETE FROM portal_accounts WHERE id=$1',[targetId]);
+          await client.query('UPDATE portal_planet_ownership SET allow_community_models=FALSE,purchased_at=NULL,updated_at=NOW() WHERE owner_id=$1',[targetId]);
+      await client.query('DELETE FROM portal_accounts WHERE id=$1',[targetId]);
           await client.query('COMMIT');
           send(res,200,{deleted:true,message:lockedTarget.username+' and its Portal account data have been permanently deleted.'});
         } catch (error) {
@@ -2697,6 +2738,141 @@ export async function handleAccountRequest(req, res, pathname, roomHub = null, c
       return true;
     }
 
+
+    if (pathname === '/api/universe/planets' && req.method === 'GET') {
+      const accountId = await authenticatedAccountId(db, req);
+      const result = await db.query(
+        'SELECT p.planet_id AS id,p.game_id AS "gameId",p.owner_id AS "ownerId", ' +
+        'a.username AS owner,p.purchase_price_bytes AS "purchasePriceBytes", ' +
+        'p.allow_community_models AS "allowCommunityModels",p.purchased_at AS "purchasedAt" ' +
+        'FROM portal_planet_ownership p LEFT JOIN portal_accounts a ON a.id=p.owner_id'
+      );
+      const byId = new Map(result.rows.map((row) => [row.id, row]));
+      send(res, 200, {
+        planets: PORTAL_PLANETS.map((planet) => {
+          const row = byId.get(planet.id);
+          return {
+            id: planet.id, title: planet.title, gameId: planet.gameId,
+            purchasePriceBytes: Number(row?.purchasePriceBytes ?? planet.purchasePriceBytes),
+            owner: row?.owner || null,
+            ownedByYou: Boolean(accountId && row?.ownerId === accountId),
+            allowCommunityModels: Boolean(row?.allowCommunityModels),
+            purchasedAt: row?.purchasedAt || null
+          };
+        })
+      });
+      return true;
+    }
+
+    const planetPurchaseMatch = pathname.match(/^\/api\/universe\/planets\/([a-z0-9_-]{2,32})\/purchase$/i);
+    if (planetPurchaseMatch && req.method === 'POST') {
+      const accountId = await authenticatedAccountId(db, req);
+      if (!accountId) { send(res, 401, { error: 'Sign in before purchasing a planet.' }); return true; }
+      const planetId = planetPurchaseMatch[1].toLowerCase();
+      const definition = PORTAL_PLANETS.find((item) => item.id === planetId);
+      if (!definition) { send(res, 404, { error: 'That planet is not available to purchase.' }); return true; }
+      const adminActor = await getAdminActor(db, req);
+      const unlimited = adminActor?.role === 'owner';
+      const client = await db.connect();
+      try {
+        await client.query('BEGIN');
+        await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', ['portal-planet-purchase:' + planetId]);
+        const ownership = await client.query(
+          'SELECT planet_id AS id,game_id AS "gameId",owner_id AS "ownerId", ' +
+          'purchase_price_bytes AS "purchasePriceBytes" FROM portal_planet_ownership WHERE planet_id=$1 FOR UPDATE',
+          [planetId]
+        );
+        const planet = ownership.rows[0];
+        if (!planet) {
+          await client.query('ROLLBACK');
+          send(res, 404, { error: 'That planet is not registered in Portal.' });
+          return true;
+        }
+        if (planet.ownerId) {
+          await client.query('COMMIT');
+          if (planet.ownerId === accountId) {
+            send(res, 200, { purchased: true, alreadyOwned: true, planetId, chargedBytes: 0, message: 'You already own this planet.' });
+          } else {
+            send(res, 409, { error: 'This planet has already been purchased.' });
+          }
+          return true;
+        }
+
+        const price = Number(planet.purchasePriceBytes);
+        let balance = null;
+        if (!unlimited) {
+          await ensureBytesWallet(client, accountId);
+          const wallet = await client.query(
+            'SELECT balance FROM portal_bytes_wallets WHERE account_id=$1 FOR UPDATE',
+            [accountId]
+          );
+          balance = Number(wallet.rows[0]?.balance || 0);
+          if (balance < price) {
+            await client.query('ROLLBACK');
+            send(res, 402, {
+              error: 'You need ' + price.toLocaleString('en-US') + ' Bytes to purchase ' + definition.title + '. Your balance is ' + balance.toLocaleString('en-US') + ' Bytes.',
+              requiredBytes: price, balance
+            });
+            return true;
+          }
+          balance -= price;
+          await client.query(
+            'UPDATE portal_bytes_wallets SET balance=$2,updated_at=NOW() WHERE account_id=$1',
+            [accountId, balance]
+          );
+          await client.query(
+            'INSERT INTO portal_bytes_ledger (account_id,amount,balance_after,entry_type,description,transaction_id) ' +
+            'VALUES ($1,$2,$3,\'planet_purchase\',$4,gen_random_uuid())',
+            [accountId, -price, balance, 'Purchased planet ' + definition.title]
+          );
+        }
+        const updated = await client.query(
+          'UPDATE portal_planet_ownership SET owner_id=$2,purchased_at=NOW(),updated_at=NOW() ' +
+          'WHERE planet_id=$1 AND owner_id IS NULL RETURNING planet_id',
+          [planetId, accountId]
+        );
+        if (!updated.rowCount) throw new Error('Planet ownership changed while the purchase was processing.');
+        await client.query('COMMIT');
+        send(res, 200, {
+          purchased: true, planetId, chargedBytes: unlimited ? 0 : price,
+          balance, message: 'You now own ' + definition.title + '.'
+        });
+      } catch (error) {
+        await client.query('ROLLBACK').catch(() => {});
+        throw error;
+      } finally {
+        client.release();
+      }
+      return true;
+    }
+
+    const planetSettingsMatch = pathname.match(/^\/api\/universe\/planets\/([a-z0-9_-]{2,32})\/settings$/i);
+    if (planetSettingsMatch && req.method === 'POST') {
+      const accountId = await authenticatedAccountId(db, req);
+      if (!accountId) { send(res, 401, { error: 'Sign in to change planet settings.' }); return true; }
+      const planetId = planetSettingsMatch[1].toLowerCase();
+      const body = await readJson(req, 2048);
+      if (typeof body.allowCommunityModels !== 'boolean') {
+        send(res, 400, { error: 'Choose whether approved community models are allowed.' });
+        return true;
+      }
+      const updated = await db.query(
+        'UPDATE portal_planet_ownership SET allow_community_models=$3,updated_at=NOW() ' +
+        'WHERE planet_id=$1 AND owner_id=$2 RETURNING allow_community_models AS "allowCommunityModels"',
+        [planetId, accountId, body.allowCommunityModels]
+      );
+      if (!updated.rowCount) {
+        const exists = await db.query('SELECT owner_id FROM portal_planet_ownership WHERE planet_id=$1', [planetId]);
+        if (!exists.rowCount) { send(res, 404, { error: 'That planet is not registered in Portal.' }); return true; }
+        send(res, 403, { error: 'Only this planet’s owner can change its model permissions.' });
+        return true;
+      }
+      send(res, 200, {
+        saved: true, planetId,
+        allowCommunityModels: Boolean(updated.rows[0].allowCommunityModels)
+      });
+      return true;
+    }
 
     if (pathname === '/api/universe/location' && req.method === 'GET') {
       const accountId = await authenticatedAccountId(db, req);

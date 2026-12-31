@@ -101,6 +101,20 @@
       <input id="sceneUploadBottom" class="visually-hidden" type="file" accept=".cpworld,.world,text/plain">
     </section>
 
+    <section class="planet-ownership-section" aria-labelledby="planetOwnershipTitle">
+      <div class="planet-ownership-heading">
+        <div>
+          <p class="eyebrow">MAKE A PLACE YOURS</p>
+          <h2 id="planetOwnershipTitle">Planet ownership</h2>
+          <p class="creator-muted">Purchase one of Portal’s planets with beta Bytes. Each planet starts with community models disabled; its owner controls whether approved player models may be added.</p>
+        </div>
+        <button class="button button-secondary" id="refreshPlanetOwnershipButton" type="button">Refresh planets</button>
+      </div>
+      <p class="planet-ownership-status creator-muted" id="planetOwnershipStatus" role="status" aria-live="polite">Loading planet ownership…</p>
+      <div class="planet-ownership-grid" id="planetOwnershipGrid"></div>
+      <p class="planet-ownership-footnote">Planet prices currently use temporary beta test Bytes. Real-money Byte purchases are not enabled. Planet ownership cannot currently be transferred or resold.</p>
+    </section>
+
   </main>
 
   <main id="creatorView" class="browse-view portal-subpage creator-page" hidden>
