@@ -247,6 +247,22 @@ test('Portal item options create a real visual thumbnail for every clothing and 
   assert.match(creator, /button\.disabled = busy/);
 });
 
+test('Portal keeps CC0 avatar models cached across app updates and server restarts', async () => {
+  const worker = await readFile(new URL('../portal-web/service-worker.js', import.meta.url), 'utf8');
+  const server = await readFile(new URL('../server/server.js', import.meta.url), 'utf8');
+  const renderer = await readFile(new URL('../portal-web/js/renderer.js', import.meta.url), 'utf8');
+
+  assert.match(worker, /const AVATAR_CACHE_NAME = 'portal-avatar-models-v1'/);
+  assert.match(worker, /url\.pathname\.startsWith\('\/api\/universe\/avatars\/'\)/);
+  assert.ok(worker.includes('cache.put(request, response.clone())'));
+  assert.ok(worker.includes('key !== AVATAR_CACHE_NAME'));
+  assert.ok(server.includes('for (let attempt = 0; attempt < 3; attempt++)'));
+  assert.ok(server.includes("'cache-control': 'public, max-age=31536000, immutable'"));
+  assert.ok(!server.includes('cached.expiresAt < Date.now()'));
+  assert.ok(renderer.includes('/api/universe/avatars/man-base?v=1'));
+  assert.ok(renderer.includes('/api/universe/avatars/woman-base?v=1'));
+});
+
 test('Portal loads textured CC0 human avatars, accessories and retargeted animations', async () => {
   const renderer = await readFile(new URL('../portal-web/js/renderer.js', import.meta.url), 'utf8');
   const server = await readFile(new URL('../server/server.js', import.meta.url), 'utf8');
@@ -443,7 +459,7 @@ test('Portal logo uses a deep navy pixel frame and a purple pixel swirl', async 
   assert.ok(icon.includes('stroke="#c04bff"'));
   assert.ok(icon.includes('shape-rendering="crispEdges"'));
   assert.equal(manifest.icons[0].src, './icons/portal.svg');
-  assert.match(sw,/const CACHE_NAME = 'portal-online-play-1.4.4'/);
+  assert.match(sw,/const CACHE_NAME = 'portal-online-play-1.4.5'/);
 });
 
 
@@ -459,7 +475,7 @@ test('Portal home hero uses the shared pixel Nether portal logo', async () => {
   assert.ok(css.includes('background:rgba(95,25,180,.2)'));
   assert.ok(!css.includes('border-color: rgba(75,211,234,.5)'));
   assert.ok(css.includes('background:#55119c'));
-  assert.match(sw,/const CACHE_NAME = 'portal-online-play-1.4.4'/);
+  assert.match(sw,/const CACHE_NAME = 'portal-online-play-1.4.5'/);
 });
 
 
@@ -504,7 +520,7 @@ test('Portal public server browser and Roblox-style in-game menu expose their ac
   assert.ok(server.includes("pathname === '/api/servers'"));
   assert.ok(css.includes('.game-menu-overlay'));
   assert.ok(css.includes('.social-columns'));
-  assert.match(sw,/const CACHE_NAME = 'portal-online-play-1.4.4'/);
+  assert.match(sw,/const CACHE_NAME = 'portal-online-play-1.4.5'/);
 });
 
 test('Portal account service creates persistent friend request and friendship tables', async () => {
@@ -688,7 +704,7 @@ test('Portal avatar uses a sculpted head profile and curved, surface-aware facia
   assert.ok(renderer.includes('Facial details follow the sculpted jaw and cheek profile'));
   assert.ok(renderer.includes('Hairline follows the forehead and temples; broad swept locks create a proper fringe'));
   assert.ok(css.includes('The avatar editor uses the real in-game renderer'));
-  assert.match(sw,/const CACHE_NAME = 'portal-online-play-1.4.4'/);
+  assert.match(sw,/const CACHE_NAME = 'portal-online-play-1.4.5'/);
 });
 
 test('avatar head uses a shaped profile while hair styles remain fitted around a shared scalp', async () => {
@@ -1392,7 +1408,7 @@ test('planet vehicle anchors render real sedan and textured hatchback GLBs witho
   assert.ok(renderer.includes('portal:vehicle-render-status'));
   assert.ok(app.includes('portalVehicleRenderDiagnostic'));
   assert.ok(app.includes('appendPortalVehicleRenderDiagnostic'));
-  assert.ok(sw.includes("portal-online-play-1.4.4"));
+  assert.ok(sw.includes("portal-online-play-1.4.5"));
   assert.ok(renderer.includes('renderer.info?.render?.calls'));
   assert.ok(renderer.includes('geometry.attributes?.uv'));
   assert.ok(renderer.includes('vehicleEntityNames'));
