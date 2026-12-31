@@ -399,10 +399,15 @@ window.addEventListener('portal:vehicle-model-status', (event) => {
     const imageCount = Number(item.baseColorImageCount) || 0;
     const materialCount = Number(item.materialTextureCount) || 0;
     const decodedCount = Number(item.decodedMaterialTextureCount) || 0;
+    const glbBaseColorCount = Number(item.glbBaseColorMaterialCount) || 0;
+    const glbImageCount = Number(item.glbEmbeddedImageCount) || 0;
+    const restoredCount = Number(item.restoredBaseColorMapCount) || 0;
     const pbr = item.pbrTextureCounts || {};
     const sizes = Array.isArray(item.baseColorTextureSizes) ? item.baseColorTextureSizes.join(', ') : '';
-    addLine(label + ': ' + mapCount + ' base-colour map(s), ' + imageCount
-      + ' decoded; all material maps ' + materialCount + ' (' + decodedCount + ' decoded)');
+    addLine(label + ': GLB has ' + glbBaseColorCount + ' paint slot(s), ' + glbImageCount
+      + ' embedded image(s); Three.js has ' + mapCount + ' map(s), ' + imageCount + ' decoded');
+    addLine('  All material maps: ' + materialCount + ' (' + decodedCount + ' decoded)'
+      + (restoredCount ? ' · restored ' + restoredCount + ' map(s)' : ''));
     if (materialCount > mapCount) {
       addLine('  Other PBR maps: normal ' + (Number(pbr.normal) || 0)
         + ', metal/rough ' + (Number(pbr.metallicRoughness) || 0)
@@ -411,18 +416,19 @@ window.addEventListener('portal:vehicle-model-status', (event) => {
     }
     if (sizes) addLine('  Base-colour image sizes: ' + sizes);
   }
-  if (stats.every(item => !(Number(item.baseColorTextureCount) > 0))) {
-    const hasOtherMaps = stats.some(item => Number(item.materialTextureCount) > 0);
+  if (stats.some(item => Number(item.glbBaseColorMaterialCount) > 0)
+    && stats.every(item => !(Number(item.baseColorTextureCount) > 0))) {
     panel.style.borderColor = 'rgba(255,154,120,.75)';
-    addLine(hasOtherMaps
-      ? 'Other material maps exist, but no base-colour paint map is assigned.'
-      : 'The loaded materials report no texture maps at all.');
+    addLine('The GLB contains paint maps, but Three.js could not attach them to the car materials.');
+  } else if (stats.every(item => !(Number(item.glbBaseColorMaterialCount) > 0))) {
+    panel.style.borderColor = 'rgba(255,154,120,.75)';
+    addLine('The downloaded GLB material data contains no base-colour paint slot.');
   } else if (stats.some(item => Number(item.baseColorTextureCount) > 0)
     && stats.every(item => !(Number(item.baseColorImageCount) > 0))) {
     panel.style.borderColor = 'rgba(255,154,120,.75)';
-    addLine('A base-colour map exists, but its image has not decoded.');
+    addLine('A base-colour map is assigned, but its image has not decoded.');
   } else {
-    addLine('Base-colour images decoded. If paint still looks flat, the remaining fault is in rendering or GPU upload.');
+    addLine('Base-colour images decoded. If paint still looks flat, the remaining fault is GPU rendering.');
   }
 });
 function showMessage(message) {
