@@ -1532,7 +1532,7 @@ export class PortalRenderer {
       for (const [variant, template] of this.nativeAvatarTemplates) {
         const retargeted = this.retargetNativeAvatarClips(template, this.nativeAvatarAnimationDonor);
         if (retargeted.length) {
-          // Preserve native Idle/Walk/Run from the finished clothed character.
+          // Preserve native Idle/Walk/Run from the finished clothed character; never replace its neutral bind-pose idle with a foreign rig.
           template.animations = [...template.animations, ...retargeted];
           // Groups may already exist because the body renders while optional
           // assets load. Add new one-shot actions to those live mixers too.
