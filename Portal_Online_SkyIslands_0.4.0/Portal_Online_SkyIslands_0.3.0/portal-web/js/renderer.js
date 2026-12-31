@@ -1602,16 +1602,11 @@ export class PortalRenderer {
     const actions = {
       idle: idleClip ? mixer.clipAction(idleClip) : null,
       walk: walkClip ? mixer.clipAction(walkClip) : null,
-      run: runClip ? mixer.clipAction(runClip) : null,
-        };
-    for (const [name, action] of Object.entries(actions)) {
+      run: runClip ? mixer.clipAction(runClip) : null
+    };
+    for (const action of Object.values(actions)) {
       if (!action) continue;
-      if (name === 'jump' || name === 'wave') {
-        action.setLoop(THREE.LoopOnce, 1);
-        action.clampWhenFinished = true;
-      } else {
-        action.setLoop(THREE.LoopRepeat, Infinity);
-      }
+      action.setLoop(THREE.LoopRepeat, Infinity);
       action.enabled = true;
     }
 
