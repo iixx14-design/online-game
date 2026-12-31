@@ -777,25 +777,14 @@ test('Portal browser scripts contain no stale eyeZ references', async () => {
 });
 
 
-test('Portal desktop Studio nav is not shown in touch navigation', async () => {
-  const html = await readFile(new URL('../portal-web/index.html', import.meta.url), 'utf8');
-  const css = await readFile(new URL('../portal-web/css/portal.css', import.meta.url), 'utf8');
-  const mobileNav = html.slice(html.indexOf('<nav class="mobile-nav"'));
-  assert.match(html, /id="studioNavButton" data-view="studio"/);
-  assert.doesNotMatch(mobileNav, /data-view="studio"/);
-  assert.match(css, /#studioNavButton\s*\{\s*display:none!important;/);
-  assert.match(css, /pointer:coarse/);
-});
-
-
-test('approved community games appear for everyone and load their saved Portal scene', async () => {
+test('approved community locations appear for everyone and load their saved Portal scene', async () => {
   const app = await readFile(new URL('../portal-web/js/app.js', import.meta.url), 'utf8');
   const server = await readFile(new URL('../server/accounts.js', import.meta.url), 'utf8');
   const dispatcher = await readFile(new URL('../server/server.js', import.meta.url), 'utf8');
   assert.match(app, /fetch\('\/api\/games', \{ cache: 'no-store' \}\)/);
   assert.match(app, /game\.published === true/);
   assert.match(app, /window\.setInterval\(\(\) => \{\s*if \(activeView === 'discover' && playerView\.hidden\) void refreshPublishedCatalog\(\);\s*\}, 30_000\)/);
-  assert.match(app, /serializeStudioScene\(payload\.project/);
+  assert.match(app, /serializeWorldScene\(payload\.project/);
   assert.match(server, /WHERE r\.status='approved'/);
   assert.match(server, /published_' \+ row\.id\.replace/);
   assert.match(server, /WHERE id=\$1 AND status='approved'/);
@@ -813,17 +802,18 @@ test('Play joins public matchmaking and manual Servers only offers selection or 
   assert.doesNotMatch(app, /quickJoinServerButton/);
 });
 
-test('Studio sends its edited world directly to the publishing review queue', async () => {
+test('Portal uses one shared universe and has no Studio editor', async () => {
   const html = await readFile(new URL('../portal-web/index.html', import.meta.url), 'utf8');
   const app = await readFile(new URL('../portal-web/js/app.js', import.meta.url), 'utf8');
-  const studio = await readFile(new URL('../portal-web/js/studio.js', import.meta.url), 'utf8');
-  assert.match(html, /id="studioProjectDescription"/);
-  assert.match(html, /id="studioPublishRequestButton"/);
-  assert.match(app, /onRequestPublish: async \(scene, title, description\)/);
-  assert.match(app, /creatorApi\('\/api\/creator\/publish-requests'/);
-  assert.match(studio, /onRequestPublish\(sceneCopy, safeName\(nameField\.value\), descriptionField\.value\.trim\(\)\)/);
+  const experience = await readFile(new URL('../portal-web/js/universe-experience.js', import.meta.url), 'utf8');
+  const catalog = JSON.parse(await readFile(new URL('../portal-web/games/catalog.json', import.meta.url), 'utf8'));
+  assert.doesNotMatch(html, /id="studioNavButton"|id="studioView"|data-view="studio"/);
+  assert.doesNotMatch(app, /initPortalStudio|studioPlaytest|studioView|from ['"]\.\/studio\.js/);
+  assert.match(app, /from ['"]\.\/world-format\.js/);
+  assert.match(experience, /\(g\.universeId \|\| "portal"\) === "portal"/);
+  assert.equal(catalog.universe.id, 'portal');
+  assert.ok(catalog.games.every((location) => location.universeId === 'portal'));
 });
-
 
 test('Portal Tag blue and orange portal placement controls remain visible and tappable on mobile', async () => {
   const html = await readFile(new URL('../portal-web/index.html', import.meta.url), 'utf8');
