@@ -1776,7 +1776,7 @@ function frame(timestamp, xrFrame = null, xrInput = null) {
     input.lookX = 0;
     input.lookY = 0;
     if (vrControls && xrInput.actionE) {
-      if (currentGame?.mode === 'planet') togglePortalVehicle();
+      if (currentGame?.mode === 'planet' || currentVehicle) togglePortalVehicle();
       else if (currentGame?.mode === 'sky-islands' && multiplayerClient?.connected) {
         try { multiplayerClient.openNearestCache(); } catch (error) { showToast(error.message); }
       } else if (currentGame?.mode === 'portal-tag' && multiplayerClient?.connected) {
@@ -4632,7 +4632,7 @@ function wireKeyboard() {
       return;
     }
     if (['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(event.code)) event.preventDefault();
-    if (currentGame?.mode === 'planet' && event.code === 'KeyE') { event.preventDefault(); togglePortalVehicle(); return; }
+    if ((currentGame?.mode === 'planet' || currentVehicle) && event.code === 'KeyE') { event.preventDefault(); togglePortalVehicle(); return; }
     if (currentGame?.mode === 'planet' && event.code === 'KeyL') {
       event.preventDefault();
       if (!currentVehicle?.lightSpeed) { showToast('Board the Pulse Courier to use lightspeed.'); return; }
