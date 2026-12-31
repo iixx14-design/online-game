@@ -1335,7 +1335,10 @@ test('planet vehicle anchors render real sedan and textured hatchback GLBs witho
   assert.ok(renderer.includes('portal:vehicle-render-status'));
   assert.ok(renderer.includes('renderer.info?.render?.calls'));
   assert.ok(renderer.includes('geometry.attributes?.uv'));
+  assert.ok(renderer.includes('vehicleEntityNames'));
+  assert.ok(renderer.includes('stage: renderError ? "threw" : "rendered"'));
   assert.ok(app.includes("portal:vehicle-render-status"));
+  assert.ok(app.includes("Scene vehicle entities:"));
   assert.ok(app.includes("GPU car pass:"));
   assert.ok(renderer.includes('group.scale.setScalar(1)'));
   assert.ok(renderer.includes('const horizontalLength = Math.max(sourceSize.x, sourceSize.z)'));
