@@ -36,6 +36,17 @@ test('all approved community contributions are attached to Portal, not new unive
   assert.match(app, /data\.universe\?\.id !== 'portal'/);
 });
 
+test('the location browser filters by places and its primary action travels', async () => {
+  const app = await read('../portal-web/js/app.js');
+  const html = await read('../portal-web/index.html');
+  assert.match(app, /\(game\.locationType \|\| game\.category\) === activeCategory/);
+  assert.match(app, /play\.textContent = 'TRAVEL'/);
+  assert.match(html, /data-category="city">Cities/);
+  assert.match(html, /data-category="planet">Planets/);
+  assert.match(html, /data-category="district">Districts/);
+  assert.match(html, /data-category="activity">Activities/);
+});
+
 test('the Nexus atlas presents destinations as places in one universe', async () => {
   const experience = await read('../portal-web/js/universe-experience.js');
   const renderer = await read('../portal-web/js/universe-3d.js');
