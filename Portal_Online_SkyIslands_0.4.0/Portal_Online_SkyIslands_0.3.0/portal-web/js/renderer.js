@@ -1423,7 +1423,6 @@ export class PortalRenderer {
             centerZ: (bounds.min.z + bounds.max.z) * .5
           }
         };
-        if (asset.kind === 'character') {
         let skinnedMeshCount = 0;
         if (asset.kind === 'character') {
           model.traverse((node) => { if (node.isSkinnedMesh) skinnedMeshCount++; });
@@ -1670,7 +1669,6 @@ export class PortalRenderer {
       const data = group.userData;
       const nextAction = data.actions[actionKey] || (actionKey === 'run' ? data.actions.walk : null)
         || (actionKey === 'walk' ? data.actions.run : null);
-      const nextName = nextAction ? actionKey : null;
       if (nextAction && data.currentAction !== nextAction) {
         data.currentAction?.fadeOut?.(.16);
         nextAction.reset().fadeIn(.16).play();
