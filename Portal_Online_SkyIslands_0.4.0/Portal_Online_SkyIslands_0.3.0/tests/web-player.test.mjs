@@ -1294,6 +1294,7 @@ test('Portal directly decodes the embedded GLB image when the Three.js texture l
 
 test('planet vehicle anchors render real sedan and textured hatchback GLBs without stretching to physics boxes', async () => {
   const renderer = await readFile(new URL('../portal-web/js/renderer.js', import.meta.url), 'utf8');
+  const app = await readFile(new URL('../portal-web/js/app.js', import.meta.url), 'utf8');
   const server = await readFile(new URL('../server/server.js', import.meta.url), 'utf8');
   assert.ok(renderer.includes("canvas.getContext('webgl2'"));
   assert.ok(renderer.includes('new THREE.WebGLRenderer({'));
