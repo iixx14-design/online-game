@@ -47,20 +47,22 @@ test('the location browser filters by places and its primary action travels', as
   assert.match(html, /data-category="activity">Activities/);
 });
 
-test('the browser atlas uses the reliable destination modal outside VR', async () => {
+test('the browser atlas always opens and retries the built-in catalogue when its bridge is empty', async () => {
   const experience = await read('../portal-web/js/universe-experience.js');
   const renderer = await read('../portal-web/js/universe-3d.js');
   assert.match(experience, /\(g\.universeId \|\| "portal"\) === "portal"/);
   assert.match(experience, /PORTAL UNIVERSE ATLAS/);
   assert.match(experience, /Every destination belongs to the same Portal universe/);
   assert.match(experience, /document\.body\.classList\.contains\("nexus-vr-active"\) && nexusScene\?\.openAtlas\?\.\(destinations\)/);
-  assert.match(experience, /renderGate\(\);\s*gate\.hidden = false;/);
+  assert.match(experience, /fetch\("\.\/games\/catalog\.json", \{ cache: "no-store" \}\)/);
+  assert.match(experience, /gate\.hidden = false;\s*gate\.style\.display = "grid"/);
+  assert.match(experience, /RETRY ATLAS/);
+  assert.match(experience, /document\.addEventListener\("click", \(event\) =>/);
   assert.match(experience, /const atlasOpen = Boolean\(\(gate && !gate\.hidden\) \|\| document\.body\.classList\.contains\("nexus-atlas-open"\)\)/);
   assert.ok(experience.includes('const hubScreen = Boolean($("#browseView") && !$("#browseView").hidden'));
   assert.ok(experience.includes('if ((!playerScreen && !hubScreen) || (playerScreen && (chatOpen || gameMenuOpen))) return;'));
   assert.match(renderer, /PORTAL UNIVERSE ATLAS/);
 });
-
 test('Portal Studio has been removed from the Player and its build', async () => {
   const html = await read('../portal-web/index.html');
   const app = await read('../portal-web/js/app.js');
