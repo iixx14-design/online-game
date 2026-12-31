@@ -868,7 +868,7 @@ async function decodePortalRoadCarEmbeddedImage(gltf, textureInfo, THREE, option
   return { texture, mimeType, byteLength, imageIndex };
 }
 
-export async function restorePortalRoadCarBaseColorMaps(gltf, THREE) {
+export async function restorePortalRoadCarBaseColorMaps(gltf, THREE, options = {}) {
   const parser = gltf?.parser;
   const document = parser?.json;
   const documentStats = portalRoadCarDocumentTextureStats(document);
@@ -939,7 +939,7 @@ export async function restorePortalRoadCarBaseColorMaps(gltf, THREE) {
     }
     if (!texture) {
       try {
-        const embedded = await decodePortalRoadCarEmbeddedImage(gltf, textureInfo, THREE);
+        const embedded = await decodePortalRoadCarEmbeddedImage(gltf, textureInfo, THREE, options);
         texture = embedded.texture;
       } catch (imageError) {
         const reason = imageError?.message || dependencyError?.message || assignmentError?.message;
