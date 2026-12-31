@@ -1,4 +1,4 @@
-/* Portal visual refresh — shared visual system for Player, creator pages and Studio. */
+/* Portal visual refresh — shared visual system for Player and creator pages. */
 :root {
   color-scheme: dark;
   --bg: #090c17;
