@@ -4,7 +4,8 @@
 // portal-online-play-1.2.1
 // portal-online-play-1.2.9
 // Portal app-shell cache is versioned whenever its asset contract changes.
-const CACHE_NAME = 'portal-online-play-1.4.4';
+const CACHE_NAME = 'portal-online-play-1.4.5';
+const AVATAR_CACHE_NAME = 'portal-avatar-models-v1';
 const APP_SHELL = [
   './', './index.html', './css/portal.css', './css/portal-refresh.css', './css/portal-universe.css',
   './js/app.js', './js/universe-experience.js', './js/universe-3d.js', './js/scene.js',
@@ -27,7 +28,7 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((key) => key !== CACHE_NAME).map((key) => caches.delete(key))))
+      .then((keys) => Promise.all(keys.filter((key) => key !== CACHE_NAME && key !== AVATAR_CACHE_NAME).map((key) => caches.delete(key))))
       .then(() => self.clients.claim())
   );
 });
@@ -38,7 +39,26 @@ self.addEventListener('fetch', (event) => {
 
   const url = new URL(request.url);
 
-  // Never cache account, travel, model, or other API responses in the offline shell.
+  // Player avatar GLBs are public, versioned static assets. Keep successful
+  // responses in their own cache so normal app-shell updates and server restarts
+  // cannot make a previously loaded character disappear.
+  if (url.pathname.startsWith('/api/universe/avatars/')) {
+    event.respondWith((async () => {
+      const cache = await caches.open(AVATAR_CACHE_NAME);
+      const cached = await cache.match(request);
+      if (cached) return cached;
+      try {
+        const response = await fetch(request, { cache: 'no-store' });
+        if (response.ok) await cache.put(request, response.clone());
+        return response;
+      } catch {
+        return (await cache.match(request)) || Response.error();
+      }
+    })());
+    return;
+  }
+
+  // Never cache account, travel, or other API responses in the offline shell.
   if (url.pathname.startsWith('/api/')) return;
 
   // Game scenes and catalog data can change independently of the app shell.
