@@ -102,7 +102,7 @@ test('Portal Studio has been removed from the Player and its build', async () =>
   assert.doesNotMatch(playerCss + refreshCss, /\.studio-[a-z-]+/i);
   assert.doesNotMatch(serviceWorker, /studio\.js/);
   assert.match(serviceWorker, /world-format\.js/);
-  assert.match(serviceWorker, /portal-online-play-1\.5\.1/);
+  assert.match(serviceWorker, /portal-online-play-1\.5\.2/);
   assert.ok(!pkg.scripts.test.includes('studio.test.mjs'));
   await assert.rejects(read('../portal-web/js/studio.js'), { code: 'ENOENT' });
   await assert.rejects(read('./studio.test.mjs'), { code: 'ENOENT' });
