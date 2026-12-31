@@ -167,7 +167,7 @@ export function buildPortalConnectedWorld(regionScenes, startingRegionId) {
     infrastructure: entities.slice(linksStart),
     createdEntityCount: entities.length
   };
-  updatePortalConnectedWorldStreaming(scene, spawn.position, start.id);
+  updatePortalConnectedWorldStreaming(scene, spawnByRegion.get(start.id).position, start.id);
   return scene;
 }
 
