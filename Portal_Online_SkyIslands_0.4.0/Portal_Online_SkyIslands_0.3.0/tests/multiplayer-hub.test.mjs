@@ -80,6 +80,27 @@ test('relays safe player state and rejects malformed state', () => {
   assert.equal(hub.updateState(guest, { position: ['bad', 0, 0] }), false);
 });
 
+test('multiplayer relays only the one-shot wave avatar emote', () => {
+  let now = 1000;
+  const hub = new RoomHub({ now: () => now });
+  const host = new FakePeer();
+  const guest = new FakePeer();
+  hub.createRoom(host, 'Host', 'portal-first-world');
+  hub.joinRoom(guest, host.last('room_created').roomCode, 'Friend', 'portal-first-world');
+
+  now += 50;
+  assert.equal(hub.updateState(guest, {
+    position: [1, 0.9, 2], yaw: 0, pitch: 0.2, grounded: true, emote: 'wave'
+  }), true);
+  assert.equal(host.last('player_state').player.state.emote, 'wave');
+
+  now += 50;
+  assert.equal(hub.updateState(guest, {
+    position: [1, 0.9, 2], yaw: 0, pitch: 0.2, grounded: true, emote: 'dance'
+  }), true);
+  assert.equal(host.last('player_state').player.state.emote, '');
+});
+
 test('disconnect removes a player and closes empty rooms', () => {
   const hub = new RoomHub();
   const host = new FakePeer();
