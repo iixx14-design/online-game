@@ -178,6 +178,9 @@ function inspectPortalGlbMaterials(bytes) {
       materialCount: materials.length,
       textureCount: textures.length,
       imageCount: images.length,
+      meshCount: Array.isArray(document.meshes) ? document.meshes.length : 0,
+      skinCount: Array.isArray(document.skins) ? document.skins.length : 0,
+      animationCount: Array.isArray(document.animations) ? document.animations.length : 0,
       embeddedImageCount: images.filter((image) =>
         Number.isInteger(image?.bufferView) || /^data:/i.test(String(image?.uri || ''))).length,
       baseColorMaterialCount: count((material) => Boolean(material?.pbrMetallicRoughness?.baseColorTexture)),
@@ -188,6 +191,63 @@ function inspectPortalGlbMaterials(bytes) {
     };
   } catch {
     return null;
+  }
+}
+
+const PORTAL_AVATAR_ASSET_URLS = Object.freeze({
+  // CC0 rigged, textured human models from Grab3D. The rigged GLBs include
+  // walk and run clips and remain separate from Portal's movement physics.
+  'man-base': 'https://grab3d.com/dl/man-base-character-rigged/man-base-character-rigged.glb',
+  'woman-base': 'https://grab3d.com/dl/woman-base-character-rigged/woman-base-character-rigged.glb',
+  // CC0 everyday accessories from Innerscene, with embedded materials.
+  'baseball-cap': 'https://www.innerscene.com/api/library/baseball-cap-plain-72dd756d/download',
+  headphones: 'https://www.innerscene.com/api/library/travel-fold-on-ear-headphones-93b9fe55/download'
+});
+const portalAvatarAssetCache = new Map();
+
+async function servePortalAvatarAsset(req, res, pathname) {
+  if (req.method !== 'GET' && req.method !== 'HEAD') return sendJson(res, 405, { error: 'GET only.' });
+  const slug = pathname.slice('/api/universe/avatars/'.length);
+  const sourceUrl = PORTAL_AVATAR_ASSET_URLS[slug];
+  if (!sourceUrl) return sendJson(res, 404, { error: 'This avatar model is not in the Portal CC0 asset allowlist.' });
+  try {
+    let cached = portalAvatarAssetCache.get(slug);
+    if (!cached || cached.expiresAt < Date.now()) {
+      const response = await fetch(sourceUrl, {
+        headers: { 'User-Agent': 'Portal/0.4.0 (CC0 avatar model asset proxy)', 'Accept': '*/*' },
+        signal: AbortSignal.timeout(25000)
+      });
+      if (!response.ok) throw new Error('Avatar model host returned HTTP ' + response.status);
+      const contentType = response.headers.get('content-type') || 'unspecified';
+      const bytes = Buffer.from(await response.arrayBuffer());
+      const isCharacter = slug === 'man-base' || slug === 'woman-base';
+      const maxBytes = isCharacter ? 16 * 1024 * 1024 : 3 * 1024 * 1024;
+      if (bytes.length < 20 || bytes.length > maxBytes || bytes.toString('ascii', 0, 4) !== 'glTF') {
+        throw new Error('Avatar model response is not a valid GLB within the asset size limit (type: ' + contentType.slice(0, 100) + ', bytes: ' + bytes.length + ').');
+      }
+      const glbInfo = inspectPortalGlbMaterials(bytes);
+      if (!glbInfo || glbInfo.meshCount < 1) {
+        throw new Error('The selected avatar GLB does not contain a renderable mesh.');
+      }
+      if (isCharacter && (glbInfo.skinCount < 1 || glbInfo.animationCount < 1 || glbInfo.embeddedImageCount < 1)) {
+        throw new Error('The selected character GLB must include a rig, animation clips and embedded textures.');
+      }
+      cached = { bytes, expiresAt: Date.now() + 24 * 60 * 60 * 1000 };
+      portalAvatarAssetCache.set(slug, cached);
+      console.info('Portal cached CC0 avatar asset:', slug, bytes.length, 'bytes;', JSON.stringify(glbInfo));
+    }
+    res.writeHead(200, {
+      'content-type': 'model/gltf-binary',
+      'content-length': cached.bytes.length,
+      'cache-control': 'public, max-age=3600',
+      'x-content-type-options': 'nosniff',
+      'cross-origin-resource-policy': 'same-origin'
+    });
+    if (req.method === 'HEAD') return res.end();
+    return res.end(cached.bytes);
+  } catch (error) {
+    console.error('Portal CC0 avatar model request failed:', slug, error?.message || error);
+    return sendJson(res, 502, { error: 'This Portal avatar model is temporarily unavailable.' });
   }
 }
 
@@ -264,6 +324,7 @@ const server = http.createServer(async (req, res) => {
   }
   if (pathname.startsWith('/api/universe/assets/')) return servePolyHavenModelFiles(req, res, pathname);
   if (pathname.startsWith('/api/universe/vehicles/')) return servePortalVehicleModel(req, res, pathname);
+  if (pathname.startsWith('/api/universe/avatars/')) return servePortalAvatarAsset(req, res, pathname);
     if (pathname === '/api/games' || pathname.startsWith('/api/games/')
     || pathname.startsWith('/api/accounts/') || pathname.startsWith('/api/avatars/')
     || pathname.startsWith('/api/social/') || pathname.startsWith('/api/bytes/')
