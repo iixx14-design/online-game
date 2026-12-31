@@ -1178,7 +1178,8 @@ function renderCatalog() {
     .filter((game) => !game.adminOnly || isPortalAdmin())
     .filter((game) => {
       const categoryMatch = activeCategory === 'All'
-        || (activeCategory === 'Recently played' ? recentIds.has(game.id) : game.category === activeCategory);
+        || (activeCategory === 'Recently played' ? recentIds.has(game.id)
+          : (game.locationType || game.category) === activeCategory);
       const text = `${game.title} ${game.creator || ''} ${game.description || ''}`.toLowerCase();
       return categoryMatch && text.includes(query);
     });
@@ -1212,11 +1213,11 @@ function renderCatalog() {
     const body = document.createElement('div');
     body.className = 'game-card-body';
     const title = document.createElement('h3'); title.textContent = game.title;
-    const description = document.createElement('p'); description.textContent = game.description || 'A Portal world.';
+    const description = document.createElement('p'); description.textContent = game.description || 'A place in the Portal universe.';
     const footer = document.createElement('div'); footer.className = 'game-card-footer';
-    const tag = document.createElement('span'); tag.className = 'game-tag'; tag.textContent = game.adminOnly ? 'Admin only' : (game.category || 'World');
+    const tag = document.createElement('span'); tag.className = 'game-tag'; tag.textContent = game.adminOnly ? 'Admin only' : (game.locationType || game.category || 'Location');
     const actions = document.createElement('div'); actions.className = 'game-card-actions';
-    const play = document.createElement('button'); play.className = 'play-card-button'; play.textContent = 'PLAY';
+    const play = document.createElement('button'); play.className = 'play-card-button'; play.textContent = 'TRAVEL';
     play.addEventListener('click', () => playGame(game));
     if (!game.adminOnly) {
       const servers = document.createElement('button'); servers.className = 'server-card-button'; servers.textContent = 'SERVERS';
