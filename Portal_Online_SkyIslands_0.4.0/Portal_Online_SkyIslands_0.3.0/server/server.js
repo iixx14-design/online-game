@@ -211,12 +211,12 @@ async function servePortalAvatarAsset(req, res, pathname) {
   if (req.method !== 'GET' && req.method !== 'HEAD') return sendJson(res, 405, { error: 'GET only.' });
   const slug = pathname.slice('/api/universe/avatars/'.length);
   const sourceUrl = PORTAL_AVATAR_ASSET_URLS[slug];
-  if (!sourceUrl) return sendJson(res, 404, { error: 'This avatar model is not in the Portal CC0 asset allowlist.' });
+  if (!sourceUrl) return sendJson(res, 404, { error: 'This avatar model is not in the Portal avatar-model allowlist.' });
   try {
     let cached = portalAvatarAssetCache.get(slug);
     if (!cached) {
       const response = await fetch(sourceUrl, {
-        headers: { 'User-Agent': 'Portal/0.4.0 (CC0 avatar model asset proxy)', 'Accept': '*/*' },
+        headers: { 'User-Agent': 'Portal/0.4.0 (avatar model asset proxy)', 'Accept': '*/*' },
         signal: AbortSignal.timeout(25000)
       });
       if (!response.ok) throw new Error('Avatar model host returned HTTP ' + response.status);
