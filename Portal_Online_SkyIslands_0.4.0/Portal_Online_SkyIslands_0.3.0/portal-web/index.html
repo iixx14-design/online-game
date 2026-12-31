@@ -75,7 +75,7 @@
           <input id="searchInput" type="search" placeholder="Search locations" autocomplete="off">
         </div>
       </div>
-      <div class="category-row" id="categoryRow" aria-label="Game categories">
+      <div class="category-row" id="categoryRow" aria-label="Location categories">
         <button class="category-chip selected" data-category="All">All</button>
         <button class="category-chip" data-category="Adventure">Adventure</button>
         <button class="category-chip" data-category="Obby">Obby</button>
@@ -85,8 +85,8 @@
       </div>
       <div id="gameGrid" class="game-grid" aria-live="polite"></div>
       <div class="empty-state" id="emptyState" hidden>
-        <p id="emptyStateMessage">No games match that search.</p>
-        <button id="browseFromLibraryButton" class="button button-secondary" type="button" hidden>Discover games</button>
+        <p id="emptyStateMessage">No locations match that search.</p>
+        <button id="browseFromLibraryButton" class="button button-secondary" type="button" hidden>Explore locations</button>
       </div>
     </section>
 
@@ -142,7 +142,7 @@
           <input id="publishTitle" name="title" maxlength="60" minlength="3" placeholder="My Portal location" required>
           <label for="publishDescription">Description</label>
           <textarea id="publishDescription" name="description" rows="3" maxlength="2000" placeholder="Describe this place and what players can do there."></textarea>
-          <label for="publishProjectFile">Project file (.cpworld, .world or JSON export)</label>
+          <label for="publishProjectFile">Location file (.cpworld, .world or JSON export)</label>
           <input id="publishProjectFile" name="project" type="file" accept=".cpworld,.world,.json,.portalproject,application/json,text/plain" required>
           <button class="button button-primary" type="submit">Submit location for review</button>
           <p class="creator-muted" id="publishRequestStatus" role="status" aria-live="polite"></p>
@@ -292,7 +292,7 @@
 
     <section class="creator-panel moderation-panel" id="creatorModerationPanel" hidden>
       <p class="eyebrow">OWNER REVIEW QUEUE</p>
-      <h2>Games waiting for approval</h2>
+      <h2>Locations waiting for approval</h2>
       <p class="creator-muted">Only configured Portal moderators can see this queue and approve or reject submissions.</p>
       <div id="moderationQueue"><p class="creator-muted">No pending requests.</p></div>
     </section>
@@ -349,7 +349,7 @@
       <form class="creator-form event-schedule-form" id="eventScheduleForm">
         <label for="eventGameId">Destination location</label>
         <select id="eventGameId" required>
-          <option value="">Loading Portal worlds…</option>
+          <option value="">Loading Portal locations…</option>
         </select>
         <label for="eventTitle">Event name</label>
         <input id="eventTitle" maxlength="80" minlength="3" placeholder="Portal community meetup" required>
@@ -380,7 +380,7 @@
     <div class="page-heading marketplace-heading">
       <div>
         <p class="eyebrow">PORTAL EXPERIENCE MARKETPLACE</p>
-        <h1>Make every world yours.</h1>
+        <h1>Make your character yours.</h1>
         <p class="page-description">Discover items used in places across the Portal universe. Purchases use Bytes and stay connected to your account.</p>
       </div>
       <button class="button button-quiet" id="refreshMarketplaceButton" type="button">Refresh</button>
@@ -747,7 +747,7 @@
         <button class="text-button leave-room-button" id="leaveRoomButton">Leave room</button>
       </div>
       <p class="friends-status" id="friendsStatus" role="status">Private rooms support up to 8 players.</p>
-      <p class="friends-footnote">Private rooms let you play together and use the in-game player list and server chat. Public servers are available from each game card. Keep personal information private.</p>
+      <p class="friends-footnote">Private rooms let you play together and use the in-game player list and server chat. Public servers are available at each location. Keep personal information private.</p>
     </section>
   </div>
 
