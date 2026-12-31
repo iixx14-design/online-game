@@ -15,6 +15,6 @@ CC0 allows the models to be copied, modified and redistributed without attributi
 
 The server downloads only these allowlisted files through `/api/universe/avatars/:asset`. It validates the GLB container, limits the response size, checks that characters have a skin, animation and embedded texture, and caches each file in memory. The browser requests the models from Portal's same-origin route.
 
-The Three.js renderer shares the already-loaded model templates between player instances. The normal desktop WebGL 2 view draws up to four nearby realistic characters. Saved custom avatar parts keep the existing renderer path, and the WebXR path continues using the existing lightweight character renderer for compatibility.
+The Three.js renderer shares the already-loaded model templates between player instances. The normal desktop WebGL 2 view draws up to four nearby realistic characters. Saved custom avatar-part IDs no longer force the old procedural body renderer: all players use the rigged human model. The current CC0 headwear choices are cap and headphones; the WebXR path still uses the lightweight renderer for compatibility.
 
 These are independent CC0 community assets. They are not models taken from Grand Theft Auto VI or other proprietary game files.

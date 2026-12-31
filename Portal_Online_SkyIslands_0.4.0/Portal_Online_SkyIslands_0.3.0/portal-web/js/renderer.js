@@ -1460,22 +1460,6 @@ export class PortalRenderer {
       }
     }));
   }
-  avatarUsesLegacyParts(player) {
-    const avatar = player?.avatar || {};
-    const defaults = {
-      face: 'face-classic',
-      hair: 'hair-short',
-      torso: 'torso-portal-tee',
-      pants: 'pants-classic'
-    };
-    for (const [part, defaultId] of Object.entries(defaults)) {
-      if (avatar[part] && avatar[part] !== defaultId) return true;
-    }
-    const customItems = avatar.customItems && typeof avatar.customItems === 'object'
-      ? Object.values(avatar.customItems)
-      : [];
-    return customItems.some((pieces) => Array.isArray(pieces) && pieces.length > 0);
-  }
   realisticAvatarVariant(player, key) {
     const avatar = player?.avatar || {};
     const requested = String(avatar.bodyType || avatar.body || avatar.model || '').toLowerCase();
@@ -1496,8 +1480,9 @@ export class PortalRenderer {
     const add = (entity, key, isLocal = false) => {
       if (!entity || entity.alive === false || !Array.isArray(entity.position)
         || entity.position.length !== 3 || !entity.position.every(Number.isFinite)
-        || (isLocal && options.showLocalAvatar === false)
-        || this.avatarUsesLegacyParts(entity)) return;
+        || (isLocal && options.showLocalAvatar === false)) return;
+      // Saved face, hair, clothing and custom-item IDs must not force players
+      // back to the old procedural body. Use the rigged human model for everyone.
       const variant = this.realisticAvatarVariant(entity, key);
       if (!this.nativeAvatarTemplates.has(variant)) {
         const fallback = variant === 'man' ? 'woman' : 'man';

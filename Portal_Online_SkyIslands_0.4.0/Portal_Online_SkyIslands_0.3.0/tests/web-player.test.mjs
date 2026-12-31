@@ -270,7 +270,8 @@ test('Portal loads CC0 rigged characters and real 3D avatar accessories', async 
   assert.ok(renderer.includes("'accessory-headphones': 'headphones'"));
   assert.ok(renderer.includes('this.nativeAvatarMaxVisible = 4'));
   assert.ok(renderer.includes('renderNativeAvatarPreview(avatar, yaw, width, height)'));
-  assert.ok(renderer.includes('this.avatarUsesLegacyParts(entity)'));
+  assert.ok(!renderer.includes('avatarUsesLegacyParts'));
+  assert.ok(renderer.includes('Saved face, hair, clothing and custom-item IDs must not force players'));
   assert.ok(assetNotes.includes('CC0'));
 });
 
