@@ -274,7 +274,7 @@ test('Nexus distinguishes Portal connectivity from public server activity', asyn
 
 test('vehicle renderer updates cannot be trapped behind the old service-worker cache', async () => {
   const worker = await source('portal-web/service-worker.js');
-  assert.ok(worker.includes('portal-online-play-1.4.8'));
+  assert.ok(worker.includes('portal-online-play-1.4.9'));
   assert.ok(worker.includes("const AVATAR_CACHE_NAME = 'portal-avatar-models-v1'"));
   assert.ok(worker.includes('key !== AVATAR_CACHE_NAME'));
   assert.ok(worker.includes("url.pathname.startsWith('/api/universe/avatars/')"));
