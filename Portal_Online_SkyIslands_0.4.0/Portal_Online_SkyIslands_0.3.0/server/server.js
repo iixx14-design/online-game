@@ -195,12 +195,9 @@ function inspectPortalGlbMaterials(bytes) {
 }
 
 const PORTAL_AVATAR_ASSET_URLS = Object.freeze({
-  // Finished, clothed player characters with painted faces, fabric textures,
-  // and native idle/walk/run clips. These two GLBs are licensed CC BY 4.0.
-  'man-base': 'https://models.vinish.dev/people/casual-man.glb',
-  'woman-base': 'https://models.vinish.dev/people/casual-woman.glb',
-  // This CC0 character is an optional animation donor only. Its mesh is never shown.
-  'movement-donor': 'https://grab3d.com/dl/cozy-villager-doctor-rigged/cozy-villager-doctor-rigged.glb',
+  // High-detail, textured CC0 human meshes with their own native walk/run clips.
+  'man-base': 'https://grab3d.com/dl/man-base-character-rigged/man-base-character-rigged.glb',
+  'woman-base': 'https://grab3d.com/dl/woman-base-character-rigged/woman-base-character-rigged.glb',
   // CC0 everyday accessories from Innerscene, with embedded materials.
   'baseball-cap': 'https://www.innerscene.com/api/library/baseball-cap-plain-72dd756d/download',
   headphones: 'https://www.innerscene.com/api/library/travel-fold-on-ear-headphones-93b9fe55/download'
@@ -223,8 +220,7 @@ async function servePortalAvatarAsset(req, res, pathname) {
       const contentType = response.headers.get('content-type') || 'unspecified';
       const bytes = Buffer.from(await response.arrayBuffer());
       const isCharacter = slug === 'man-base' || slug === 'woman-base';
-      const isAnimationDonor = slug === 'movement-donor';
-      const requiresRigAndClips = isCharacter || isAnimationDonor;
+      const requiresRigAndClips = isCharacter;
       const maxBytes = isCharacter ? 16 * 1024 * 1024 : 3 * 1024 * 1024;
       if (bytes.length < 20 || bytes.length > maxBytes || bytes.toString('ascii', 0, 4) !== 'glTF') {
         throw new Error('Avatar model response is not a valid GLB within the asset size limit (type: ' + contentType.slice(0, 100) + ', bytes: ' + bytes.length + ').');
