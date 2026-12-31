@@ -47,12 +47,15 @@ test('the location browser filters by places and its primary action travels', as
   assert.match(html, /data-category="activity">Activities/);
 });
 
-test('the Nexus atlas presents destinations as places in one universe', async () => {
+test('the browser atlas uses the reliable destination modal outside VR', async () => {
   const experience = await read('../portal-web/js/universe-experience.js');
   const renderer = await read('../portal-web/js/universe-3d.js');
   assert.match(experience, /\(g\.universeId \|\| "portal"\) === "portal"/);
   assert.match(experience, /PORTAL UNIVERSE ATLAS/);
   assert.match(experience, /Every destination belongs to the same Portal universe/);
+  assert.match(experience, /document\.body\.classList\.contains\("nexus-vr-active"\) && nexusScene\?\.openAtlas\?\.\(destinations\)/);
+  assert.match(experience, /renderGate\(\);\s*gate\.hidden = false;/);
+  assert.match(experience, /const atlasOpen = Boolean\(\(gate && !gate\.hidden\) \|\| document\.body\.classList\.contains\("nexus-atlas-open"\)\)/);
   assert.match(renderer, /PORTAL UNIVERSE ATLAS/);
 });
 
