@@ -552,22 +552,27 @@ function renderGate() {
 }
 function openGate() {
   sync();
-  if (!games().length) { notice("No destinations are available right now."); return; }
-  const destinations = games().map((world) => ({
+  const available = games();
+  if (!available.length) { notice("No destinations are available right now."); return; }
+  const destinations = available.map((world) => ({
     ...world,
     lightSpeed: Boolean(state.vehicle?.lightSpeed),
     activity: activity(world.id)
   }));
-  // Warm the official destination scenes while the atlas is open so selection
-  // can move straight into the transit effect instead of starting a cold download.
+  // Warm official scenes while the atlas is open so a selected destination can
+  // move straight into transit instead of starting a cold download.
   void api()?.prefetchLocationScenes?.(destinations
     .filter((world) => world.creator === 'Portal Team')
     .map((world) => world.id));
-  if (nexusScene?.openAtlas?.(destinations)) {
+
+  // In a normal browser, use the accessible DOM atlas as the primary interface.
+  // The canvas-only hologram remains available inside the actual VR session.
+  if (document.body.classList.contains("nexus-vr-active") && nexusScene?.openAtlas?.(destinations)) {
     document.body.classList.add("nexus-atlas-open");
     return;
   }
-  // Accessible fallback if WebGL is unavailable on the device.
+  nexusScene?.closeAtlas?.();
+  document.body.classList.remove("nexus-atlas-open");
   renderGate();
   gate.hidden = false;
   document.body.classList.add("universe-gate-open");
@@ -608,7 +613,9 @@ function start() {
       }
     }
     if (event.code === "KeyG" && !$("#playerView")?.hidden && !event.repeat && !["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName) && $("#gameChatOverlay")?.hidden && $("#gameMenuOverlay")?.hidden) {
-      event.preventDefault(); gate.hidden ? openGate() : closeGate();
+      event.preventDefault();
+      const atlasOpen = Boolean((gate && !gate.hidden) || document.body.classList.contains("nexus-atlas-open"));
+      atlasOpen ? closeGate() : openGate();
     }
   });
   window.addEventListener("portal:catalog-updated", () => { sync(); void refreshLive(); });
