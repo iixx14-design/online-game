@@ -1198,6 +1198,35 @@ test('Portal restores an embedded base-colour texture from the GLTF parser when 
   assert.equal(result.restoredBaseColorMapCount, 1);
 });
 
+test('Portal falls back to the GLTF texture dependency when assignTexture rejects', async () => {
+  const texture = { colorSpace: '', needsUpdate: false };
+  const material = { map: null, needsUpdate: false };
+  const mesh = { isMesh: true, material };
+  const scene = { traverse(callback) { callback(mesh); } };
+  const parser = {
+    json: {
+      materials: [{ pbrMetallicRoughness: { baseColorTexture: { index: 0 } } }],
+      textures: [{}],
+      images: [{ bufferView: 0 }]
+    },
+    associations: new Map([[material, { materials: 0 }]]),
+    async assignTexture() {
+      throw new Error('simulated material-parameter assignment failure');
+    },
+    async getDependency(type, index) {
+      assert.equal(type, 'texture');
+      assert.equal(index, 0);
+      return texture;
+    }
+  };
+  const result = await restorePortalRoadCarBaseColorMaps({ scene, parser }, { SRGBColorSpace: 'srgb' });
+  assert.equal(material.map, texture);
+  assert.equal(texture.colorSpace, 'srgb');
+  assert.equal(texture.needsUpdate, true);
+  assert.equal(material.needsUpdate, true);
+  assert.equal(result.restoredBaseColorMapCount, 1);
+});
+
 test('planet vehicle anchors render real sedan and textured hatchback GLBs without stretching to physics boxes', async () => {
   const renderer = await readFile(new URL('../portal-web/js/renderer.js', import.meta.url), 'utf8');
   const server = await readFile(new URL('../server/server.js', import.meta.url), 'utf8');
@@ -1217,6 +1246,8 @@ test('planet vehicle anchors render real sedan and textured hatchback GLBs witho
   assert.ok(renderer.includes('function portalRoadCarTextureStats(root)'));
   assert.ok(renderer.includes('restorePortalRoadCarBaseColorMaps'));
   assert.ok(renderer.includes('parser.assignTexture'));
+  assert.ok(renderer.includes('assignmentError = error'));
+  assert.ok(renderer.includes('assetErrors.join(" | ")'));
   assert.ok(renderer.includes('glbBaseColorMaterialCount'));
   assert.ok(!renderer.includes('retrying the original CC0 GLB'));
   assert.ok(renderer.includes('decodedMaterialTextureCount'));
