@@ -1101,7 +1101,7 @@ code { color:#c8baff; }
 }
 
 
-/* Portal Studio styles removed; Portal now hosts a shared universe of locations. */
+/* Shared-universe location styling. */
 
 #placeBluePortalButton { background:linear-gradient(120deg,#168ee0,#2855bd); } #placeOrangePortalButton { background:linear-gradient(120deg,#ed8a30,#b94e28); }
 
