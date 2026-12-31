@@ -415,7 +415,7 @@ test('ADMIN 2 support access requires OWNER approval and live play takeover is m
   assert.match(app, /Request support access/);
   assert.match(app, /Play as this player/);
   assert.match(app, /startAdminSupportGame/);
-  assert.match(app, /quickJoinPublicRoom\(getPlayerDisplayName\(\), game\.id\)/);
+  assert.match(app, /quickJoinPublicRoom\(getPlayerDisplayName\(\), getMultiplayerRoomGameId\(game\.id\)\)/);
   assert.match(app, /takeOverSupportPlayer/);
   assert.match(app, /STAFF CONTROL/);
   assert.match(server, /\['quick_join_public','join'\]\.includes\(message\.type\)/);

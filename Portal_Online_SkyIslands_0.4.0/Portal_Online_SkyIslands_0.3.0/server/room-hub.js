@@ -9,6 +9,14 @@ const WORLD_LIMIT = 5000;
 const SKY_GAME_ID = 'sky-islands-survival';
 const PORTAL_TAG_GAME_ID = 'portal-tag';
 const ADMIN_VOICE_GAME_ID = 'admin-voice-lounge';
+const PORTAL_CONNECTED_WORLD_GAME_ID = 'portal-connected-world';
+const PORTAL_CONNECTED_WORLD_MAX_PLAYERS = 16;
+const CONNECTED_WORLD_PLANET_OFFSETS = Object.freeze({
+  'planet-vesper': [-150, 0],
+  'planet-verdant': [0, -150],
+  'planet-cryostation': [150, 0],
+  'planet-solara': [0, -300]
+});
 const TAG_ROUND_MS = 150_000;
 const TAG_TOUCH_DISTANCE = 2.35;
 const TAG_COOLDOWN_MS = 1100;
@@ -72,6 +80,11 @@ function safeAvatar(value) {
   return avatar;
 }
 
+function roomPlayerLimit(room, defaultMaxPlayers) {
+  if (room?.gameId === PORTAL_CONNECTED_WORLD_GAME_ID) return PORTAL_CONNECTED_WORLD_MAX_PLAYERS;
+  return room?.sky ? Math.min(defaultMaxPlayers, 4) : defaultMaxPlayers;
+}
+
 function safeState(value, gameId = '') {
   if (!value || typeof value !== 'object') return null;
   const position = value.position;
@@ -88,7 +101,8 @@ function safeState(value, gameId = '') {
     facingYaw: Number.isFinite(Number(value.facingYaw)) ? Math.max(-1000, Math.min(1000, Number(value.facingYaw))) : (Number.isFinite(yaw) ? yaw : 0),
     grounded: Boolean(value.grounded),
     flying: Boolean(value.flying),
-    vehicleId: gameId.startsWith('planet-') && ['nexus-drift-skiff', 'portal-pulse-courier'].includes(value.vehicleId) ? value.vehicleId : '',
+    vehicleId: (gameId.startsWith('planet-') || gameId === PORTAL_CONNECTED_WORLD_GAME_ID) && ['nexus-drift-skiff', 'portal-pulse-courier'].includes(value.vehicleId) ? value.vehicleId : '',
+    regionId: gameId === PORTAL_CONNECTED_WORLD_GAME_ID && Object.hasOwn(CONNECTED_WORLD_PLANET_OFFSETS, value.regionId) ? value.regionId : '',
     emote: value.emote === 'wave' ? 'wave' : '',
     avatar: safeAvatar(value.avatar)
   };
@@ -221,7 +235,7 @@ export class RoomHub {
       .filter((room) => room.isPublic && room.gameId === gameId)
       .filter((room) => room.adminOnly === (gameId === ADMIN_VOICE_GAME_ID))
       .filter((room) => !room.sky || room.sky.phase === 'waiting' || room.sky.phase === 'countdown')
-      .filter((room) => room.players.size < (room.sky ? Math.min(this.maxPlayers, 4) : this.maxPlayers))
+      .filter((room) => room.players.size < roomPlayerLimit(room, this.maxPlayers))
       .sort((a, b) => b.players.size - a.players.size || a.createdAt - b.createdAt)[0];
 
     if (availableRoom) return this.joinRoom(socket, availableRoom.roomCode, rawName, gameId, portalAccount);
@@ -233,13 +247,13 @@ export class RoomHub {
     return [...this.rooms.values()]
       .filter((room) => room.isPublic && !room.adminOnly && (!wantedGame || room.gameId === wantedGame))
       .filter((room) => !room.sky || room.sky.phase === 'waiting' || room.sky.phase === 'countdown')
-      .filter((room) => room.players.size < (room.sky ? Math.min(this.maxPlayers, 4) : this.maxPlayers))
+      .filter((room) => room.players.size < roomPlayerLimit(room, this.maxPlayers))
       .sort((a, b) => a.createdAt - b.createdAt)
       .map((room) => ({
         roomCode: room.roomCode,
         gameId: room.gameId,
         playerCount: room.players.size,
-        maxPlayers: room.sky ? Math.min(this.maxPlayers, 4) : this.maxPlayers,
+        maxPlayers: roomPlayerLimit(room, this.maxPlayers),
         createdAt: room.createdAt
       }));
   }
@@ -261,10 +275,10 @@ export class RoomHub {
           isPublic: Boolean(room.isPublic),
           roomCode: room.isPublic ? room.roomCode : null,
           playerCount: room.players.size,
-          maxPlayers: room.sky ? Math.min(this.maxPlayers, 4) : this.maxPlayers,
+          maxPlayers: roomPlayerLimit(room, this.maxPlayers),
           isJoinable: Boolean(room.isPublic
             && (!room.sky || room.sky.phase === 'waiting' || room.sky.phase === 'countdown')
-            && room.players.size < (room.sky ? Math.min(this.maxPlayers, 4) : this.maxPlayers)),
+            && room.players.size < roomPlayerLimit(room, this.maxPlayers)),
           createdAt: room.createdAt
         });
       }
@@ -300,7 +314,7 @@ export class RoomHub {
       admin_only: Boolean(room.adminOnly),
       persistent: Boolean(room.persistent),
       player_count: room.players.size,
-      max_players: room.sky ? Math.min(this.maxPlayers, 4) : this.maxPlayers,
+      max_players: roomPlayerLimit(room, this.maxPlayers),
       phase: room.sky?.phase || room.tag?.phase || 'waiting',
       created_at: new Date(room.createdAt).toISOString(),
       players: [...room.players.values()].map((player) => ({
@@ -530,7 +544,7 @@ export class RoomHub {
       if (alreadyPlaying) return this.#error(socket, 'This player is already in a live Portal game. Use “Take over their current game” from the support view instead.');
     }
     if ((room.adminOnly || gameId === ADMIN_VOICE_GAME_ID) && !isPortalAdminAccount(portalAccount)) return this.#error(socket, 'The Admin Voice Lounge is restricted to signed-in Portal admins.');
-    const roomCapacity = room.sky ? Math.min(this.maxPlayers, 4) : this.maxPlayers;
+    const roomCapacity = roomPlayerLimit(room, this.maxPlayers);
     if (room.players.size >= roomCapacity) return this.#error(socket, 'That room is full.');
     if (room.sky && room.sky.phase !== 'waiting' && room.sky.phase !== 'countdown') {
       return this.#error(socket, 'That Sky Islands round has already started. Create a new room for another round.');
@@ -565,9 +579,13 @@ export class RoomHub {
     const boardingVehicle = Boolean(state.vehicleId && state.vehicleId !== player.state?.vehicleId);
     if (boardingVehicle) {
       const seatX = state.vehicleId === 'portal-pulse-courier' ? -4 : 4;
-      const seat = [seatX, 8];
-      const isAtSeat = Math.hypot(state.position[0] - seat[0], state.position[2] - seat[1]) <= 3.2
-        && Math.abs(state.position[1] - 1.05) <= 2.2;
+      const regionOffset = room.gameId === PORTAL_CONNECTED_WORLD_GAME_ID
+        ? CONNECTED_WORLD_PLANET_OFFSETS[state.regionId]
+        : [0, 0];
+      const seat = regionOffset ? [seatX + regionOffset[0], 8 + regionOffset[1]] : null;
+      const isAtSeat = Boolean(seat
+        && Math.hypot(state.position[0] - seat[0], state.position[2] - seat[1]) <= 3.2
+        && Math.abs(state.position[1] - 1.05) <= 2.2);
       const approachedSeat = !player.hasReceivedState || distanceXZ(player.state.position, seat) <= 8;
       if (!isAtSeat || !approachedSeat) return false;
     }
@@ -825,7 +843,7 @@ export class RoomHub {
     return {
       mode: sky.mode, phase: sky.phase, countdown,
       alivePlayers: [...room.players.values()].filter((player) => player.alive).length,
-      totalPlayers: room.players.size, maxPlayers: room.sky ? Math.min(this.maxPlayers, 4) : this.maxPlayers,
+      totalPlayers: room.players.size, maxPlayers: roomPlayerLimit(room, this.maxPlayers),
       stormRadius: Math.round(sky.stormRadius * 10) / 10,
       stormActive: Boolean(sky.stormStartsAt && now >= sky.stormStartsAt),
       remainingSeconds: sky.roundLimitAt ? Math.max(0, Math.ceil((sky.roundLimitAt - now) / 1000)) : null,

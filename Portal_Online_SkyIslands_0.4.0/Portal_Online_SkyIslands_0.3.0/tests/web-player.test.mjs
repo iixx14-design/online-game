@@ -200,7 +200,7 @@ test('Render Portal Player keeps its touch controls and mobile account layout', 
 
 test('Portal PWA cache is versioned for the account and mobile player update', async () => {
   const sw = await readFile(new URL('../portal-web/service-worker.js', import.meta.url), 'utf8');
-  assert.match(sw, /portal-online-play-1.5.1/);
+  assert.match(sw, /portal-online-play-1.5.2/);
   assert.match(sw, /portal-online-play-1\.1\.4/);
 });
 
@@ -460,7 +460,7 @@ test('Portal logo uses a deep navy pixel frame and a purple pixel swirl', async 
   assert.ok(icon.includes('stroke="#c04bff"'));
   assert.ok(icon.includes('shape-rendering="crispEdges"'));
   assert.equal(manifest.icons[0].src, './icons/portal.svg');
-  assert.match(sw,/const CACHE_NAME = 'portal-online-play-1.5.1'/);
+  assert.match(sw,/const CACHE_NAME = 'portal-online-play-1.5.2'/);
 });
 
 
@@ -476,7 +476,7 @@ test('Portal home hero uses the shared pixel Nether portal logo', async () => {
   assert.ok(css.includes('background:rgba(95,25,180,.2)'));
   assert.ok(!css.includes('border-color: rgba(75,211,234,.5)'));
   assert.ok(css.includes('background:#55119c'));
-  assert.match(sw,/const CACHE_NAME = 'portal-online-play-1.5.1'/);
+  assert.match(sw,/const CACHE_NAME = 'portal-online-play-1.5.2'/);
 });
 
 
@@ -521,7 +521,7 @@ test('Portal public server browser and Roblox-style in-game menu expose their ac
   assert.ok(server.includes("pathname === '/api/servers'"));
   assert.ok(css.includes('.game-menu-overlay'));
   assert.ok(css.includes('.social-columns'));
-  assert.match(sw,/const CACHE_NAME = 'portal-online-play-1.5.1'/);
+  assert.match(sw,/const CACHE_NAME = 'portal-online-play-1.5.2'/);
 });
 
 test('Portal account service creates persistent friend request and friendship tables', async () => {
@@ -592,7 +592,7 @@ test('Portal Play uses public matchmaking and signed-in Portal usernames for mul
   assert.match(app, /play\.addEventListener\('click', \(\) => playGame\(game\)\)/);
   assert.match(app, /function getPlayerDisplayName\(\)[\s\S]*?portalAccount\?\.username/);
   assert.match(app, /getAuthToken: \(\) => portalAccountToken/);
-  assert.match(app, /quickJoinPublicRoom\(getPlayerDisplayName\(\), game\.id\)/);
+  assert.match(app, /quickJoinPublicRoom\(getPlayerDisplayName\(\), getMultiplayerRoomGameId\(game\.id\)\)/);
   assert.match(multiplayer, /type: 'quick_join_public'/);
   assert.match(multiplayer, /accountToken: this\.#readAuthToken\(\)/);
   assert.match(hub, /quickJoinPublicRoom\(socket, rawName, rawGameId, portalAccount = null\)/);
@@ -705,7 +705,7 @@ test('Portal avatar uses a sculpted head profile and curved, surface-aware facia
   assert.ok(renderer.includes('Facial details follow the sculpted jaw and cheek profile'));
   assert.ok(renderer.includes('Hairline follows the forehead and temples; broad swept locks create a proper fringe'));
   assert.ok(css.includes('The avatar editor uses the real in-game renderer'));
-  assert.match(sw,/const CACHE_NAME = 'portal-online-play-1.5.1'/);
+  assert.match(sw,/const CACHE_NAME = 'portal-online-play-1.5.2'/);
 });
 
 test('avatar head uses a shaped profile while hair styles remain fitted around a shared scalp', async () => {
@@ -763,7 +763,7 @@ test('Portal avatars use softer anatomy, layered facial features and realistic s
   assert.match(renderer, /A soft nose bridge and tip/);
   assert.match(renderer, /headSpherePart\(\[side\*\.235,\.785,\.006\],\[\.067,\.105,\.070\],skin/);
   assert.match(renderer, /A rounded toe cap, tongue and restrained lace details/);
-  assert.match(sw, /const CACHE_NAME = 'portal-online-play-1.5.1'/);
+  assert.match(sw, /const CACHE_NAME = 'portal-online-play-1.5.2'/);
   assert.match(sw, /portal-online-play-1\.1\.5/);
   assert.match(sw, /portal-online-play-1\.1\.4/);
   assert.match(renderer, /const eyeOpen = Math\.max\(\.12,1-blinkAmount\*\.94\)/);
@@ -813,7 +813,7 @@ test('Play joins public matchmaking and manual Servers only offers selection or 
   const app = await readFile(new URL('../portal-web/js/app.js', import.meta.url), 'utf8');
   const html = await readFile(new URL('../portal-web/index.html', import.meta.url), 'utf8');
   assert.match(app, /play\.addEventListener\('click', \(\) => playGame\(game\)\)/);
-  assert.match(app, /multiplayerClient\.quickJoinPublicRoom\(getPlayerDisplayName\(\), game\.id\)/);
+  assert.match(app, /multiplayerClient\.quickJoinPublicRoom\(getPlayerDisplayName\(\), getMultiplayerRoomGameId\(game\.id\)\)/);
   assert.match(app, /function joinPublicServer\(roomCode\)/);
   assert.doesNotMatch(html, /id="quickJoinServerButton"/);
   assert.doesNotMatch(app, /quickJoinServerButton/);
@@ -960,7 +960,7 @@ test('Portal mobile player exposes responsive touch controls across phones and t
   assert.match(app, /document\.addEventListener\('visibilitychange'/);
   assert.match(app, /function clearTouchInputState\(\)/);
   assert.match(renderer, /const maxRatio = window\.matchMedia\?\.\('\(pointer: coarse\)'\)\.matches \? 1\.6 : 1\.8/);
-  assert.match(sw, /const CACHE_NAME = 'portal-online-play-1.5.1'/);
+  assert.match(sw, /const CACHE_NAME = 'portal-online-play-1.5.2'/);
 });
 
 
@@ -1003,7 +1003,7 @@ test('Portal Plaza is a real multiplayer social hub with a valid playable scene'
   assert.ok(scene.entities.length >= 150, 'the Plaza should contain a substantial authored environment');
   assert.equal(scene.entities[0].name, 'Spawn');
   assert.ok(scene.entities.some((entity) => entity.name === 'Explore gate inner field'));
-  assert.match(app, /quickJoinPublicRoom\(getPlayerDisplayName\(\), game\.id\)/);
+  assert.match(app, /quickJoinPublicRoom\(getPlayerDisplayName\(\), getMultiplayerRoomGameId\(game\.id\)\)/);
   assert.match(universe, /const preferred = \["portal-plaza"/);
   assert.match(universe, /universeEnterPlazaButton/);
   assert.match(universe, /event\.code === "KeyE"/);
@@ -1399,7 +1399,7 @@ test('planet vehicle anchors render real sedan and textured hatchback GLBs witho
   assert.ok(renderer.includes('portal:vehicle-render-status'));
   assert.ok(app.includes('portalVehicleRenderDiagnostic'));
   assert.ok(app.includes('appendPortalVehicleRenderDiagnostic'));
-  assert.ok(sw.includes("portal-online-play-1.5.1"));
+  assert.ok(sw.includes("portal-online-play-1.5.2"));
   assert.ok(renderer.includes('renderer.info?.render?.calls'));
   assert.ok(renderer.includes('geometry.attributes?.uv'));
   assert.ok(renderer.includes('vehicleEntityNames'));

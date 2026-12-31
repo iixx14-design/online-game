@@ -480,3 +480,39 @@ test('moves the same connected player socket from one Portal region room to anot
   assert.equal(planetHost.last('player_joined').player.name, 'Traveller');
   assert.equal(hub.getStats().players, 2);
 });
+
+
+test('the connected Portal universe uses one larger shared room and syncs vehicles across regions', () => {
+  let now = 1000;
+  const hub = new RoomHub({ now: () => now });
+  const players = Array.from({ length: 17 }, () => new FakePeer());
+  hub.createPublicRoom(players[0], 'World Player 1', 'portal-connected-world');
+  const roomCode = players[0].last('room_created').roomCode;
+
+  for (let index = 1; index < 15; index++) {
+    hub.joinRoom(players[index], roomCode, 'World Player ' + (index + 1), 'portal-connected-world');
+  }
+
+  const publicRoom = hub.listPublicRooms('portal-connected-world')[0];
+  assert.equal(publicRoom.playerCount, 15);
+  assert.equal(publicRoom.maxPlayers, 16);
+
+  hub.joinRoom(players[15], roomCode, 'World Player 16', 'portal-connected-world');
+  assert.equal(players[15].last('room_joined').players.length, 16);
+  hub.joinRoom(players[16], roomCode, 'World Player 17', 'portal-connected-world');
+  assert.equal(players[16].last('error').message, 'That room is full.');
+
+  now += 50;
+  assert.equal(hub.updateState(players[0], {
+    position: [-154, 1.05, 8],
+    regionId: 'planet-vesper',
+    yaw: 0.25,
+    pitch: 0.2,
+    walkPhase: 0.5,
+    grounded: true,
+    vehicleId: 'portal-pulse-courier'
+  }), true);
+  assert.equal(players[1].last('player_state').player.state.vehicleId, 'portal-pulse-courier');
+  assert.deepEqual(players[1].last('player_state').player.state.position, [-154, 1.05, 8]);
+  assert.equal(players[1].last('player_state').player.state.regionId, 'planet-vesper');
+});

@@ -47,6 +47,32 @@ test('the location browser filters by places and its primary action travels', as
   assert.match(html, /data-category="activity">Activities/);
 });
 
+test('the built-in Portal regions are one physical scene with shared multiplayer presence', async () => {
+  const app = await read('../portal-web/js/app.js');
+  const connected = await read('../portal-web/js/connected-universe.js');
+  const renderer = await read('../portal-web/js/renderer.js');
+  const server = await read('../server/room-hub.js');
+  assert.match(app, /loadConnectedWorldScene\(startingRegionId\)/);
+  assert.match(app, /buildPortalConnectedWorld\(entries, startingRegionId\)/);
+  assert.match(app, /updateConnectedWorldStreaming\(timestamp\)/);
+  assert.match(app, /getMultiplayerRoomGameId\(gameId = currentGame\?\.id\)/);
+  assert.match(app, /PORTAL_CONNECTED_WORLD_ROOM_ID/);
+  assert.match(app, /quickJoinPublicRoom\(getPlayerDisplayName\(\), getMultiplayerRoomGameId\(game\.id\)\)/);
+  assert.match(app, /updatePortalConnectedWorldStreaming\(currentScene, currentPlayer\.position, currentGame\.id\)/);
+  assert.match(app, /const planetSky = currentGame\?\.connectedUniverse \? null/);
+  assert.match(connected, /PORTAL_CONNECTED_WORLD_STREAM_RADIUS = 225/);
+  assert.match(connected, /Portal Causeway/);
+  assert.match(connected, /portal-first-world/);
+  assert.match(connected, /planet-vesper/);
+  assert.match(connected, /planet-verdant/);
+  assert.match(connected, /planet-cryostation/);
+  assert.match(connected, /planet-solara/);
+  assert.match(connected, /sky-platforms/);
+  assert.match(renderer, /for\(const entity of scene\.entities\)/);
+  assert.match(server, /PORTAL_CONNECTED_WORLD_GAME_ID = 'portal-connected-world'/);
+  assert.match(server, /PORTAL_CONNECTED_WORLD_MAX_PLAYERS = 16/);
+});
+
 test('the browser atlas always opens and retries the built-in catalogue when its bridge is empty', async () => {
   const experience = await read('../portal-web/js/universe-experience.js');
   const renderer = await read('../portal-web/js/universe-3d.js');
@@ -76,7 +102,7 @@ test('Portal Studio has been removed from the Player and its build', async () =>
   assert.doesNotMatch(playerCss + refreshCss, /\.studio-[a-z-]+/i);
   assert.doesNotMatch(serviceWorker, /studio\.js/);
   assert.match(serviceWorker, /world-format\.js/);
-  assert.match(serviceWorker, /portal-online-play-1\.5\.1/);
+  assert.match(serviceWorker, /portal-online-play-1\.5\.2/);
   assert.ok(!pkg.scripts.test.includes('studio.test.mjs'));
   await assert.rejects(read('../portal-web/js/studio.js'), { code: 'ENOENT' });
   await assert.rejects(read('./studio.test.mjs'), { code: 'ENOENT' });
