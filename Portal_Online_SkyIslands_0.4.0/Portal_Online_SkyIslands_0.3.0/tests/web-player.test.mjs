@@ -1394,7 +1394,8 @@ test('planet vehicle anchors render real sedan and textured hatchback GLBs witho
   assert.ok(renderer.includes('nativeVehicleModelsReady'));
   assert.ok(renderer.includes('const vehicleModelsAvailable = Boolean(templates?.size && this.nativeVehicleModelsReady);'));
   assert.ok(renderer.includes('const avatarModelsAvailable = Boolean(this.nativeAvatarModelsReady && this.nativeAvatarTemplates?.size);'));
-  assert.ok(renderer.includes('(!vehicleModelsAvailable && !avatarModelsAvailable && !phoneJoyConHands)'));
+  assert.ok(renderer.includes('!vehicleModelsAvailable && !avatarModelsAvailable && !phoneJoyConHands'));
+  assert.ok(renderer.includes('!planetPlacements.length && !this.nativePlanetModelGroups.size'));
   assert.ok(renderer.includes('this.nativeVehicleModelsReady = true'));
   assert.ok(renderer.includes('portal:vehicle-render-status'));
   assert.ok(app.includes('portalVehicleRenderDiagnostic'));
