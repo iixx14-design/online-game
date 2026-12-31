@@ -1051,6 +1051,9 @@ export class PortalRenderer {
     this.nativeAvatarTemplates = new Map();
     this.nativeAccessoryTemplates = new Map();
     this.nativeAvatarGroups = new Map();
+    this.nativeAvatarPreviewScene = null;
+    this.nativeAvatarPreviewCamera = null;
+    this.nativeAvatarPreviewGroup = null;
     this.realisticAvatarKeys = new Set();
     this.nativeAvatarModelsReady = false;
     this.nativeAvatarMaxVisible = 4;
@@ -2590,6 +2593,85 @@ export class PortalRenderer {
       gl.viewport(0,0,this.canvas.width,this.canvas.height);
     }
   }
+  renderNativeAvatarPreview(avatar, yaw, width, height) {
+    const THREE = this.nativeThree;
+    const renderer = this.nativeVehicleRenderer;
+    if (!THREE || !renderer || !this.nativeAvatarModelsReady || !this.cloneSkinnedModel) return false;
+    if (!this.nativeAvatarPreviewScene) {
+      const scene = new THREE.Scene();
+      scene.add(new THREE.HemisphereLight(0xe4edff, 0x303144, 1.8));
+      const keyLight = new THREE.DirectionalLight(0xffeddb, 2.5);
+      keyLight.position.set(-4, 7, 5);
+      scene.add(keyLight);
+      const fillLight = new THREE.DirectionalLight(0x9bc7ff, 1.0);
+      fillLight.position.set(5, 3, -4);
+      scene.add(fillLight);
+      const platform = new THREE.Mesh(
+        new THREE.CylinderGeometry(.37, .39, .07, 56),
+        new THREE.MeshStandardMaterial({ color: 0x151d31, roughness: .64, metalness: .16 })
+      );
+      platform.position.y = -.91;
+      scene.add(platform);
+      const trim = new THREE.Mesh(
+        new THREE.TorusGeometry(.37, .008, 8, 56),
+        new THREE.MeshStandardMaterial({
+          color: 0x7564e9, emissive: 0x28204f, roughness: .42, metalness: .55
+        })
+      );
+      trim.rotation.x = Math.PI / 2;
+      trim.position.y = -.87;
+      scene.add(trim);
+      this.nativeAvatarPreviewScene = scene;
+      this.nativeAvatarPreviewCamera = new THREE.PerspectiveCamera(34, 1, .08, 60);
+    }
+
+    let variant = this.realisticAvatarVariant({ avatar: avatar || {} }, 'local');
+    if (!this.nativeAvatarTemplates.has(variant)) variant = variant === 'man' ? 'woman' : 'man';
+    if (!this.nativeAvatarTemplates.has(variant)) return false;
+    const accessoryKey = String(avatar?.accessory || 'accessory-none');
+    let previewGroup = this.nativeAvatarPreviewGroup;
+    if (previewGroup && (previewGroup.userData.portalAvatarVariant !== variant
+      || previewGroup.userData.portalAccessoryKey !== accessoryKey)) {
+      previewGroup.userData.mixer?.stopAllAction?.();
+      this.nativeAvatarPreviewScene.remove(previewGroup);
+      previewGroup = null;
+      this.nativeAvatarPreviewGroup = null;
+    }
+    if (!previewGroup) {
+      previewGroup = this.createNativeAvatarGroup(
+        'avatar-editor-preview', { avatar: avatar || {} }, variant,
+        accessoryKey, THREE, this.cloneSkinnedModel
+      );
+      if (!previewGroup) return false;
+      this.nativeAvatarPreviewScene.add(previewGroup);
+      this.nativeAvatarPreviewGroup = previewGroup;
+    }
+    previewGroup.position.set(0, 0, 0);
+    previewGroup.rotation.set(0, Number(yaw) || 0, 0);
+    const previewData = previewGroup.userData;
+    if (previewData.headBone) {
+      const rest = previewData.restPose.find((bone) => bone.bone === previewData.headBone)?.quaternion;
+      if (rest) {
+        previewData.headBone.quaternion.copy(rest);
+        previewData.headBone.rotateY(.018);
+      }
+    }
+
+    const camera = this.nativeAvatarPreviewCamera;
+    camera.aspect = width / Math.max(1, height);
+    camera.position.set(1.05, .92, 3.05);
+    camera.up.set(0, 1, 0);
+    camera.lookAt(0, .12, 0);
+    camera.updateProjectionMatrix();
+    camera.updateMatrixWorld(true);
+    renderer.resetState();
+    renderer.autoClear = false;
+    renderer.setPixelRatio(1);
+    renderer.setViewport(0, 0, width, height);
+    renderer.setScissorTest(false);
+    renderer.render(this.nativeAvatarPreviewScene, camera);
+    return true;
+  }
   renderAvatarPreview(avatar, yaw = 0, dt = 1 / 60) {
     this.resize();
     const gl = this.gl;
@@ -2607,13 +2689,17 @@ export class PortalRenderer {
     const vp = multiply(mat4(),projection,view);
     gl.uniform3fv(this.program.camera,eye);
 
-    // Low, dark display plinth anchors the model without adding fake body shapes.
-    this.draw(this.avatarSphere || this.cube,vp,
-      this.modelFor([0,-.875,0],[0,0,0],[.66,.035,.43]),[.075,.09,.14,1]);
-    this.drawAvatar(vp,{
-      position:[0,0,0],facingYaw:Number(yaw)||0,yaw:Number(yaw)||0,
-      grounded:true,avatar:avatar||{}
-    },0,'avatar-editor-preview',delta);
+    const realisticPreview = this.renderNativeAvatarPreview(avatar || {}, yaw, width, height);
+    if (!realisticPreview) {
+      // Retain the original avatar builder for unsupported/custom parts and
+      // while the external CC0 GLBs are still loading.
+      this.draw(this.avatarSphere || this.cube,vp,
+        this.modelFor([0,-.875,0],[0,0,0],[.66,.035,.43]),[.075,.09,.14,1]);
+      this.drawAvatar(vp,{
+        position:[0,0,0],facingYaw:Number(yaw)||0,yaw:Number(yaw)||0,
+        grounded:true,avatar:avatar||{}
+      },0,'avatar-editor-preview',delta);
+    }
   }
   avatarMotionFor(key, player, dt) {
     const delta = Math.max(1 / 240, Math.min(Number(dt) || 1 / 60, .05));
