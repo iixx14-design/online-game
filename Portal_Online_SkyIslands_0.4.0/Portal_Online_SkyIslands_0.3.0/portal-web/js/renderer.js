@@ -770,6 +770,104 @@ function portalRoadCarDocumentTextureStats(gltfDocument) {
   };
 }
 
+async function decodePortalRoadCarEmbeddedImage(gltf, textureInfo, THREE, options = {}) {
+  const parser = gltf?.parser;
+  const document = parser?.json;
+  const textureDefinition = document?.textures?.[textureInfo?.index];
+  const imageIndex = textureDefinition?.extensions?.KHR_texture_basisu?.source
+    ?? textureDefinition?.extensions?.EXT_texture_webp?.source
+    ?? textureDefinition?.extensions?.EXT_texture_avif?.source
+    ?? textureDefinition?.source;
+  const imageDefinition = Number.isInteger(imageIndex) ? document?.images?.[imageIndex] : null;
+  if (!imageDefinition) {
+    throw new Error("The GLB paint texture does not point to a readable embedded image.");
+  }
+
+  let imageBytes = null;
+  if (Number.isInteger(imageDefinition.bufferView)) {
+    if (typeof parser?.getDependency !== "function") {
+      throw new Error("Three.js did not expose the GLB image bufferView.");
+    }
+    imageBytes = await parser.getDependency("bufferView", imageDefinition.bufferView);
+  } else if (typeof imageDefinition.uri === "string" && /^data:/i.test(imageDefinition.uri)) {
+    const response = await fetch(imageDefinition.uri);
+    if (!response.ok) throw new Error("The embedded image data URI could not be read.");
+    imageBytes = await response.arrayBuffer();
+  } else {
+    throw new Error("The road-car paint image is not stored inside the GLB buffer.");
+  }
+
+  const byteLength = Number(imageBytes?.byteLength ?? imageBytes?.length ?? 0);
+  if (!imageBytes || !byteLength) throw new Error("The GLB paint image buffer is empty.");
+
+  const mimeType = String(imageDefinition.mimeType || "application/octet-stream");
+  const blob = new Blob([imageBytes], { type: mimeType });
+  let image;
+  const bitmapDecoder = options.createImageBitmap || globalThis.createImageBitmap;
+  if (typeof bitmapDecoder === "function") {
+    image = await bitmapDecoder(blob);
+  } else if (typeof Image === "function" && globalThis.URL?.createObjectURL) {
+    const objectUrl = URL.createObjectURL(blob);
+    try {
+      image = new Image();
+      image.src = objectUrl;
+      if (typeof image.decode === "function") {
+        await image.decode();
+      } else {
+        await new Promise((resolve, reject) => {
+          image.onload = resolve;
+          image.onerror = () => reject(new Error("The browser could not decode the embedded road-car image."));
+        });
+      }
+    } finally {
+      URL.revokeObjectURL(objectUrl);
+    }
+  } else {
+    throw new Error("This browser has no supported embedded-image decoder.");
+  }
+
+  const texture = new THREE.Texture(image);
+  texture.flipY = false;
+  texture.colorSpace = THREE.SRGBColorSpace;
+
+  const sampler = document?.samplers?.[textureDefinition.sampler] || {};
+  const wrap = (value) => ({
+    33071: THREE.ClampToEdgeWrapping,
+    33648: THREE.MirroredRepeatWrapping,
+    10497: THREE.RepeatWrapping
+  })[value] ?? THREE.RepeatWrapping;
+  const filters = {
+    9728: THREE.NearestFilter,
+    9729: THREE.LinearFilter,
+    9984: THREE.NearestMipmapNearestFilter,
+    9985: THREE.LinearMipmapNearestFilter,
+    9986: THREE.NearestMipmapLinearFilter,
+    9987: THREE.LinearMipmapLinearFilter
+  };
+  texture.wrapS = wrap(sampler.wrapS);
+  texture.wrapT = wrap(sampler.wrapT);
+  texture.magFilter = filters[sampler.magFilter] ?? THREE.LinearFilter;
+  texture.minFilter = filters[sampler.minFilter] ?? THREE.LinearMipmapLinearFilter;
+  texture.generateMipmaps = ![9728, 9729].includes(sampler.minFilter);
+
+  const transform = textureInfo.extensions?.KHR_texture_transform;
+  if (transform) {
+    const offset = transform.offset || [0, 0];
+    const scale = transform.scale || [1, 1];
+    texture.offset?.set(offset[0], offset[1]);
+    texture.repeat?.set(scale[0], scale[1]);
+    texture.rotation = Number(transform.rotation) || 0;
+    texture.channel = Number.isInteger(transform.texCoord)
+      ? transform.texCoord : (Number(textureInfo.texCoord) || 0);
+    texture.updateMatrix?.();
+  } else {
+    texture.channel = Number(textureInfo.texCoord) || 0;
+  }
+
+  texture.needsUpdate = true;
+  return { texture, mimeType, byteLength, imageIndex };
+}
+
 export async function restorePortalRoadCarBaseColorMaps(gltf, THREE) {
   const parser = gltf?.parser;
   const document = parser?.json;
@@ -840,11 +938,18 @@ export async function restorePortalRoadCarBaseColorMaps(gltf, THREE) {
       }
     }
     if (!texture) {
-      const reason = dependencyError?.message || assignmentError?.message;
-      throw new Error(
-        "The GLB contains a base-colour texture, but Three.js could not decode its embedded image."
-        + (reason ? " " + String(reason).slice(0, 180) : "")
-      );
+      try {
+        const embedded = await decodePortalRoadCarEmbeddedImage(gltf, textureInfo, THREE);
+        texture = embedded.texture;
+      } catch (imageError) {
+        const reason = imageError?.message || dependencyError?.message || assignmentError?.message;
+        const mimeType = document?.images?.[document?.textures?.[textureInfo.index]?.source]?.mimeType;
+        throw new Error(
+          "The GLB contains a base-colour texture, but Three.js could not decode its embedded image."
+          + (mimeType ? " Image type: " + String(mimeType).slice(0, 60) + "." : "")
+          + (reason ? " " + String(reason).slice(0, 220) : "")
+        );
+      }
     }
     texture.colorSpace = THREE.SRGBColorSpace;
     texture.needsUpdate = true;
