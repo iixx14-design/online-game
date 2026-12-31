@@ -246,6 +246,34 @@ test('Portal item options create a real visual thumbnail for every clothing and 
   assert.match(creator, /button\.disabled = busy/);
 });
 
+test('Portal loads CC0 rigged characters and real 3D avatar accessories', async () => {
+  const renderer = await readFile(new URL('../portal-web/js/renderer.js', import.meta.url), 'utf8');
+  const server = await readFile(new URL('../server/server.js', import.meta.url), 'utf8');
+  const threeEntry = await readFile(new URL('../scripts/portal-three-entry.js', import.meta.url), 'utf8');
+  const assetNotes = await readFile(new URL('../portal-web/CC0-AVATAR-ASSETS.md', import.meta.url), 'utf8');
+
+  assert.ok(server.includes("const PORTAL_AVATAR_ASSET_URLS = Object.freeze({"));
+  assert.ok(server.includes("'man-base': 'https://grab3d.com/dl/man-base-character-rigged/man-base-character-rigged.glb'"));
+  assert.ok(server.includes("'woman-base': 'https://grab3d.com/dl/woman-base-character-rigged/woman-base-character-rigged.glb'"));
+  assert.ok(server.includes("'baseball-cap': 'https://www.innerscene.com/api/library/baseball-cap-plain-72dd756d/download'"));
+  assert.ok(server.includes("headphones: 'https://www.innerscene.com/api/library/travel-fold-on-ear-headphones-93b9fe55/download'"));
+  assert.ok(server.includes("if (pathname.startsWith('/api/universe/avatars/')) return servePortalAvatarAsset(req, res, pathname);"));
+  assert.ok(server.includes('glbInfo.skinCount < 1 || glbInfo.animationCount < 1 || glbInfo.embeddedImageCount < 1'));
+
+  assert.ok(threeEntry.includes('three/addons/utils/SkeletonUtils.js'));
+  assert.ok(threeEntry.includes('cloneSkinnedModel'));
+  assert.ok(renderer.includes('this.cloneSkinnedModel = portalThree.cloneSkinnedModel'));
+  assert.ok(renderer.includes('this.loadPortalAvatarModels(avatarLoader, THREE, portalThree)'));
+  assert.ok(renderer.includes('const mixer = new THREE.AnimationMixer(model)'));
+  assert.ok(renderer.includes('const walkClip = findClip(/walk/)'));
+  assert.ok(renderer.includes("'accessory-cap': 'cap'"));
+  assert.ok(renderer.includes("'accessory-headphones': 'headphones'"));
+  assert.ok(renderer.includes('this.nativeAvatarMaxVisible = 4'));
+  assert.ok(renderer.includes('renderNativeAvatarPreview(avatar, yaw, width, height)'));
+  assert.ok(renderer.includes('this.avatarUsesLegacyParts(entity)'));
+  assert.ok(assetNotes.includes('CC0'));
+});
+
 test('Portal Tag is locked to first-person, while every other game can zoom from third-person into first-person', async () => {
   const renderer = await readFile(new URL('../portal-web/js/renderer.js', import.meta.url), 'utf8');
   const app = await readFile(new URL('../portal-web/js/app.js', import.meta.url), 'utf8');
@@ -1334,7 +1362,9 @@ test('planet vehicle anchors render real sedan and textured hatchback GLBs witho
   assert.ok(renderer.includes('renderer.render(vehicleScene, vehicleCamera)'));
   assert.ok(renderer.includes('nativeVehicleGpuReportSent'));
   assert.ok(renderer.includes('nativeVehicleModelsReady'));
-  assert.ok(renderer.includes('!this.nativeVehicleModelsReady'));
+  assert.ok(renderer.includes('const vehicleModelsAvailable = Boolean(templates?.size && this.nativeVehicleModelsReady);'));
+  assert.ok(renderer.includes('const avatarModelsAvailable = Boolean(this.nativeAvatarModelsReady && this.nativeAvatarTemplates?.size);'));
+  assert.ok(renderer.includes('(!vehicleModelsAvailable && !avatarModelsAvailable && !phoneJoyConHands)'));
   assert.ok(renderer.includes('this.nativeVehicleModelsReady = true'));
   assert.ok(renderer.includes('portal:vehicle-render-status'));
   assert.ok(app.includes('portalVehicleRenderDiagnostic'));
