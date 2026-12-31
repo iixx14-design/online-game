@@ -172,7 +172,7 @@ test('Planetary vehicle importer preserves glTF material groups, tangents and de
   assert.ok(renderer.includes('gl.isTexture(tex)'));
   assert.ok(renderer.includes('gl.isTexture(cached)'));
   assert.equal(renderer.split("async loadPortalVehicleModels() {").length - 1, 1);
-  assert.equal(renderer.split("async loadPortalVehicleModel(loader, THREE, key, url, directUrl) {").length - 1, 1);
+  assert.equal(renderer.split("async loadPortalVehicleModel(loader, THREE, key, url) {").length - 1, 1);
   assert.ok(renderer.includes('materials[group.materialIndex] || materials[0]'));
 });
 
@@ -184,7 +184,7 @@ test('Portal planet vehicle anchors load licensed road cars while the Nexus keep
   assert.ok(server.includes("'modern-sedan': 'https://mint.gg/free-3d-models/download/blue-sedan-car.glb'"));
   assert.ok(server.includes("'hot-hatch': 'https://mint.gg/free-3d-models/download/blue-hatchback-car.glb'"));
   assert.ok(server.includes("'electric-gt': 'https://tevy.dev/models/electric-gt/v1/lod0.glb'"));
-  assert.ok(renderer.includes('preparePortalRoadCar(gltf.scene, THREE, 4.6)'));
+  assert.ok(renderer.includes('await preparePortalRoadCar(gltf, THREE, 4.6)'));
   assert.ok(renderer.includes('const horizontalLength = Math.max(sourceSize.x, sourceSize.z)'));
   assert.ok(renderer.includes('/api/universe/vehicles/modern-sedan'));
   assert.ok(renderer.includes('/api/universe/vehicles/hot-hatch'));
