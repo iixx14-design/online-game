@@ -4,12 +4,12 @@
 // portal-online-play-1.2.1
 // portal-online-play-1.2.9
 // Portal app-shell cache is versioned whenever its asset contract changes.
-const CACHE_NAME = 'portal-online-play-1.4.4';
+const CACHE_NAME = 'portal-online-play-1.4.5';
 const APP_SHELL = [
   './', './index.html', './css/portal.css', './css/portal-refresh.css', './css/portal-universe.css',
   './js/app.js', './js/universe-experience.js', './js/universe-3d.js', './js/scene.js',
   './js/player-runtime.js', './js/renderer.js', './js/multiplayer.js', './js/game-library.js',
-  './js/avatar-creator.js', './js/avatar-item-workshop.js', './js/studio.js', './js/script-runtime.js',
+  './js/avatar-creator.js', './js/avatar-item-workshop.js', './js/world-format.js', './js/script-runtime.js',
   './vendor/portal-lua.js', './vendor/glue.wasm', './vendor/portal-three.js',
   './vendor/basis/basis_transcoder.js', './vendor/basis/basis_transcoder.wasm',
   './avatar-items.json', './manifest.webmanifest',
