@@ -1133,7 +1133,7 @@
         if (Number.isFinite(Number(detail.materialGroupCount))) metrics.push(detail.materialGroupCount + ' material groups');
         if (Number.isFinite(Number(detail.textureCount))) metrics.push(detail.textureCount + ' textures');
         if (Array.isArray(detail.nodeNames) && detail.nodeNames.length) metrics.push('nodes: ' + detail.nodeNames.join(', '));
-        if (detail.message) metrics.push(clean(detail.message, 180));
+        if (detail.message) metrics.push(clean(detail.message, 300));
         const extra = metrics.join(' · ') || (detail.status === 'loaded' ? 'Model loaded but supplied no geometry metrics.' : detail.message);
         update(detail.key || 'Vehicle', detail.status || 'unknown', extra);
       });
