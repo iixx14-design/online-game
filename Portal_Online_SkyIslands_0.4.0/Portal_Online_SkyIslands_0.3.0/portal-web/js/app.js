@@ -710,7 +710,7 @@ function ensureVehicleHud() {
 
 function updateVehicleHud() {
   const hud = ensureVehicleHud();
-  hud.hidden = currentGame?.mode !== 'planet';
+  hud.hidden = !currentVehicle && currentGame?.mode !== 'planet';
   const board = $('#portalVehicleBoardButton');
   const lightspeed = $('#portalVehicleLightspeedButton');
   if (board) board.textContent = currentVehicle ? 'E · EXIT ' + currentVehicle.name.toUpperCase() : 'E · BOARD NEARBY VEHICLE';
