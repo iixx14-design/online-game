@@ -1330,6 +1330,12 @@ test('planet vehicle anchors render real sedan and textured hatchback GLBs witho
   assert.ok(renderer.includes('this.nativeVehicleRenderer?.setSize(w,h,false)'));
   assert.ok(!renderer.includes('renderer.setSize(width, height, false)'));
   assert.ok(renderer.includes('renderer.render(vehicleScene, vehicleCamera)'));
+  assert.ok(renderer.includes('nativeVehicleGpuReportSent'));
+  assert.ok(renderer.includes('portal:vehicle-render-status'));
+  assert.ok(renderer.includes('renderer.info?.render?.calls'));
+  assert.ok(renderer.includes('geometry.attributes?.uv'));
+  assert.ok(app.includes("portal:vehicle-render-status"));
+  assert.ok(app.includes("GPU car pass:"));
   assert.ok(renderer.includes('group.scale.setScalar(1)'));
   assert.ok(renderer.includes('const horizontalLength = Math.max(sourceSize.x, sourceSize.z)'));
   assert.ok(server.includes("'modern-sedan': 'https://mint.gg/free-3d-models/download/blue-sedan-car.glb'"));
