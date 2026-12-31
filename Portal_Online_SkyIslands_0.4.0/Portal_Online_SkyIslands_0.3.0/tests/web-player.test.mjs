@@ -1227,6 +1227,71 @@ test('Portal falls back to the GLTF texture dependency when assignTexture reject
   assert.equal(result.restoredBaseColorMapCount, 1);
 });
 
+test('Portal directly decodes the embedded GLB image when the Three.js texture loader cannot', async () => {
+  const material = { map: null, needsUpdate: false };
+  const mesh = { isMesh: true, material };
+  const scene = { traverse(callback) { callback(mesh); } };
+  const bytes = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]).buffer;
+  const parser = {
+    json: {
+      materials: [{ pbrMetallicRoughness: { baseColorTexture: { index: 0 } } }],
+      textures: [{ source: 0, sampler: 0 }],
+      samplers: [{ wrapS: 33071, wrapT: 10497, magFilter: 9729, minFilter: 9987 }],
+      images: [{ bufferView: 0, mimeType: 'image/png' }]
+    },
+    associations: new Map([[material, { materials: 0 }]]),
+    async assignTexture() { throw new Error('simulated Three.js texture loader failure'); },
+    async getDependency(type, index) {
+      if (type === 'texture') throw new Error('simulated texture decode failure');
+      assert.equal(type, 'bufferView');
+      assert.equal(index, 0);
+      return bytes;
+    }
+  };
+  class Texture {
+    constructor(image) {
+      this.image = image;
+      this.offset = { set(x, y) { this.x = x; this.y = y; } };
+      this.repeat = { set(x, y) { this.x = x; this.y = y; } };
+      this.needsUpdate = false;
+    }
+    updateMatrix() {}
+  }
+  const bitmap = { width: 256, height: 128 };
+  const THREE = {
+    SRGBColorSpace: 'srgb',
+    ClampToEdgeWrapping: 1001,
+    MirroredRepeatWrapping: 1002,
+    RepeatWrapping: 1000,
+    NearestFilter: 1003,
+    LinearFilter: 1006,
+    NearestMipmapNearestFilter: 1004,
+    LinearMipmapNearestFilter: 1005,
+    NearestMipmapLinearFilter: 1007,
+    LinearMipmapLinearFilter: 1008,
+    Texture
+  };
+  let decodedBlobType = '';
+  const result = await restorePortalRoadCarBaseColorMaps(
+    { scene, parser },
+    THREE,
+    { createImageBitmap: async (blob) => {
+      decodedBlobType = blob.type;
+      assert.equal(blob.size, 8);
+      return bitmap;
+    } }
+  );
+  assert.equal(decodedBlobType, 'image/png');
+  assert.equal(material.map.image, bitmap);
+  assert.equal(material.map.flipY, false);
+  assert.equal(material.map.colorSpace, 'srgb');
+  assert.equal(material.map.wrapS, THREE.ClampToEdgeWrapping);
+  assert.equal(material.map.wrapT, THREE.RepeatWrapping);
+  assert.equal(material.map.needsUpdate, true);
+  assert.equal(material.needsUpdate, true);
+  assert.equal(result.restoredBaseColorMapCount, 1);
+});
+
 test('planet vehicle anchors render real sedan and textured hatchback GLBs without stretching to physics boxes', async () => {
   const renderer = await readFile(new URL('../portal-web/js/renderer.js', import.meta.url), 'utf8');
   const server = await readFile(new URL('../server/server.js', import.meta.url), 'utf8');
@@ -1247,6 +1312,8 @@ test('planet vehicle anchors render real sedan and textured hatchback GLBs witho
   assert.ok(renderer.includes('restorePortalRoadCarBaseColorMaps'));
   assert.ok(renderer.includes('parser.assignTexture'));
   assert.ok(renderer.includes('assignmentError = error'));
+  assert.ok(renderer.includes('decodePortalRoadCarEmbeddedImage'));
+  assert.ok(renderer.includes('new THREE.Texture(image)'));
   assert.ok(renderer.includes('assetErrors.join(" | ")'));
   assert.ok(renderer.includes('glbBaseColorMaterialCount'));
   assert.ok(!renderer.includes('retrying the original CC0 GLB'));
