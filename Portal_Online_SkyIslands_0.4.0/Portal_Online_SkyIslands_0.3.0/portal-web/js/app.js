@@ -1425,6 +1425,11 @@ function updateConnectedWorldStreaming(timestamp) {
   lastConnectedWorldStreamAt = now;
   const region = getPortalConnectedRegionAt(currentPlayer.position, currentGame.id);
   updatePortalConnectedWorldStreaming(currentScene, currentPlayer.position, currentGame.id);
+  // A player-owned vehicle is a moving object, not scenery owned by its parking region.
+  if (currentVehicle) {
+    currentVehicle.seat.active = true;
+    for (const part of currentVehicle.parts) part.entity.active = true;
+  }
   if (region && region.id !== currentGame.id && !connectedRegionHandoffPromise) {
     void switchConnectedWorldRegion(region.id);
   }
@@ -1841,7 +1846,7 @@ function frame(timestamp, xrFrame = null, xrInput = null) {
   networkAccumulator += dt;
   if (multiplayerClient?.connected && multiplayerRoomCode && skyLocalAlive && networkAccumulator >= 0.066) {
     networkAccumulator = 0;
-    multiplayerClient.sendState({ position: currentPlayer.position, yaw: currentPlayer.yaw, pitch: currentPlayer.pitch, facingYaw: currentPlayer.facingYaw ?? currentPlayer.yaw, walkPhase: currentPlayer.walkPhase || 0, grounded: currentPlayer.grounded, flying: Boolean(currentPlayer.flying), vehicleId: currentVehicle?.id || '', avatar: avatarSelections, emote: currentPlayer.emote === 'wave' ? 'wave' : '' });
+    multiplayerClient.sendState({ position: currentPlayer.position, yaw: currentPlayer.yaw, pitch: currentPlayer.pitch, facingYaw: currentPlayer.facingYaw ?? currentPlayer.yaw, walkPhase: currentPlayer.walkPhase || 0, grounded: currentPlayer.grounded, flying: Boolean(currentPlayer.flying), vehicleId: currentVehicle?.id || '', regionId: currentGame?.connectedUniverse ? currentGame.id : '', avatar: avatarSelections, emote: currentPlayer.emote === 'wave' ? 'wave' : '' });
   }
   const remotes = [];
   for (const remote of remotePlayers.values()) {
