@@ -1163,6 +1163,10 @@ export class PortalRenderer {
           });
           nativeRenderer.autoClear = false;
           nativeRenderer.setPixelRatio(1);
+          // Match Three.js' internal drawing-buffer dimensions once. Calling
+          // setSize from the render loop can resize/reset the shared canvas
+          // after Portal has already drawn the world.
+          nativeRenderer.setSize(this.canvas.width, this.canvas.height, false);
           nativeRenderer.outputColorSpace = THREE.SRGBColorSpace;
           nativeRenderer.toneMapping = THREE.ACESFilmicToneMapping;
           nativeRenderer.toneMappingExposure = 1.08;
@@ -1541,7 +1545,14 @@ export class PortalRenderer {
     const maxRatio = window.matchMedia?.('(pointer: coarse)').matches ? 1.6 : 1.8;
     const ratio = Math.min(window.devicePixelRatio || 1, maxRatio);
     const w=Math.max(1,Math.floor(rect.width*ratio)),h=Math.max(1,Math.floor(rect.height*ratio));
-    if(this.canvas.width!==w||this.canvas.height!==h){this.canvas.width=w;this.canvas.height=h;}
+    const resized = this.canvas.width!==w || this.canvas.height!==h;
+    if(resized){
+      this.canvas.width=w;
+      this.canvas.height=h;
+      // Synchronize Three.js only when the drawing buffer really changes.
+      // Avoid resetting the shared canvas every frame.
+      this.nativeVehicleRenderer?.setSize(w,h,false);
+    }
     this.gl.viewport(0,0,w,h);
   }
   renderNativeVehicleModels(scene, eye, target, width, height, fieldOfView, phoneJoyConHands = null) {
@@ -1600,7 +1611,7 @@ export class PortalRenderer {
     renderer.resetState();
     renderer.autoClear = false;
     renderer.setPixelRatio(1);
-    renderer.setSize(width, height, false);
+    renderer.setViewport(0, 0, width, height);
     renderer.setScissorTest(false);
     vehicleCamera.aspect = width / Math.max(1, height);
     vehicleCamera.fov = Number(fieldOfView) || 76;
