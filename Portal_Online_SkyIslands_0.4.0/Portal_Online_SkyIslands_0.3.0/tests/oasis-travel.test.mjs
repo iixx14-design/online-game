@@ -194,7 +194,7 @@ test('Portal planet vehicle anchors load licensed road cars while the Nexus keep
   assert.ok(renderer.includes('vehicleKey = entity.name.startsWith'));
   assert.ok(renderer.includes('if (isVehicleEntity) {'));
   assert.ok(renderer.includes('if (isVehicleHull && vehicleParts)'));
-  assert.ok(renderer.includes('retrying the original CC0 GLB'));
+  assert.ok(!renderer.includes('retrying the original CC0 GLB'));
   assert.ok(!renderer.includes('createPortalHoverVehicle'));
   assert.ok(!renderer.includes('portal-procedural-webgl2'));
   assert.ok(nexus.includes('https://tevy.dev/models/electric-gt/v1/lod0.glb'));
