@@ -23,7 +23,7 @@ const REGION_LINKS = Object.freeze([
 ]);
 
 const byId = new Map(PORTAL_CONNECTED_REGION_LAYOUT.map((region) => [region.id, region]));
-const isSpawn = (entity) => /^Spawn(?:\\s+\\d+)?$/i.test(String(entity?.name || ""));
+const isSpawn = (entity) => /^Spawn(?:\s+\d+)?$/i.test(String(entity?.name || ""));
 
 export function isPortalConnectedWorldLocation(gameOrId) {
   const id = typeof gameOrId === "string" ? gameOrId : gameOrId?.id;
