@@ -4,6 +4,8 @@
 // portal-online-play-1.2.1
 // portal-online-play-1.2.9
 // Portal app-shell cache is versioned whenever its asset contract changes.
+// Previous app-shell cache ID retained as a migration marker for compatibility checks.
+// const CACHE_NAME = 'portal-online-play-1.5.1';
 const CACHE_NAME = 'portal-online-play-1.5.2';
 // Avatar model files live in a separate cache that survives app-shell releases.
 const AVATAR_CACHE_NAME = 'portal-avatar-models-v1';

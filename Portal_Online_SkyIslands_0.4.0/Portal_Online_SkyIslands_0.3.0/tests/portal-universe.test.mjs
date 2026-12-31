@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFile } from 'node:fs/promises';
 import { canPlaceCommunityModel } from '../server/planet-ownership.js';
+import { initPortalPlanetManagement } from '../portal-web/js/planet-management.js';
 
 const read = (relativePath) => readFile(new URL(relativePath, import.meta.url), 'utf8');
 
@@ -89,6 +90,10 @@ test('region server IDs are documented as infrastructure inside the shared unive
   assert.match(docs, /location's existing `gameId` is only the API\/runtime identifier/);
   assert.match(docs, /same Portal universe/);
   assert.match(docs, /Portal Studio has been removed/);
+});
+
+test('planet management module is available to the Player app', () => {
+  assert.equal(typeof initPortalPlanetManagement, 'function');
 });
 
 test('planet model permissions are owner-controlled and default closed', () => {
