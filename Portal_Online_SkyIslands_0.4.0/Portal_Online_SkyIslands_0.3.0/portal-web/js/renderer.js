@@ -1599,15 +1599,11 @@ export class PortalRenderer {
     const idleClip = findClip(/idle|stand|breath/);
     const walkClip = findClip(/walk/);
     const runClip = findClip(/run|jog/);
-    const jumpClip = findClip(/jump/);
-    const waveClip = findClip(/wave/);
     const actions = {
       idle: idleClip ? mixer.clipAction(idleClip) : null,
       walk: walkClip ? mixer.clipAction(walkClip) : null,
       run: runClip ? mixer.clipAction(runClip) : null,
-      jump: jumpClip ? mixer.clipAction(jumpClip) : null,
-      wave: waveClip ? mixer.clipAction(waveClip) : null
-    };
+        };
     for (const [name, action] of Object.entries(actions)) {
       if (!action) continue;
       if (name === 'jump' || name === 'wave') {
