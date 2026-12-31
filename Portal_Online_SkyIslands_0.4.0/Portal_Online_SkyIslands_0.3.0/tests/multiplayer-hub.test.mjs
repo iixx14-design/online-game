@@ -504,7 +504,7 @@ test('the connected Portal universe uses one larger shared room and syncs vehicl
 
   now += 50;
   assert.equal(hub.updateState(players[0], {
-    position: [-149, 0.9, 8],
+    position: [-4, 1.05, 8],
     yaw: 0.25,
     pitch: 0.2,
     walkPhase: 0.5,
@@ -512,5 +512,5 @@ test('the connected Portal universe uses one larger shared room and syncs vehicl
     vehicleId: 'portal-pulse-courier'
   }), true);
   assert.equal(players[1].last('player_state').player.state.vehicleId, 'portal-pulse-courier');
-  assert.deepEqual(players[1].last('player_state').player.state.position, [-149, 0.9, 8]);
+  assert.deepEqual(players[1].last('player_state').player.state.position, [-4, 1.05, 8]);
 });
