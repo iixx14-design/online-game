@@ -200,6 +200,7 @@ test('Render Portal Player keeps its touch controls and mobile account layout', 
 
 test('Portal PWA cache is versioned for the account and mobile player update', async () => {
   const sw = await readFile(new URL('../portal-web/service-worker.js', import.meta.url), 'utf8');
+  assert.match(sw, /portal-online-play-1\.4\.4/);
   assert.match(sw, /portal-online-play-1\.1\.4/);
 });
 
@@ -246,7 +247,7 @@ test('Portal item options create a real visual thumbnail for every clothing and 
   assert.match(creator, /button\.disabled = busy/);
 });
 
-test('Portal loads CC0 rigged characters and real 3D avatar accessories', async () => {
+test('Portal loads textured CC0 human avatars, accessories and retargeted animations', async () => {
   const renderer = await readFile(new URL('../portal-web/js/renderer.js', import.meta.url), 'utf8');
   const server = await readFile(new URL('../server/server.js', import.meta.url), 'utf8');
   const threeEntry = await readFile(new URL('../scripts/portal-three-entry.js', import.meta.url), 'utf8');
@@ -255,17 +256,27 @@ test('Portal loads CC0 rigged characters and real 3D avatar accessories', async 
   assert.ok(server.includes("const PORTAL_AVATAR_ASSET_URLS = Object.freeze({"));
   assert.ok(server.includes("'man-base': 'https://grab3d.com/dl/man-base-character-rigged/man-base-character-rigged.glb'"));
   assert.ok(server.includes("'woman-base': 'https://grab3d.com/dl/woman-base-character-rigged/woman-base-character-rigged.glb'"));
+  assert.ok(server.includes("'movement-donor': 'https://grab3d.com/dl/cozy-villager-doctor-rigged/cozy-villager-doctor-rigged.glb'"));
   assert.ok(server.includes("'baseball-cap': 'https://www.innerscene.com/api/library/baseball-cap-plain-72dd756d/download'"));
   assert.ok(server.includes("headphones: 'https://www.innerscene.com/api/library/travel-fold-on-ear-headphones-93b9fe55/download'"));
   assert.ok(server.includes("if (pathname.startsWith('/api/universe/avatars/')) return servePortalAvatarAsset(req, res, pathname);"));
-  assert.ok(server.includes('glbInfo.skinCount < 1 || glbInfo.animationCount < 1 || glbInfo.embeddedImageCount < 1'));
+  assert.ok(server.includes('requiresRigAndClips && (glbInfo.skinCount < 1 || glbInfo.animationCount < 1)'));
+  assert.ok(server.includes('isCharacter && glbInfo.embeddedImageCount < 1'));
 
   assert.ok(threeEntry.includes('three/addons/utils/SkeletonUtils.js'));
   assert.ok(threeEntry.includes('cloneSkinnedModel'));
+  assert.ok(threeEntry.includes('retargetClip'));
   assert.ok(renderer.includes('this.cloneSkinnedModel = portalThree.cloneSkinnedModel'));
+  assert.ok(renderer.includes('this.retargetAvatarClip = portalThree.retargetClip'));
   assert.ok(renderer.includes('this.loadPortalAvatarModels(avatarLoader, THREE, portalThree)'));
+  assert.ok(renderer.includes('restorePortalRoadCarBaseColorMaps(gltf, THREE)'));
+  assert.ok(renderer.includes('textureStats.baseColorTextureCount'));
   assert.ok(renderer.includes('const mixer = new THREE.AnimationMixer(model)'));
   assert.ok(renderer.includes('const walkClip = findClip(/walk/)'));
+  assert.ok(renderer.includes('const jumpClip = findClip(/jump/)'));
+  assert.ok(renderer.includes('const waveClip = findClip(/wave/)'));
+  assert.ok(renderer.includes('retargetNativeAvatarClips(targetTemplate, donorTemplate)'));
+  assert.ok(renderer.includes('this.nativeAvatarAnimationDonor = prepared'));
   assert.ok(renderer.includes("'accessory-cap': 'cap'"));
   assert.ok(renderer.includes("'accessory-headphones': 'headphones'"));
   assert.ok(renderer.includes('this.nativeAvatarMaxVisible = 4'));
@@ -273,6 +284,17 @@ test('Portal loads CC0 rigged characters and real 3D avatar accessories', async 
   assert.ok(!renderer.includes('avatarUsesLegacyParts'));
   assert.ok(renderer.includes('Saved face, hair, clothing and custom-item IDs must not force players'));
   assert.ok(assetNotes.includes('CC0'));
+  assert.ok(assetNotes.includes('animation donor only'));
+});
+
+test('Portal game menu offers a one-shot wave emote and relays only the safe animation name', async () => {
+  const html = await readFile(new URL('../portal-web/index.html', import.meta.url), 'utf8');
+  const app = await readFile(new URL('../portal-web/js/app.js', import.meta.url), 'utf8');
+  const hub = await readFile(new URL('../server/room-hub.js', import.meta.url), 'utf8');
+  assert.match(html, /id="waveEmoteButton"/);
+  assert.match(app, /currentPlayer\.emote = 'wave'/);
+  assert.match(app, /emote: currentPlayer\.emote === 'wave' \? 'wave' : ''/);
+  assert.match(hub, /emote: value\.emote === 'wave' \? 'wave' : ''/);
 });
 
 test('Portal Tag is locked to first-person, while every other game can zoom from third-person into first-person', async () => {
