@@ -672,10 +672,10 @@ export function mountPortalNexus(canvas) {
     const hctx = headerCanvas.getContext("2d");
     hctx.fillStyle = "#dce8ff";
     hctx.font = "900 58px system-ui, sans-serif";
-    hctx.fillText("PLANETARY ATLAS", 28, 76);
+    hctx.fillText("PORTAL UNIVERSE ATLAS", 28, 76);
     hctx.fillStyle = "#9eadd0";
     hctx.font = "700 25px system-ui, sans-serif";
-    hctx.fillText("PAGE " + (atlasPage + 1) + " / " + pageCount + "  ·  SELECT A DESTINATION", 30, 124);
+    hctx.fillText("PAGE " + (atlasPage + 1) + " / " + pageCount + "  ·  PLACES IN ONE UNIVERSE", 30, 124);
     atlasHeaderTexture?.dispose();
     atlasHeaderTexture = new THREE.CanvasTexture(headerCanvas);
     atlasHeaderTexture.colorSpace = THREE.SRGBColorSpace;
