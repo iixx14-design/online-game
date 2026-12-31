@@ -254,13 +254,14 @@ test('Portal loads textured human avatars and never retargets a foreign idle pos
   const assetNotes = await readFile(new URL('../portal-web/CC0-AVATAR-ASSETS.md', import.meta.url), 'utf8');
 
   assert.ok(server.includes("const PORTAL_AVATAR_ASSET_URLS = Object.freeze({"));
-  assert.ok(server.includes("'man-base': 'https://grab3d.com/dl/man-base-character-rigged/man-base-character-rigged.glb'"));
-  assert.ok(server.includes("'woman-base': 'https://grab3d.com/dl/woman-base-character-rigged/woman-base-character-rigged.glb'"));
+  assert.ok(server.includes("'man-base': 'https://models.vinish.dev/people/casual-man.glb'"));
+  assert.ok(server.includes("'woman-base': 'https://models.vinish.dev/people/casual-woman.glb'"));
   assert.ok(server.includes("'movement-donor': 'https://grab3d.com/dl/cozy-villager-doctor-rigged/cozy-villager-doctor-rigged.glb'"));
   assert.ok(server.includes("'baseball-cap': 'https://www.innerscene.com/api/library/baseball-cap-plain-72dd756d/download'"));
   assert.ok(server.includes("headphones: 'https://www.innerscene.com/api/library/travel-fold-on-ear-headphones-93b9fe55/download'"));
   assert.ok(server.includes("if (pathname.startsWith('/api/universe/avatars/')) return servePortalAvatarAsset(req, res, pathname);"));
   assert.ok(server.includes('requiresRigAndClips && (glbInfo.skinCount < 1 || glbInfo.animationCount < 1)'));
+  assert.ok(server.includes('Portal cached avatar model asset:'));
   assert.ok(server.includes('isCharacter && glbInfo.embeddedImageCount < 1'));
 
   assert.ok(threeEntry.includes('three/addons/utils/SkeletonUtils.js'));
@@ -269,6 +270,10 @@ test('Portal loads textured human avatars and never retargets a foreign idle pos
   assert.ok(renderer.includes('this.cloneSkinnedModel = portalThree.cloneSkinnedModel'));
   assert.ok(renderer.includes('this.retargetAvatarClip = portalThree.retargetClip'));
   assert.ok(renderer.includes('this.loadPortalAvatarModels(avatarLoader, THREE, portalThree)'));
+  assert.ok(renderer.includes('await Promise.all(characterAssets.map(loadAsset))'));
+  assert.ok(renderer.includes('await Promise.all(optionalAssets.map(loadAsset))'));
+  assert.ok(renderer.includes('for (let attempt = 0; attempt < 3; attempt++)'));
+  assert.ok(renderer.includes("'/api/universe/avatars/man-base?v=casual-v1'"));
   assert.ok(renderer.includes('restorePortalRoadCarBaseColorMaps(gltf, THREE)'));
   assert.ok(renderer.includes('textureStats.baseColorTextureCount'));
   assert.ok(renderer.includes('const mixer = new THREE.AnimationMixer(model)'));
@@ -288,7 +293,9 @@ test('Portal loads textured human avatars and never retargets a foreign idle pos
   assert.ok(renderer.includes('renderNativeAvatarPreview(avatar, yaw, width, height)'));
   assert.ok(!renderer.includes('avatarUsesLegacyParts'));
   assert.ok(renderer.includes('Saved face, hair, clothing and custom-item IDs must not force players'));
-  assert.ok(assetNotes.includes('CC0'));
+  assert.ok(assetNotes.includes('CC BY 4.0'));
+  assert.ok(assetNotes.includes('Casual Man'));
+  assert.ok(assetNotes.includes('Casual Woman'));
   assert.ok(assetNotes.includes('animation donor only'));
 });
 
