@@ -1239,7 +1239,7 @@ function renderCatalog() {
 
 async function loadGameScene(game) {
   if (typeof game?.sceneData === 'string') return parseScene(game.sceneData);
-  if (!game?.scene) throw new Error('This game has no published world file.');
+  if (!game?.scene) throw new Error('This location has no published scene file.');
   const response = await fetch(game.scene, { cache: 'no-store' });
   if (!response.ok) throw new Error(`Could not load scene (${response.status}).`);
   if ((response.headers.get('content-type') || '').includes('application/json')) {
@@ -3502,7 +3502,7 @@ function setView(view) {
   $('.topbar').hidden = false;
   $('.mobile-nav').hidden = false;
   document.body.style.overflow = '';
-  $('#sectionTitle').textContent = view === 'library' ? 'Your library' : view === 'creator' ? 'Creator dashboard' : 'Discover games';
+  $('#sectionTitle').textContent = view === 'library' ? 'Your library' : view === 'creator' ? 'Creator dashboard' : 'Explore Portal locations';
   document.querySelectorAll('[data-view]').forEach((button) => button.classList.toggle('active', button.dataset.view === view));
   if (view === 'discover' || view === 'library') void refreshPublishedCatalog();
   if (view === 'avatar') void avatarCreator?.open();
