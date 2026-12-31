@@ -33,6 +33,8 @@ jobs:
           node --check portal-web/js/avatar-creator.js
           node --check portal-web/js/renderer.js
           node --check portal-web/js/portal-vr.js
+          node --check server/server.js
+          node --check scripts/portal-three-entry.js
           node --check server/accounts.js
           node --check server/room-hub.js
       - name: Run test suite
