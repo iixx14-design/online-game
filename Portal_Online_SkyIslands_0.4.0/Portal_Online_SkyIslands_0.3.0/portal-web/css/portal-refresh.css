@@ -441,38 +441,6 @@ a { color: inherit; }
 .avatar-preview-tools button.selected { border-color: rgba(180,155,255,.65); background: rgba(126,99,220,.22); color: #fff; }
 .empty-state, .creator-muted { overflow-wrap: anywhere; }
 
-/* The embedded Studio: preserve its tool layout, but bring its surfaces into Portal's palette. */
-.studio-shell {
-  border: 1px solid rgba(167,183,219,.17);
-  border-radius: 15px;
-  background: #101725;
-  box-shadow: 0 22px 65px rgba(0,0,0,.27), inset 0 1px 0 rgba(255,255,255,.035);
-}
-.studio-appbar { background: #131d30; border-bottom-color: rgba(176,192,229,.13); }
-.studio-app-brand strong { color: #f3f5ff; }
-.studio-app-brand span, .studio-document-title>span { color: #8f9db9; }
-.studio-document-title input { border-color: rgba(176,192,229,.19); border-radius: 8px; background: #0c1423; color: #f5f6ff; }
-.studio-document-title input:focus { border-color: #aa91ff; box-shadow: 0 0 0 3px rgba(143,111,231,.13); }
-.studio-ribbon-tabs { background: #182238; border-bottom-color: rgba(176,192,229,.13); }
-.studio-ribbon-tab { color: #aab6ce; }
-.studio-ribbon-tab:hover, .studio-ribbon-tab.is-active { color: #fff; background: rgba(142,112,232,.15); }
-.studio-ribbon-tab.is-active::after { background: linear-gradient(90deg,#9f7cff,#66d8ec); }
-.studio-ribbon { background: #121b2c; border-bottom-color: rgba(176,192,229,.13); }
-.studio-ribbon-group { border-right-color: rgba(176,192,229,.13); }
-.studio-side-panel { background: #111b2d; border-color: rgba(176,192,229,.13); }
-.studio-panel-heading { color: #eef0ff; border-bottom-color: rgba(176,192,229,.12); }
-.studio-tool-card { border-color: rgba(176,192,229,.13); border-radius: 10px; background: #17243a; }
-.studio-tool-card:hover { border-color: rgba(174,148,255,.40); background: #1c2a43; }
-.studio-viewport-panel { border-color: rgba(176,192,229,.14); background: #0b1220; }
-.studio-viewport-topbar, .studio-viewport-footer { background: #121c2d; border-color: rgba(176,192,229,.12); }
-.studio-viewport-tab.is-active { color: #fff; background: rgba(143,111,231,.18); }
-.studio-inspector-field input, .studio-inspector-field select, .studio-inspector-field textarea {
-  border-color: rgba(176,192,229,.17);
-  border-radius: 8px;
-  background: #0b1423;
-  color: #f3f5ff;
-}
-
 /* Account, friends and server dialogs */
 .account-modal, .friends-modal { backdrop-filter: blur(10px); }
 .account-backdrop, .friends-backdrop { background: rgba(3, 6, 14, .78); }
@@ -640,14 +608,6 @@ a { color: inherit; }
   #avatarItemPreviewCanvas { height: 285px; }
   .avatar-geometry-workspace { grid-template-columns: 1fr; }
   .avatar-geometry-parts-list { grid-template-columns: repeat(2,minmax(0,1fr)); }
-  .studio-page { width: calc(100% - 12px); padding-top: 7px; }
-  .studio-shell { border-radius: 11px; }
-  .studio-appbar { flex-wrap: wrap; gap: 8px; padding: 9px; }
-  .studio-app-brand { min-width: 0; }
-  .studio-document-title { min-width: 120px; }
-  .studio-ribbon { overflow-x: auto; }
-  .studio-ribbon-panel { min-width: max-content; }
-  .studio-workspace { min-height: 520px; }
   .player-toolbar { height: 56px; padding: 0 9px; gap: 7px; }
   .player-toolbar .icon-button { width: 36px; height: 36px; }
   .playing-title strong { font-size: 11px; }
