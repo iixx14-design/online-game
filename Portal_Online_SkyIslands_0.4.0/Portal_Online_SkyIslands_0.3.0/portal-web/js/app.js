@@ -27,6 +27,9 @@ const input = { moveX: 0, moveZ: 0, lookX: 0, lookY: 0, jump: false };
 const keys = new Set();
 let catalog = [];
 let builtInCatalog = [];
+const LOCATION_SCENE_CACHE_LIMIT = 8;
+const locationSceneCache = new Map();
+const locationSceneRequests = new Map();
 let activeCategory = 'All';
 let currentScene = null;
 let currentPlayer = null;
@@ -1254,20 +1257,76 @@ function renderCatalog() {
   window.dispatchEvent(new Event('portal:catalog-updated'));
 }
 
+async function loadLocationScenePayload(game) {
+  const cacheKey = String(game?.id || '');
+  if (!cacheKey || !game?.scene) throw new Error('This location has no published scene file.');
+  if (locationSceneCache.has(cacheKey)) {
+    const cached = locationSceneCache.get(cacheKey);
+    locationSceneCache.delete(cacheKey);
+    locationSceneCache.set(cacheKey, cached);
+    return cached;
+  }
+  if (locationSceneRequests.has(cacheKey)) return locationSceneRequests.get(cacheKey);
+  const request = (async () => {
+    const response = await fetch(game.scene, { cache: 'no-store' });
+    if (!response.ok) throw new Error(`Could not load scene (${response.status}).`);
+    const contentType = response.headers.get('content-type') || '';
+    const isJson = contentType.includes('application/json') || /\\.json(?:[?#]|$)/i.test(game.scene);
+    const payload = isJson ? await response.json() : await response.text();
+    const entry = { isJson, payload };
+    locationSceneCache.set(cacheKey, entry);
+    while (locationSceneCache.size > LOCATION_SCENE_CACHE_LIMIT) {
+      const oldest = locationSceneCache.keys().next().value;
+      locationSceneCache.delete(oldest);
+    }
+    return entry;
+  })().finally(() => locationSceneRequests.delete(cacheKey));
+  locationSceneRequests.set(cacheKey, request);
+  return request;
+}
+
+async function prefetchLocationScenes(locationIds = []) {
+  const uniqueIds = [...new Set(Array.isArray(locationIds) ? locationIds : [])].slice(0, LOCATION_SCENE_CACHE_LIMIT);
+  await Promise.all(uniqueIds.map(async (id) => {
+    const game = catalog.find((entry) => entry.id === id);
+    // Prefetch only Portal-maintained scenes in the atlas. Community uploads can be
+    // much larger, so they are fetched on demand when the player chooses them.
+    if (!game || game.adminOnly || game.creator !== 'Portal Team' || !game.scene) return;
+    try { await loadLocationScenePayload(game); }
+    catch (error) { console.debug('Portal destination prefetch skipped:', error?.message || error); }
+  }));
+}
+
 async function loadGameScene(game) {
   if (typeof game?.sceneData === 'string') return parseScene(game.sceneData);
-  if (!game?.scene) throw new Error('This location has no published scene file.');
-  const response = await fetch(game.scene, { cache: 'no-store' });
-  if (!response.ok) throw new Error(`Could not load scene (${response.status}).`);
-  if ((response.headers.get('content-type') || '').includes('application/json')) {
-    const payload = await response.json();
+  const entry = await loadLocationScenePayload(game);
+  if (entry.isJson) {
+    const payload = entry.payload;
     return parseScene(serializeWorldScene(payload.project || payload.scene || payload));
   }
-  return parseScene(await response.text());
+  return parseScene(entry.payload);
+}
+
+function prepareRegionHandoff() {
+  adminVoiceChat?.stop({ notify: false });
+  adminVoiceChat = null;
+  adminVoicePlayers.clear();
+  adminVoiceMicEnabled = false;
+  adminVoiceMuted = false;
+  adminVoiceStatus = 'Join the lounge server to connect voice.';
+  multiplayerRoomCode = '';
+  multiplayerPlayerId = '';
+  remotePlayers.clear();
+  skyGameState = null;
+  skyLocalAlive = true;
+  skyBlocks = 0;
+  renderSkyHud();
+  updateRoomDisplay();
 }
 
 async function playGame(game, options = {}, preparedScene = null) {
   if (!game?.id) return;
+  const travelSession = Boolean(options.travelSession && currentGame?.id && !playerView.hidden && !supportPlaySession);
   try {
     await accountRestorePromise;
     if (!portalAccountToken || !portalAccount) { openAccountDialog(); setAccountStatus('Sign in or create a Portal account before entering the universe.'); return false; }
@@ -1276,20 +1335,41 @@ async function playGame(game, options = {}, preparedScene = null) {
       if (!portalAccount) openAccountDialog();
       return;
     }
-    showToast(game.adminOnly ? 'Joining the Admin Lounge…' : 'Joining a public server…');
+    if (travelSession && !options.locationSaved) await savePlayerLocation(true);
+    showToast(game.adminOnly ? 'Joining the Admin Lounge…' : travelSession ? 'Travelling to ' + game.title + '…' : 'Joining a public server…');
+    // Load both the destination and its location-specific inventory before changing
+    // regions. The transit overlay stays up while this handoff is in progress.
     const scene = preparedScene || await loadGameScene(game);
     await loadExperienceInventoryFor(game.id);
-    disconnectMultiplayer(false);
-    startGame(scene, game.title, game.creator || 'Portal creator', game.id, game.mode || '', options);
-    if (!currentScene || playerView.hidden) return;
-    multiplayerClient = new PortalMultiplayer({
-      onMessage: handleMultiplayerMessage,
-      onStatus: handleNetworkStatus,
-      getAuthToken: () => portalAccountToken
+    if (travelSession) prepareRegionHandoff();
+    else disconnectMultiplayer(false);
+    startGame(scene, game.title, game.creator || 'Portal creator', game.id, game.mode || '', {
+      ...options,
+      pauseUntilJoined: travelSession
     });
-    await multiplayerClient.quickJoinPublicRoom(getPlayerDisplayName(), game.id);
+    if (!currentScene || playerView.hidden) return;
+    if (!multiplayerClient) {
+      multiplayerClient = new PortalMultiplayer({
+        onMessage: handleMultiplayerMessage,
+        onStatus: handleNetworkStatus,
+        getAuthToken: () => portalAccountToken
+      });
+    }
+    if (travelSession) {
+      // Re-use the already-open WebSocket. The server moves this socket from its
+      // previous region room to the destination room without reconnecting transport.
+      await multiplayerClient.quickJoinPublicRoomAndWait(getPlayerDisplayName(), game.id);
+    } else {
+      await multiplayerClient.quickJoinPublicRoom(getPlayerDisplayName(), game.id);
+    }
   } catch (error) {
-    showToast(error.message || 'Could not join or create a server.');
+    if (travelSession && currentGame?.id && !playerView.hidden) {
+      // If the destination server is unavailable, keep the destination playable
+      // locally rather than leaving the player frozen behind the transit screen.
+      gamePaused = false;
+      previousFrame = 0;
+    }
+    if (!error?.reported) showToast(error.message || 'Could not join or create a server.');
   }
 }
 
@@ -1411,7 +1491,7 @@ function startGame(scene, title = 'Imported Portal world', creator = 'Local file
   rememberRecentlyPlayed(gameId);
   window.dispatchEvent(new Event('portal:game-entered'));
   renderer.setCameraMode(mode === 'portal-tag');
-  gamePaused = false;
+  gamePaused = Boolean(options.pauseUntilJoined);
   attachGameScripts(scene);
   adminFlyEnabled = false;
   adminFlyUpPressed = false;
@@ -4046,6 +4126,9 @@ async function handleMultiplayerMessage(message) {
       }
     }
     multiplayerPlayerId = message.playerId;
+    // The destination room has acknowledged the handoff; resume movement only now.
+    gamePaused = false;
+    previousFrame = 0;
     remotePlayers.clear(); adminVoicePlayers.clear();
     for (const player of message.players || []) {
       if (player.playerId && player.playerId !== multiplayerPlayerId) adminVoicePlayers.set(player.playerId, player);
@@ -4675,11 +4758,12 @@ window.PortalExperienceBridge = Object.freeze({
   launchWorld: (gameId) => {
     const game = catalog.find((entry) => entry.id === gameId);
     if (!game) {
-      showToast('That Portal world is no longer available.');
+      showToast('That Portal location is no longer available.');
       return Promise.resolve(false);
     }
-    return playGame(game);
+    return playGame(game, { travelSession: Boolean(currentGame?.id && !playerView.hidden) });
   },
+  prefetchLocationScenes: (locationIds) => prefetchLocationScenes(locationIds),
   travelToPlanet: async (planetId, method = 'teleport') => {
     await accountRestorePromise;
     if (!portalAccountToken || !portalAccount) throw new Error('Sign in before travelling to another planet.');
@@ -4690,7 +4774,7 @@ window.PortalExperienceBridge = Object.freeze({
       const destination = catalog.find((entry) => entry.planetId === planetId && entry.mode === 'planet');
       if (!destination) throw new Error('The destination is not in the current Portal Atlas.');
       const preparedScene = await loadGameScene(destination);
-      if (method === 'lightspeed') await savePlayerLocation(true);
+      if (currentGame?.id) await savePlayerLocation(true);
       const response = await fetch('/api/universe/travel', {
         method: 'POST',
         headers: { Authorization: 'Bearer ' + portalAccountToken, 'Content-Type': 'application/json' },
@@ -4700,7 +4784,7 @@ window.PortalExperienceBridge = Object.freeze({
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.error || 'Portal could not complete this journey.');
       showToast(method === 'lightspeed' ? 'LIGHTSPEED ENGAGED · Plotting ' + destination.title : 'Teleporting to ' + destination.title);
-      await playGame(destination, {}, preparedScene);
+      await playGame(destination, { travelSession: Boolean(currentGame?.id && !playerView.hidden), locationSaved: true }, preparedScene);
       return data;
     } finally {
       planetTravelBusy = false;

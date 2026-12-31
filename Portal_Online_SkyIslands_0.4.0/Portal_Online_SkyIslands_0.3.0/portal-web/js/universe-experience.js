@@ -558,6 +558,11 @@ function openGate() {
     lightSpeed: Boolean(state.vehicle?.lightSpeed),
     activity: activity(world.id)
   }));
+  // Warm the official destination scenes while the atlas is open so selection
+  // can move straight into the transit effect instead of starting a cold download.
+  void api()?.prefetchLocationScenes?.(destinations
+    .filter((world) => world.creator === 'Portal Team')
+    .map((world) => world.id));
   if (nexusScene?.openAtlas?.(destinations)) {
     document.body.classList.add("nexus-atlas-open");
     return;
@@ -588,7 +593,7 @@ function start() {
   transition = document.createElement("div");
   transition.className = "universe-travel-transition";
   transition.hidden = true;
-  transition.innerHTML = '<div class="universe-transition-portal"><span></span><span></span><span></span></div><p class="universe-transition-kicker">PORTAL TRANSIT</p><strong id="universeTravelTitle">Travelling to a new place</strong><span class="universe-transition-caption">Establishing destination link…</span>';
+  transition.innerHTML = '<div class="universe-transition-portal"><span></span><span></span><span></span></div><p class="universe-transition-kicker">PORTAL TRANSIT</p><strong id="universeTravelTitle">Travelling to a new place</strong><span class="universe-transition-caption">Preparing destination · keeping your Portal session</span>';
   document.body.append(transition);
   $("#worldGateButton")?.addEventListener("click", openGate);
   window.addEventListener("keydown", (event) => {
