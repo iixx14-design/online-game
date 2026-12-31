@@ -1493,10 +1493,9 @@ export class PortalRenderer {
       for (const [variant, template] of this.nativeAvatarTemplates) {
         const retargeted = this.retargetNativeAvatarClips(template, this.nativeAvatarAnimationDonor);
         if (retargeted.length) {
-          template.animations = [
-            ...template.animations.filter((clip) => !/idle|stand|breath/i.test(String(clip.name || ''))),
-            ...retargeted
-          ];
+          // Preserve all clips authored for the human rig. In particular,
+          // never replace its neutral bind-pose idle with another rig's idle.
+          template.animations = [...template.animations, ...retargeted];
         }
         console.info('Portal prepared extra CC0 avatar animations:', variant, retargeted.map((clip) => clip.name));
       }
@@ -1599,8 +1598,10 @@ export class PortalRenderer {
       return [];
     }
 
+    // Keep idle in the human model's own bind pose. Retargeting an idle
+    // loop from a different skeleton can collapse the full-body pose.
+    // The donor is used only for one-shot jump and wave actions.
     const requested = [
-      { key: 'idle', pattern: /idle|stand|breath/i },
       { key: 'jump', pattern: /jump/i },
       { key: 'wave', pattern: /wave/i }
     ];

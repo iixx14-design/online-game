@@ -247,7 +247,7 @@ test('Portal item options create a real visual thumbnail for every clothing and 
   assert.match(creator, /button\.disabled = busy/);
 });
 
-test('Portal loads textured CC0 human avatars, accessories and retargeted animations', async () => {
+test('Portal loads textured human avatars and never retargets a foreign idle pose', async () => {
   const renderer = await readFile(new URL('../portal-web/js/renderer.js', import.meta.url), 'utf8');
   const server = await readFile(new URL('../server/server.js', import.meta.url), 'utf8');
   const threeEntry = await readFile(new URL('../scripts/portal-three-entry.js', import.meta.url), 'utf8');
@@ -276,6 +276,11 @@ test('Portal loads textured CC0 human avatars, accessories and retargeted animat
   assert.ok(renderer.includes('const jumpClip = findClip(/jump/)'));
   assert.ok(renderer.includes('const waveClip = findClip(/wave/)'));
   assert.ok(renderer.includes('retargetNativeAvatarClips(targetTemplate, donorTemplate)'));
+  assert.ok(renderer.includes("{ key: 'jump', pattern: /jump/i }"));
+  assert.ok(renderer.includes("{ key: 'wave', pattern: /wave/i }"));
+  assert.ok(!renderer.includes("{ key: 'idle', pattern: /idle|stand|breath/i }"));
+  assert.ok(renderer.includes('template.animations = [...template.animations, ...retargeted]'));
+  assert.ok(renderer.includes('never replace its neutral bind-pose idle'));
   assert.ok(renderer.includes('this.nativeAvatarAnimationDonor = prepared'));
   assert.ok(renderer.includes("'accessory-cap': 'cap'"));
   assert.ok(renderer.includes("'accessory-headphones': 'headphones'"));
