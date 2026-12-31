@@ -1,14 +1,17 @@
-# Portal Online Play 0.4.0 — Sky Islands Survival
+# Portal — One Connected Universe
 
-A mobile-friendly Portal browser game and WebSocket room server, prepared for a small remote friend playtest.
+Portal is a browser-based virtual universe prototype. The Nexus, planets, stations, districts and activities are all places inside one shared universe called Portal. It is not a launcher for disconnected games.
 
 ## What's included
 
-- Portal browser game catalogue and responsive game screen.
-- Browser-owned WebGL renderer with smoother third-person camera follow, improved lighting/fog and touch controls.
-- Existing Portal First World and Sky Platforms sample scenes.
-- New **Sky Islands Survival** game: four floating island starts, reachable cloud stepping stones, treasure caches, collectible bridge blocks, shared cloud-step construction, a closing storm and a last-survivor round.
-- Private room codes for up to eight players in standard sample worlds; Sky Islands Survival supports up to four players so each player gets a dedicated island start.
+- A 3D Portal Nexus arrival district and a shared Universe Atlas for travelling between destinations.
+- One canonical universe ID: `portal`. Catalogue entries are locations or activities inside Portal, never separate universes.
+- Planet locations including Vesper, Verdant Reach, Cryostation and Solara Dunes, with Byte-priced gates and Pulse Courier lightspeed travel.
+- Activities are attached to a location, such as Sky Isles Survival and Portal Tag Arena.
+- A browser-owned WebGL Player with third-person camera, mobile controls and Portal VR support.
+- Persistent Portal accounts, characters, saved locations, friends, Byte balances and inventory backed by PostgreSQL.
+- Moderated contributions for new locations and community avatar items through the Creator Hub. There is no Portal Studio editor.
+- Public and private multiplayer room instances associated with locations; room IDs are technical region identifiers, not separate universe identities.
 - Server-managed Sky Islands round phase, countdown, cache rewards, bridge placement, storm timer and elimination/winner messages.
 - Camera-relative player movement, smooth avatar turning and corrected forward/back limb animation.
 - Player movement replication over WebSockets.
@@ -18,13 +21,15 @@ A mobile-friendly Portal browser game and WebSocket room server, prepared for a 
 
 ## Important scope
 
-This is a **friend-playtest prototype**, not a production public game platform. The account API and Player sign-in screens are now present, but require a configured PostgreSQL database. It still has no email verification or recovery, no chat or voice chat, no Byte wallet or purchases, no public matchmaking, and no persistent room storage. Room codes are private invite links, but anyone who receives a code can join that room. Use nicknames, not real names or contact details.
+Portal is still a prototype, not a finished seamless MMO. Travelling between faraway places currently loads that location's scene and multiplayer region; this is a technical boundary, not a different fictional universe. A truly continuous terrain, seamless cross-region handoff and durable in-progress simulation recovery remain future work.
+
+The account, character, Bytes and inventory systems use one shared PostgreSQL database. Configure `DATABASE_URL` for account and wallet persistence. Email verification and password recovery are not implemented yet. Bytes are internal credits; real-money top-ups and creator cashouts are not enabled. Use a nickname and do not share passwords or personal contact details.
 
 Sky Islands Survival is a non-weapon island survival challenge. Players search caches for bridge blocks, build toward the centre and stay inside the shrinking safe area. Players who fall below the arena or remain outside the storm are eliminated. Floating-island maps no longer have an invisible world-wide floor. The server manages the round state and economy of bridge blocks, but player movement is still client-reported and is not suitable for competitive anti-cheat or public ranked play.
 
 ## Run locally
 
-Requirements: Node.js 20+ (Node 22 recommended). There are no npm dependencies to install.
+Requirements: Node.js 22.13 or newer. Install the project's npm dependencies before running the checks.
 
 1. Extract the ZIP.
 2. Double-click `START_PORTAL_MOBILE_SERVER_WINDOWS.bat`.
@@ -38,6 +43,7 @@ Requirements: Node.js 20+ (Node 22 recommended). There are no npm dependencies t
 Alternatively, from a terminal in this folder:
 
 ```sh
+npm install
 npm test
 npm start
 ```
@@ -57,7 +63,7 @@ There are four island starts and four one-use caches. A cache can only be opened
 
 ## Deploy online with Render
 
-The project includes `render.yaml`. It defines one Node web service in Frankfurt, uses `npm test` as the deploy build check, starts the server with `npm start`, and checks `/healthz`. The same service serves the website and its `/multiplayer` WebSocket endpoint, so browsers automatically use `wss://` when the website is loaded over HTTPS.
+The project includes `render.yaml`. It defines a Node web service in Frankfurt, uses `npm test` as the deploy build check, starts the server with `npm start`, and checks `/healthz`. The same service serves the website and its `/multiplayer` WebSocket endpoint, so browsers automatically use `wss://` when the website is loaded over HTTPS.
 
 An adult should own/manage the hosting account and review any service settings and usage limits. Do not enter payment details or upgrade a plan for this prototype.
 
@@ -83,7 +89,7 @@ If the first page load shows a host wake-up screen, wait for the service to star
 
 ## Health check
 
-`GET /healthz` returns basic service health, uptime, active room count and player count. Do not expose private player data; no real user accounts exist in this prototype.
+`GET /healthz` returns basic service health, uptime, active room count and player count. It does not expose private account or player profile data.
 
 ## Tests
 
@@ -99,7 +105,7 @@ Tests cover scene parsing, movement/collision basics, Bytes display formatting, 
 
 The configured submission fee is **10 Bytes per face or hair item** and **25 Bytes per torso, pants, or accessory item**. The fee applies to each individual avatar item. Draft uploads and previews are free. The applicable fee is reserved when a creator submits an item for moderation; approval captures the fee, while rejection or cancellation before review releases it. A submission must be refused when the account cannot cover the applicable fee.
 
-This is policy configuration only at present. The live fee cannot be charged until Portal has authenticated accounts, a persistent Bytes ledger, transactional balance operations, upload storage, and a Portal Studio upload screen. Do not treat this configuration as a working payment or upload endpoint.
+Avatar items are submitted through the Creator Hub for review. These are internal Byte fees only; they are not real-money purchases. Portal Studio has been removed. The project still needs complete production payment, moderation and upload-storage operations before public launch.
 
 
 ## Portal accounts (early implementation)
