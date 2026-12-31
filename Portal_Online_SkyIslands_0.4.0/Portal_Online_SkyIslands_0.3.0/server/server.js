@@ -195,10 +195,12 @@ function inspectPortalGlbMaterials(bytes) {
 }
 
 const PORTAL_AVATAR_ASSET_URLS = Object.freeze({
-  // CC0 rigged, textured human models from Grab3D. The rigged GLBs include
-  // walk and run clips and remain separate from Portal's movement physics.
+  // CC0 high-detail human avatars from Grab3D. Their original PBR maps are
+  // restored through the same parser fallback as Portal's road-car textures.
   'man-base': 'https://grab3d.com/dl/man-base-character-rigged/man-base-character-rigged.glb',
   'woman-base': 'https://grab3d.com/dl/woman-base-character-rigged/woman-base-character-rigged.glb',
+  // This CC0 character is an animation donor only. Its mesh is never shown.
+  'movement-donor': 'https://grab3d.com/dl/cozy-villager-doctor-rigged/cozy-villager-doctor-rigged.glb',
   // CC0 everyday accessories from Innerscene, with embedded materials.
   'baseball-cap': 'https://www.innerscene.com/api/library/baseball-cap-plain-72dd756d/download',
   headphones: 'https://www.innerscene.com/api/library/travel-fold-on-ear-headphones-93b9fe55/download'
@@ -221,6 +223,8 @@ async function servePortalAvatarAsset(req, res, pathname) {
       const contentType = response.headers.get('content-type') || 'unspecified';
       const bytes = Buffer.from(await response.arrayBuffer());
       const isCharacter = slug === 'man-base' || slug === 'woman-base';
+      const isAnimationDonor = slug === 'movement-donor';
+      const requiresRigAndClips = isCharacter || isAnimationDonor;
       const maxBytes = isCharacter ? 16 * 1024 * 1024 : 3 * 1024 * 1024;
       if (bytes.length < 20 || bytes.length > maxBytes || bytes.toString('ascii', 0, 4) !== 'glTF') {
         throw new Error('Avatar model response is not a valid GLB within the asset size limit (type: ' + contentType.slice(0, 100) + ', bytes: ' + bytes.length + ').');
@@ -229,8 +233,11 @@ async function servePortalAvatarAsset(req, res, pathname) {
       if (!glbInfo || glbInfo.meshCount < 1) {
         throw new Error('The selected avatar GLB does not contain a renderable mesh.');
       }
-      if (isCharacter && (glbInfo.skinCount < 1 || glbInfo.animationCount < 1 || glbInfo.embeddedImageCount < 1)) {
-        throw new Error('The selected character GLB must include a rig, animation clips and embedded textures.');
+      if (requiresRigAndClips && (glbInfo.skinCount < 1 || glbInfo.animationCount < 1)) {
+        throw new Error('The selected character asset must include a skinned rig and animation clips.');
+      }
+      if (isCharacter && glbInfo.embeddedImageCount < 1) {
+        throw new Error('The selected player avatar must include embedded texture images.');
       }
       cached = { bytes, expiresAt: Date.now() + 24 * 60 * 60 * 1000 };
       portalAvatarAssetCache.set(slug, cached);
