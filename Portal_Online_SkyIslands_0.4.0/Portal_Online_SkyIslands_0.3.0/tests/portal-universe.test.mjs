@@ -29,6 +29,13 @@ test('activities are attached to existing places, not separate universes', async
   }
 });
 
+test('all approved community contributions are attached to Portal, not new universes', async () => {
+  const app = await read('../portal-web/js/app.js');
+  assert.match(app, /universeId: 'portal'/);
+  assert.match(app, /locationType: typeof location\.locationType === 'string' \? location\.locationType : 'location'/);
+  assert.match(app, /data\.universe\?\.id !== 'portal'/);
+});
+
 test('the Nexus atlas presents destinations as places in one universe', async () => {
   const experience = await read('../portal-web/js/universe-experience.js');
   const renderer = await read('../portal-web/js/universe-3d.js');
@@ -42,9 +49,16 @@ test('Portal Studio has been removed from the Player and its build', async () =>
   const html = await read('../portal-web/index.html');
   const app = await read('../portal-web/js/app.js');
   const pkg = JSON.parse(await read('../package.json'));
+  const playerCss = await read('../portal-web/css/portal.css');
+  const refreshCss = await read('../portal-web/css/portal-refresh.css');
+  const serviceWorker = await read('../portal-web/service-worker.js');
   assert.doesNotMatch(html, /studioNavButton|studioView|data-view="studio"|Portal Studio/i);
   assert.doesNotMatch(app, /initPortalStudio|studioPlaytest|studioView|studio\.js/);
   assert.match(app, /world-format\.js/);
+  assert.doesNotMatch(playerCss + refreshCss, /\.studio-[a-z-]+/i);
+  assert.doesNotMatch(serviceWorker, /studio\.js/);
+  assert.match(serviceWorker, /world-format\.js/);
+  assert.match(serviceWorker, /portal-online-play-1\.4\.5/);
   assert.ok(!pkg.scripts.test.includes('studio.test.mjs'));
   await assert.rejects(read('../portal-web/js/studio.js'), { code: 'ENOENT' });
   await assert.rejects(read('./studio.test.mjs'), { code: 'ENOENT' });
