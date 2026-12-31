@@ -1047,6 +1047,7 @@ export class PortalRenderer {
     this.nativeVehicleTemplates = null;
     this.nativeVehicleGroupConstructor = null;
     this.nativeVehicleGroups = new Map();
+    this.nativeVehicleGpuReportSent = false;
     this.cube=createMesh(gl,roundedCubeData()); this.avatarPart=createMesh(gl,roundedCubeData(.075,9)); this.avatarBeveledPart=createMesh(gl,roundedCubeData(.16,12)); this.avatarSphere=createMesh(gl,sphereData());
     this.avatarHead=createMesh(gl,profileMeshData(HUMAN_HEAD_PROFILE,40)); this.avatarTorso=createMesh(gl,profileMeshData(HUMAN_TORSO_PROFILE,40)); this.avatarPelvis=createMesh(gl,profileMeshData(HUMAN_PELVIS_PROFILE,36)); this.avatarCapsule=createMesh(gl,profileMeshData(HUMAN_CAPSULE_PROFILE,28));
     this.avatarSmileCurve=createMesh(gl,facialCurveData(SMILE_CURVE_POINTS,.055,10)); this.avatarBrowCurve=createMesh(gl,facialCurveData(BROW_CURVE_POINTS,.055,8));
@@ -1653,8 +1654,66 @@ export class PortalRenderer {
         }
       }
     }
+    // Clear stale WebGL errors from Portal's world pass so the one-time
+    // vehicle report isolates errors raised while Three.js draws this scene.
+    for (let i = 0; i < 8; i++) {
+      if (this.gl.getError() === this.gl.NO_ERROR) break;
+    }
     // Keep Portal's colour/depth buffers so terrain and scenery still occlude the car.
     renderer.render(vehicleScene, vehicleCamera);
+
+    // Texture decode alone does not prove a textured mesh reached the GPU.
+    // Report the real scene inputs and Three.js draw counters on first planet
+    // vehicle render, so we can separate missing anchors/UVs from upload errors.
+    if (hulls.length && !this.nativeVehicleGpuReportSent) {
+      this.nativeVehicleGpuReportSent = true;
+      const vehicleStats = {
+        meshCount: 0,
+        uv0MeshCount: 0,
+        uv1MeshCount: 0,
+        paintMapCount: 0,
+        decodedPaintMapCount: 0
+      };
+      for (const entity of hulls) {
+        const group = this.nativeVehicleGroups.get(entity.name);
+        group?.traverse((node) => {
+          if (!node.isMesh || !node.geometry) return;
+          vehicleStats.meshCount++;
+          if (node.geometry.attributes?.uv) vehicleStats.uv0MeshCount++;
+          if (node.geometry.attributes?.uv1) vehicleStats.uv1MeshCount++;
+          const materials = Array.isArray(node.material) ? node.material : [node.material];
+          for (const material of materials) {
+            const map = material?.map;
+            if (!map) continue;
+            vehicleStats.paintMapCount++;
+            const image = map.image || map.source?.data;
+            if (Number(image?.width || image?.videoWidth || image?.naturalWidth || 0) > 0) {
+              vehicleStats.decodedPaintMapCount++;
+            }
+          }
+        });
+      }
+      const glError = this.gl.getError();
+      const errorNames = {
+        [this.gl.INVALID_ENUM]: "INVALID_ENUM",
+        [this.gl.INVALID_VALUE]: "INVALID_VALUE",
+        [this.gl.INVALID_OPERATION]: "INVALID_OPERATION",
+        [this.gl.OUT_OF_MEMORY]: "OUT_OF_MEMORY",
+        [this.gl.CONTEXT_LOST_WEBGL]: "CONTEXT_LOST_WEBGL"
+      };
+      window.dispatchEvent(new CustomEvent("portal:vehicle-render-status", {
+        detail: {
+          hullCount: hulls.length,
+          groupCount: this.nativeVehicleGroups.size,
+          ...vehicleStats,
+          drawCalls: Number(renderer.info?.render?.calls) || 0,
+          triangles: Number(renderer.info?.render?.triangles) || 0,
+          gpuTextureCount: Number(renderer.info?.memory?.textures) || 0,
+          glError,
+          glErrorName: errorNames[glError] || (glError === this.gl.NO_ERROR ? "none" : "unknown")
+        }
+      }));
+    }
   }
   draw(mesh, vp, model, color, material = 'plastic', texture = null, pbr = null) {
     const gl = this.gl;
