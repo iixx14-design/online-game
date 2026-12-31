@@ -1515,6 +1515,10 @@ function leaveGame() {
 }
 function frame(timestamp, xrFrame = null, xrInput = null) {
   if (!currentScene || !currentPlayer || playerView.hidden) return;
+  if (currentPlayer.emote === 'wave' && timestamp >= (Number(currentPlayer.emoteUntil) || 0)) {
+    currentPlayer.emote = '';
+    currentPlayer.emoteUntil = 0;
+  }
   const dt = previousFrame === 0 ? 1 / 60 : Math.min((timestamp - previousFrame) / 1000, 0.05);
   previousFrame = timestamp;
   if (gamePaused) {
@@ -1628,7 +1632,7 @@ function frame(timestamp, xrFrame = null, xrInput = null) {
   networkAccumulator += dt;
   if (multiplayerClient?.connected && multiplayerRoomCode && skyLocalAlive && networkAccumulator >= 0.066) {
     networkAccumulator = 0;
-    multiplayerClient.sendState({ position: currentPlayer.position, yaw: currentPlayer.yaw, pitch: currentPlayer.pitch, facingYaw: currentPlayer.facingYaw ?? currentPlayer.yaw, walkPhase: currentPlayer.walkPhase || 0, grounded: currentPlayer.grounded, flying: Boolean(currentPlayer.flying), vehicleId: currentVehicle?.id || '', avatar: avatarSelections });
+    multiplayerClient.sendState({ position: currentPlayer.position, yaw: currentPlayer.yaw, pitch: currentPlayer.pitch, facingYaw: currentPlayer.facingYaw ?? currentPlayer.yaw, walkPhase: currentPlayer.walkPhase || 0, grounded: currentPlayer.grounded, flying: Boolean(currentPlayer.flying), vehicleId: currentVehicle?.id || '', avatar: avatarSelections, emote: currentPlayer.emote === 'wave' ? 'wave' : '' });
   }
   const remotes = [];
   for (const remote of remotePlayers.values()) {
@@ -3930,6 +3934,12 @@ function wireGameMenu() {
   $('#invitePlayersButton').addEventListener('click', () => {
     closeGameMenu();
     openFriendsDialog();
+  });
+  $('#waveEmoteButton').addEventListener('click', () => {
+    if (!currentPlayer) return;
+    currentPlayer.emote = 'wave';
+    currentPlayer.emoteUntil = performance.now() + 1500;
+    closeGameMenu();
   });
   $('#gameMenuOverlay').addEventListener('click', (event) => {
     if (event.target === $('#gameMenuOverlay')) closeGameMenu();
