@@ -258,7 +258,8 @@ test('Portal keeps CC0 avatar models cached across app updates and server restar
   assert.ok(worker.includes('key !== AVATAR_CACHE_NAME'));
   assert.ok(server.includes('for (let attempt = 0; attempt < 3; attempt++)'));
   assert.ok(server.includes("'cache-control': 'public, max-age=31536000, immutable'"));
-  assert.ok(!server.includes('cached.expiresAt < Date.now()'));
+  const avatarHandler = server.slice(server.indexOf('async function servePortalAvatarAsset'), server.indexOf('const portalVehicleModelCache'));
+  assert.ok(!avatarHandler.includes('expiresAt'));
   assert.ok(renderer.includes('/api/universe/avatars/man-base?v=1'));
   assert.ok(renderer.includes('/api/universe/avatars/woman-base?v=1'));
 });
