@@ -5,7 +5,7 @@ import { PortalVR } from './portal-vr.js';
 import { PortalMultiplayer, PortalVoiceChat } from './multiplayer.js';
 import { initAvatarCreator } from './avatar-creator.js';
 import { initAvatarItemWorkshop } from './avatar-item-workshop.js';
-import { initPortalStudio, serializeStudioScene } from './studio.js';
+import { serializeWorldScene } from './world-format.js';
 import { PortalScriptRuntime } from './script-runtime.js';
 import {
   addRecentlyPlayedGame, getFavoriteGames, getRecentlyPlayedGames,
@@ -18,7 +18,6 @@ const playerView = $('#playerView');
 const avatarView = $('#avatarView');
 const friendsView = $('#friendsView');
 const serversView = $('#serversView');
-const studioView = $('#studioView');
 const marketplaceView = $('#marketplaceView');
 const gameGrid = $('#gameGrid');
 const emptyState = $('#emptyState');
@@ -263,7 +262,6 @@ let currentGame = null;
 let currentExperienceInventory = [];
 let scriptRuntime = null;
 let gamePaused = false;
-let scriptPlaytestOutput = [];
 let selectedServerGame = null;
 let socialData = { friends: [], incoming: [], outgoing: [] };
 let socialPresence = new Map();
@@ -320,7 +318,6 @@ let avatarSelections = { ...DEFAULT_AVATAR };
 let avatarCatalogItems = [];
 let avatarCreator = null;
 let avatarItemWorkshop = null;
-let studioEditor = null;
 let adminFlyEnabled = false;
 let adminImmortalEnabled = false;
 let adminFlyUpPressed = false;
@@ -618,7 +615,7 @@ function closeAccountDialog() {
 
 async function savePlayerLocation(force = false, keepalive = false) {
   if (!portalAccountToken || !currentGame?.id || !currentPlayer
-    || currentGame.adminOnly || currentGame.studioPlaytest || supportPlaySession) return false;
+    || currentGame.adminOnly || supportPlaySession) return false;
   const now = Date.now();
   if (!force && now - lastLocationSaveAt < 8000) return false;
   if (locationSavePromise) return locationSavePromise;
@@ -1017,7 +1014,7 @@ async function signOutPortalAccount() {
 }
 
 window.addEventListener('portal:account-updated', () => {
-  if (currentGame?.id && !currentGame.adminOnly && !currentGame.studioPlaytest && !supportPlaySession) {
+  if (currentGame?.id && !currentGame.adminOnly && !supportPlaySession) {
     void loadExperienceInventoryFor(currentGame.id);
   } else {
     currentExperienceInventory = [];
@@ -1148,7 +1145,7 @@ function toggleGameFavorite(game) {
 }
 
 function rememberRecentlyPlayed(gameId) {
-  if (!gameId || supportPlaySession || currentGame?.studioPlaytest || gameId === ADMIN_VOICE_GAME_ID) return;
+  if (!gameId || supportPlaySession || gameId === ADMIN_VOICE_GAME_ID) return;
   gameLibrary = addRecentlyPlayedGame(gameLibrary, gameId);
   saveGameLibrary(gameLibrary);
   window.dispatchEvent(new Event('portal:library-updated'));
@@ -1247,7 +1244,7 @@ async function loadGameScene(game) {
   if (!response.ok) throw new Error(`Could not load scene (${response.status}).`);
   if ((response.headers.get('content-type') || '').includes('application/json')) {
     const payload = await response.json();
-    return parseScene(serializeStudioScene(payload.project || payload.scene || payload));
+    return parseScene(serializeWorldScene(payload.project || payload.scene || payload));
   }
   return parseScene(await response.text());
 }
@@ -1306,30 +1303,13 @@ async function loadExperienceInventoryFor(gameId) {
 
 function attachGameScripts(scene) {
   scriptRuntime?.stop();
-  scriptPlaytestOutput = [];
   const runtime = new PortalScriptRuntime(scene, {
     getPlayerInventory: () => currentExperienceInventory,
     onLog: (message, isError) => {
-      if (currentGame?.studioPlaytest) {
-        scriptPlaytestOutput.push((isError ? 'ERROR: ' : '') + message);
-        scriptPlaytestOutput = scriptPlaytestOutput.slice(-5);
-        const output = $('#studioPlaytestStatus');
-        if (output) output.textContent = scriptPlaytestOutput.join(' · ');
-      }
       if (isError) showToast(message);
     }
   });
   scriptRuntime = runtime;
-  if (currentGame?.studioPlaytest) {
-    $('#studioPlaytestStatus').textContent = 'Starting Lua 5.4 runtime…';
-  }
-  void runtime.ready.then(() => {
-    if (scriptRuntime !== runtime || !currentGame?.studioPlaytest || scriptPlaytestOutput.length) return;
-    const count = runtime.instances.length;
-    $('#studioPlaytestStatus').textContent = count
-      ? 'Lua 5.4 ready · ' + count + (count === 1 ? ' script active' : ' scripts active')
-      : 'Lua 5.4 ready · no scripts attached';
-  });
   return runtime;
 }
 
@@ -1400,13 +1380,13 @@ function startGame(scene, title = 'Imported Portal world', creator = 'Local file
   $('#cameraCrosshair').hidden = true;
   $('#gameStage').classList.remove('camera-pointer-locked');
   currentScene = scene;
-  if (!gameId || gameId === ADMIN_VOICE_GAME_ID || options.studioPlaytest) currentExperienceInventory = [];
+  if (!gameId || gameId === ADMIN_VOICE_GAME_ID) currentExperienceInventory = [];
   if (renderer) renderer.resetCamera();
   currentSpawnIndex = 0;
   currentPlayer = createPlayer(scene, currentSpawnIndex);
   if (options.savedLocation?.gameId === gameId) currentPlayer = restorePlayerLocation(scene, currentPlayer, options.savedLocation);
   currentPlayer.avatar = { ...avatarSelections };
-  currentGame = { title, creator, id: gameId, mode, adminOnly: gameId === ADMIN_VOICE_GAME_ID, studioPlaytest: Boolean(options.studioPlaytest) };
+  currentGame = { title, creator, id: gameId, mode, adminOnly: gameId === ADMIN_VOICE_GAME_ID };
   currentVehicle = null;
   capturePlanetVehicleBlueprints(scene);
   if (options.savedLocation?.vehicleId && mode === 'planet') restorePortalVehicle(options.savedLocation.vehicleId);
@@ -1416,12 +1396,6 @@ function startGame(scene, title = 'Imported Portal world', creator = 'Local file
   renderer.setCameraMode(mode === 'portal-tag');
   gamePaused = false;
   attachGameScripts(scene);
-  const playtestBar = $('#studioPlaytestBar');
-  if (playtestBar) playtestBar.hidden = !currentGame.studioPlaytest;
-  const pauseButton = $('#studioPlaytestPauseButton');
-  if (pauseButton) pauseButton.textContent = 'Pause';
-  const playtestStatus = $('#studioPlaytestStatus');
-  if (playtestStatus && currentGame.studioPlaytest && scriptPlaytestOutput.length) playtestStatus.textContent = scriptPlaytestOutput.join(' · ');
   adminFlyEnabled = false;
   adminFlyUpPressed = false;
   adminFlyDownPressed = false;
@@ -1451,8 +1425,6 @@ function startGame(scene, title = 'Imported Portal world', creator = 'Local file
   avatarView.hidden = true;
   friendsView.hidden = true;
   serversView.hidden = true;
-  studioView.hidden = true;
-  studioEditor?.setVisible(false);
   playerView.hidden = false;
   $('.topbar').hidden = true;
   $('.mobile-nav').hidden = true;
@@ -1475,7 +1447,6 @@ function leaveGame() {
     void finishAdminSupportPlay({message:'Staff play session ended.'});
     return;
   }
-  const returnToStudio = Boolean(currentGame?.studioPlaytest);
   void savePlayerLocation(true);
   currentVehicle = null;
   if (document.pointerLockElement === canvas) document.exitPointerLock?.();
@@ -1496,8 +1467,6 @@ function leaveGame() {
   updateVehicleHud();
   window.dispatchEvent(new Event('portal:game-left'));
   gamePaused = false;
-  scriptPlaytestOutput = [];
-  $('#studioPlaytestBar').hidden = true;
   adminFlyEnabled = false;
   adminFlyUpPressed = false;
   adminFlyDownPressed = false;
@@ -1506,7 +1475,7 @@ function leaveGame() {
   $('#skyModeHud').hidden = true;
   $('#gameMenuOverlay').hidden = true;
   playerView.hidden = true;
-  setView(returnToStudio ? 'studio' : 'discover');
+  setView('discover');
   input.moveX = input.moveZ = input.lookX = input.lookY = 0; input.jump = false;
   joystickMoveX = joystickMoveZ = 0; touchJumpPressed = false;
   joystickPointer = lookPointer = null;
@@ -1673,11 +1642,6 @@ function frame(timestamp, xrFrame = null, xrInput = null) {
 
 function resetGame() {
   if (!currentScene) return;
-  if (currentGame?.studioPlaytest) {
-    gamePaused = false;
-    $('#studioPlaytestPauseButton').textContent = 'Pause';
-    $('#studioPlaytestStatus').textContent = 'Playtest restarted';
-  }
   if (currentGame?.mode === 'sky-islands' && multiplayerRoomCode && !skyLocalAlive) {
     showToast('You are out of this round. You cannot respawn until a new round starts.');
     return;
@@ -1695,20 +1659,6 @@ function resetGame() {
   showToast('World restarted.');
 }
 
-
-function toggleStudioPlaytestPause() {
-  if (!currentGame?.studioPlaytest) return;
-  gamePaused = !gamePaused;
-  const button = $('#studioPlaytestPauseButton');
-  if (button) button.textContent = gamePaused ? 'Resume' : 'Pause';
-  const status = $('#studioPlaytestStatus');
-  if (status) status.textContent = gamePaused ? 'Playtest paused' : 'Playtest running';
-  input.moveX = input.moveZ = input.lookX = input.lookY = 0;
-  input.jump = false;
-  joystickMoveX = joystickMoveZ = 0;
-  touchJumpPressed = false;
-  keys.clear();
-}
 
 function openAvatarPage() {
   if (!portalAccount) {
@@ -3533,10 +3483,6 @@ async function submitPublishRequest(event) {
 }
 
 function setView(view) {
-  if (view === 'studio' && (window.innerWidth <= 900 || window.matchMedia('(pointer: coarse)').matches)) {
-    showToast('Portal Studio is available on desktop only.');
-    view = 'discover';
-  }
   if (view === 'admin' && !isPortalAdmin()) { showToast('Admin access is required.'); view = 'discover'; }
   if (view === 'discover' || view === 'library') {
     activeCategory = 'All';
@@ -3550,7 +3496,6 @@ function setView(view) {
   avatarView.hidden = view !== 'avatar';
   friendsView.hidden = view !== 'friends';
   serversView.hidden = view !== 'servers';
-  studioView.hidden = view !== 'studio';
   $('#adminView').hidden = view !== 'admin' || !adminPageReady;
   $('#creatorView').hidden = view !== 'creator';
   playerView.hidden = true;
@@ -3560,7 +3505,6 @@ function setView(view) {
   $('#sectionTitle').textContent = view === 'library' ? 'Your library' : view === 'creator' ? 'Creator dashboard' : 'Discover games';
   document.querySelectorAll('[data-view]').forEach((button) => button.classList.toggle('active', button.dataset.view === view));
   if (view === 'discover' || view === 'library') void refreshPublishedCatalog();
-  studioEditor?.setVisible(view === 'studio');
   if (view === 'avatar') void avatarCreator?.open();
   if (view === 'friends') void loadSocialData();
   if (view === 'creator') {
@@ -4666,10 +4610,6 @@ function wireInstall() {
   }
 }
 
-$('#studioPlaytestPauseButton')?.addEventListener('click', toggleStudioPlaytestPause);
-$('#studioPlaytestRestartButton')?.addEventListener('click', () => { if (currentGame?.studioPlaytest) resetGame(); });
-$('#studioPlaytestStopButton')?.addEventListener('click', () => { if (currentGame?.studioPlaytest) leaveGame(); });
-
 portalVR = new PortalVR({
   button: $('#portalVrButton'),
   getRenderer: () => renderer,
@@ -4701,23 +4641,6 @@ wireTouchAndLook();
 wireFriends();
 wireSocial();
 wireInstall();
-studioEditor = initPortalStudio({
-  onPlaytest: (scene, title) => startGame(scene, title, 'Your Studio project', '', '', { studioPlaytest: true }),
-  onRequestPublish: async (scene, title, description) => {
-    await accountRestorePromise;
-    if (!portalAccountToken) {
-      openAccountDialog();
-      setAccountStatus('Sign in to request publication of your Studio project.');
-      throw new Error('Sign in to Portal before requesting publication.');
-    }
-    const result = await creatorApi('/api/creator/publish-requests', {
-      method: 'POST',
-      body: JSON.stringify({ title, description, project: scene })
-    });
-    await loadCreatorDashboard();
-    return result.message || 'Publishing request sent for review.';
-  }
-});
 $('#playDemo')?.addEventListener('click', () => startGame(makeDemoScene(), 'Portal First World', 'Portal Team'));
 
 window.PortalExperienceBridge = Object.freeze({
@@ -4767,7 +4690,7 @@ window.PortalExperienceBridge = Object.freeze({
     }
   },
   navigate: (view) => {
-    if (['discover', 'library', 'avatar', 'friends', 'creator', 'marketplace', 'studio'].includes(view)) setView(view);
+    if (['discover', 'library', 'avatar', 'friends', 'creator', 'marketplace'].includes(view)) setView(view);
   },
   openAccount: () => openAccountDialog(),
   rsvpEvent: async (eventId) => {
@@ -4806,7 +4729,7 @@ window.PortalExperienceBridge = Object.freeze({
   recordWorldVisit: async (gameId) => {
     await accountRestorePromise;
     if (!portalAccountToken || !currentGame || currentGame.id !== gameId
-      || currentGame.adminOnly || currentGame.studioPlaytest || supportPlaySession) return null;
+      || currentGame.adminOnly || supportPlaySession) return null;
     const response = await fetch('/api/passport/visit', {
       method: 'POST',
       headers: {
