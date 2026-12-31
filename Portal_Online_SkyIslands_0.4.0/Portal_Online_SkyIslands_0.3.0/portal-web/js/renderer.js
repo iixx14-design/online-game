@@ -1041,6 +1041,7 @@ export class PortalRenderer {
     this.nativeVehicleRenderer = null;
     this.nativeVehicleScene = null;
     this.nativeThree = null;
+    this.cloneSkinnedModel = null;
     this.phoneHandGroups = null;
     this.phoneHandBoneRest = null;
     this.nativeVehicleCamera = null;
@@ -1160,6 +1161,7 @@ export class PortalRenderer {
       const portalThree = await import('../vendor/portal-three.js');
       const THREE = portalThree.THREE;
       this.nativeThree = THREE;
+      this.cloneSkinnedModel = portalThree.cloneSkinnedModel;
       const version = String(this.gl.getParameter(this.gl.VERSION) || "");
       let nativeRenderer = null;
 
@@ -1422,7 +1424,8 @@ export class PortalRenderer {
           }
         };
         if (asset.kind === 'character') {
-          let skinnedMeshCount = 0;
+        let skinnedMeshCount = 0;
+        if (asset.kind === 'character') {
           model.traverse((node) => { if (node.isSkinnedMesh) skinnedMeshCount++; });
           if (!skinnedMeshCount || !prepared.animations.length) {
             throw new Error('The character must contain a skinned mesh and animation clips.');
@@ -1541,7 +1544,7 @@ export class PortalRenderer {
       const name = String(node.name || '').toLowerCase();
       const entry = { bone: node, name, restQuaternion: node.quaternion.clone() };
       bones.push(entry);
-      if (!headBone && /(^|[:_ .-])head($|[:_ .-])/.test(name)) headBone = node;
+      if (!headBone && /head/.test(name)) headBone = node;
       if (!spineBone && /(spine|chest|upper.?torso)/.test(name)) spineBone = node;
     });
 
@@ -1982,7 +1985,7 @@ export class PortalRenderer {
     }
 
     if (avatarModelsAvailable && avatarState) {
-      this.syncNativeAvatarModels(avatarState, this.nativeThree, this.nativeThree && this.nativeAvatarTemplates ? this.nativeThree.cloneSkinnedModel : null, dt);
+      this.syncNativeAvatarModels(avatarState, this.nativeThree, this.cloneSkinnedModel, dt);
     }
 
     renderer.resetState();
