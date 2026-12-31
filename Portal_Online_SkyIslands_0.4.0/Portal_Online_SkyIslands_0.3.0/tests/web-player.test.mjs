@@ -1326,6 +1326,9 @@ test('planet vehicle anchors render real sedan and textured hatchback GLBs witho
   assert.ok(renderer.includes('"portal-pulse-courier"'));
   assert.ok(renderer.includes('this.renderNativeVehicleModels(scene, this.cameraEye, this.cameraTarget'));
   assert.ok(renderer.includes('renderer.autoClear = false'));
+  assert.ok(renderer.includes('renderer.setViewport(0, 0, width, height)'));
+  assert.ok(renderer.includes('this.nativeVehicleRenderer?.setSize(w,h,false)'));
+  assert.ok(!renderer.includes('renderer.setSize(width, height, false)'));
   assert.ok(renderer.includes('renderer.render(vehicleScene, vehicleCamera)'));
   assert.ok(renderer.includes('group.scale.setScalar(1)'));
   assert.ok(renderer.includes('const horizontalLength = Math.max(sourceSize.x, sourceSize.z)'));
