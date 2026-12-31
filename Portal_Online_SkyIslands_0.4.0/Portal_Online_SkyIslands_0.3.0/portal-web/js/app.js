@@ -343,6 +343,38 @@ function showToast(message) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => toast.classList.remove('visible'), 2600);
 }
+
+let portalVehicleRenderDiagnostic = null;
+function appendPortalVehicleRenderDiagnostic(panel) {
+  if (!panel || !portalVehicleRenderDiagnostic) return;
+  const detail = portalVehicleRenderDiagnostic;
+  const addLine = (message) => {
+    const line = document.createElement('p');
+    line.style.margin = '0 0 5px';
+    line.textContent = message;
+    panel.append(line);
+  };
+  addLine('GPU car pass: ' + String(detail.stage || 'unknown') + ' · '
+    + (Number(detail.hullCount) || 0) + ' hull anchor(s), '
+    + (Number(detail.groupCount) || 0) + ' group(s), '
+    + (Number(detail.meshCount) || 0) + ' mesh(es), '
+    + (Number(detail.drawCalls) || 0) + ' draw call(s)');
+  addLine('Scene vehicle entities: ' + (Number(detail.vehicleEntityCount) || 0)
+    + (Array.isArray(detail.vehicleEntityNames) && detail.vehicleEntityNames.length
+      ? ' · ' + detail.vehicleEntityNames.join(', ') : ' · none found'));
+  addLine('Texture inputs: UV0 ' + (Number(detail.uv0MeshCount) || 0) + '/'
+    + (Number(detail.meshCount) || 0) + ' meshes, '
+    + (Number(detail.paintMapCount) || 0) + ' paint map(s), '
+    + (Number(detail.decodedPaintMapCount) || 0) + ' decoded');
+  addLine('GPU: ' + (Number(detail.triangles) || 0) + ' triangles, '
+    + (Number(detail.gpuTextureCount) || 0) + ' texture allocation(s), WebGL error: '
+    + String(detail.glErrorName || 'not reported')
+    + (detail.contextLost ? ' · context lost' : ''));
+  if (detail.reason) addLine('GPU detail: ' + String(detail.reason).slice(0, 220));
+  if (detail.glError && detail.glError !== 0 || detail.stage === 'threw') {
+    panel.style.borderColor = 'rgba(255,154,120,.8)';
+  }
+}
 window.addEventListener('portal:vehicle-model-status', (event) => {
   // The detailed vehicle diagnostics are developer-only; never cover the mobile game view.
   if (window.matchMedia('(pointer: coarse)').matches || window.matchMedia('(max-width: 900px)').matches) return;
@@ -430,37 +462,13 @@ window.addEventListener('portal:vehicle-model-status', (event) => {
   } else {
     addLine('Base-colour images decoded. If paint still looks flat, the remaining fault is GPU rendering.');
   }
+  // Another PortalRenderer may finish loading after the game renderer's GPU
+  // report; preserve that report whenever the model panel is rebuilt.
+  appendPortalVehicleRenderDiagnostic(panel);
 });
 window.addEventListener('portal:vehicle-render-status', (event) => {
-  const panel = document.querySelector('#portalVehicleModelDiagnostic');
-  if (!panel) return;
-  const detail = event.detail || {};
-  const addLine = (message) => {
-    const line = document.createElement('p');
-    line.style.margin = '0 0 5px';
-    line.textContent = message;
-    panel.append(line);
-  };
-  addLine('GPU car pass: ' + String(detail.stage || 'unknown') + ' · '
-    + (Number(detail.hullCount) || 0) + ' hull anchor(s), '
-    + (Number(detail.groupCount) || 0) + ' group(s), '
-    + (Number(detail.meshCount) || 0) + ' mesh(es), '
-    + (Number(detail.drawCalls) || 0) + ' draw call(s)');
-  addLine('Scene vehicle entities: ' + (Number(detail.vehicleEntityCount) || 0)
-    + (Array.isArray(detail.vehicleEntityNames) && detail.vehicleEntityNames.length
-      ? ' · ' + detail.vehicleEntityNames.join(', ') : ' · none found'));
-  addLine('Texture inputs: UV0 ' + (Number(detail.uv0MeshCount) || 0) + '/'
-    + (Number(detail.meshCount) || 0) + ' meshes, '
-    + (Number(detail.paintMapCount) || 0) + ' paint map(s), '
-    + (Number(detail.decodedPaintMapCount) || 0) + ' decoded');
-  addLine('GPU: ' + (Number(detail.triangles) || 0) + ' triangles, '
-    + (Number(detail.gpuTextureCount) || 0) + ' texture allocation(s), WebGL error: '
-    + String(detail.glErrorName || 'not reported')
-    + (detail.contextLost ? ' · context lost' : ''));
-  if (detail.reason) addLine('GPU detail: ' + String(detail.reason).slice(0, 220));
-  if (detail.glError && detail.glError !== 0 || detail.stage === 'threw') {
-    panel.style.borderColor = 'rgba(255,154,120,.8)';
-  }
+  portalVehicleRenderDiagnostic = event.detail || {};
+  appendPortalVehicleRenderDiagnostic(document.querySelector('#portalVehicleModelDiagnostic'));
 });
 function showMessage(message) {
   const box = $('#playerMessage');
