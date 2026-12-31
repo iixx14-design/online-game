@@ -592,7 +592,7 @@ test('Portal Play uses public matchmaking and signed-in Portal usernames for mul
   assert.match(app, /play\.addEventListener\('click', \(\) => playGame\(game\)\)/);
   assert.match(app, /function getPlayerDisplayName\(\)[\s\S]*?portalAccount\?\.username/);
   assert.match(app, /getAuthToken: \(\) => portalAccountToken/);
-  assert.match(app, /quickJoinPublicRoom\(getPlayerDisplayName\(\), game\.id\)/);
+  assert.match(app, /quickJoinPublicRoom\(getPlayerDisplayName\(\), getMultiplayerRoomGameId\(game\.id\)\)/);
   assert.match(multiplayer, /type: 'quick_join_public'/);
   assert.match(multiplayer, /accountToken: this\.#readAuthToken\(\)/);
   assert.match(hub, /quickJoinPublicRoom\(socket, rawName, rawGameId, portalAccount = null\)/);
@@ -813,7 +813,7 @@ test('Play joins public matchmaking and manual Servers only offers selection or 
   const app = await readFile(new URL('../portal-web/js/app.js', import.meta.url), 'utf8');
   const html = await readFile(new URL('../portal-web/index.html', import.meta.url), 'utf8');
   assert.match(app, /play\.addEventListener\('click', \(\) => playGame\(game\)\)/);
-  assert.match(app, /multiplayerClient\.quickJoinPublicRoom\(getPlayerDisplayName\(\), game\.id\)/);
+  assert.match(app, /multiplayerClient\.quickJoinPublicRoom\(getPlayerDisplayName\(\), getMultiplayerRoomGameId\(game\.id\)\)/);
   assert.match(app, /function joinPublicServer\(roomCode\)/);
   assert.doesNotMatch(html, /id="quickJoinServerButton"/);
   assert.doesNotMatch(app, /quickJoinServerButton/);
@@ -1003,7 +1003,7 @@ test('Portal Plaza is a real multiplayer social hub with a valid playable scene'
   assert.ok(scene.entities.length >= 150, 'the Plaza should contain a substantial authored environment');
   assert.equal(scene.entities[0].name, 'Spawn');
   assert.ok(scene.entities.some((entity) => entity.name === 'Explore gate inner field'));
-  assert.match(app, /quickJoinPublicRoom\(getPlayerDisplayName\(\), game\.id\)/);
+  assert.match(app, /quickJoinPublicRoom\(getPlayerDisplayName\(\), getMultiplayerRoomGameId\(game\.id\)\)/);
   assert.match(universe, /const preferred = \["portal-plaza"/);
   assert.match(universe, /universeEnterPlazaButton/);
   assert.match(universe, /event\.code === "KeyE"/);
