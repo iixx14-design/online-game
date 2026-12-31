@@ -676,8 +676,9 @@ function entityColor(name, customColor = 'auto') {
   return palette[hash%palette.length];
 }
 
-const MIN_CAMERA_DISTANCE = 0.55;
-const FIRST_PERSON_ZOOM_DISTANCE = 0.9;
+// Switch to first-person before the orbit camera can crowd or clip through the avatar.
+const MIN_CAMERA_DISTANCE = 1.65;
+const FIRST_PERSON_ZOOM_DISTANCE = 1.7;
 
 function removeVehicleHelperNodes(root) {
   const helperName = /(?:collision|collider|hitbox|physics|bounding[_ -]?box|bounds?|proxy)/i;
