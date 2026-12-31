@@ -3363,10 +3363,14 @@ async function startAdminSupportGame(supportView, game) {
   if (!game?.id || game.adminOnly) throw new Error('Choose a published Portal game, not an admin-only room.');
   await createAdminSupportPlaySession(supportView);
   try {
-    const scene = await loadGameScene(game);
+    const connectedUniverse = isPortalConnectedWorldLocation(game.id);
+    const scene = connectedUniverse ? await loadConnectedWorldScene(game.id) : await loadGameScene(game);
     if (!supportPlaySession) return;
     disconnectMultiplayer(false);
-    startGame(scene, game.title, game.creator || 'Portal creator', game.id, game.mode || '');
+    startGame(scene, game.title, game.creator || 'Portal creator', game.id, game.mode || '', {
+      connectedUniverse,
+      activeRegionId: connectedUniverse ? game.id : ''
+    });
     if (!currentScene || playerView.hidden) throw new Error('Portal could not open this game.');
     multiplayerClient = new PortalMultiplayer({
       onMessage:handleMultiplayerMessage,
