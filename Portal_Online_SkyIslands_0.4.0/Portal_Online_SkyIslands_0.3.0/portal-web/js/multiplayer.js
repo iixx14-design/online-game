@@ -9,6 +9,7 @@ export class PortalMultiplayer {
     this.connected = false;
     this.closedByUser = false;
     this.heartbeatTimer = null;
+    this.pendingRoomAction = null;
   }
 
   connect() {
@@ -53,10 +54,18 @@ export class PortalMultiplayer {
         catch { return; }
         if (message.playerId) this.playerId = message.playerId;
         if (message.roomCode) this.roomCode = message.roomCode;
+        if (message.type === 'room_created' || message.type === 'room_joined') {
+          this.#settlePendingRoomAction(message);
+        } else if (message.type === 'error' && this.pendingRoomAction) {
+          const error = new Error(message.message || 'Portal could not join the destination region.');
+          error.reported = true;
+          this.#settlePendingRoomAction(null, error);
+        }
         this.onMessage(message);
       });
       socket.addEventListener('close', () => {
         this.#stopHeartbeat();
+        this.#settlePendingRoomAction(null, new Error('Connection to the Portal region was closed.'));
         this.connected = false;
         this.roomCode = null;
         this.playerId = null;
@@ -101,6 +110,37 @@ export class PortalMultiplayer {
     this.#send({ type: 'quick_join_public', name, gameId, accountToken: this.#readAuthToken() });
   }
 
+  async quickJoinPublicRoomAndWait(name, gameId, timeoutMs = 9000) {
+    await this.connect();
+    if (this.pendingRoomAction) throw new Error('A Portal region handoff is already in progress.');
+    return new Promise((resolve, reject) => {
+      const pending = {
+        resolve,
+        reject,
+        timer: setTimeout(() => {
+          if (this.pendingRoomAction !== pending) return;
+          this.pendingRoomAction = null;
+          reject(new Error('Portal is taking too long to connect to that destination. Try travelling again.'));
+        }, timeoutMs)
+      };
+      this.pendingRoomAction = pending;
+      try {
+        this.#send({ type: 'quick_join_public', name, gameId, accountToken: this.#readAuthToken() });
+      } catch (error) {
+        this.#settlePendingRoomAction(null, error);
+      }
+    });
+  }
+
+  #settlePendingRoomAction(result, error = null) {
+    const pending = this.pendingRoomAction;
+    if (!pending) return;
+    this.pendingRoomAction = null;
+    clearTimeout(pending.timer);
+    if (error) pending.reject(error);
+    else pending.resolve(result);
+  }
+
   #readAuthToken() {
     try {
       const token = this.getAuthToken?.();
@@ -122,6 +162,7 @@ export class PortalMultiplayer {
   leave() {
     this.closedByUser = true;
     this.#stopHeartbeat();
+    this.#settlePendingRoomAction(null, new Error('You left the Portal region.'));
     if (this.socket?.readyState === WebSocket.OPEN) {
       try { this.#send({ type: 'leave' }); } catch { /* ignore */ }
       this.socket.close(1000, 'left game');
