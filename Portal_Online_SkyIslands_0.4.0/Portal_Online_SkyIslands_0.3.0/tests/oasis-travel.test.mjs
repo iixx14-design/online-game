@@ -274,7 +274,7 @@ test('Nexus distinguishes Portal connectivity from public server activity', asyn
 
 test('vehicle renderer updates cannot be trapped behind the old service-worker cache', async () => {
   const worker = await source('portal-web/service-worker.js');
-  assert.ok(worker.includes('portal-online-play-1.4.4'));
+  assert.ok(worker.includes('portal-online-play-1.4.5'));
   assert.ok(worker.includes('./js/universe-3d.js'));
   assert.ok(worker.includes("request.destination === 'script'"));
   assert.ok(worker.includes("fetch(request, { cache: 'no-store' })"));
