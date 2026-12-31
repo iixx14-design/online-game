@@ -247,7 +247,7 @@ test('Portal item options create a real visual thumbnail for every clothing and 
   assert.match(creator, /button\.disabled = busy/);
 });
 
-test('Portal loads textured human avatars and never retargets a foreign idle pose', async () => {
+test('Portal uses high-detail CC0 human avatars at a visible scale and keeps native animations', async () => {
   const renderer = await readFile(new URL('../portal-web/js/renderer.js', import.meta.url), 'utf8');
   const server = await readFile(new URL('../server/server.js', import.meta.url), 'utf8');
   const threeEntry = await readFile(new URL('../scripts/portal-three-entry.js', import.meta.url), 'utf8');
@@ -256,6 +256,7 @@ test('Portal loads textured human avatars and never retargets a foreign idle pos
   assert.ok(server.includes("const PORTAL_AVATAR_ASSET_URLS = Object.freeze({"));
   assert.ok(server.includes("'man-base': 'https://grab3d.com/dl/man-base-character-rigged/man-base-character-rigged.glb'"));
   assert.ok(server.includes("'woman-base': 'https://grab3d.com/dl/woman-base-character-rigged/woman-base-character-rigged.glb'"));
+  assert.ok(!server.includes('movement-donor'));
   assert.ok(server.includes("'baseball-cap': 'https://www.innerscene.com/api/library/baseball-cap-plain-72dd756d/download'"));
   assert.ok(server.includes("headphones: 'https://www.innerscene.com/api/library/travel-fold-on-ear-headphones-93b9fe55/download'"));
   assert.ok(server.includes("if (pathname.startsWith('/api/universe/avatars/')) return servePortalAvatarAsset(req, res, pathname);"));
@@ -265,30 +266,26 @@ test('Portal loads textured human avatars and never retargets a foreign idle pos
 
   assert.ok(threeEntry.includes('three/addons/utils/SkeletonUtils.js'));
   assert.ok(threeEntry.includes('cloneSkinnedModel'));
-  assert.ok(threeEntry.includes('retargetClip'));
   assert.ok(renderer.includes('this.cloneSkinnedModel = portalThree.cloneSkinnedModel'));
   assert.ok(renderer.includes('this.loadPortalAvatarModels(avatarLoader, THREE, portalThree)'));
   assert.ok(renderer.includes('await Promise.all(characterAssets.map(loadAsset))'));
-  assert.ok(renderer.includes('await Promise.all(optionalAssets.map(loadAsset))'));
+  assert.ok(renderer.includes('await Promise.all(accessoryAssets.map(loadAsset))'));
   assert.ok(renderer.includes('for (let attempt = 0; attempt < 3; attempt++)'));
   assert.ok(renderer.includes("'/api/universe/avatars/man-base?v=high-detail-v2'"));
   assert.ok(renderer.includes('const scale = 1.5 / template.bounds.height'));
+  assert.ok(renderer.includes('this.cameraDistance=5.8'));
   assert.ok(!renderer.includes('retargetNativeAvatarClips'));
   assert.ok(!renderer.includes('movement-donor'));
+  assert.ok(!renderer.includes('this.retargetAvatarClip = portalThree.retargetClip'));
   assert.ok(!renderer.includes('const jumpClip = findClip(/jump/)'));
   assert.ok(!renderer.includes('const waveClip = findClip(/wave/)'));
   assert.ok(renderer.includes('restorePortalRoadCarBaseColorMaps(gltf, THREE)'));
   assert.ok(renderer.includes('textureStats.baseColorTextureCount'));
   assert.ok(renderer.includes('const mixer = new THREE.AnimationMixer(model)'));
   assert.ok(renderer.includes('const walkClip = findClip(/walk/)'));
-  assert.ok(renderer.includes('const jumpClip = findClip(/jump/)'));
-  assert.ok(renderer.includes('const waveClip = findClip(/wave/)'));
-  assert.ok(renderer.includes('retargetNativeAvatarClips(targetTemplate, donorTemplate)'));
-  assert.ok(renderer.includes("{ key: 'jump', pattern: /jump/i }"));
-  assert.ok(renderer.includes("{ key: 'wave', pattern: /wave/i }"));
-  assert.ok(!renderer.includes("{ key: 'idle', pattern: /idle|stand|breath/i }"));
-  assert.ok(renderer.includes('template.animations = [...template.animations, ...retargeted]'));
-  assert.ok(renderer.includes('never replace its neutral bind-pose idle'));
+  assert.ok(renderer.includes('const runClip = findClip(/run|jog/)'));
+  assert.ok(!renderer.includes('retargetAvatarClip('));
+  assert.ok(!renderer.includes('LoopOnce'));
   assert.ok(renderer.includes("'accessory-cap': 'cap'"));
   assert.ok(renderer.includes("'accessory-headphones': 'headphones'"));
   assert.ok(renderer.includes('this.nativeAvatarMaxVisible = 4'));
