@@ -286,7 +286,7 @@ test('Portal uses high-detail CC0 human avatars at a visible scale and keeps nat
   assert.ok(renderer.includes('const runClip = findClip(/run|jog/)'));
   assert.ok(renderer.includes('const idleUsesWalkFallback = !idleClip && Boolean(walkClip)'));
   assert.ok(renderer.includes('idle: idleClip ? mixer.clipAction(idleClip)'));
-  assert.ok(renderer.includes('const idleFallback = actionKey === 'idle' && data.idleUsesWalkFallback'));
+  assert.ok(renderer.includes("const idleFallback = actionKey === 'idle' && data.idleUsesWalkFallback"));
   assert.ok(renderer.includes("new THREE.DirectionalLight(0xf8fbff, 2.25)"));
   assert.ok(renderer.includes("new THREE.DirectionalLight(0xb9d0f0, 0.85)"));
   assert.ok(!renderer.includes('retargetAvatarClip('));
