@@ -217,7 +217,11 @@ export function buildPortalConnectedWorld(regionScenes, startingRegionId) {
     };
     spawnByRegion.set(region.id, spawn);
 
-    for (const entity of source.entities) {
+    const sourceVehicleEntities = region.mode === "planet" && !source.entities.some((entity) => entity?.name?.startsWith("Player Vehicle Seat:"))
+      ? (supplied.get("planet-vesper")?.scene?.entities || []).filter((entity) =>
+          entity?.name?.startsWith("Player Vehicle Seat:") || entity?.name?.startsWith("Vehicle:"))
+      : [];
+    for (const entity of [...source.entities, ...sourceVehicleEntities]) {
       if (!entity || isSpawn(entity)) continue;
       const position = Array.isArray(entity.position) ? [...entity.position] : [0, 0, 0];
       position[0] = Number(position[0]) + region.x;
