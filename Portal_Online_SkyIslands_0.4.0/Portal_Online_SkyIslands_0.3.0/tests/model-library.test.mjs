@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFile } from 'node:fs/promises';
 import { inspectPortalModelGlb } from '../server/accounts.js';
-import { canPlaceCommunityModel } from '../server/planet-ownership.js';
+import { canPlaceCommunityModel, canEquipImportedCharacter } from '../server/planet-ownership.js';
 
 function makeGlb(document) {
   const jsonSource = Buffer.from(JSON.stringify(document), 'utf8');
@@ -136,4 +136,33 @@ test('Portal model API stores assets, moderates uploads and exposes the placemen
   assert.match(moduleSource,/\/api\/creator\/models/);
   assert.match(moduleSource,/\/api\/universe\/planets/);
   assert.match(renderer,/syncNativePlanetModels/);
+});
+
+
+test('only the creator own approved animated human character can be equipped as a player avatar', () => {
+  const allowed = {
+    actorId:'creator-a', modelOwnerId:'creator-a', modelStatus:'approved',
+    category:'character', animationCount:2
+  };
+  assert.equal(canEquipImportedCharacter(allowed), true);
+  assert.equal(canEquipImportedCharacter({ ...allowed, modelOwnerId:'creator-b' }), false);
+  assert.equal(canEquipImportedCharacter({ ...allowed, modelStatus:'pending' }), false);
+  assert.equal(canEquipImportedCharacter({ ...allowed, category:'npc' }), false);
+  assert.equal(canEquipImportedCharacter({ ...allowed, animationCount:0 }), false);
+});
+
+test('avatar editor and renderer use approved imported player character models', async () => {
+  const accounts = await readFile(new URL('../server/accounts.js',import.meta.url),'utf8');
+  const avatarCreator = await readFile(new URL('../portal-web/js/avatar-creator.js',import.meta.url),'utf8');
+  const renderer = await readFile(new URL('../portal-web/js/renderer.js',import.meta.url),'utf8');
+  const html = await readFile(new URL('../portal-web/index.html',import.meta.url),'utf8');
+  assert.match(accounts,/canEquipImportedCharacter/);
+  assert.match(accounts,/selections\.customModelId = customModelId/);
+  assert.match(accounts,/category,status,animation_count AS "animationCount"/);
+  assert.match(avatarCreator,/\/api\/creator\/models/);
+  assert.match(avatarCreator,/customModelId: customModelId \|\| null/);
+  assert.match(renderer,/\/api\/universe\/models\//);
+  assert.match(renderer,/avatarTemplateKey/);
+  assert.match(renderer,/nativeAvatarModelRequests/);
+  assert.match(html,/portalAvatarCharacterModels/);
 });

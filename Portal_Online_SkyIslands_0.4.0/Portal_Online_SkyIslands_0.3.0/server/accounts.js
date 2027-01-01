@@ -1,5 +1,5 @@
 import { validatePortalScript } from '../portal-web/js/script-runtime.js';
-import { canPlaceCommunityModel } from './planet-ownership.js';
+import { canPlaceCommunityModel, canEquipImportedCharacter } from './planet-ownership.js';
 import { createHash, randomBytes, scrypt as scryptCallback, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 import { readFile } from 'node:fs/promises';
@@ -3693,6 +3693,35 @@ export async function handleAccountRequest(req, res, pathname, roomHub = null, c
           [accountId]
         );
         const ownedItems = new Set(inventory.rows.map((entry) => entry.item_id));
+        const requestedCustomModelId = body.customModelId == null || body.customModelId === ''
+          ? null : body.customModelId;
+        let customModelId = null;
+        if (requestedCustomModelId !== null) {
+          if (typeof requestedCustomModelId !== 'string'
+            || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(requestedCustomModelId)) {
+            send(res, 400, { error: 'Choose a valid imported character model.' });
+            return true;
+          }
+          const modelResult = await db.query(
+            'SELECT id,creator_id AS "creatorId",category,status,animation_count AS "animationCount" ' +
+            'FROM portal_model_assets WHERE id=$1 LIMIT 1',
+            [requestedCustomModelId]
+          );
+          const model = modelResult.rows[0];
+          if (!model || !canEquipImportedCharacter({
+            actorId: accountId,
+            modelOwnerId: model.creatorId,
+            modelStatus: model.status,
+            category: model.category,
+            animationCount: model.animationCount
+          })) {
+            send(res, 403, {
+              error: 'Only your own approved human character with its own animation clips can be equipped.'
+            });
+            return true;
+          }
+          customModelId = model.id;
+        }
         const selections = {};
         for (const category of catalog.categories) {
           const selectedId = body.selections[category];
@@ -3704,6 +3733,7 @@ export async function handleAccountRequest(req, res, pathname, roomHub = null, c
           }
           selections[category] = item.id;
         }
+        selections.customModelId = customModelId;
         await db.query(
           'INSERT INTO portal_avatars (account_id, selections, updated_at) VALUES ($1, $2, NOW()) ON CONFLICT (account_id) DO UPDATE SET selections=EXCLUDED.selections, updated_at=NOW()',
           [accountId, JSON.stringify(selections)]

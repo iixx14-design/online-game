@@ -517,6 +517,11 @@
         </div>
         <div class="avatar-options-column">
           <p class="avatar-bytes-balance" id="avatarBytesBalance">Sign in to view your Bytes balance.</p>
+          <section class="portal-avatar-imported" aria-labelledby="portalAvatarImportedTitle">
+            <h2 id="portalAvatarImportedTitle">Imported characters</h2>
+            <p class="creator-muted">Use an approved rigged Human character you uploaded in Creator. Its textures, skeleton and animations become your player character.</p>
+            <div id="portalAvatarCharacterModels" class="portal-avatar-character-models"></div>
+          </section>
           <div class="avatar-slot-tabs" id="avatarSlotTabs" aria-label="Character parts"></div>
           <div class="avatar-option-grid" id="avatarOptionGrid" aria-live="polite"></div>
         </div>
@@ -916,6 +921,15 @@
       }, 15000);
     })();
   </script>
+  <style>
+    .portal-avatar-imported{display:grid;gap:8px;margin:12px 0 16px;padding:13px;border:1px solid rgba(142,159,199,.18);border-radius:13px;background:rgba(15,23,40,.62)}
+    .portal-avatar-imported h2{margin:0;color:#e9edff;font-size:14px}
+    .portal-avatar-imported>p{margin:0;font-size:11px;line-height:1.5}
+    .portal-avatar-character-models{display:flex;flex-wrap:wrap;gap:7px}
+    .portal-avatar-character-models .button{font-size:11px}
+    .portal-avatar-standard-button{opacity:.82}
+    .portal-avatar-model-choice[aria-pressed="true"]{border-color:rgba(125,222,184,.48);color:#a7e8ce}
+  </style>
   <script type="module" src="./js/app.js"></script>
   <script type="module" src="./js/universe-experience.js"></script>
 </body>
