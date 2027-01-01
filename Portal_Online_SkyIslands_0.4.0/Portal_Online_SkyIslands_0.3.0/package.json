@@ -7,7 +7,7 @@
   "scripts": {
     "start": "node server/server.js",
     "pretest": "npm install --no-audit --no-fund",
-    "test": "node --test tests/admin-controls.test.mjs tests/avatar-item-catalog.test.mjs tests/bytes-purchases.test.mjs tests/multiplayer-hub.test.mjs tests/multiplayer-server.test.mjs tests/web-player.test.mjs tests/script-runtime.test.mjs tests/voice-chat.test.mjs tests/voice-turn.test.mjs tests/oasis-travel.test.mjs tests/portal-universe.test.mjs tests/seamless-travel.test.mjs tests/connected-universe.test.mjs",
+    "test": "node --test tests/admin-controls.test.mjs tests/avatar-item-catalog.test.mjs tests/bytes-purchases.test.mjs tests/multiplayer-hub.test.mjs tests/multiplayer-server.test.mjs tests/web-player.test.mjs tests/script-runtime.test.mjs tests/voice-chat.test.mjs tests/voice-turn.test.mjs tests/oasis-travel.test.mjs tests/portal-universe.test.mjs tests/seamless-travel.test.mjs tests/connected-universe.test.mjs tests/model-library.test.mjs",
     "postinstall": "node scripts/build-portal-lua.mjs && node scripts/build-portal-three.mjs"
   },
   "engines": {

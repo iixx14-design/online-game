@@ -20,7 +20,9 @@ const APP_SHELL = [
   './games/planet-cryostation.cpworld', './games/planet-solara.cpworld',
   './games/planet-aetheris.cpworld', './games/planet-cinderfall.cpworld',
   './games/planet-meridian.cpworld', './games/planet-lumen.cpworld', './games/sky-platforms.cpworld'
-];
+
+  './js/planet-management.js',
+  './js/portal-model-library.js',];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
