@@ -384,6 +384,10 @@ export async function initializeAccounts() {
       target_id UUID REFERENCES portal_accounts(id) ON DELETE SET NULL,
       action VARCHAR(32) NOT NULL,
       details JSONB NOT NULL DEFAULT '{}'::jsonb,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+    CREATE INDEX IF NOT EXISTS portal_admin_audit_created_idx ON portal_admin_audit(created_at DESC);
+    ALTER TABLE portal_avatar_inventory ALTER COLUMN transaction_id DROP NOT NULL;
     CREATE TABLE IF NOT EXISTS portal_planet_ownership (
       planet_id VARCHAR(32) PRIMARY KEY,
       game_id VARCHAR(100) NOT NULL UNIQUE,
@@ -423,7 +427,7 @@ export async function initializeAccounts() {
     );
     CREATE INDEX IF NOT EXISTS portal_planet_model_placements_planet_idx ON portal_planet_model_placements(planet_id, created_at DESC);
     CREATE INDEX IF NOT EXISTS portal_planet_model_placements_model_idx ON portal_planet_model_placements(model_id);
-      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  `);
   for (const planet of PORTAL_PLANETS) {
     await db.query(
       `INSERT INTO portal_planet_ownership (planet_id,game_id,purchase_price_bytes)
@@ -435,10 +439,6 @@ export async function initializeAccounts() {
       [planet.id, planet.gameId, planet.purchasePriceBytes]
     );
   }
-    );
-    CREATE INDEX IF NOT EXISTS portal_admin_audit_created_idx ON portal_admin_audit(created_at DESC);
-    ALTER TABLE portal_avatar_inventory ALTER COLUMN transaction_id DROP NOT NULL;
-  `);
   await ensurePortalStoreAccount(db);
   await ensurePortalAdminRoles(db);
   return true;
@@ -604,6 +604,10 @@ async function readJson(req, maxBytes = MAX_BODY_BYTES) {
     if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error();
     return value;
   } catch {
+    throw Object.assign(new Error('Send a valid JSON object.'), { status: 400 });
+  }
+}
+
 
 async function readBinary(req, maxBytes) {
   const announced = Number(req.headers['content-length'] || 0);
@@ -792,10 +796,6 @@ function sendModelGlb(res, bytes, cacheControl = 'private, no-store') {
   res.end(bytes);
 }
 
-    throw Object.assign(new Error('Send a valid JSON object.'), { status: 400 });
-  }
-}
-
 function rateLimited(req, route) {
   const key = `${route}:${req.socket.remoteAddress || 'unknown'}`;
   const now = Date.now();
@@ -943,6 +943,10 @@ async function authenticatedAccountId(db, req) {
   const result = await db.query(
     'SELECT account_id FROM portal_sessions WHERE token_hash=$1 AND expires_at>NOW()',
     [tokenHash(token)]
+  );
+  return result.rows[0]?.account_id || null;
+}
+
 // Shared server-side rule for every model placement/import endpoint.
 export async function authorizePortalModelPlacement(db, { planetId, actorId, modelOwnerId, modelStatus }) {
   if (!db || !planetId || !actorId || !modelOwnerId) return false;
@@ -956,10 +960,6 @@ export async function authorizePortalModelPlacement(db, { planetId, actorId, mod
     actorId, planetOwnerId: planet?.planetOwnerId, modelOwnerId, modelStatus,
     allowCommunityModels: Boolean(planet?.allowCommunityModels)
   });
-}
-
-  );
-  return result.rows[0]?.account_id || null;
 }
 
 let avatarCatalogPromise;
@@ -1790,12 +1790,12 @@ export async function handleAccountRequest(req, res, pathname, roomHub = null, c
             'UPDATE portal_publish_requests SET reviewed_by=NULL WHERE reviewed_by=$1',
             [targetId]
           );
-          await client.query('UPDATE portal_planet_ownership SET allow_community_models=FALSE,purchased_at=NULL,updated_at=NOW() WHERE owner_id=$1',[targetId]);
-      await client.query('DELETE FROM portal_accounts WHERE id=$1',[targetId]);
+          await recordAdminAction(client,currentActor,targetId,'account_deleted',{
             username: lockedTarget.username,
             previousRole: lockedTarget.role
           });
-          await client.query('DELETE FROM portal_accounts WHERE id=$1',[targetId]);
+          await client.query('UPDATE portal_planet_ownership SET allow_community_models=FALSE,purchased_at=NULL,updated_at=NOW() WHERE owner_id=$1',[targetId]);
+      await client.query('DELETE FROM portal_accounts WHERE id=$1',[targetId]);
           await client.query('COMMIT');
           send(res,200,{deleted:true,message:lockedTarget.username+' and its Portal account data have been permanently deleted.'});
         } catch (error) {
@@ -2955,6 +2955,10 @@ export async function handleAccountRequest(req, res, pathname, roomHub = null, c
         ? await clusterBus.listAccountPresence(friendIds)
         : (roomHub?.listAccountPresence?.(friendIds) || []);
       send(res, 200, { presence });
+      return true;
+    }
+
+
     if (pathname === '/api/creator/models' && req.method === 'GET') {
       const accountId = await authenticatedAccountId(db, req);
       if (!accountId) { send(res, 401, { error: 'Sign in to view your model library.' }); return true; }
@@ -3312,10 +3316,6 @@ export async function handleAccountRequest(req, res, pathname, roomHub = null, c
       });
       return true;
     }
-
-      return true;
-    }
-
 
     if (pathname === '/api/universe/location' && req.method === 'GET') {
       const accountId = await authenticatedAccountId(db, req);
@@ -3693,6 +3693,10 @@ export async function handleAccountRequest(req, res, pathname, roomHub = null, c
         const baseCatalog = await readAvatarCatalog();
         const catalog = { ...baseCatalog, items: [...baseCatalog.items, ...(await readApprovedAvatarItems(db))] };
         const inventory = await db.query(
+          'SELECT item_id FROM portal_avatar_inventory WHERE account_id=$1',
+          [accountId]
+        );
+        const ownedItems = new Set(inventory.rows.map((entry) => entry.item_id));
         const requestedCustomModelId = body.customModelId == null || body.customModelId === ''
           ? null : body.customModelId;
         let customModelId = null;
@@ -3722,10 +3726,6 @@ export async function handleAccountRequest(req, res, pathname, roomHub = null, c
           }
           customModelId = model.id;
         }
-          'SELECT item_id FROM portal_avatar_inventory WHERE account_id=$1',
-          [accountId]
-        );
-        const ownedItems = new Set(inventory.rows.map((entry) => entry.item_id));
         const selections = {};
         for (const category of catalog.categories) {
           const selectedId = body.selections[category];
@@ -3733,11 +3733,11 @@ export async function handleAccountRequest(req, res, pathname, roomHub = null, c
           if (!item) { send(res, 400, { error: `Choose a valid ${category} item.` }); return true; }
           if (!item.unlockedByDefault && !ownedItems.has(item.id)) {
             send(res, 403, { error: `${item.name} is locked. Buy it with Bytes before equipping it.` });
-        selections.customModelId = customModelId;
             return true;
           }
           selections[category] = item.id;
         }
+        selections.customModelId = customModelId;
         await db.query(
           'INSERT INTO portal_avatars (account_id, selections, updated_at) VALUES ($1, $2, NOW()) ON CONFLICT (account_id) DO UPDATE SET selections=EXCLUDED.selections, updated_at=NOW()',
           [accountId, JSON.stringify(selections)]
