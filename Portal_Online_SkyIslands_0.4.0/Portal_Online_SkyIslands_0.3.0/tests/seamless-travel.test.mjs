@@ -7,7 +7,7 @@ const read = (path) => readFile(new URL(path, import.meta.url), 'utf8');
 test('Portal preloads nearby official destination scenes with a bounded cache', async () => {
   const app = await read('../portal-web/js/app.js');
   const universe = await read('../portal-web/js/universe-experience.js');
-  assert.match(app, /LOCATION_SCENE_CACHE_LIMIT = 8/);
+  assert.match(app, /LOCATION_SCENE_CACHE_LIMIT = 12/);
   assert.match(app, /locationSceneCache/);
   assert.match(app, /locationSceneRequests/);
   assert.match(app, /async function prefetchLocationScenes/);
