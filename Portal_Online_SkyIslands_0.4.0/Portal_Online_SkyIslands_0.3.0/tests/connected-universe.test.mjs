@@ -4,6 +4,8 @@ import {
   PORTAL_CONNECTED_REGION_LAYOUT,
   PORTAL_CONNECTED_WORLD_ROOM_ID,
   PORTAL_CONNECTED_WORLD_STREAM_RADIUS,
+  PORTAL_CONNECTED_TRAVEL_LINKS,
+  getPortalConnectedTravelRoute,
   buildPortalConnectedWorld,
   getPortalConnectedRegion,
   getPortalConnectedRegionAt,
@@ -47,7 +49,7 @@ function buildAll(start = 'portal-plaza') {
 test('the connected Portal world combines all official regions into one global coordinate scene', () => {
   const scene = buildAll();
   const runtime = scene.portalConnectedWorld;
-  assert.equal(runtime.regions.length, 7);
+  assert.equal(runtime.regions.length, 11);
   assert.equal(runtime.activeRegionId, 'portal-plaza');
   assert.equal(scene.entities.filter((entity) => entity._portalWorldSpawn && entity.active).length, 1);
 
@@ -60,7 +62,8 @@ test('the connected Portal world combines all official regions into one global c
 
   const ids = scene.entities.map((entity) => entity.id);
   assert.equal(new Set(ids).size, ids.length, 'all source and causeway entity IDs must be unique');
-  assert.ok(scene.entities.some((entity) => entity.name.startsWith('Portal Causeway ')));
+  assert.ok(scene.entities.some((entity) => entity.name.startsWith('Portal Starway ')));
+  assert.ok(scene.entities.some((entity) => entity.name.startsWith('Portal Starway Runway Mark ')));
   assert.equal(PORTAL_CONNECTED_WORLD_ROOM_ID, 'portal-connected-world');
 });
 
@@ -97,6 +100,22 @@ test('region selection uses hysteresis so the displayed region does not flap at 
   assert.equal(isPortalConnectedWorldLocation('sky-platforms'), true);
   assert.equal(isPortalConnectedWorldLocation('sky-islands-survival'), false);
   assert.equal(isPortalConnectedWorldLocation({ id: 'portal-tag' }), false);
+});
+
+test('the expanded Starway graph connects all eleven Portal destinations with shortest routes', () => {
+  assert.equal(PORTAL_CONNECTED_REGION_LAYOUT.length, 11);
+  assert.ok(PORTAL_CONNECTED_TRAVEL_LINKS.length >= 14);
+  for (const id of ['planet-aetheris', 'planet-cinderfall', 'planet-meridian', 'planet-lumen']) {
+    assert.equal(isPortalConnectedWorldLocation(id), true);
+  }
+  const route = getPortalConnectedTravelRoute('portal-plaza', 'planet-lumen');
+  assert.deepEqual(route.regions, ['portal-plaza', 'planet-cryostation', 'planet-lumen']);
+  assert.equal(route.legs, 2);
+  assert.ok(route.distance > 450 && route.distance < 500);
+  assert.deepEqual(getPortalConnectedTravelRoute('planet-lumen', 'planet-lumen'), {
+    regions: ['planet-lumen'], distance: 0, legs: 0
+  });
+  assert.equal(getPortalConnectedTravelRoute('not-a-place', 'planet-lumen'), null);
 });
 
 test('invalid starts, missing regions and unsupported terrain fail safely', () => {
