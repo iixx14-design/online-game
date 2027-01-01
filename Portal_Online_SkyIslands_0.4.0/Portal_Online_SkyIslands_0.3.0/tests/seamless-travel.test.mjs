@@ -31,6 +31,8 @@ test('connected-region movement keeps one multiplayer session and global coordin
   assert.doesNotMatch(regionSwitch, /quickJoinPublicRoom|joinRoom\(/);
   assert.match(multiplayer, /async quickJoinPublicRoomAndWait\(/);
   assert.match(hub, /PORTAL_CONNECTED_WORLD_MAX_PLAYERS = 16/);
+  assert.match(app, /LOCATION_SCENE_CACHE_LIMIT = 12/);
+  assert.match(app, /speedMultiplier: id === 'portal-pulse-courier' \? 2\.35 : 1\.7/);
 });
 
 test('planet and activity travel save the current location before the region handoff', async () => {
