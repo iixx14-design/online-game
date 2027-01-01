@@ -61,7 +61,7 @@ test('the built-in Portal regions are one physical scene with shared multiplayer
   assert.match(app, /updatePortalConnectedWorldStreaming\(currentScene, currentPlayer\.position, currentGame\.id\)/);
   assert.match(app, /const planetSky = currentGame\?\.connectedUniverse \? null/);
   assert.match(connected, /PORTAL_CONNECTED_WORLD_STREAM_RADIUS = 225/);
-  assert.match(connected, /Portal Causeway/);
+  assert.match(connected, /Portal Starway/);
   assert.match(connected, /portal-first-world/);
   assert.match(connected, /planet-vesper/);
   assert.match(connected, /planet-verdant/);
