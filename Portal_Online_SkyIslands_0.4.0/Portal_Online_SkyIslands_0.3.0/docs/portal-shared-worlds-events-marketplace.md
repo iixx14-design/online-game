@@ -118,3 +118,26 @@ end
 ```
 
 Use `experience:HasItem(productId)` for an item and `experience:HasProduct(productId)` for either product type. The functions return a boolean, are read-only and use only the signed-in player's inventory for the currently loaded experience. They do not award, remove or transfer ownership.
+
+## 9. Planet ownership and community model permissions
+
+Portal's four built-in planets (Vesper, Verdant Reach, Cryostation and Solara Dunes) can be purchased as places inside the one shared Portal universe. The first beta price is 1,000 Bytes per planet, matching the current one-time beta wallet grant. These are test-credit prices only: real-money Byte top-ups and planet resale/transfer are not enabled.
+
+Ownership is stored in \`portal_planet_ownership\`, separately from player travel and Passport records. A planet has at most one owner. Ownership is not a separate game account or universe. If an account is deleted, its planet becomes unowned and its community-model permission is reset.
+
+Community model use is opt-in per planet. \`allow_community_models\` defaults to \`false\`. Only the recorded planet owner can change it. The model-placement policy is centralised in \`server/planet-ownership.js\` and enforced by the placement route through \`authorizePortalModelPlacement\` in \`server/accounts.js\`:
+- Every community model must be approved by a Portal moderator before it can be placed, including on its creator's own planet.
+- A planet owner can place any approved model on their own planet, even when community access is disabled.
+- Another creator can place only their own approved model when the planet owner has enabled community models.
+- Players cannot place another creator's model on a planet they do not own, even when community access is enabled.
+- The owner or the player who added a placement can remove it. Only the planet owner can change the planet-wide permission.
+
+## 10. Restricted 3D model library
+
+The Creator page accepts self-contained glTF 2.0 binary \`.glb\` files only. Uploads are stored in PostgreSQL (not temporary web-service storage), remain private while pending and are never executable code. Creators must confirm that they own or have permission to share the model and embedded textures; that confirmation is recorded for moderator review. Every uploaded file is capped at 12 MB; accounts are capped at 20 models and 60 MB total.
+
+Allowed categories are human characters, NPCs, creatures, vehicles, buildings, furniture and props. Character, NPC and creature categories require a skinned mesh with \`JOINTS_0\`, \`WEIGHTS_0\` and a referenced skeleton. Animation clips remain embedded in the GLB and the planet renderer plays the first clip for placed rigged models. Approved human-character uploads can also be selected as the uploader's own Portal account avatar from the Avatar Editor. The server requires the selected model to belong to that account, have moderator approval and contain its own skinned rig and animation clips. The renderer uses the imported character's native rig and embedded textures without retargeting animations from a different skeleton. NPCs and creatures remain placeable world models, not player account avatars.
+
+The server checks the GLB container, geometry buffers, node/skin references, mesh accessors, texture embedding, model counts and upload limits. External texture and buffer URLs are rejected, as are Draco and KTX2 compression extensions. Embedded PNG, JPEG and WebP textures are accepted. Pending uploads are visible only to the creator and moderators. Moderators can preview, approve or reject them; only approved assets are served to planet clients.
+
+Planet placement records store a model ID and transform rather than copying the binary into scene files. The renderer fetches the same-origin approved-model endpoint, preserves the GLB's materials and first animation clip, and limits active visible placements to the nearest 12 within 100 metres. Each planet is capped at 250 placements. The browser-side UI is not a security boundary: the server rechecks model approval, creator identity, planet ownership and community permission on every placement request.

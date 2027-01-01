@@ -1,4 +1,5 @@
 import { validatePortalScript } from '../portal-web/js/script-runtime.js';
+import { canPlaceCommunityModel, canEquipImportedCharacter } from './planet-ownership.js';
 import { createHash, randomBytes, scrypt as scryptCallback, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 import { readFile } from 'node:fs/promises';
@@ -6,11 +7,13 @@ const scrypt = promisify(scryptCallback);
 const SESSION_DAYS = 30;
 const MAX_BODY_BYTES = 16 * 1024;
 const attempts = new Map();
+// Temporary beta-test price: one planet costs the 1,000 starter Bytes.
+// Real-money Byte top-ups remain disabled; adjust these values before launch.
 const PORTAL_PLANETS = Object.freeze([
-  { id: 'ember', title: 'Vesper', gameId: 'planet-vesper', teleportCost: 50 },
-  { id: 'verdant', title: 'Verdant Reach', gameId: 'planet-verdant', teleportCost: 70 },
-  { id: 'frost', title: 'Cryostation', gameId: 'planet-cryostation', teleportCost: 90 },
-  { id: 'solara', title: 'Solara Dunes', gameId: 'planet-solara', teleportCost: 120 },
+  { id: 'ember', title: 'Vesper', gameId: 'planet-vesper', teleportCost: 50, purchasePriceBytes: 1000 },
+  { id: 'verdant', title: 'Verdant Reach', gameId: 'planet-verdant', teleportCost: 70, purchasePriceBytes: 1000 },
+  { id: 'frost', title: 'Cryostation', gameId: 'planet-cryostation', teleportCost: 90, purchasePriceBytes: 1000 },
+  { id: 'solara', title: 'Solara Dunes', gameId: 'planet-solara', teleportCost: 120, purchasePriceBytes: 1000 },
   { id: 'aetheris', title: 'Aetheris', gameId: 'planet-aetheris', teleportCost: 140 },
   { id: 'cinderfall', title: 'Cinderfall', gameId: 'planet-cinderfall', teleportCost: 160 },
   { id: 'meridian', title: 'Meridian Prime', gameId: 'planet-meridian', teleportCost: 190 },
@@ -385,7 +388,57 @@ export async function initializeAccounts() {
     );
     CREATE INDEX IF NOT EXISTS portal_admin_audit_created_idx ON portal_admin_audit(created_at DESC);
     ALTER TABLE portal_avatar_inventory ALTER COLUMN transaction_id DROP NOT NULL;
+    CREATE TABLE IF NOT EXISTS portal_planet_ownership (
+      planet_id VARCHAR(32) PRIMARY KEY,
+      game_id VARCHAR(100) NOT NULL UNIQUE,
+      owner_id UUID REFERENCES portal_accounts(id) ON DELETE SET NULL,
+      purchase_price_bytes BIGINT NOT NULL CHECK (purchase_price_bytes BETWEEN 1 AND 10000000),
+      allow_community_models BOOLEAN NOT NULL DEFAULT FALSE,
+      purchased_at TIMESTAMPTZ,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+    CREATE INDEX IF NOT EXISTS portal_planet_ownership_owner_idx
+      ON portal_planet_ownership(owner_id) WHERE owner_id IS NOT NULL;
+    CREATE TABLE IF NOT EXISTS portal_model_assets (
+      id UUID PRIMARY KEY DEFAULT gen_random_uuid(), creator_id UUID NOT NULL REFERENCES portal_accounts(id) ON DELETE CASCADE,
+      name VARCHAR(64) NOT NULL, description VARCHAR(320) NOT NULL DEFAULT '',
+      category VARCHAR(16) NOT NULL CHECK (category IN ('character','npc','creature','vehicle','building','furniture','prop')),
+      file_data BYTEA NOT NULL, file_size INTEGER NOT NULL CHECK (file_size BETWEEN 20 AND 12582912),
+      creator_confirmed_rights BOOLEAN NOT NULL DEFAULT FALSE,
+      mesh_count INTEGER NOT NULL DEFAULT 0, skin_count INTEGER NOT NULL DEFAULT 0,
+      animation_count INTEGER NOT NULL DEFAULT 0, texture_count INTEGER NOT NULL DEFAULT 0, joint_count INTEGER NOT NULL DEFAULT 0,
+      status VARCHAR(12) NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','approved','rejected')),
+      moderator_note VARCHAR(500) NOT NULL DEFAULT '', submitted_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      reviewed_at TIMESTAMPTZ, reviewed_by UUID REFERENCES portal_accounts(id) ON DELETE SET NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+    ALTER TABLE portal_model_assets ADD COLUMN IF NOT EXISTS creator_confirmed_rights BOOLEAN NOT NULL DEFAULT FALSE;
+    CREATE INDEX IF NOT EXISTS portal_model_assets_creator_idx ON portal_model_assets(creator_id, updated_at DESC);
+    CREATE INDEX IF NOT EXISTS portal_model_assets_review_idx ON portal_model_assets(status, submitted_at ASC);
+    CREATE INDEX IF NOT EXISTS portal_model_assets_approved_idx ON portal_model_assets(category, created_at DESC) WHERE status='approved';
+    CREATE TABLE IF NOT EXISTS portal_planet_model_placements (
+      id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+      planet_id VARCHAR(32) NOT NULL REFERENCES portal_planet_ownership(planet_id) ON DELETE CASCADE,
+      model_id UUID NOT NULL REFERENCES portal_model_assets(id) ON DELETE CASCADE,
+      added_by UUID NOT NULL REFERENCES portal_accounts(id) ON DELETE CASCADE,
+      position JSONB NOT NULL DEFAULT '[0,0,0]'::jsonb, yaw DOUBLE PRECISION NOT NULL DEFAULT 0,
+      scale DOUBLE PRECISION NOT NULL DEFAULT 1 CHECK (scale BETWEEN 0.1 AND 5),
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+    CREATE INDEX IF NOT EXISTS portal_planet_model_placements_planet_idx ON portal_planet_model_placements(planet_id, created_at DESC);
+    CREATE INDEX IF NOT EXISTS portal_planet_model_placements_model_idx ON portal_planet_model_placements(model_id);
   `);
+  for (const planet of PORTAL_PLANETS) {
+    await db.query(
+      `INSERT INTO portal_planet_ownership (planet_id,game_id,purchase_price_bytes)
+       VALUES ($1,$2,$3)
+       ON CONFLICT (planet_id) DO UPDATE SET
+         game_id=EXCLUDED.game_id,
+         purchase_price_bytes=CASE WHEN portal_planet_ownership.owner_id IS NULL
+           THEN EXCLUDED.purchase_price_bytes ELSE portal_planet_ownership.purchase_price_bytes END`,
+      [planet.id, planet.gameId, planet.purchasePriceBytes]
+    );
+  }
   await ensurePortalStoreAccount(db);
   await ensurePortalAdminRoles(db);
   return true;
@@ -555,6 +608,194 @@ async function readJson(req, maxBytes = MAX_BODY_BYTES) {
   }
 }
 
+
+async function readBinary(req, maxBytes) {
+  const announced = Number(req.headers['content-length'] || 0);
+  if (announced > maxBytes) throw Object.assign(new Error('Model file exceeds the 12 MB upload limit.'), { status: 413 });
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > maxBytes) throw Object.assign(new Error('Model file exceeds the 12 MB upload limit.'), { status: 413 });
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks, size);
+}
+
+export function inspectPortalModelGlb(bytes, category) {
+  const supported = new Set(['character','npc','creature','vehicle','building','furniture','prop']);
+  if (!supported.has(category)) throw Object.assign(new Error('Choose a supported Portal model category.'), { status: 400 });
+  if (!Buffer.isBuffer(bytes) || bytes.length < 20 || bytes.length > 12 * 1024 * 1024) {
+    throw Object.assign(new Error('Choose a GLB model between 20 bytes and 12 MB.'), { status: 413 });
+  }
+  if (bytes.toString('ascii', 0, 4) !== 'glTF' || bytes.readUInt32LE(4) !== 2 || bytes.readUInt32LE(8) !== bytes.length) {
+    throw Object.assign(new Error('This is not a valid glTF 2.0 binary model (GLB).'), { status: 400 });
+  }
+  let offset = 12, document = null, binaryChunkCount = 0, binaryChunkLength = 0, chunkIndex = 0;
+  while (offset + 8 <= bytes.length) {
+    const chunkLength = bytes.readUInt32LE(offset);
+    const chunkType = bytes.readUInt32LE(offset + 4);
+    const chunkStart = offset + 8;
+    if (chunkLength % 4 !== 0 || chunkStart + chunkLength > bytes.length) {
+      throw Object.assign(new Error('The GLB contains a truncated or misaligned data chunk.'), { status: 400 });
+    }
+    if (chunkIndex === 0 && chunkType !== 0x4e4f534a) {
+      throw Object.assign(new Error('The GLB JSON metadata must be its first chunk.'), { status: 400 });
+    }
+    if (chunkType === 0x4e4f534a) {
+      if (document || chunkIndex !== 0) throw Object.assign(new Error('The GLB JSON document is duplicated or out of order.'), { status: 400 });
+      try { document = JSON.parse(bytes.toString('utf8', chunkStart, chunkStart + chunkLength).replace(/\0+$/g, '').trim()); }
+      catch { throw Object.assign(new Error('The GLB model metadata is not valid JSON.'), { status: 400 }); }
+    } else if (chunkType === 0x004e4942) {
+      binaryChunkCount++;
+      binaryChunkLength = chunkLength;
+      if (binaryChunkCount > 1 || chunkIndex !== 1) throw Object.assign(new Error('The GLB binary data chunk is duplicated or out of order.'), { status: 400 });
+    } else {
+      throw Object.assign(new Error('This GLB uses an unsupported container chunk.'), { status: 400 });
+    }
+    offset = chunkStart + chunkLength;
+    chunkIndex++;
+  }
+  if (offset !== bytes.length || !document || document.asset?.version !== '2.0') {
+    throw Object.assign(new Error('The GLB model is incomplete or does not declare glTF 2.0.'), { status: 400 });
+  }
+
+  const meshes = Array.isArray(document.meshes) ? document.meshes : [];
+  const nodes = Array.isArray(document.nodes) ? document.nodes : [];
+  const skins = Array.isArray(document.skins) ? document.skins : [];
+  const animations = Array.isArray(document.animations) ? document.animations : [];
+  const images = Array.isArray(document.images) ? document.images : [];
+  const buffers = Array.isArray(document.buffers) ? document.buffers : [];
+  const bufferViews = Array.isArray(document.bufferViews) ? document.bufferViews : [];
+  const accessors = Array.isArray(document.accessors) ? document.accessors : [];
+  const primitiveCount = meshes.reduce((sum, mesh) => sum + (Array.isArray(mesh.primitives) ? mesh.primitives.length : 0), 0);
+  const jointCount = skins.reduce((sum, skin) => sum + (Array.isArray(skin.joints) ? skin.joints.length : 0), 0);
+  if (!meshes.length || !primitiveCount) throw Object.assign(new Error('The GLB must contain at least one renderable mesh.'), { status: 400 });
+  if (meshes.length > 500 || primitiveCount > 2000 || nodes.length > 5000 || skins.length > 64 || jointCount > 1024 || animations.length > 256 || images.length > 40 || bufferViews.length > 20000 || accessors.length > 20000) {
+    throw Object.assign(new Error('This model has too many meshes, nodes, rigs, animations or textures for Portal.'), { status: 400 });
+  }
+  if (buffers.some((buffer) => buffer.uri)) {
+    throw Object.assign(new Error('External model files are not allowed. Geometry must be embedded in the GLB binary chunk.'), { status: 400 });
+  }
+  if (buffers.length !== 1 || binaryChunkCount !== 1
+    || !Number.isInteger(buffers[0]?.byteLength) || buffers[0].byteLength < 1
+    || buffers[0].byteLength > binaryChunkLength || binaryChunkLength - buffers[0].byteLength > 3) {
+    throw Object.assign(new Error('Portal models must keep all geometry in one embedded GLB binary chunk.'), { status: 400 });
+  }
+  if (bufferViews.some((view) =>
+    !Number.isInteger(view.buffer) || view.buffer !== 0
+      || !Number.isInteger(view.byteLength) || view.byteLength < 1
+      || !Number.isInteger(view.byteOffset ?? 0) || (view.byteOffset ?? 0) < 0
+      || (view.byteOffset ?? 0) + view.byteLength > buffers[0].byteLength)
+    || accessors.some((accessor) => !Number.isInteger(accessor.bufferView)
+      || accessor.bufferView < 0 || accessor.bufferView >= bufferViews.length)) {
+    throw Object.assign(new Error('The GLB contains an invalid geometry buffer reference.'), { status: 400 });
+  }
+  for (const node of nodes) {
+    if (node.mesh !== undefined && (!Number.isInteger(node.mesh) || node.mesh < 0 || node.mesh >= meshes.length)) {
+      throw Object.assign(new Error('The GLB contains an invalid node mesh reference.'), { status: 400 });
+    }
+    if (node.skin !== undefined && (!Number.isInteger(node.skin) || node.skin < 0 || node.skin >= skins.length)) {
+      throw Object.assign(new Error('The GLB contains an invalid node skeleton reference.'), { status: 400 });
+    }
+  }
+  for (const skin of skins) {
+    if (!Array.isArray(skin.joints) || skin.joints.length === 0
+      || skin.joints.some((index) => !Number.isInteger(index) || index < 0 || index >= nodes.length)) {
+      throw Object.assign(new Error('The GLB contains an invalid skeleton joint list.'), { status: 400 });
+    }
+  }
+  const validAccessorIndex = (index) => Number.isInteger(index) && index >= 0 && index < accessors.length;
+  const componentBytes = new Map([[5120,1],[5121,1],[5122,2],[5123,2],[5125,4],[5126,4]]);
+  const typeComponents = new Map([['SCALAR',1],['VEC2',2],['VEC3',3],['VEC4',4],['MAT2',4],['MAT3',9],['MAT4',16]]);
+  for (const accessor of accessors) {
+    const view = bufferViews[accessor.bufferView];
+    const componentSize = componentBytes.get(accessor.componentType);
+    const componentCount = typeComponents.get(accessor.type);
+    const stride = Number(view?.byteStride || componentSize * componentCount);
+    const byteOffset = Number(accessor.byteOffset || 0);
+    const elementBytes = componentSize * componentCount;
+    const finalByte = byteOffset + stride * (Number(accessor.count) - 1) + elementBytes;
+    if (!view || !componentSize || !componentCount
+      || !Number.isInteger(accessor.count) || accessor.count < 1 || accessor.count > 2000000
+      || !Number.isInteger(byteOffset) || byteOffset < 0
+      || !Number.isInteger(stride) || stride < elementBytes || stride > 252
+      || finalByte > view.byteLength) {
+      throw Object.assign(new Error('The GLB contains an invalid or oversized mesh accessor.'), { status: 400 });
+    }
+  }
+  for (const mesh of meshes) {
+    for (const primitive of (Array.isArray(mesh.primitives) ? mesh.primitives : [])) {
+      if (!primitive.attributes || !validAccessorIndex(primitive.attributes.POSITION)
+        || Object.values(primitive.attributes).some((index) => !validAccessorIndex(index))
+        || (primitive.indices !== undefined && !validAccessorIndex(primitive.indices))) {
+        throw Object.assign(new Error('The GLB contains an invalid mesh accessor reference.'), { status: 400 });
+      }
+    }
+  }
+  for (const image of images) {
+    const dataUri = typeof image.uri === 'string' && /^data:image\/(?:png|jpeg|webp);base64,/i.test(image.uri);
+    const bufferImage = Number.isInteger(image.bufferView) && typeof image.mimeType === 'string'
+      && ['image/png','image/jpeg','image/webp'].includes(image.mimeType.toLowerCase());
+    if (!dataUri && !bufferImage) {
+      throw Object.assign(new Error('All textures must be embedded PNG, JPEG or WebP images. External image links are not allowed.'), { status: 400 });
+    }
+  }
+  const extensions = Array.isArray(document.extensionsUsed) ? document.extensionsUsed : [];
+  if (extensions.includes('KHR_draco_mesh_compression') || extensions.includes('KHR_texture_basisu')) {
+    throw Object.assign(new Error('This model uses a compression extension Portal does not currently support. Export standard geometry with embedded PNG, JPEG or WebP textures.'), { status: 400 });
+  }
+  const hasSkinnedMeshAttributes = meshes.some((mesh) =>
+    Array.isArray(mesh.primitives) && mesh.primitives.some((primitive) => {
+      const joints = accessors[primitive.attributes?.JOINTS_0];
+      const weights = accessors[primitive.attributes?.WEIGHTS_0];
+      return validAccessorIndex(primitive.attributes?.JOINTS_0)
+        && validAccessorIndex(primitive.attributes?.WEIGHTS_0)
+        && joints.type === 'VEC4' && [5121,5123].includes(joints.componentType)
+        && weights.type === 'VEC4' && [5121,5123,5126].includes(weights.componentType);
+    }));
+  const hasReferencedSkin = nodes.some((node) =>
+    Number.isInteger(node.mesh) && Number.isInteger(node.skin)
+      && node.mesh >= 0 && node.mesh < meshes.length
+      && node.skin >= 0 && node.skin < skins.length);
+  if (['character','npc','creature'].includes(category)
+    && (!skins.length || jointCount < 1 || !hasSkinnedMeshAttributes || !hasReferencedSkin)) {
+    throw Object.assign(new Error('Character, NPC and creature models must include a real skinned mesh with JOINTS_0, WEIGHTS_0 and a referenced skeleton.'), { status: 400 });
+  }
+  if (animations.length > 0 && !skins.length) {
+    throw Object.assign(new Error('Animation clips require a skinned character rig.'), { status: 400 });
+  }
+  return {
+    meshCount: meshes.length, primitiveCount, nodeCount: nodes.length, skinCount: skins.length,
+    jointCount, animationCount: animations.length, textureCount: images.length
+  };
+}
+
+function portalModelAssetRow(row) {
+  return {
+    id: row.id, name: row.name, description: row.description, category: row.category,
+    fileSize: Number(row.fileSize ?? row.file_size ?? 0),
+    meshCount: Number(row.meshCount ?? row.mesh_count ?? 0),
+    skinCount: Number(row.skinCount ?? row.skin_count ?? 0),
+    jointCount: Number(row.jointCount ?? row.joint_count ?? 0),
+    animationCount: Number(row.animationCount ?? row.animation_count ?? 0),
+    textureCount: Number(row.textureCount ?? row.texture_count ?? 0),
+    rightsConfirmed: Boolean(row.rightsConfirmed ?? row.creator_confirmed_rights),
+    status: row.status, moderatorNote: row.moderatorNote ?? row.moderator_note ?? '',
+    creator: row.creator ?? '', submittedAt: row.submittedAt ?? row.submitted_at ?? null,
+    createdAt: row.createdAt ?? row.created_at ?? null
+  };
+}
+
+function sendModelGlb(res, bytes, cacheControl = 'private, no-store') {
+  res.writeHead(200, {
+    'content-type': 'model/gltf-binary', 'content-length': bytes.length,
+    'cache-control': cacheControl, 'x-content-type-options': 'nosniff',
+    'content-security-policy': "default-src 'none'", 'cross-origin-resource-policy': 'same-origin'
+  });
+  res.end(bytes);
+}
+
 function rateLimited(req, route) {
   const key = `${route}:${req.socket.remoteAddress || 'unknown'}`;
   const now = Date.now();
@@ -704,6 +945,21 @@ async function authenticatedAccountId(db, req) {
     [tokenHash(token)]
   );
   return result.rows[0]?.account_id || null;
+}
+
+// Shared server-side rule for every model placement/import endpoint.
+export async function authorizePortalModelPlacement(db, { planetId, actorId, modelOwnerId, modelStatus }) {
+  if (!db || !planetId || !actorId || !modelOwnerId) return false;
+  const result = await db.query(
+    'SELECT owner_id AS "planetOwnerId", allow_community_models AS "allowCommunityModels" ' +
+    'FROM portal_planet_ownership WHERE planet_id=$1 LIMIT 1',
+    [planetId]
+  );
+  const planet = result.rows[0];
+  return canPlaceCommunityModel({
+    actorId, planetOwnerId: planet?.planetOwnerId, modelOwnerId, modelStatus,
+    allowCommunityModels: Boolean(planet?.allowCommunityModels)
+  });
 }
 
 let avatarCatalogPromise;
@@ -1538,7 +1794,8 @@ export async function handleAccountRequest(req, res, pathname, roomHub = null, c
             username: lockedTarget.username,
             previousRole: lockedTarget.role
           });
-          await client.query('DELETE FROM portal_accounts WHERE id=$1',[targetId]);
+          await client.query('UPDATE portal_planet_ownership SET allow_community_models=FALSE,purchased_at=NULL,updated_at=NOW() WHERE owner_id=$1',[targetId]);
+      await client.query('DELETE FROM portal_accounts WHERE id=$1',[targetId]);
           await client.query('COMMIT');
           send(res,200,{deleted:true,message:lockedTarget.username+' and its Portal account data have been permanently deleted.'});
         } catch (error) {
@@ -2702,6 +2959,364 @@ export async function handleAccountRequest(req, res, pathname, roomHub = null, c
     }
 
 
+    if (pathname === '/api/creator/models' && req.method === 'GET') {
+      const accountId = await authenticatedAccountId(db, req);
+      if (!accountId) { send(res, 401, { error: 'Sign in to view your model library.' }); return true; }
+      const result = await db.query(
+        `SELECT id,name,description,category,file_size AS "fileSize",mesh_count AS "meshCount",
+                skin_count AS "skinCount",joint_count AS "jointCount",animation_count AS "animationCount",
+                texture_count AS "textureCount",status,moderator_note AS "moderatorNote",
+                submitted_at AS "submittedAt",created_at AS "createdAt"
+         FROM portal_model_assets WHERE creator_id=$1 ORDER BY created_at DESC LIMIT 50`,
+        [accountId]
+      );
+      send(res, 200, { models: result.rows.map(portalModelAssetRow) });
+      return true;
+    }
+
+    if (pathname === '/api/creator/models' && req.method === 'POST') {
+      const accountId = await authenticatedAccountId(db, req);
+      if (!accountId) { send(res, 401, { error: 'Sign in before importing a model.' }); return true; }
+      if (rateLimited(req, 'portal_model_upload')) { send(res, 429, { error: 'Portal limits model submissions. Try again later.' }); return true; }
+      const contentType = String(req.headers['content-type'] || '').toLowerCase();
+      if (!contentType.startsWith('model/gltf-binary') && !contentType.startsWith('application/octet-stream')) {
+        send(res, 415, { error: 'Upload a binary .glb model. Other file formats are not accepted.' }); return true;
+      }
+      const requestUrl = new URL(req.url || '/', 'http://portal.local');
+      const name = String(requestUrl.searchParams.get('name') || '').trim();
+      const description = String(requestUrl.searchParams.get('description') || '').trim();
+      const category = String(requestUrl.searchParams.get('category') || '').trim().toLowerCase();
+      const rightsConfirmed = requestUrl.searchParams.get('rightsConfirmed') === 'true';
+      if (!rightsConfirmed) { send(res, 400, { error: 'Confirm that you created this model or have permission to upload and share it.' }); return true; }
+      if (name.length < 2 || name.length > 64) { send(res, 400, { error: 'Model names must be between 2 and 64 characters.' }); return true; }
+      if (description.length > 320) { send(res, 400, { error: 'Model descriptions cannot exceed 320 characters.' }); return true; }
+      if (!/^[\p{L}\p{N} _.'-]+$/u.test(name)) { send(res, 400, { error: 'Use only letters, numbers, spaces and simple punctuation in model names.' }); return true; }
+      const bytes = await readBinary(req, 12 * 1024 * 1024);
+      const info = inspectPortalModelGlb(bytes, category);
+      const quota = await db.query('SELECT COUNT(*)::int AS count,COALESCE(SUM(file_size),0)::bigint AS bytes FROM portal_model_assets WHERE creator_id=$1',[accountId]);
+      if (Number(quota.rows[0]?.count || 0) >= 20 || Number(quota.rows[0]?.bytes || 0) + bytes.length > 60 * 1024 * 1024) {
+        send(res, 429, { error: 'Your model library is full. The limit is 20 models or 60 MB per account.' }); return true;
+      }
+      const result = await db.query(
+        `INSERT INTO portal_model_assets
+          (creator_id,name,description,category,file_data,file_size,mesh_count,skin_count,animation_count,texture_count,joint_count,status,creator_confirmed_rights)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,'pending',TRUE)
+         RETURNING id,name,description,category,file_size AS "fileSize",mesh_count AS "meshCount",
+                   skin_count AS "skinCount",joint_count AS "jointCount",animation_count AS "animationCount",
+                   texture_count AS "textureCount",status,submitted_at AS "submittedAt",created_at AS "createdAt"`,
+        [accountId,name,description,category,bytes,bytes.length,info.meshCount,info.skinCount,info.animationCount,info.textureCount,info.jointCount]
+      );
+      send(res, 201, { model:portalModelAssetRow(result.rows[0]), message:'Model submitted for review. It will stay private until Portal approves it.' });
+      return true;
+    }
+
+    if (pathname === '/api/creator/models' && req.method !== 'GET' && req.method !== 'POST') {
+      send(res, 405, { error: 'Use GET to view your models or POST to submit a GLB.' }); return true;
+    }
+
+    if (pathname === '/api/creator/moderation/models' && req.method === 'GET') {
+      const moderator = await getAdminActor(db, req);
+      if (!moderator) { send(res, 403, { error: 'Portal moderator access is required to review 3D models.' }); return true; }
+      const result = await db.query(
+        `SELECT m.id,m.name,m.description,m.category,m.file_size AS "fileSize",
+                m.mesh_count AS "meshCount",m.skin_count AS "skinCount",m.joint_count AS "jointCount",
+                m.animation_count AS "animationCount",m.texture_count AS "textureCount",
+                m.creator_confirmed_rights AS "rightsConfirmed",m.status,m.submitted_at AS "submittedAt",a.username AS creator
+         FROM portal_model_assets m JOIN portal_accounts a ON a.id=m.creator_id
+         WHERE m.status='pending' ORDER BY m.submitted_at ASC LIMIT 100`
+      );
+      send(res, 200, { models:result.rows.map(portalModelAssetRow) }); return true;
+    }
+
+    const modelModerationContent = pathname.match(/^\/api\/creator\/moderation\/models\/([0-9a-f-]{36})\/content$/i);
+    if (modelModerationContent && req.method === 'GET') {
+      const moderator = await getAdminActor(db, req);
+      if (!moderator) { send(res, 403, { error: 'Portal moderator access is required to preview pending models.' }); return true; }
+      const result = await db.query("SELECT file_data FROM portal_model_assets WHERE id=$1 AND status='pending' LIMIT 1",[modelModerationContent[1]]);
+      if (!result.rowCount) { send(res, 404, { error: 'That pending model is no longer available.' }); return true; }
+      sendModelGlb(res, result.rows[0].file_data); return true;
+    }
+
+    const modelModeration = pathname.match(/^\/api\/creator\/moderation\/models\/([0-9a-f-]{36})\/(approve|reject)$/i);
+    if (modelModeration && req.method === 'POST') {
+      const moderator = await getAdminActor(db, req);
+      if (!moderator) { send(res, 403, { error: 'Portal moderator access is required to review 3D models.' }); return true; }
+      const body = await readJson(req, 2048);
+      const note = typeof body.note === 'string' ? body.note.trim().slice(0, 500) : '';
+      const action = modelModeration[2].toLowerCase();
+      if (action === 'reject' && note.length < 3) { send(res, 400, { error: 'Add a short reason when rejecting a model.' }); return true; }
+      const client = await db.connect();
+      try {
+        await client.query('BEGIN');
+        const found = await client.query('SELECT id,creator_id,name,category,status FROM portal_model_assets WHERE id=$1 FOR UPDATE',[modelModeration[1]]);
+        const model = found.rows[0];
+        if (!model || model.status !== 'pending') {
+          await client.query('ROLLBACK'); send(res, 404, { error: 'That pending model was not found.' }); return true;
+        }
+        const status = action === 'approve' ? 'approved' : 'rejected';
+        const updated = await client.query(
+          'UPDATE portal_model_assets SET status=$2,moderator_note=$3,reviewed_at=NOW(),reviewed_by=$4,updated_at=NOW() WHERE id=$1 RETURNING id,name,category,status,moderator_note AS "moderatorNote",reviewed_at AS "reviewedAt"',
+          [model.id,status,note,moderator.id]
+        );
+        if (status === 'rejected') await client.query('DELETE FROM portal_planet_model_placements WHERE model_id=$1',[model.id]);
+        await recordAdminAction(client,moderator,model.creator_id,'model_'+status,{modelId:model.id,name:model.name,category:model.category,note});
+        await client.query('COMMIT');
+        send(res, 200, { model:updated.rows[0], message:status === 'approved' ? 'Model approved. It can now be used where planet permissions allow.' : 'Model rejected and any existing placements removed.' });
+      } catch (error) { await client.query('ROLLBACK').catch(() => {}); throw error; }
+      finally { client.release(); }
+      return true;
+    }
+
+    const planetAvailableModels = pathname.match(/^\/api\/universe\/planets\/([a-z0-9_-]{2,32})\/models\/available$/i);
+    if (planetAvailableModels && req.method === 'GET') {
+      const accountId = await authenticatedAccountId(db, req);
+      if (!accountId) { send(res, 401, { error: 'Sign in to place models in a planet.' }); return true; }
+      const planetId = planetAvailableModels[1].toLowerCase();
+      const planet = await db.query('SELECT owner_id AS "ownerId",allow_community_models AS "allowCommunityModels" FROM portal_planet_ownership WHERE planet_id=$1',[planetId]);
+      if (!planet.rowCount) { send(res, 404, { error: 'That planet is not registered in Portal.' }); return true; }
+      const isOwner = planet.rows[0].ownerId === accountId;
+      const isOpen = Boolean(planet.rows[0].allowCommunityModels);
+      const result = isOwner
+        ? await db.query(`SELECT m.id,m.name,m.description,m.category,m.mesh_count AS "meshCount",
+                    m.skin_count AS "skinCount",m.animation_count AS "animationCount",m.texture_count AS "textureCount",a.username AS creator
+             FROM portal_model_assets m JOIN portal_accounts a ON a.id=m.creator_id
+             WHERE m.status='approved' ORDER BY m.created_at DESC LIMIT 250`)
+        : isOpen
+          ? await db.query(`SELECT m.id,m.name,m.description,m.category,m.mesh_count AS "meshCount",
+                      m.skin_count AS "skinCount",m.animation_count AS "animationCount",m.texture_count AS "textureCount",a.username AS creator
+               FROM portal_model_assets m JOIN portal_accounts a ON a.id=m.creator_id
+               WHERE m.status='approved' AND m.creator_id=$1 ORDER BY m.created_at DESC LIMIT 100`,[accountId])
+          : {rows:[]};
+      send(res,200,{canPlace:isOwner||isOpen,models:result.rows.map(row=>({
+        id:row.id,name:row.name,description:row.description,category:row.category,
+        meshCount:Number(row.meshCount||0),skinCount:Number(row.skinCount||0),
+        animationCount:Number(row.animationCount||0),textureCount:Number(row.textureCount||0),creator:row.creator
+      }))});
+      return true;
+    }
+
+    const planetPlacements = pathname.match(/^\/api\/universe\/planets\/([a-z0-9_-]{2,32})\/models$/i);
+    if (planetPlacements && req.method === 'GET') {
+      const planetId = planetPlacements[1].toLowerCase();
+      const viewerAccountId = await authenticatedAccountId(db, req);
+      const result = await db.query(
+        `SELECT p.id,p.model_id AS "modelId",m.name,m.category,m.animation_count AS "animationCount",
+                p.position,p.yaw,p.scale,p.added_by AS "addedBy",o.owner_id AS "planetOwnerId",a.username AS creator
+         FROM portal_planet_model_placements p JOIN portal_model_assets m ON m.id=p.model_id
+         JOIN portal_accounts a ON a.id=m.creator_id
+         JOIN portal_planet_ownership o ON o.planet_id=p.planet_id
+         WHERE p.planet_id=$1 AND m.status='approved' ORDER BY p.created_at ASC LIMIT 250`,
+        [planetId]
+      );
+      send(res,200,{placements:result.rows.map(row=>({
+        id:row.id,modelId:row.modelId,name:row.name,category:row.category,
+        animationCount:Number(row.animationCount||0),position:row.position,
+        yaw:Number(row.yaw||0),scale:Number(row.scale||1),creator:row.creator,
+        canRemove:Boolean(viewerAccountId && (viewerAccountId===row.addedBy || viewerAccountId===row.planetOwnerId))
+      }))});
+      return true;
+    }
+
+    if (planetPlacements && req.method === 'POST') {
+      const accountId = await authenticatedAccountId(db, req);
+      if (!accountId) { send(res,401,{error:'Sign in before placing a model.'}); return true; }
+      if (rateLimited(req,'portal_model_place')) { send(res,429,{error:'Too many model placements. Try again later.'}); return true; }
+      const planetId = planetPlacements[1].toLowerCase();
+      const body = await readJson(req,4096);
+      const modelId = typeof body.modelId === 'string' && /^[0-9a-f-]{36}$/i.test(body.modelId) ? body.modelId : '';
+      const position = body.position;
+      const yaw = Number(body.yaw || 0);
+      const scale = Number(body.scale ?? 1);
+      if (!modelId || !Array.isArray(position) || position.length !== 3
+        || !position.every((value) => Number.isFinite(Number(value)))
+        || Math.abs(Number(position[0])) > 5000 || Number(position[1]) < -100
+        || Number(position[1]) > 5000 || Math.abs(Number(position[2])) > 5000
+        || !Number.isFinite(yaw) || Math.abs(yaw) > Math.PI * 100
+        || !Number.isFinite(scale) || scale < 0.1 || scale > 5) {
+        send(res,400,{error:'Choose a valid model, position, rotation and scale.'}); return true;
+      }
+      const model = await db.query('SELECT id,creator_id AS "creatorId",status FROM portal_model_assets WHERE id=$1',[modelId]);
+      if (!model.rowCount || model.rows[0].status !== 'approved') {
+        send(res,404,{error:'That model is not approved or is no longer available.'}); return true;
+      }
+      const allowed = await authorizePortalModelPlacement(db,{
+        planetId,actorId:accountId,modelOwnerId:model.rows[0].creatorId,modelStatus:model.rows[0].status
+      });
+      if (!allowed) {
+        send(res,403,{error:'This planet does not allow you to place that model. You can place your own approved models only when its owner enables community models.'});
+        return true;
+      }
+      const count = await db.query('SELECT COUNT(*)::int AS count FROM portal_planet_model_placements WHERE planet_id=$1',[planetId]);
+      if (Number(count.rows[0]?.count||0)>=250) {
+        send(res,409,{error:'This planet has reached its current 250-model placement limit.'}); return true;
+      }
+      const result = await db.query(
+        'INSERT INTO portal_planet_model_placements (planet_id,model_id,added_by,position,yaw,scale) VALUES ($1,$2,$3,$4::jsonb,$5,$6) RETURNING id,model_id AS "modelId",position,yaw,scale',
+        [planetId,modelId,accountId,JSON.stringify(position.map(Number)),yaw,scale]
+      );
+      send(res,201,{placement:result.rows[0],message:'Model placed in this Portal planet.'});
+      return true;
+    }
+
+    const removePlanetPlacement = pathname.match(/^\/api\/universe\/planets\/([a-z0-9_-]{2,32})\/models\/([0-9a-f-]{36})$/i);
+    if (removePlanetPlacement && req.method === 'DELETE') {
+      const accountId = await authenticatedAccountId(db, req);
+      if (!accountId) { send(res,401,{error:'Sign in before removing a model.'}); return true; }
+      const result = await db.query(
+        `DELETE FROM portal_planet_model_placements p
+         WHERE p.id=$1 AND p.planet_id=$2 AND (p.added_by=$3 OR EXISTS (
+           SELECT 1 FROM portal_planet_ownership o WHERE o.planet_id=p.planet_id AND o.owner_id=$3
+         )) RETURNING p.id`,
+        [removePlanetPlacement[2],removePlanetPlacement[1].toLowerCase(),accountId]
+      );
+      if (!result.rowCount) { send(res,404,{error:'That placement was not found or you do not have permission to remove it.'}); return true; }
+      send(res,200,{removed:true});
+      return true;
+    }
+
+    const publicModelContent = pathname.match(/^\/api\/universe\/models\/([0-9a-f-]{36})$/i);
+    if (publicModelContent && req.method === 'GET') {
+      const result = await db.query("SELECT file_data FROM portal_model_assets WHERE id=$1 AND status='approved' LIMIT 1",[publicModelContent[1]]);
+      if (!result.rowCount) { send(res,404,{error:'That approved model is not available.'}); return true; }
+      sendModelGlb(res,result.rows[0].file_data,'public, max-age=300');
+      return true;
+    }
+
+    if (pathname === '/api/universe/planets' && req.method === 'GET') {
+      const accountId = await authenticatedAccountId(db, req);
+      const result = await db.query(
+        'SELECT p.planet_id AS id,p.game_id AS "gameId",p.owner_id AS "ownerId", ' +
+        'a.username AS owner,p.purchase_price_bytes AS "purchasePriceBytes", ' +
+        'p.allow_community_models AS "allowCommunityModels",p.purchased_at AS "purchasedAt" ' +
+        'FROM portal_planet_ownership p LEFT JOIN portal_accounts a ON a.id=p.owner_id'
+      );
+      const byId = new Map(result.rows.map((row) => [row.id, row]));
+      send(res, 200, {
+        planets: PORTAL_PLANETS.map((planet) => {
+          const row = byId.get(planet.id);
+          return {
+            id: planet.id, title: planet.title, gameId: planet.gameId,
+            purchasePriceBytes: Number(row?.purchasePriceBytes ?? planet.purchasePriceBytes),
+            owner: row?.owner || null,
+            ownedByYou: Boolean(accountId && row?.ownerId === accountId),
+            allowCommunityModels: Boolean(row?.allowCommunityModels),
+            purchasedAt: row?.purchasedAt || null
+          };
+        })
+      });
+      return true;
+    }
+
+    const planetPurchaseMatch = pathname.match(/^\/api\/universe\/planets\/([a-z0-9_-]{2,32})\/purchase$/i);
+    if (planetPurchaseMatch && req.method === 'POST') {
+      const accountId = await authenticatedAccountId(db, req);
+      if (!accountId) { send(res, 401, { error: 'Sign in before purchasing a planet.' }); return true; }
+      const planetId = planetPurchaseMatch[1].toLowerCase();
+      const definition = PORTAL_PLANETS.find((item) => item.id === planetId);
+      if (!definition) { send(res, 404, { error: 'That planet is not available to purchase.' }); return true; }
+      const adminActor = await getAdminActor(db, req);
+      const unlimited = adminActor?.role === 'owner';
+      const client = await db.connect();
+      try {
+        await client.query('BEGIN');
+        await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', ['portal-planet-purchase:' + planetId]);
+        const ownership = await client.query(
+          'SELECT planet_id AS id,game_id AS "gameId",owner_id AS "ownerId", ' +
+          'purchase_price_bytes AS "purchasePriceBytes" FROM portal_planet_ownership WHERE planet_id=$1 FOR UPDATE',
+          [planetId]
+        );
+        const planet = ownership.rows[0];
+        if (!planet) {
+          await client.query('ROLLBACK');
+          send(res, 404, { error: 'That planet is not registered in Portal.' });
+          return true;
+        }
+        if (planet.ownerId) {
+          await client.query('COMMIT');
+          if (planet.ownerId === accountId) {
+            send(res, 200, { purchased: true, alreadyOwned: true, planetId, chargedBytes: 0, message: 'You already own this planet.' });
+          } else {
+            send(res, 409, { error: 'This planet has already been purchased.' });
+          }
+          return true;
+        }
+
+        const price = Number(planet.purchasePriceBytes);
+        let balance = null;
+        if (!unlimited) {
+          await ensureBytesWallet(client, accountId);
+          const wallet = await client.query(
+            'SELECT balance FROM portal_bytes_wallets WHERE account_id=$1 FOR UPDATE',
+            [accountId]
+          );
+          balance = Number(wallet.rows[0]?.balance || 0);
+          if (balance < price) {
+            await client.query('ROLLBACK');
+            send(res, 402, {
+              error: 'You need ' + price.toLocaleString('en-US') + ' Bytes to purchase ' + definition.title + '. Your balance is ' + balance.toLocaleString('en-US') + ' Bytes.',
+              requiredBytes: price, balance
+            });
+            return true;
+          }
+          balance -= price;
+          await client.query(
+            'UPDATE portal_bytes_wallets SET balance=$2,updated_at=NOW() WHERE account_id=$1',
+            [accountId, balance]
+          );
+          await client.query(
+            'INSERT INTO portal_bytes_ledger (account_id,amount,balance_after,entry_type,description,transaction_id) ' +
+            'VALUES ($1,$2,$3,\'planet_purchase\',$4,gen_random_uuid())',
+            [accountId, -price, balance, 'Purchased planet ' + definition.title]
+          );
+        }
+        const updated = await client.query(
+          'UPDATE portal_planet_ownership SET owner_id=$2,purchased_at=NOW(),updated_at=NOW() ' +
+          'WHERE planet_id=$1 AND owner_id IS NULL RETURNING planet_id',
+          [planetId, accountId]
+        );
+        if (!updated.rowCount) throw new Error('Planet ownership changed while the purchase was processing.');
+        await client.query('COMMIT');
+        send(res, 200, {
+          purchased: true, planetId, chargedBytes: unlimited ? 0 : price,
+          balance, message: 'You now own ' + definition.title + '.'
+        });
+      } catch (error) {
+        await client.query('ROLLBACK').catch(() => {});
+        throw error;
+      } finally {
+        client.release();
+      }
+      return true;
+    }
+
+    const planetSettingsMatch = pathname.match(/^\/api\/universe\/planets\/([a-z0-9_-]{2,32})\/settings$/i);
+    if (planetSettingsMatch && req.method === 'POST') {
+      const accountId = await authenticatedAccountId(db, req);
+      if (!accountId) { send(res, 401, { error: 'Sign in to change planet settings.' }); return true; }
+      const planetId = planetSettingsMatch[1].toLowerCase();
+      const body = await readJson(req, 2048);
+      if (typeof body.allowCommunityModels !== 'boolean') {
+        send(res, 400, { error: 'Choose whether approved community models are allowed.' });
+        return true;
+      }
+      const updated = await db.query(
+        'UPDATE portal_planet_ownership SET allow_community_models=$3,updated_at=NOW() ' +
+        'WHERE planet_id=$1 AND owner_id=$2 RETURNING allow_community_models AS "allowCommunityModels"',
+        [planetId, accountId, body.allowCommunityModels]
+      );
+      if (!updated.rowCount) {
+        const exists = await db.query('SELECT owner_id FROM portal_planet_ownership WHERE planet_id=$1', [planetId]);
+        if (!exists.rowCount) { send(res, 404, { error: 'That planet is not registered in Portal.' }); return true; }
+        send(res, 403, { error: 'Only this planet’s owner can change its model permissions.' });
+        return true;
+      }
+      send(res, 200, {
+        saved: true, planetId,
+        allowCommunityModels: Boolean(updated.rows[0].allowCommunityModels)
+      });
+      return true;
+    }
+
     if (pathname === '/api/universe/location' && req.method === 'GET') {
       const accountId = await authenticatedAccountId(db, req);
       if (!accountId) { send(res, 401, { error: 'Sign in to save your place in the Portal universe.' }); return true; }
@@ -3082,6 +3697,35 @@ export async function handleAccountRequest(req, res, pathname, roomHub = null, c
           [accountId]
         );
         const ownedItems = new Set(inventory.rows.map((entry) => entry.item_id));
+        const requestedCustomModelId = body.customModelId == null || body.customModelId === ''
+          ? null : body.customModelId;
+        let customModelId = null;
+        if (requestedCustomModelId !== null) {
+          if (typeof requestedCustomModelId !== 'string'
+            || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(requestedCustomModelId)) {
+            send(res, 400, { error: 'Choose a valid imported character model.' });
+            return true;
+          }
+          const modelResult = await db.query(
+            'SELECT id,creator_id AS "creatorId",category,status,animation_count AS "animationCount" ' +
+            'FROM portal_model_assets WHERE id=$1 LIMIT 1',
+            [requestedCustomModelId]
+          );
+          const model = modelResult.rows[0];
+          if (!model || !canEquipImportedCharacter({
+            actorId: accountId,
+            modelOwnerId: model.creatorId,
+            modelStatus: model.status,
+            category: model.category,
+            animationCount: model.animationCount
+          })) {
+            send(res, 403, {
+              error: 'Only your own approved human character with its own animation clips can be equipped.'
+            });
+            return true;
+          }
+          customModelId = model.id;
+        }
         const selections = {};
         for (const category of catalog.categories) {
           const selectedId = body.selections[category];
@@ -3093,6 +3737,7 @@ export async function handleAccountRequest(req, res, pathname, roomHub = null, c
           }
           selections[category] = item.id;
         }
+        selections.customModelId = customModelId;
         await db.query(
           'INSERT INTO portal_avatars (account_id, selections, updated_at) VALUES ($1, $2, NOW()) ON CONFLICT (account_id) DO UPDATE SET selections=EXCLUDED.selections, updated_at=NOW()',
           [accountId, JSON.stringify(selections)]
