@@ -118,6 +118,7 @@ export function initAvatarCreator({ getToken, onAvatarChanged = () => {}, onByte
   const modal = $('#avatarView');
   const tabs = $('#avatarSlotTabs');
   const options = $('#avatarOptionGrid');
+  const importedModelsHost = $('#portalAvatarCharacterModels');
   const preview = $('#avatarPreview');
   const previewCanvas = $('#avatarPreviewCanvas');
   const saveButton = $('#saveCharacterButton');
@@ -125,6 +126,9 @@ export function initAvatarCreator({ getToken, onAvatarChanged = () => {}, onByte
   let selections = { ...DEFAULTS };
   let savedSelections = null;
   let activeCategory = 'face';
+  let customModelId = '';
+  let savedCustomModelId = '';
+  let customCharacterModels = [];
   let busy = false;
   let previewRenderer = null;
   let previewFrame = 0;
@@ -149,7 +153,7 @@ export function initAvatarCreator({ getToken, onAvatarChanged = () => {}, onByte
     const renderer = ensurePreviewRenderer();
     if (renderer) {
       const dt = previewLastTime ? Math.min((now - previewLastTime) / 1000, .05) : 1 / 60;
-      renderer.renderAvatarPreview(selections, previewYaw, dt);
+      renderer.renderAvatarPreview(currentAvatar(), previewYaw, dt);
       previewLastTime = now;
     }
     previewFrame = requestAnimationFrame(drawPreviewFrame);
@@ -168,6 +172,97 @@ export function initAvatarCreator({ getToken, onAvatarChanged = () => {}, onByte
     previewLastTime = 0;
   }
   let ownedItemIds = new Set();
+
+  function currentAvatar() {
+    return { ...selections, customModelId: customModelId || null };
+  }
+
+  function renderImportedCharacters() {
+    if (!importedModelsHost) return;
+    importedModelsHost.replaceChildren();
+    const reset = document.createElement('button');
+    reset.type = 'button';
+    reset.className = 'button button-secondary portal-avatar-standard-button';
+    reset.textContent = customModelId ? 'Use standard Portal avatar parts' : 'Using standard Portal avatar';
+    reset.disabled = busy || !customModelId;
+    reset.addEventListener('click', () => setCustomCharacter(''));
+    importedModelsHost.append(reset);
+
+    if (!customCharacterModels.length) {
+      const note = document.createElement('p');
+      note.className = 'creator-muted';
+      note.textContent = customCharacterModels.pending
+        ? 'Your character upload is waiting for moderator approval.'
+        : 'No approved imported characters yet. Upload a rigged Human character in Creator and wait for approval.';
+      importedModelsHost.append(note);
+      return;
+    }
+    for (const model of customCharacterModels) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'button button-secondary portal-avatar-model-choice';
+      button.setAttribute('aria-pressed', String(customModelId === model.id));
+      button.disabled = busy;
+      button.textContent = customModelId === model.id
+        ? model.name + ' · Selected'
+        : model.name + ' · Use as my character';
+      button.addEventListener('click', () => setCustomCharacter(model.id));
+      importedModelsHost.append(button);
+    }
+  }
+
+  function setCustomCharacter(modelId) {
+    customModelId = typeof modelId === 'string' ? modelId : '';
+    tabs.hidden = Boolean(customModelId);
+    options.hidden = Boolean(customModelId);
+    renderImportedCharacters();
+    renderPreview();
+    onAvatarChanged(currentAvatar());
+    setStatus(customModelId
+      ? 'Imported character selected. Its own rig, textures and animations will be used.'
+      : 'Standard Portal avatar parts selected.');
+  }
+
+  async function loadImportedCharacters() {
+    if (!getToken()) {
+      customCharacterModels = [];
+      customModelId = '';
+      savedCustomModelId = '';
+      tabs.hidden = false;
+      options.hidden = false;
+      renderImportedCharacters();
+      return;
+    }
+    try {
+      const response = await fetch('/api/creator/models', {
+        headers: { Authorization: 'Bearer ' + getToken() },
+        cache: 'no-store'
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || 'Your imported character library could not be loaded.');
+      const models = Array.isArray(data.models) ? data.models : [];
+      customCharacterModels = models.filter((model) =>
+        model && model.category === 'character' && model.status === 'approved'
+        && typeof model.id === 'string'
+      );
+      customCharacterModels.pending = models.some((model) =>
+        model && model.category === 'character' && model.status === 'pending'
+      );
+      if (customModelId && !customCharacterModels.some((model) => model.id === customModelId)) {
+        customModelId = '';
+        savedCustomModelId = '';
+      }
+    } catch (error) {
+      customCharacterModels = [];
+      customCharacterModels.pending = false;
+      customModelId = '';
+      savedCustomModelId = '';
+      setStatus(error.message || 'Your imported character library could not be loaded.', 'error');
+    }
+    tabs.hidden = Boolean(customModelId);
+    options.hidden = Boolean(customModelId);
+    renderImportedCharacters();
+  }
 
   function isItemUnlocked(item) {
     return Boolean(item?.unlockedByDefault || ownedItemIds.has(item?.id));
@@ -222,8 +317,14 @@ export function initAvatarCreator({ getToken, onAvatarChanged = () => {}, onByte
       savedSelections = null;
       selections = { ...DEFAULTS };
       ownedItemIds = new Set();
+      customModelId = '';
+      savedCustomModelId = '';
+      customCharacterModels = [];
+      tabs.hidden = false;
+      options.hidden = false;
+      renderImportedCharacters();
       $('#avatarBytesBalance').textContent = 'Sign in to view your Bytes balance.';
-      onAvatarChanged({ ...selections });
+      onAvatarChanged(currentAvatar());
       return false;
     }
     const response = await fetch('/api/avatars/me', {
@@ -244,7 +345,10 @@ export function initAvatarCreator({ getToken, onAvatarChanged = () => {}, onByte
     ownedItemIds = new Set(Array.isArray(data.ownedItemIds) ? data.ownedItemIds : []);
     savedSelections = data.avatar ? normalize(data.avatar) : null;
     selections = savedSelections ? { ...savedSelections } : { ...DEFAULTS };
-    onAvatarChanged({ ...selections });
+    customModelId = typeof data.avatar?.customModelId === 'string' ? data.avatar.customModelId : '';
+    savedCustomModelId = customModelId;
+    await loadImportedCharacters();
+    onAvatarChanged(currentAvatar());
     renderOptions();
     renderPreview();
     return Boolean(savedSelections);
@@ -270,6 +374,8 @@ export function initAvatarCreator({ getToken, onAvatarChanged = () => {}, onByte
 
   function renderOptions() {
     if (!catalog) return;
+    tabs.hidden = Boolean(customModelId);
+    options.hidden = Boolean(customModelId);
     options.replaceChildren();
     const items = catalog.items.filter((item) => item.category === activeCategory);
     for (const item of items) {
@@ -365,7 +471,10 @@ export function initAvatarCreator({ getToken, onAvatarChanged = () => {}, onByte
     for (const category of Object.keys(DEFAULTS)) {
       selected[category] = catalog.items.find((item) => item.id === selections[category]) || null;
     }
-    const name = Object.values(selected).filter(Boolean).map((item) => item.name).join(' · ');
+    const selectedModel = customCharacterModels.find((model) => model.id === customModelId);
+    const name = customModelId
+      ? (selectedModel?.name || 'Imported character') + ' · Full character model'
+      : Object.values(selected).filter(Boolean).map((item) => item.name).join(' · ');
     $('#avatarPreviewCaption').textContent = name;
     renderSaveState();
   }
@@ -395,6 +504,11 @@ export function initAvatarCreator({ getToken, onAvatarChanged = () => {}, onByte
     stopPreview();
     if (savedSelections) selections = { ...savedSelections };
     else selections = { ...DEFAULTS };
+    customModelId = savedCustomModelId;
+    tabs.hidden = Boolean(customModelId);
+    options.hidden = Boolean(customModelId);
+    renderImportedCharacters();
+    onAvatarChanged(currentAvatar());
     renderOptions();
     renderPreview();
     renderSaveState();
@@ -422,13 +536,16 @@ export function initAvatarCreator({ getToken, onAvatarChanged = () => {}, onByte
           'Content-Type': 'application/json',
           Authorization: `Bearer ${getToken()}`
         },
-        body: JSON.stringify({ selections })
+        body: JSON.stringify({ selections, customModelId: customModelId || null })
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.error || 'Your character could not be saved.');
       savedSelections = normalize(data.avatar || selections);
       selections = { ...savedSelections };
-      onAvatarChanged({ ...selections });
+      savedCustomModelId = typeof data.avatar?.customModelId === 'string' ? data.avatar.customModelId : customModelId;
+      customModelId = savedCustomModelId;
+      renderImportedCharacters();
+      onAvatarChanged(currentAvatar());
       setStatus('Character saved to your account.', 'success');
       renderOptions();
       renderPreview();
@@ -479,9 +596,14 @@ export function initAvatarCreator({ getToken, onAvatarChanged = () => {}, onByte
     hasSaved: () => Boolean(savedSelections),
     reset: () => {
       savedSelections = null;
+      savedCustomModelId = '';
+      customModelId = '';
       selections = { ...DEFAULTS };
       ownedItemIds = new Set();
-      onAvatarChanged({ ...selections });
+      tabs.hidden = false;
+      options.hidden = false;
+      renderImportedCharacters();
+      onAvatarChanged(currentAvatar());
       renderOptions();
       renderPreview();
     }

@@ -77,6 +77,10 @@ function safeAvatar(value) {
     const selected = typeof value?.[category] === 'string' ? value[category] : fallback;
     avatar[category] = isAllowedAvatarSelection(category, selected) ? selected : fallback;
   }
+  const customModelId = typeof value?.customModelId === 'string' ? value.customModelId.toLowerCase() : '';
+  if (/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(customModelId)) {
+    avatar.customModelId = customModelId;
+  }
   return avatar;
 }
 

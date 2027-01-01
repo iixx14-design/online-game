@@ -200,7 +200,7 @@ test('Render Portal Player keeps its touch controls and mobile account layout', 
 
 test('Portal PWA cache is versioned for the account and mobile player update', async () => {
   const sw = await readFile(new URL('../portal-web/service-worker.js', import.meta.url), 'utf8');
-  assert.match(sw, /portal-online-play-1.5.2/);
+  assert.match(sw, /portal-online-play-1.5.3/);
   assert.match(sw, /portal-online-play-1\.1\.4/);
 });
 
@@ -282,9 +282,9 @@ test('Portal uses high-detail CC0 human avatars at a visible scale and keeps nat
   assert.ok(renderer.includes('restorePortalRoadCarBaseColorMaps(gltf, THREE)'));
   assert.ok(renderer.includes('textureStats.baseColorTextureCount'));
   assert.ok(renderer.includes('const mixer = new THREE.AnimationMixer(model)'));
-  assert.ok(renderer.includes('const walkClip = findClip(/walk/)'));
+  assert.ok(renderer.includes('const namedWalkClip = findClip(/walk/)'));
   assert.ok(renderer.includes('const runClip = findClip(/run|jog/)'));
-  assert.ok(renderer.includes('const idleUsesWalkFallback = !idleClip && Boolean(walkClip)'));
+  assert.ok(renderer.includes('const idleUsesWalkFallback = Boolean(walkClip && (!namedIdleClip || idleClip === walkClip))'));
   assert.ok(renderer.includes('idle: idleClip ? mixer.clipAction(idleClip)'));
   assert.ok(renderer.includes("const idleFallback = actionKey === 'idle' && data.idleUsesWalkFallback"));
   assert.ok(renderer.includes("new THREE.DirectionalLight(0xf8fbff, 2.25)"));
@@ -294,7 +294,7 @@ test('Portal uses high-detail CC0 human avatars at a visible scale and keeps nat
   assert.ok(renderer.includes("'accessory-cap': 'cap'"));
   assert.ok(renderer.includes("'accessory-headphones': 'headphones'"));
   assert.ok(renderer.includes('this.nativeAvatarMaxVisible = 4'));
-  assert.ok(renderer.includes('renderNativeAvatarPreview(avatar, yaw, width, height)'));
+  assert.ok(renderer.includes('renderNativeAvatarPreview(avatar, yaw, width, height, dt = 1 / 60)'));
   assert.ok(!renderer.includes('avatarUsesLegacyParts'));
   assert.ok(renderer.includes('Saved face, hair, clothing and custom-item IDs must not force players'));
   assert.ok(assetNotes.includes('CC0 1.0'));
@@ -343,7 +343,7 @@ test('avatar editor preview uses the same interactive WebGL renderer as the live
   const css = await readFile(new URL('../portal-web/css/portal.css', import.meta.url), 'utf8');
   assert.match(html, /id="avatarPreviewCanvas"/);
   assert.match(creator, /new PortalRenderer\(previewCanvas\)/);
-  assert.match(creator, /renderAvatarPreview\(selections, previewYaw, dt\)/);
+  assert.match(creator, /renderAvatarPreview\(currentAvatar\(\), previewYaw, dt\)/);
   assert.match(creator, /pointermove/);
   assert.match(renderer, /renderAvatarPreview\(avatar, yaw = 0, dt = 1 \/ 60\)/);
   assert.match(css, /avatar-preview-canvas/);
@@ -460,7 +460,7 @@ test('Portal logo uses a deep navy pixel frame and a purple pixel swirl', async 
   assert.ok(icon.includes('stroke="#c04bff"'));
   assert.ok(icon.includes('shape-rendering="crispEdges"'));
   assert.equal(manifest.icons[0].src, './icons/portal.svg');
-  assert.match(sw,/const CACHE_NAME = 'portal-online-play-1.5.2'/);
+  assert.match(sw,/const CACHE_NAME = 'portal-online-play-1.5.3'/);
 });
 
 
@@ -476,7 +476,7 @@ test('Portal home hero uses the shared pixel Nether portal logo', async () => {
   assert.ok(css.includes('background:rgba(95,25,180,.2)'));
   assert.ok(!css.includes('border-color: rgba(75,211,234,.5)'));
   assert.ok(css.includes('background:#55119c'));
-  assert.match(sw,/const CACHE_NAME = 'portal-online-play-1.5.2'/);
+  assert.match(sw,/const CACHE_NAME = 'portal-online-play-1.5.3'/);
 });
 
 
@@ -521,7 +521,7 @@ test('Portal public server browser and Roblox-style in-game menu expose their ac
   assert.ok(server.includes("pathname === '/api/servers'"));
   assert.ok(css.includes('.game-menu-overlay'));
   assert.ok(css.includes('.social-columns'));
-  assert.match(sw,/const CACHE_NAME = 'portal-online-play-1.5.2'/);
+  assert.match(sw,/const CACHE_NAME = 'portal-online-play-1.5.3'/);
 });
 
 test('Portal account service creates persistent friend request and friendship tables', async () => {
@@ -705,7 +705,7 @@ test('Portal avatar uses a sculpted head profile and curved, surface-aware facia
   assert.ok(renderer.includes('Facial details follow the sculpted jaw and cheek profile'));
   assert.ok(renderer.includes('Hairline follows the forehead and temples; broad swept locks create a proper fringe'));
   assert.ok(css.includes('The avatar editor uses the real in-game renderer'));
-  assert.match(sw,/const CACHE_NAME = 'portal-online-play-1.5.2'/);
+  assert.match(sw,/const CACHE_NAME = 'portal-online-play-1.5.3'/);
 });
 
 test('avatar head uses a shaped profile while hair styles remain fitted around a shared scalp', async () => {
@@ -763,7 +763,7 @@ test('Portal avatars use softer anatomy, layered facial features and realistic s
   assert.match(renderer, /A soft nose bridge and tip/);
   assert.match(renderer, /headSpherePart\(\[side\*\.235,\.785,\.006\],\[\.067,\.105,\.070\],skin/);
   assert.match(renderer, /A rounded toe cap, tongue and restrained lace details/);
-  assert.match(sw, /const CACHE_NAME = 'portal-online-play-1.5.2'/);
+  assert.match(sw, /const CACHE_NAME = 'portal-online-play-1.5.3'/);
   assert.match(sw, /portal-online-play-1\.1\.5/);
   assert.match(sw, /portal-online-play-1\.1\.4/);
   assert.match(renderer, /const eyeOpen = Math\.max\(\.12,1-blinkAmount\*\.94\)/);
@@ -960,7 +960,7 @@ test('Portal mobile player exposes responsive touch controls across phones and t
   assert.match(app, /document\.addEventListener\('visibilitychange'/);
   assert.match(app, /function clearTouchInputState\(\)/);
   assert.match(renderer, /const maxRatio = window\.matchMedia\?\.\('\(pointer: coarse\)'\)\.matches \? 1\.6 : 1\.8/);
-  assert.match(sw, /const CACHE_NAME = 'portal-online-play-1.5.2'/);
+  assert.match(sw, /const CACHE_NAME = 'portal-online-play-1.5.3'/);
 });
 
 
@@ -1394,12 +1394,13 @@ test('planet vehicle anchors render real sedan and textured hatchback GLBs witho
   assert.ok(renderer.includes('nativeVehicleModelsReady'));
   assert.ok(renderer.includes('const vehicleModelsAvailable = Boolean(templates?.size && this.nativeVehicleModelsReady);'));
   assert.ok(renderer.includes('const avatarModelsAvailable = Boolean(this.nativeAvatarModelsReady && this.nativeAvatarTemplates?.size);'));
-  assert.ok(renderer.includes('(!vehicleModelsAvailable && !avatarModelsAvailable && !phoneJoyConHands)'));
+  assert.ok(renderer.includes('!vehicleModelsAvailable && !avatarModelsAvailable && !phoneJoyConHands'));
+  assert.ok(renderer.includes('!planetPlacements.length && !this.nativePlanetModelGroups.size'));
   assert.ok(renderer.includes('this.nativeVehicleModelsReady = true'));
   assert.ok(renderer.includes('portal:vehicle-render-status'));
   assert.ok(app.includes('portalVehicleRenderDiagnostic'));
   assert.ok(app.includes('appendPortalVehicleRenderDiagnostic'));
-  assert.ok(sw.includes("portal-online-play-1.5.2"));
+  assert.ok(sw.includes("portal-online-play-1.5.3"));
   assert.ok(renderer.includes('renderer.info?.render?.calls'));
   assert.ok(renderer.includes('geometry.attributes?.uv'));
   assert.ok(renderer.includes('vehicleEntityNames'));

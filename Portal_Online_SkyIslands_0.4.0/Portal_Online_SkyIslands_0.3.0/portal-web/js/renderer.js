@@ -1050,8 +1050,13 @@ export class PortalRenderer {
     this.nativeVehicleTemplates = null;
     this.nativeVehicleGroupConstructor = null;
     this.nativeVehicleGroups = new Map();
+    this.nativePlanetModelGroups = new Map();
+    this.nativePlanetModelLoadRequests = new Map();
+    this.nativePlanetModelIds = new Set();
+    this.nativeModelGLTFLoader = null;
     this.nativeAvatarTemplates = new Map();
     this.nativeAccessoryTemplates = new Map();
+    this.nativeAvatarModelRequests = new Map();
     this.nativeAvatarGroups = new Map();
     this.nativeAvatarPreviewScene = null;
     this.nativeAvatarPreviewCamera = null;
@@ -1225,6 +1230,10 @@ export class PortalRenderer {
       }
       const loader = new portalThree.GLTFLoader()
         .setKTX2Loader(ktx2Loader)
+        .setMeshoptDecoder(portalThree.MeshoptDecoder);
+      // Imported user models are embedded, approved GLBs. Keep a separate loader
+      // so vendor resource paths never leak into community model requests.
+      this.nativeModelGLTFLoader = new portalThree.GLTFLoader()
         .setMeshoptDecoder(portalThree.MeshoptDecoder);
 
       // Avatar downloads run independently so large character GLBs never hold
@@ -1520,6 +1529,97 @@ export class PortalRenderer {
     await Promise.all(accessoryAssets.map(loadAsset));
     publishStatus();
   }
+  async loadCustomPortalAvatarModel(modelId) {
+    const id = String(modelId || '').toLowerCase();
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(id)) return null;
+    const key = 'model:' + id;
+    if (this.nativeAvatarTemplates.has(key)) return this.nativeAvatarTemplates.get(key);
+    if (this.nativeAvatarModelRequests.has(key)) return this.nativeAvatarModelRequests.get(key);
+    const THREE = this.nativeThree;
+    const loader = this.nativeModelGLTFLoader;
+    if (!THREE || !loader) return null;
+
+    const request = (async () => {
+      const gltf = await loader.loadAsync('/api/universe/models/' + encodeURIComponent(id));
+      const model = gltf.scene;
+      if (!model) throw new Error('The imported character GLB has no scene.');
+      model.updateMatrixWorld(true);
+      const documentTextureStats = portalRoadCarDocumentTextureStats(gltf.parser?.json);
+      const restored = await restorePortalRoadCarBaseColorMaps(gltf, THREE);
+      const textureStats = portalRoadCarTextureStats(model);
+      if (documentTextureStats.glbBaseColorMaterialCount > 0
+        && (!textureStats.baseColorTextureCount || !textureStats.baseColorImageCount)) {
+        throw new Error('The imported character has a base-colour texture that Portal could not decode.');
+      }
+      const bounds = new THREE.Box3().setFromObject(model);
+      const size = bounds.getSize(new THREE.Vector3());
+      if (!Number.isFinite(size.y) || size.y <= 0) {
+        throw new Error('The imported character has no measurable height.');
+      }
+      let skinnedMeshCount = 0;
+      model.traverse((node) => {
+        if (node.isSkinnedMesh) skinnedMeshCount++;
+        if (!node.isMesh) return;
+        node.castShadow = true;
+        node.receiveShadow = true;
+        const materials = Array.isArray(node.material) ? node.material : [node.material];
+        for (const material of materials) {
+          if (!material) continue;
+          for (const texture of [
+            material.map, material.metalnessMap, material.roughnessMap,
+            material.normalMap, material.emissiveMap, material.aoMap
+          ]) {
+            if (!texture) continue;
+            if (texture === material.map || texture === material.emissiveMap) {
+              texture.colorSpace = THREE.SRGBColorSpace;
+            }
+            texture.needsUpdate = true;
+          }
+          material.needsUpdate = true;
+        }
+      });
+      const animations = Array.isArray(gltf.animations) ? gltf.animations : [];
+      if (!skinnedMeshCount || !animations.length) {
+        throw new Error('The selected model must have its own skinned mesh and animation clips.');
+      }
+      const prepared = {
+        scene: model, animations, textureStats,
+        restoredBaseColorMapCount: restored?.restoredBaseColorMapCount || 0,
+        bounds: {
+          min: bounds.min.toArray(),
+          max: bounds.max.toArray(),
+          height: size.y,
+          centerX: (bounds.min.x + bounds.max.x) * .5,
+          centerZ: (bounds.min.z + bounds.max.z) * .5
+        }
+      };
+      this.nativeAvatarTemplates.set(key, prepared);
+      this.nativeAvatarModelsReady = this.nativeAvatarTemplates.size > 0;
+      window.dispatchEvent(new CustomEvent('portal:avatar-model-status', {
+        detail: { status:'loaded', customCharacterModelId:id, animations:animations.map((clip) => clip.name), textures:textureStats }
+      }));
+      return prepared;
+    })().catch((error) => {
+      console.warn('Portal could not load the selected imported player character:', error?.message || error);
+      window.dispatchEvent(new CustomEvent('portal:avatar-model-status', {
+        detail: { status:'custom-model-error', customCharacterModelId:id, message:error?.message || String(error) }
+      }));
+      return null;
+    });
+    this.nativeAvatarModelRequests.set(key, request);
+    return request;
+  }
+
+  avatarTemplateKey(player, key) {
+    const modelId = String(player?.avatar?.customModelId || '').toLowerCase();
+    if (/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(modelId)) {
+      const templateKey = 'model:' + modelId;
+      if (this.nativeAvatarTemplates.has(templateKey)) return templateKey;
+      void this.loadCustomPortalAvatarModel(modelId);
+    }
+    return this.realisticAvatarVariant(player, key);
+  }
+
   realisticAvatarVariant(player, key) {
     const avatar = player?.avatar || {};
     const requested = String(avatar.bodyType || avatar.body || avatar.model || '').toLowerCase();
@@ -1543,7 +1643,7 @@ export class PortalRenderer {
         || (isLocal && options.showLocalAvatar === false)) return;
       // Saved face, hair, clothing and custom-item IDs must not force players
       // back to the old procedural body. Use the rigged human model for everyone.
-      const variant = this.realisticAvatarVariant(entity, key);
+      const variant = this.avatarTemplateKey(entity, key);
       if (!this.nativeAvatarTemplates.has(variant)) {
         const fallback = variant === 'man' ? 'woman' : 'man';
         if (!this.nativeAvatarTemplates.has(fallback)) return;
@@ -1598,13 +1698,19 @@ export class PortalRenderer {
     const mixer = new THREE.AnimationMixer(model);
     const clips = template.animations;
     const findClip = (pattern) => clips.find((clip) => pattern.test(String(clip.name || '').toLowerCase()));
-    const idleClip = findClip(/idle|stand|breath/);
-    const walkClip = findClip(/walk/);
+    const namedIdleClip = findClip(/idle|stand|breath/);
+    const namedWalkClip = findClip(/walk/);
     const runClip = findClip(/run|jog/);
+    // Many uploaded rigs label their one native cycle generically (for example
+    // "mixamo.com"). Reuse only that model's own clip rather than freezing it.
+    const genericClip = clips.length > 0 && !namedIdleClip && !namedWalkClip && !runClip
+      ? clips[0] : null;
+    const idleClip = namedIdleClip || genericClip;
+    const walkClip = namedWalkClip || genericClip;
     // Some high-detail base meshes ship with Walk/Run only. Keep the same
     // skeleton moving gently at idle instead of leaving the character frozen
     // in the source A-pose; never borrow motion from a different rig.
-    const idleUsesWalkFallback = !idleClip && Boolean(walkClip);
+    const idleUsesWalkFallback = Boolean(walkClip && (!namedIdleClip || idleClip === walkClip));
     const actions = {
       idle: idleClip ? mixer.clipAction(idleClip)
         : (walkClip ? mixer.clipAction(walkClip) : null),
@@ -1654,6 +1760,13 @@ export class PortalRenderer {
       attachment.add(ring);
     }
 
+    const initialAction = actions.idle || actions.walk || actions.run;
+    if (initialAction) {
+      initialAction.setEffectiveTimeScale(idleUsesWalkFallback ? .08 : 1);
+      initialAction.setEffectiveWeight(idleUsesWalkFallback ? .42 : 1);
+      initialAction.play();
+    }
+
     wrapper.userData = {
       portalAvatarKey: key,
       portalAvatarVariant: variant,
@@ -1665,7 +1778,7 @@ export class PortalRenderer {
       spineBone,
       mixer,
       actions,
-      currentAction: null,
+      currentAction: initialAction || null,
       idleUsesWalkFallback,
       restPose: bones.map((entry) => ({ bone: entry.bone, quaternion: entry.restQuaternion.clone() }))
     };
@@ -1696,9 +1809,11 @@ export class PortalRenderer {
     const delta = Math.max(1 / 240, Math.min(Number(dt) || 1 / 60, .05));
     for (const entry of players) {
       const avatar = entry.player.avatar || {};
-      let variant = this.realisticAvatarVariant(entry.player, entry.key);
+      let variant = this.avatarTemplateKey(entry.player, entry.key);
+      if (!this.nativeAvatarTemplates.has(variant)) variant = this.realisticAvatarVariant(entry.player, entry.key);
       if (!this.nativeAvatarTemplates.has(variant)) variant = variant === 'man' ? 'woman' : 'man';
-      const accessoryKey = String(avatar.accessory || 'accessory-none');
+      const accessoryKey = variant.startsWith('model:')
+        ? 'accessory-none' : String(avatar.accessory || 'accessory-none');
       let group = this.nativeAvatarGroups.get(entry.key);
       if (group && (group.userData.portalAvatarVariant !== variant
         || group.userData.portalAccessoryKey !== accessoryKey)) {
@@ -1970,6 +2085,101 @@ export class PortalRenderer {
     }
     this.gl.viewport(0,0,w,h);
   }
+  syncNativePlanetModels(placements, THREE, dt, eye) {
+    const source = Array.isArray(placements) ? placements : [];
+    const nearest = source
+      .filter((item) => item && /^[0-9a-f-]{36}$/i.test(String(item.id || ''))
+        && /^[0-9a-f-]{36}$/i.test(String(item.modelId || ''))
+        && Array.isArray(item.position) && item.position.length === 3
+        && item.position.every((value) => Number.isFinite(Number(value))))
+      .map((item) => ({
+        item,
+        distance: Math.hypot(
+          Number(item.position[0]) - Number(eye?.[0] || 0),
+          Number(item.position[1]) - Number(eye?.[1] || 0),
+          Number(item.position[2]) - Number(eye?.[2] || 0)
+        )
+      }))
+      .filter((entry) => entry.distance < 100)
+      .sort((a,b) => a.distance - b.distance)
+      .slice(0,12);
+    const wanted = new Set(nearest.map((entry) => entry.item.id));
+    this.nativePlanetModelIds = wanted;
+    const loader = this.nativeModelGLTFLoader;
+    const scene = this.nativeVehicleScene;
+    if (!loader || !scene) return;
+
+    for (const {item} of nearest) {
+      const placementId = item.id;
+      let group = this.nativePlanetModelGroups.get(placementId);
+      if (!group && !this.nativePlanetModelLoadRequests.has(placementId)) {
+        const request = loader.loadAsync('/api/universe/models/' + encodeURIComponent(item.modelId))
+          .then((gltf) => {
+            if (!this.nativePlanetModelIds.has(placementId)) return;
+            const model = gltf.scene;
+            model.updateMatrixWorld(true);
+            const bounds = new THREE.Box3().setFromObject(model);
+            if (bounds.isEmpty()) throw new Error('Approved Portal model has no visible mesh.');
+            const size = bounds.getSize(new THREE.Vector3());
+            const targetHeight = ['character','npc','creature'].includes(item.category) ? 1.8 : 2.25;
+            const fitScale = targetHeight / Math.max(0.01,size.y);
+            model.scale.setScalar(fitScale);
+            const center = bounds.getCenter(new THREE.Vector3());
+            model.position.set(-center.x*fitScale,-bounds.min.y*fitScale,-center.z*fitScale);
+            model.traverse((node) => {
+              if (!node.isMesh) return;
+              node.castShadow = true;
+              node.receiveShadow = true;
+              const materials = Array.isArray(node.material) ? node.material : [node.material];
+              for (const material of materials) {
+                if (!material) continue;
+                if (material.map) material.map.colorSpace = THREE.SRGBColorSpace;
+                material.needsUpdate = true;
+              }
+            });
+            const wrapper = new THREE.Group();
+            wrapper.name = 'Portal community model · ' + String(item.name || placementId).slice(0,64);
+            wrapper.add(model);
+            if (Array.isArray(gltf.animations) && gltf.animations.length) {
+              const mixer = new THREE.AnimationMixer(model);
+              mixer.clipAction(gltf.animations[0]).play();
+              wrapper.userData.portalAnimationMixer = mixer;
+            }
+            wrapper.userData.portalPlacementId = placementId;
+            wrapper.userData.portalModelId = item.modelId;
+            scene.add(wrapper);
+            this.nativePlanetModelGroups.set(placementId,wrapper);
+          })
+          .catch((error) => console.warn('Portal could not load approved planet model:', item.modelId, error?.message || error))
+          .finally(() => this.nativePlanetModelLoadRequests.delete(placementId));
+        this.nativePlanetModelLoadRequests.set(placementId,request);
+      }
+      group = this.nativePlanetModelGroups.get(placementId);
+      if (!group) continue;
+      group.position.set(Number(item.position[0]),Number(item.position[1]),Number(item.position[2]));
+      group.rotation.set(0,Number(item.yaw)||0,0);
+      group.scale.setScalar(Math.max(0.1,Math.min(5,Number(item.scale)||1)));
+      group.userData.portalAnimationMixer?.update(Math.max(1/240,Math.min(Number(dt)||1/60,0.05)));
+    }
+
+    for (const [placementId,group] of this.nativePlanetModelGroups) {
+      if (wanted.has(placementId)) continue;
+      group.userData.portalAnimationMixer?.stopAllAction?.();
+      scene.remove(group);
+      group.traverse((node) => {
+        if (!node.isMesh) return;
+        node.geometry?.dispose?.();
+        const materials = Array.isArray(node.material) ? node.material : [node.material];
+        for (const material of materials) {
+          if (!material) continue;
+          for (const value of Object.values(material)) if (value?.isTexture) value.dispose?.();
+          material.dispose?.();
+        }
+      });
+      this.nativePlanetModelGroups.delete(placementId);
+    }
+  }
+
   renderNativeVehicleModels(scene, eye, target, width, height, fieldOfView, phoneJoyConHands = null, avatarState = null, dt = 1 / 60) {
     const renderer = this.nativeVehicleRenderer;
     const vehicleScene = this.nativeVehicleScene;
@@ -1977,6 +2187,7 @@ export class PortalRenderer {
     const templates = this.nativeVehicleTemplates;
     const Group = this.nativeVehicleGroupConstructor;
     const entities = Array.isArray(scene?.entities) ? scene.entities : [];
+    const planetPlacements = Array.isArray(scene?.portalModelPlacements) ? scene.portalModelPlacements : [];
     const isVehicleEntity = (entity) =>
       entity?.name?.startsWith("Vehicle:") || entity?.name?.startsWith("Nexus hover shuttle");
     const vehicleEntities = entities.filter(isVehicleEntity);
@@ -1997,7 +2208,8 @@ export class PortalRenderer {
     const vehicleModelsAvailable = Boolean(templates?.size && this.nativeVehicleModelsReady);
     const avatarModelsAvailable = Boolean(this.nativeAvatarModelsReady && this.nativeAvatarTemplates?.size);
     if (!renderer || !vehicleScene || !vehicleCamera || !Group
-      || (!vehicleModelsAvailable && !avatarModelsAvailable && !phoneJoyConHands)) return;
+      || (!vehicleModelsAvailable && !avatarModelsAvailable && !phoneJoyConHands
+        && !planetPlacements.length && !this.nativePlanetModelGroups.size)) return;
     if (!Array.isArray(scene?.entities)) {
       emitDiagnostic({
         stage: "skipped",
@@ -2049,6 +2261,7 @@ export class PortalRenderer {
     if (avatarModelsAvailable && avatarState) {
       this.syncNativeAvatarModels(avatarState, this.nativeThree, this.cloneSkinnedModel, dt);
     }
+    this.syncNativePlanetModels(planetPlacements,this.nativeThree,dt,eye);
 
     renderer.resetState();
     renderer.autoClear = false;
@@ -2654,7 +2867,7 @@ export class PortalRenderer {
       gl.viewport(0,0,this.canvas.width,this.canvas.height);
     }
   }
-  renderNativeAvatarPreview(avatar, yaw, width, height) {
+  renderNativeAvatarPreview(avatar, yaw, width, height, dt = 1 / 60) {
     const THREE = this.nativeThree;
     const renderer = this.nativeVehicleRenderer;
     if (!THREE || !renderer || !this.nativeAvatarModelsReady || !this.cloneSkinnedModel) return false;
@@ -2686,10 +2899,12 @@ export class PortalRenderer {
       this.nativeAvatarPreviewCamera = new THREE.PerspectiveCamera(34, 1, .08, 60);
     }
 
-    let variant = this.realisticAvatarVariant({ avatar: avatar || {} }, 'local');
+    let variant = this.avatarTemplateKey({ avatar: avatar || {} }, 'local');
+    if (!this.nativeAvatarTemplates.has(variant)) variant = this.realisticAvatarVariant({ avatar: avatar || {} }, 'local');
     if (!this.nativeAvatarTemplates.has(variant)) variant = variant === 'man' ? 'woman' : 'man';
     if (!this.nativeAvatarTemplates.has(variant)) return false;
-    const accessoryKey = String(avatar?.accessory || 'accessory-none');
+    const accessoryKey = variant.startsWith('model:')
+      ? 'accessory-none' : String(avatar?.accessory || 'accessory-none');
     let previewGroup = this.nativeAvatarPreviewGroup;
     if (previewGroup && (previewGroup.userData.portalAvatarVariant !== variant
       || previewGroup.userData.portalAccessoryKey !== accessoryKey)) {
@@ -2718,6 +2933,7 @@ export class PortalRenderer {
       }
     }
 
+    previewData.mixer?.update(Math.max(1 / 240, Math.min(Number(dt) || 1 / 60, .05)));
     const camera = this.nativeAvatarPreviewCamera;
     camera.aspect = width / Math.max(1, height);
     camera.position.set(.9, 1.12, 3.8);
@@ -2750,7 +2966,7 @@ export class PortalRenderer {
     const vp = multiply(mat4(),projection,view);
     gl.uniform3fv(this.program.camera,eye);
 
-    const realisticPreview = this.renderNativeAvatarPreview(avatar || {}, yaw, width, height);
+    const realisticPreview = this.renderNativeAvatarPreview(avatar || {}, yaw, width, height, delta);
     if (!realisticPreview) {
       // Retain the original avatar builder for unsupported/custom parts and
       // while the external CC0 GLBs are still loading.
