@@ -282,9 +282,9 @@ test('Portal uses high-detail CC0 human avatars at a visible scale and keeps nat
   assert.ok(renderer.includes('restorePortalRoadCarBaseColorMaps(gltf, THREE)'));
   assert.ok(renderer.includes('textureStats.baseColorTextureCount'));
   assert.ok(renderer.includes('const mixer = new THREE.AnimationMixer(model)'));
-  assert.ok(renderer.includes('const walkClip = findClip(/walk/)'));
+  assert.ok(renderer.includes('const namedWalkClip = findClip(/walk/)'));
   assert.ok(renderer.includes('const runClip = findClip(/run|jog/)'));
-  assert.ok(renderer.includes('const idleUsesWalkFallback = !idleClip && Boolean(walkClip)'));
+  assert.ok(renderer.includes('const idleUsesWalkFallback = Boolean(walkClip && (!namedIdleClip || idleClip === walkClip))'));
   assert.ok(renderer.includes('idle: idleClip ? mixer.clipAction(idleClip)'));
   assert.ok(renderer.includes("const idleFallback = actionKey === 'idle' && data.idleUsesWalkFallback"));
   assert.ok(renderer.includes("new THREE.DirectionalLight(0xf8fbff, 2.25)"));
@@ -294,7 +294,7 @@ test('Portal uses high-detail CC0 human avatars at a visible scale and keeps nat
   assert.ok(renderer.includes("'accessory-cap': 'cap'"));
   assert.ok(renderer.includes("'accessory-headphones': 'headphones'"));
   assert.ok(renderer.includes('this.nativeAvatarMaxVisible = 4'));
-  assert.ok(renderer.includes('renderNativeAvatarPreview(avatar, yaw, width, height)'));
+  assert.ok(renderer.includes('renderNativeAvatarPreview(avatar, yaw, width, height, dt = 1 / 60)'));
   assert.ok(!renderer.includes('avatarUsesLegacyParts'));
   assert.ok(renderer.includes('Saved face, hair, clothing and custom-item IDs must not force players'));
   assert.ok(assetNotes.includes('CC0 1.0'));
@@ -343,7 +343,7 @@ test('avatar editor preview uses the same interactive WebGL renderer as the live
   const css = await readFile(new URL('../portal-web/css/portal.css', import.meta.url), 'utf8');
   assert.match(html, /id="avatarPreviewCanvas"/);
   assert.match(creator, /new PortalRenderer\(previewCanvas\)/);
-  assert.match(creator, /renderAvatarPreview\(selections, previewYaw, dt\)/);
+  assert.match(creator, /renderAvatarPreview\(currentAvatar\(\), previewYaw, dt\)/);
   assert.match(creator, /pointermove/);
   assert.match(renderer, /renderAvatarPreview\(avatar, yaw = 0, dt = 1 \/ 60\)/);
   assert.match(css, /avatar-preview-canvas/);
