@@ -1703,7 +1703,7 @@ export class PortalRenderer {
     const runClip = findClip(/run|jog/);
     // Many uploaded rigs label their one native cycle generically (for example
     // "mixamo.com"). Reuse only that model's own clip rather than freezing it.
-    const genericClip = clips.length === 1 && !namedIdleClip && !namedWalkClip && !runClip
+    const genericClip = clips.length > 0 && !namedIdleClip && !namedWalkClip && !runClip
       ? clips[0] : null;
     const idleClip = namedIdleClip || genericClip;
     const walkClip = namedWalkClip || genericClip;

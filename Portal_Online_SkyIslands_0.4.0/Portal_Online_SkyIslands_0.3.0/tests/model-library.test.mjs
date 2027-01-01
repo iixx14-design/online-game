@@ -166,3 +166,11 @@ test('avatar editor and renderer use approved imported player character models',
   assert.match(renderer,/nativeAvatarModelRequests/);
   assert.match(html,/portalAvatarCharacterModels/);
 });
+
+
+test('multiplayer preserves a valid imported avatar model ID while keeping the five body-part fields filtered', async () => {
+  const roomHub = await readFile(new URL('../server/room-hub.js',import.meta.url),'utf8');
+  assert.match(roomHub,/value\?\.customModelId/);
+  assert.match(roomHub,/avatar\.customModelId = customModelId/);
+  assert.match(roomHub,/0-9a-f\]\{8\}/);
+});
