@@ -1,0 +1,95 @@
+CODEPILOT_SCENE 3
+75
+1 1 "Spawn" 0 0 13 0 0 0 1 1 1 sphere #A7E7FF neon
+2 1 "Arrival civic plaza" 0 -0.65 8 0 0 0 180 1.3 180 block #253950 metal
+3 1 "Civic plaza ring" 0 0.1 8 0 0 0 42 0.3 42 cylinder #4A77A2 metal
+4 1 "Transit beacon" 0 10 -24 0 0 0 2.2 20 2.2 cylinder #76E4F0 neon
+5 1 "Transit beacon halo" 0 21 -24 0 0 0 10 0.8 10 cylinder #9BF2FF neon
+6 1 "Central tower" 0 35 -72 0 0 0 22 70 22 block #335D86 metal
+7 1 "Central tower glass" 0 42 -72 0 0 0 18 56 18 block #468BAC neon
+8 1 "Central tower crown" 0 73 -72 0 0 0 25 2 25 cylinder #9AE8F1 neon
+9 1 "West skyscraper" -52 24 -58 0 0 0 22 48 22 block #364A78 metal
+10 1 "West skyscraper glass" -52 28 -58 0 0 0 18 36 18 block #7769B8 neon
+11 1 "East skyscraper" 54 29 -74 0 0 0 24 58 24 block #285D72 metal
+12 1 "East skyscraper glass" 54 34 -74 0 0 0 20 45 20 block #4DACC0 neon
+13 1 "North tower" 0 23 -122 0 0 0 28 46 22 block #3A4B70 metal
+14 1 "North tower crown" 0 48 -122 0 0 0 32 2 26 block #9D8AF0 neon
+15 1 "South tower" -42 18 66 0 0 0 18 36 18 block #2A5464 metal
+16 1 "South tower lights" -42 38 66 0 0 0 14 0.8 14 cylinder #6EE1DB neon
+17 1 "Skybridge west" -26 24 -63 0 0 0 38 1.2 4 block #86DCE7 neon
+18 1 "Skybridge east" 27 27 -75 0 0 0 40 1.2 4 block #A28DF2 neon
+19 1 "Skybridge north" 0 24 -96 0 0 0 4 1.2 48 block #79DDE8 neon
+20 1 "Monorail track west" -75 15 0 0 0 0 4 1 142 block #6481AE metal
+21 1 "Monorail track east" 75 15 0 0 0 0 4 1 142 block #6481AE metal
+22 1 "Monorail station west" -75 18 -48 0 0 0 20 5 16 block #314968 metal
+23 1 "Monorail station east" 75 18 -48 0 0 0 20 5 16 block #314968 metal
+24 1 "Garden plaza west" -72 0.3 58 0 0 0 35 0.8 35 block #285F5D smoothplastic
+25 1 "Garden tree" -72 8 58 0 0 0 2 16 2 cylinder #715B58 smoothplastic
+26 1 "Garden canopy" -72 18 58 0 0 0 15 11 15 sphere #43A98E smoothplastic
+27 1 "Neon fountain" -20 1 -2 0 0 0 15 2 15 cylinder #4BA4B8 neon
+28 1 "Fountain core" -20 5 -2 0 0 0 2 8 2 cylinder #A1F0F5 neon
+29 1 "East plaza sculpture" 26 8 46 0 0 0 5 16 5 cylinder #A58CF2 metal
+30 1 "East sculpture halo" 26 17 46 0 0 0 13 1 13 cylinder #A58CF2 neon
+31 1 "Rooftop landing pad" 60 20 -95 0 0 0 34 1 34 cylinder #3E5575 metal
+32 1 "Rooftop beacon" 60 29 -95 0 0 0 2 18 2 cylinder #8BE8F2 neon
+33 1 "West plaza shelter" -72 2 -68 0 0 0 30 1 12 block #334C69 metal
+34 1 "West shelter pillars" -84 8 -68 0 0 0 1.2 14 1.2 cylinder #7EDBE8 metal
+35 1 "West shelter pillars" -60 8 -68 0 0 0 1.2 14 1.2 cylinder #7EDBE8 metal
+36 1 "Player Vehicle Seat:nexus-drift-skiff" 4 0.15 8 0 0 0 0.15 0.15 0.15 sphere #FFFFFF plastic
+37 1 "Player Vehicle Seat:portal-pulse-courier" -4 0.15 8 0 0 0 0.15 0.15 0.15 sphere #FFFFFF plastic
+38 1 "Vehicle:nexus-drift-skiff:hull" 4 0.68 8 0 0 0 2.25 0.62 3.8 wedge #263B60 metal
+39 1 "Vehicle:nexus-drift-skiff:lower-keel" 4 0.37 8.05 0 0 0 1.5 0.22 2.85 wedge #111C32 metal
+40 1 "Vehicle:nexus-drift-skiff:nose-cowl" 4 0.72 6.38 0 0 0 1.25 0.43 1.35 wedge #4B82B8 metal
+41 1 "Vehicle:nexus-drift-skiff:cockpit" 4 1.17 7.58 0 0 0 0.92 0.48 1.38 sphere #86DCE8 smoothplastic
+42 1 "Vehicle:nexus-drift-skiff:canopy-ridge" 4 1.58 7.65 0 0 0 0.08 0.035 1.18 block #4B82B8 metal
+43 1 "Vehicle:nexus-drift-skiff:left-wing" 2 0.58 8.45 0 0 -0.08 2.15 0.18 1.55 wedge #4B82B8 metal
+44 1 "Vehicle:nexus-drift-skiff:right-wing" 6 0.58 8.45 0 0 0.08 2.15 0.18 1.55 wedge #4B82B8 metal
+45 1 "Vehicle:nexus-drift-skiff:left-wing-tip" 0.95 0.63 8.35 0 0 -0.08 0.34 0.12 0.58 wedge #5DD5E6 neon
+46 1 "Vehicle:nexus-drift-skiff:right-wing-tip" 7.05 0.63 8.35 0 0 0.08 0.34 0.12 0.58 wedge #5DD5E6 neon
+47 1 "Vehicle:nexus-drift-skiff:engine-left" 2.72 0.47 9.45 1.5708 0 0 0.48 0.48 1.28 cylinder #263B60 metal
+48 1 "Vehicle:nexus-drift-skiff:engine-right" 5.28 0.47 9.45 1.5708 0 0 0.48 0.48 1.28 cylinder #263B60 metal
+49 1 "Vehicle:nexus-drift-skiff:left-engine-core" 2.72 0.47 10.08 1.5708 0 0 0.29 0.29 0.12 cylinder #5DD5E6 neon
+50 1 "Vehicle:nexus-drift-skiff:right-engine-core" 5.28 0.47 10.08 1.5708 0 0 0.29 0.29 0.12 cylinder #5DD5E6 neon
+51 1 "Vehicle:nexus-drift-skiff:left-skid" 2.65 0.19 8.45 0 0 0 0.12 0.12 2.1 block #263B5B metal
+52 1 "Vehicle:nexus-drift-skiff:right-skid" 5.35 0.19 8.45 0 0 0 0.12 0.12 2.1 block #263B5B metal
+53 1 "Vehicle:nexus-drift-skiff:tail-fin" 4 1.15 9.25 0 0 0 0.2 0.95 0.9 wedge #4B82B8 metal
+54 1 "Vehicle:nexus-drift-skiff:nose-light" 4 0.73 5.84 0 0 0 0.18 0.12 0.18 sphere #5DD5E6 neon
+55 1 "Vehicle:nexus-drift-skiff:left-cockpit-frame" 3.09 1.15 7.58 0 0 -0.18 0.075 0.52 1.2 block #4B82B8 metal
+56 1 "Vehicle:nexus-drift-skiff:right-cockpit-frame" 4.91 1.15 7.58 0 0 0.18 0.075 0.52 1.2 block #4B82B8 metal
+57 1 "Vehicle:portal-pulse-courier:hull" -4 0.68 8 0 0 0 2.25 0.62 3.8 wedge #342B5C metal
+58 1 "Vehicle:portal-pulse-courier:lower-keel" -4 0.37 8.05 0 0 0 1.5 0.22 2.85 wedge #111C32 metal
+59 1 "Vehicle:portal-pulse-courier:nose-cowl" -4 0.72 6.38 0 0 0 1.25 0.43 1.35 wedge #A78BFA metal
+60 1 "Vehicle:portal-pulse-courier:cockpit" -4 1.17 7.58 0 0 0 0.92 0.48 1.38 sphere #8EDFF5 smoothplastic
+61 1 "Vehicle:portal-pulse-courier:canopy-ridge" -4 1.58 7.65 0 0 0 0.08 0.035 1.18 block #A78BFA metal
+62 1 "Vehicle:portal-pulse-courier:left-wing" -6 0.58 8.45 0 0 -0.08 2.15 0.18 1.55 wedge #A78BFA metal
+63 1 "Vehicle:portal-pulse-courier:right-wing" -2 0.58 8.45 0 0 0.08 2.15 0.18 1.55 wedge #A78BFA metal
+64 1 "Vehicle:portal-pulse-courier:left-wing-tip" -7.05 0.63 8.35 0 0 -0.08 0.34 0.12 0.58 wedge #9D83FF neon
+65 1 "Vehicle:portal-pulse-courier:right-wing-tip" -0.95 0.63 8.35 0 0 0.08 0.34 0.12 0.58 wedge #9D83FF neon
+66 1 "Vehicle:portal-pulse-courier:engine-left" -5.28 0.47 9.45 1.5708 0 0 0.48 0.48 1.28 cylinder #342B5C metal
+67 1 "Vehicle:portal-pulse-courier:engine-right" -2.72 0.47 9.45 1.5708 0 0 0.48 0.48 1.28 cylinder #342B5C metal
+68 1 "Vehicle:portal-pulse-courier:left-engine-core" -5.28 0.47 10.08 1.5708 0 0 0.29 0.29 0.12 cylinder #9D83FF neon
+69 1 "Vehicle:portal-pulse-courier:right-engine-core" -2.72 0.47 10.08 1.5708 0 0 0.29 0.29 0.12 cylinder #9D83FF neon
+70 1 "Vehicle:portal-pulse-courier:left-skid" -5.35 0.19 8.45 0 0 0 0.12 0.12 2.1 block #263B5B metal
+71 1 "Vehicle:portal-pulse-courier:right-skid" -2.65 0.19 8.45 0 0 0 0.12 0.12 2.1 block #263B5B metal
+72 1 "Vehicle:portal-pulse-courier:tail-fin" -4 1.15 9.25 0 0 0 0.2 0.95 0.9 wedge #A78BFA metal
+73 1 "Vehicle:portal-pulse-courier:nose-light" -4 0.73 5.84 0 0 0 0.18 0.12 0.18 sphere #9D83FF neon
+74 1 "Vehicle:portal-pulse-courier:left-cockpit-frame" -4.91 1.15 7.58 0 0 -0.18 0.075 0.52 1.2 block #A78BFA metal
+75 1 "Vehicle:portal-pulse-courier:right-cockpit-frame" -3.09 1.15 7.58 0 0 0.18 0.075 0.52 1.2 block #A78BFA metal
+TERRAIN 0 17 17 2
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0

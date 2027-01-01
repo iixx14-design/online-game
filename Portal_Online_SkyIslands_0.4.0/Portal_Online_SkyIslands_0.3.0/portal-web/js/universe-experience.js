@@ -1,4 +1,5 @@
 import { mountPortalNexus } from "./universe-3d.js";
+import { getPortalConnectedTravelRoute, isPortalConnectedWorldLocation } from "./connected-universe.js";
 
 const $ = (s, root = document) => root.querySelector(s);
 const $$ = (s, root = document) => [...root.querySelectorAll(s)];
@@ -40,6 +41,17 @@ function games() {
     && (g.universeId || "portal") === "portal");
 }
 function make(tag, cls, value) { const el = document.createElement(tag); if (cls) el.className = cls; if (value !== undefined) el.textContent = value; return el; }
+function currentStarwayRegionId() {
+  const current = games().find((world) => world.id === state.currentGameId);
+  if (isPortalConnectedWorldLocation(state.currentGameId)) return state.currentGameId;
+  if (isPortalConnectedWorldLocation(current?.parentLocationId)) return current.parentLocationId;
+  return "portal-plaza";
+}
+function routeLabel(worldId) {
+  const route = getPortalConnectedTravelRoute(currentStarwayRegionId(), worldId);
+  if (!route || route.legs < 1) return "";
+  return "STARWAY · " + route.legs + " LEG" + (route.legs === 1 ? "" : "S") + " · " + route.distance + " SECTORS";
+}
 function activity(id) {
   const item = live.get(id);
   if (!liveReady) return "Checking public servers…";
@@ -61,7 +73,15 @@ function enter(id, method = "teleport") {
   if (id === state.currentGameId) { closeGate(); notice("You are already at this location."); return; }
   closeGate();
   if (transition) {
-    $("#universeTravelTitle", transition).textContent = method === "lightspeed" ? "LIGHTSPEED TO " + clean(world.title, "new destination").toUpperCase() : (world.mode === "planet" ? "Teleporting to " : "Entering ") + clean(world.title, "new destination");
+    const lightspeed = method === "lightspeed";
+    $("#universeTravelKicker", transition).textContent = lightspeed ? "PULSE COURIER · FTL TRANSIT" : "PORTAL STARWAY TRANSIT";
+    $("#universeTravelTitle", transition).textContent = lightspeed
+      ? "LIGHTSPEED TO " + clean(world.title, "new destination").toUpperCase()
+      : (world.mode === "planet" ? "Teleporting to " : "Entering ") + clean(world.title, "new destination");
+    $("#universeTravelCaption", transition).textContent = lightspeed
+      ? "Plotting hyperspace coordinates · keeping your Portal session"
+      : "Preparing Starway route · keeping your Portal session";
+    transition.classList.toggle("is-lightspeed", lightspeed);
     transition.hidden = false;
     transition.classList.remove("is-leaving");
     void transition.offsetWidth;
@@ -79,6 +99,7 @@ function enter(id, method = "teleport") {
 function hideTransition() {
   if (!transition) return;
   transition.classList.remove("is-entering");
+  transition.classList.remove("is-lightspeed");
   transition.classList.add("is-leaving");
   setTimeout(() => { if (transition) transition.hidden = true; transition?.classList.remove("is-leaving"); }, 360);
 }
@@ -91,6 +112,8 @@ function tile(world, compact) {
   const isPlanet = world.mode === "planet";
   const alreadyThere = world.id === state.currentGameId;
   body.append(make("h3", "", clean(world.title, "Untitled world")), make("p", "", clean(world.description, "A place in the Portal universe.")), make("span", "universe-world-activity", activity(world.id)));
+  const route = routeLabel(world.id);
+  if (route) body.append(make("span", "universe-world-route", route));
   const button = make("button", "universe-world-enter", alreadyThere ? "CURRENT LOCATION" : isPlanet ? "TELEPORT · " + Number(world.travelCostBytes || 0) + " B" : "TRAVEL TO LOCATION");
   button.type = "button";
   button.disabled = alreadyThere;
@@ -116,6 +139,8 @@ function renderFeatured(world) {
   art.append(make("span", "universe-featured-halo"), make("span", "universe-featured-symbol", clean(world.symbol, "◈")), make("span", "universe-featured-badge", "FEATURED DESTINATION"));
   const body = make("div", "universe-featured-details");
   body.append(make("span", "universe-world-category", clean(world.locationType, world.category || "LOCATION").toUpperCase()), make("h3", "", world.title), make("p", "", clean(world.description, "Explore another place in the Portal universe.")), make("span", "universe-world-activity", activity(world.id)));
+  const route = routeLabel(world.id);
+  if (route) body.append(make("span", "universe-world-route", route));
   const button = make("button", "universe-featured-enter", world.id === state.currentGameId ? "YOU ARE HERE" : "TRAVEL HERE");
   button.type = "button"; button.disabled = world.id === state.currentGameId; button.addEventListener("click", () => enter(world.id));
   body.append(button); feature.append(art, body); slot.append(feature);
@@ -648,7 +673,7 @@ function start() {
   transition = document.createElement("div");
   transition.className = "universe-travel-transition";
   transition.hidden = true;
-  transition.innerHTML = '<div class="universe-transition-portal"><span></span><span></span><span></span></div><p class="universe-transition-kicker">PORTAL TRANSIT</p><strong id="universeTravelTitle">Travelling to a new place</strong><span class="universe-transition-caption">Preparing destination · keeping your Portal session</span>';
+  transition.innerHTML = '<div class="universe-transition-warp-field" aria-hidden="true"></div><div class="universe-transition-portal"><span></span><span></span><span></span></div><p class="universe-transition-kicker" id="universeTravelKicker">PORTAL STARWAY TRANSIT</p><strong id="universeTravelTitle">Travelling to a new place</strong><span class="universe-transition-caption" id="universeTravelCaption">Preparing Starway route · keeping your Portal session</span><div class="universe-transition-progress"><span></span></div>';
   document.body.append(transition);
   document.addEventListener("click", (event) => {
     const trigger = event.target instanceof Element ? event.target.closest("#universeExploreButton, #worldGateButton") : null;

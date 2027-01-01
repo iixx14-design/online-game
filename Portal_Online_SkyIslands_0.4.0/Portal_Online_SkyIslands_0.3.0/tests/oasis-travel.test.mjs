@@ -15,7 +15,11 @@ test('every OASIS planet has a parseable world and both parked vehicles', async 
     ['planet-vesper', 'ember', 50],
     ['planet-verdant', 'verdant', 70],
     ['planet-cryostation', 'frost', 90],
-    ['planet-solara', 'solara', 120]
+    ['planet-solara', 'solara', 120],
+    ['planet-aetheris', 'aetheris', 140],
+    ['planet-cinderfall', 'cinderfall', 160],
+    ['planet-meridian', 'meridian', 190],
+    ['planet-lumen', 'lumen', 210]
   ];
   const catalog = JSON.parse(await source('portal-web/games/catalog.json'));
   for (const [gameId, planetId, cost] of planets) {
@@ -74,6 +78,8 @@ test('server exposes authenticated location saves and server-priced, transaction
   assert.match(server, /portal-pulse-courier/);
   assert.match(server, /teleportCost: 50/);
   assert.match(server, /teleportCost: 120/);
+  assert.match(server, /teleportCost: 140/);
+  assert.match(server, /teleportCost: 210/);
 });
 
 
@@ -95,6 +101,10 @@ test('client requires an account, automatically restores the saved world, and au
   assert.match(app, /currentVehicle\?\.lightSpeed/);
   assert.match(universe, /TELEPORT · /);
   assert.match(universe, /LIGHTSPEED · FREE/);
+  assert.match(universe, /getPortalConnectedTravelRoute/);
+  assert.match(universe, /STARWAY · /);
+  assert.match(universe, /is-lightspeed/);
+  assert.match(app, /setTimeout\(resolve, 2400\)/);
 });
 
 
@@ -274,7 +284,7 @@ test('Nexus distinguishes Portal connectivity from public server activity', asyn
 
 test('vehicle renderer updates cannot be trapped behind the old service-worker cache', async () => {
   const worker = await source('portal-web/service-worker.js');
-  assert.ok(worker.includes('portal-online-play-1.5.2'));
+  assert.ok(worker.includes('portal-online-play-1.5.3'));
   assert.ok(worker.includes("const AVATAR_CACHE_NAME = 'portal-avatar-models-v1'"));
   assert.ok(worker.includes('key !== AVATAR_CACHE_NAME'));
   assert.ok(worker.includes("url.pathname.startsWith('/api/universe/avatars/')"));

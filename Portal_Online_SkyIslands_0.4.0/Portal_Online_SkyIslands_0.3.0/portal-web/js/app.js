@@ -37,7 +37,7 @@ const input = { moveX: 0, moveZ: 0, lookX: 0, lookY: 0, jump: false };
 const keys = new Set();
 let catalog = [];
 let builtInCatalog = [];
-const LOCATION_SCENE_CACHE_LIMIT = 8;
+const LOCATION_SCENE_CACHE_LIMIT = 12;
 const locationSceneCache = new Map();
 const locationSceneRequests = new Map();
 let activeCategory = 'All';
@@ -731,7 +731,7 @@ function attachPortalVehicle(seat) {
     id,
     name: id === 'portal-pulse-courier' ? 'Pulse Courier' : 'Nexus Drift Skiff',
     lightSpeed: id === 'portal-pulse-courier',
-    speedMultiplier: id === 'portal-pulse-courier' ? 1.8 : 1.55,
+    speedMultiplier: id === 'portal-pulse-courier' ? 2.35 : 1.7,
     seat,
     parts: parts.map((entity) => ({ entity, offset: entity.position.map((value, index) => value - origin[index]), rotation: [...entity.rotation] }))
   };
@@ -4930,6 +4930,10 @@ window.PortalExperienceBridge = Object.freeze({
       const destination = catalog.find((entry) => entry.planetId === planetId && entry.mode === 'planet');
       if (!destination) throw new Error('The destination is not in the current Portal Atlas.');
       if (currentGame?.id) await savePlayerLocation(true);
+      if (method === 'lightspeed') {
+        showToast('Pulse Courier FTL drive engaged. Plotting Starway coordinates for ' + destination.title + '…');
+        await new Promise((resolve) => window.setTimeout(resolve, 2400));
+      }
       const response = await fetch('/api/universe/travel', {
         method: 'POST',
         headers: { Authorization: 'Bearer ' + portalAccountToken, 'Content-Type': 'application/json' },

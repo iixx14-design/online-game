@@ -15,7 +15,11 @@ const CONNECTED_WORLD_PLANET_OFFSETS = Object.freeze({
   'planet-vesper': [-150, 0],
   'planet-verdant': [0, -150],
   'planet-cryostation': [150, 0],
-  'planet-solara': [0, -300]
+  'planet-solara': [0, -300],
+  'planet-aetheris': [-300, -300],
+  'planet-cinderfall': [-300, -150],
+  'planet-meridian': [150, -300],
+  'planet-lumen': [300, -300]
 });
 const TAG_ROUND_MS = 150_000;
 const TAG_TOUCH_DISTANCE = 2.35;

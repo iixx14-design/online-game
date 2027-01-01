@@ -1,0 +1,91 @@
+CODEPILOT_SCENE 3
+71
+1 1 "Spawn" 0 0 13 0 0 0 1 1 1 sphere #FFB05D neon
+2 1 "Arrival basalt pad" 0 -0.55 8 0 0 0 84 1.1 84 block #2C2428 metal
+3 1 "Obsidian plain" 0 -1.25 -40 0 0 0 220 0.6 220 block #211C24 smoothplastic
+4 1 "Cinder landing ring" 0 0.1 8 0 0 0 22 0.3 22 cylinder #C75B38 metal
+5 1 "Core magma beacon" 0 6 -28 0 0 0 3 12 3 cylinder #FF713F neon
+6 1 "Core crown" 0 13 -28 0 0 0 7 1 7 sphere #FFC16D neon
+7 1 "Volcano west" -56 10 -54 0 0 0 34 22 34 wedge #4A272B smoothplastic
+8 1 "Lava vent west" -56 20 -54 0 0 0 9 3 9 sphere #FF6738 neon
+9 1 "Volcano east" 55 8 -86 0 0 0 30 18 30 wedge #3D252D smoothplastic
+10 1 "Lava vent east" 55 17 -86 0 0 0 8 3 8 sphere #FF8C45 neon
+11 1 "Lava river" 0 -0.7 -74 0 0 0 135 0.5 18 block #D8482F neon
+12 1 "Basalt crossing" 0 0.2 -74 0 0 0 35 0.8 23 block #42313A metal
+13 1 "Ash tower west" -28 5 -10 0 0 0 4 10 4 cylinder #5D3C43 metal
+14 1 "Ash tower east" 28 5 -10 0 0 0 4 10 4 cylinder #5D3C43 metal
+15 1 "Ash tower crown" -28 11 -10 0 0 0 7 1.2 7 sphere #FF9C59 neon
+16 1 "Ash tower crown" 28 11 -10 0 0 0 7 1.2 7 sphere #FF9C59 neon
+17 1 "Rift bridge" 0 1.5 -120 0 0 0 94 1.1 10 block #34303D metal
+18 1 "Rift bridge light" 0 2.1 -120 0 0 0 82 0.15 0.6 block #FF7447 neon
+19 1 "Obsidian arch left" -18 8 -39 0 0 0 1.8 16 1.8 cylinder #FF834B metal
+20 1 "Obsidian arch right" 18 8 -39 0 0 0 1.8 16 1.8 cylinder #FF834B metal
+21 1 "Obsidian arch crown" 0 16 -39 0 0 0 38 1.6 2 block #FF834B neon
+22 1 "Mining rig" -70 2 35 0 0 0 22 4 18 block #3C333B metal
+23 1 "Mining rig crane" -70 11 35 0 0 0 1.1 20 1.1 cylinder #E17D4F metal
+24 1 "Mining rig arm" -61 18 35 0 0 0 19 1 1 block #E17D4F metal
+25 1 "Cooling tower" 70 8 25 0 0 0 11 16 11 cylinder #53515D metal
+26 1 "Cooling tower glow" 70 17 25 0 0 0 5 1.2 5 cylinder #FF7A45 neon
+27 1 "Basalt columns" -92 5 -112 0 0 0 7 10 7 cylinder #3B2A31 smoothplastic
+28 1 "Basalt columns" -76 8 -119 0 0 0 8 16 8 cylinder #50313A smoothplastic
+29 1 "Basalt columns" 91 4 -117 0 0 0 7 8 7 cylinder #3B2A31 smoothplastic
+30 1 "Lava pool" 80 -0.5 -35 0 0 0 40 0.4 32 block #E75032 neon
+31 1 "Lava pool rim" 80 0.2 -35 0 0 0 43 0.6 35 cylinder #55404A metal
+32 1 "Player Vehicle Seat:nexus-drift-skiff" 4 0.15 8 0 0 0 0.15 0.15 0.15 sphere #FFFFFF plastic
+33 1 "Player Vehicle Seat:portal-pulse-courier" -4 0.15 8 0 0 0 0.15 0.15 0.15 sphere #FFFFFF plastic
+34 1 "Vehicle:nexus-drift-skiff:hull" 4 0.68 8 0 0 0 2.25 0.62 3.8 wedge #263B60 metal
+35 1 "Vehicle:nexus-drift-skiff:lower-keel" 4 0.37 8.05 0 0 0 1.5 0.22 2.85 wedge #111C32 metal
+36 1 "Vehicle:nexus-drift-skiff:nose-cowl" 4 0.72 6.38 0 0 0 1.25 0.43 1.35 wedge #4B82B8 metal
+37 1 "Vehicle:nexus-drift-skiff:cockpit" 4 1.17 7.58 0 0 0 0.92 0.48 1.38 sphere #86DCE8 smoothplastic
+38 1 "Vehicle:nexus-drift-skiff:canopy-ridge" 4 1.58 7.65 0 0 0 0.08 0.035 1.18 block #4B82B8 metal
+39 1 "Vehicle:nexus-drift-skiff:left-wing" 2 0.58 8.45 0 0 -0.08 2.15 0.18 1.55 wedge #4B82B8 metal
+40 1 "Vehicle:nexus-drift-skiff:right-wing" 6 0.58 8.45 0 0 0.08 2.15 0.18 1.55 wedge #4B82B8 metal
+41 1 "Vehicle:nexus-drift-skiff:left-wing-tip" 0.95 0.63 8.35 0 0 -0.08 0.34 0.12 0.58 wedge #5DD5E6 neon
+42 1 "Vehicle:nexus-drift-skiff:right-wing-tip" 7.05 0.63 8.35 0 0 0.08 0.34 0.12 0.58 wedge #5DD5E6 neon
+43 1 "Vehicle:nexus-drift-skiff:engine-left" 2.72 0.47 9.45 1.5708 0 0 0.48 0.48 1.28 cylinder #263B60 metal
+44 1 "Vehicle:nexus-drift-skiff:engine-right" 5.28 0.47 9.45 1.5708 0 0 0.48 0.48 1.28 cylinder #263B60 metal
+45 1 "Vehicle:nexus-drift-skiff:left-engine-core" 2.72 0.47 10.08 1.5708 0 0 0.29 0.29 0.12 cylinder #5DD5E6 neon
+46 1 "Vehicle:nexus-drift-skiff:right-engine-core" 5.28 0.47 10.08 1.5708 0 0 0.29 0.29 0.12 cylinder #5DD5E6 neon
+47 1 "Vehicle:nexus-drift-skiff:left-skid" 2.65 0.19 8.45 0 0 0 0.12 0.12 2.1 block #263B5B metal
+48 1 "Vehicle:nexus-drift-skiff:right-skid" 5.35 0.19 8.45 0 0 0 0.12 0.12 2.1 block #263B5B metal
+49 1 "Vehicle:nexus-drift-skiff:tail-fin" 4 1.15 9.25 0 0 0 0.2 0.95 0.9 wedge #4B82B8 metal
+50 1 "Vehicle:nexus-drift-skiff:nose-light" 4 0.73 5.84 0 0 0 0.18 0.12 0.18 sphere #5DD5E6 neon
+51 1 "Vehicle:nexus-drift-skiff:left-cockpit-frame" 3.09 1.15 7.58 0 0 -0.18 0.075 0.52 1.2 block #4B82B8 metal
+52 1 "Vehicle:nexus-drift-skiff:right-cockpit-frame" 4.91 1.15 7.58 0 0 0.18 0.075 0.52 1.2 block #4B82B8 metal
+53 1 "Vehicle:portal-pulse-courier:hull" -4 0.68 8 0 0 0 2.25 0.62 3.8 wedge #342B5C metal
+54 1 "Vehicle:portal-pulse-courier:lower-keel" -4 0.37 8.05 0 0 0 1.5 0.22 2.85 wedge #111C32 metal
+55 1 "Vehicle:portal-pulse-courier:nose-cowl" -4 0.72 6.38 0 0 0 1.25 0.43 1.35 wedge #A78BFA metal
+56 1 "Vehicle:portal-pulse-courier:cockpit" -4 1.17 7.58 0 0 0 0.92 0.48 1.38 sphere #8EDFF5 smoothplastic
+57 1 "Vehicle:portal-pulse-courier:canopy-ridge" -4 1.58 7.65 0 0 0 0.08 0.035 1.18 block #A78BFA metal
+58 1 "Vehicle:portal-pulse-courier:left-wing" -6 0.58 8.45 0 0 -0.08 2.15 0.18 1.55 wedge #A78BFA metal
+59 1 "Vehicle:portal-pulse-courier:right-wing" -2 0.58 8.45 0 0 0.08 2.15 0.18 1.55 wedge #A78BFA metal
+60 1 "Vehicle:portal-pulse-courier:left-wing-tip" -7.05 0.63 8.35 0 0 -0.08 0.34 0.12 0.58 wedge #9D83FF neon
+61 1 "Vehicle:portal-pulse-courier:right-wing-tip" -0.95 0.63 8.35 0 0 0.08 0.34 0.12 0.58 wedge #9D83FF neon
+62 1 "Vehicle:portal-pulse-courier:engine-left" -5.28 0.47 9.45 1.5708 0 0 0.48 0.48 1.28 cylinder #342B5C metal
+63 1 "Vehicle:portal-pulse-courier:engine-right" -2.72 0.47 9.45 1.5708 0 0 0.48 0.48 1.28 cylinder #342B5C metal
+64 1 "Vehicle:portal-pulse-courier:left-engine-core" -5.28 0.47 10.08 1.5708 0 0 0.29 0.29 0.12 cylinder #9D83FF neon
+65 1 "Vehicle:portal-pulse-courier:right-engine-core" -2.72 0.47 10.08 1.5708 0 0 0.29 0.29 0.12 cylinder #9D83FF neon
+66 1 "Vehicle:portal-pulse-courier:left-skid" -5.35 0.19 8.45 0 0 0 0.12 0.12 2.1 block #263B5B metal
+67 1 "Vehicle:portal-pulse-courier:right-skid" -2.65 0.19 8.45 0 0 0 0.12 0.12 2.1 block #263B5B metal
+68 1 "Vehicle:portal-pulse-courier:tail-fin" -4 1.15 9.25 0 0 0 0.2 0.95 0.9 wedge #A78BFA metal
+69 1 "Vehicle:portal-pulse-courier:nose-light" -4 0.73 5.84 0 0 0 0.18 0.12 0.18 sphere #9D83FF neon
+70 1 "Vehicle:portal-pulse-courier:left-cockpit-frame" -4.91 1.15 7.58 0 0 -0.18 0.075 0.52 1.2 block #A78BFA metal
+71 1 "Vehicle:portal-pulse-courier:right-cockpit-frame" -3.09 1.15 7.58 0 0 0.18 0.075 0.52 1.2 block #A78BFA metal
+TERRAIN 0 17 17 2
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
