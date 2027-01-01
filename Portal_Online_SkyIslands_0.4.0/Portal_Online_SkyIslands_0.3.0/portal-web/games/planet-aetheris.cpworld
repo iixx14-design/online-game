@@ -1,0 +1,51 @@
+CODEPILOT_SCENE 3
+31
+1 1 "Spawn" 0 0 22 0 0 0 1 1 1 sphere #8CEBFF neon
+2 1 "Arrival deck" 0 -0.55 8 0 0 0 82 1.1 82 block #173B59 metal
+3 1 "Ocean surface" 0 -1.15 -45 0 0 0 220 0.45 220 block #0E6484 neon
+4 1 "Glasswater landing ring" 0 0.12 8 0 0 0 21 0.28 21 cylinder #57D8EC metal
+5 1 "Landing core" 0 0.3 8 0 0 0 12 0.18 12 cylinder #9DF4FF neon
+6 1 "Tide spire" 0 9 -35 0 0 0 2.2 18 2.2 cylinder #56D9E8 neon
+7 1 "Tide spire crown" 0 19 -35 0 0 0 6 0.8 6 sphere #B4F7FF neon
+8 1 "Coral tower west" -38 5 -12 0 0 0 5 10 5 cylinder #D87EBB smoothplastic
+9 1 "Coral crown west" -38 11 -12 0 0 0 7 3 7 sphere #F39ACB smoothplastic
+10 1 "Coral tower east" 38 7 -24 0 0 0 4 14 4 cylinder #58B7C8 smoothplastic
+11 1 "Coral crown east" 38 15 -24 0 0 0 6 4 6 sphere #8DECF2 smoothplastic
+12 1 "Reef island west" -58 -0.1 -52 0 0 0 32 1 42 wedge #286D82 smoothplastic
+13 1 "Reef island east" 58 -0.1 -84 0 0 0 36 1 34 wedge #286D82 smoothplastic
+14 1 "Reef bridge" 0 0.2 -65 0 0 0 86 0.8 11 block #244E70 metal
+15 1 "Pearl beacon" -70 5 -65 0 0 0 2 10 2 cylinder #B9F7FF neon
+16 1 "Pearl beacon" 70 5 -65 0 0 0 2 10 2 cylinder #B9F7FF neon
+17 1 "Wave arch left" -16 6 -43 0 0 0 1.4 12 1.4 cylinder #6ADDEB metal
+18 1 "Wave arch right" 16 6 -43 0 0 0 1.4 12 1.4 cylinder #6ADDEB metal
+19 1 "Wave arch crown" 0 12 -43 0 0 0 34 1.4 2 block #70E7F5 neon
+20 1 "Ocean research dome" -45 1.2 42 0 0 0 18 2.4 18 cylinder #1D526D metal
+21 1 "Ocean research glass" -45 6 42 0 0 0 15 10 15 sphere #4BB9D2 neon
+22 1 "Research antenna" -45 17 42 0 0 0 1 12 1 cylinder #B2F7FF neon
+23 1 "Floating garden" 45 0.3 38 0 0 0 28 1 30 block #266D69 smoothplastic
+24 1 "Garden tree trunk" 45 7 38 0 0 0 2 14 2 cylinder #745C62 smoothplastic
+25 1 "Garden tree canopy" 45 16 38 0 0 0 13 9 13 sphere #42BFA4 smoothplastic
+26 1 "Sea marker north" 0 2 -105 0 0 0 2 4 2 cylinder #8DECF2 neon
+27 1 "Sea marker west" -95 2 -20 0 0 0 2 4 2 cylinder #8DECF2 neon
+28 1 "Sea marker east" 95 2 -20 0 0 0 2 4 2 cylinder #8DECF2 neon
+29 1 "Harbour platform" -5 0.05 64 0 0 0 48 0.7 30 block #204D69 metal
+30 1 "Harbour beacon" -5 6 64 0 0 0 1.5 12 1.5 cylinder #9DF4FF neon
+31 1 "Harbour beacon ring" -5 12 64 0 0 0 7 0.5 7 cylinder #9DF4FF neon
+TERRAIN 0 17 17 2
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
