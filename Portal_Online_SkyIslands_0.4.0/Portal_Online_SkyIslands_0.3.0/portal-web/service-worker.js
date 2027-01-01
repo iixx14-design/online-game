@@ -4,7 +4,7 @@
 // portal-online-play-1.2.1
 // portal-online-play-1.2.9
 // Portal app-shell cache is versioned whenever its asset contract changes.
-const CACHE_NAME = 'portal-online-play-1.5.2';
+const CACHE_NAME = 'portal-online-play-1.5.3';
 // Avatar model files live in a separate cache that survives app-shell releases.
 const AVATAR_CACHE_NAME = 'portal-avatar-models-v1';
 const APP_SHELL = [
@@ -17,7 +17,9 @@ const APP_SHELL = [
   './avatar-items.json', './manifest.webmanifest',
   './icons/portal.svg', './games/catalog.json', './games/portal-tag.cpworld', './games/portal-plaza.cpworld',
   './games/first-world.cpworld', './games/planet-vesper.cpworld', './games/planet-verdant.cpworld',
-  './games/planet-cryostation.cpworld', './games/planet-solara.cpworld', './games/sky-platforms.cpworld'
+  './games/planet-cryostation.cpworld', './games/planet-solara.cpworld',
+  './games/planet-aetheris.cpworld', './games/planet-cinderfall.cpworld',
+  './games/planet-meridian.cpworld', './games/planet-lumen.cpworld', './games/sky-platforms.cpworld'
 ];
 
 self.addEventListener('install', (event) => {
