@@ -10,7 +10,11 @@ const PORTAL_PLANETS = Object.freeze([
   { id: 'ember', title: 'Vesper', gameId: 'planet-vesper', teleportCost: 50 },
   { id: 'verdant', title: 'Verdant Reach', gameId: 'planet-verdant', teleportCost: 70 },
   { id: 'frost', title: 'Cryostation', gameId: 'planet-cryostation', teleportCost: 90 },
-  { id: 'solara', title: 'Solara Dunes', gameId: 'planet-solara', teleportCost: 120 }
+  { id: 'solara', title: 'Solara Dunes', gameId: 'planet-solara', teleportCost: 120 },
+  { id: 'aetheris', title: 'Aetheris', gameId: 'planet-aetheris', teleportCost: 140 },
+  { id: 'cinderfall', title: 'Cinderfall', gameId: 'planet-cinderfall', teleportCost: 160 },
+  { id: 'meridian', title: 'Meridian Prime', gameId: 'planet-meridian', teleportCost: 190 },
+  { id: 'lumen', title: 'Lumen Station', gameId: 'planet-lumen', teleportCost: 210 }
 ]);
 let poolPromise;
 
