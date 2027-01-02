@@ -758,9 +758,37 @@ export function inspectPortalModelGlb(bytes, category) {
     Number.isInteger(node.mesh) && Number.isInteger(node.skin)
       && node.mesh >= 0 && node.mesh < meshes.length
       && node.skin >= 0 && node.skin < skins.length);
-  if (['character','npc','creature'].includes(category)
+  const riggedCategories = new Set(['character','npc','creature']);
+  const skinJointNodes = new Set(skins.flatMap((skin) => Array.isArray(skin.joints) ? skin.joints : []));
+  const hasPlayableSkeletonAnimation = animations.some((animation) => {
+    if (!animation || !Array.isArray(animation.samplers) || !Array.isArray(animation.channels)) return false;
+    return animation.channels.some((channel) => {
+      const target = channel?.target;
+      if (!target || !Number.isInteger(target.node) || !skinJointNodes.has(target.node)) return false;
+      const expectedOutputType = target.path === 'rotation' ? 'VEC4'
+        : (target.path === 'translation' || target.path === 'scale') ? 'VEC3' : '';
+      if (!expectedOutputType || !Number.isInteger(channel.sampler)
+        || channel.sampler < 0 || channel.sampler >= animation.samplers.length) return false;
+      const sampler = animation.samplers[channel.sampler];
+      const inputIndex = sampler?.input;
+      const outputIndex = sampler?.output;
+      if (!validAccessorIndex(inputIndex) || !validAccessorIndex(outputIndex)) return false;
+      const input = accessors[inputIndex];
+      const output = accessors[outputIndex];
+      const interpolation = sampler.interpolation || 'LINEAR';
+      if (input.componentType !== 5126 || input.type !== 'SCALAR'
+        || output.componentType !== 5126 || output.type !== expectedOutputType
+        || !['LINEAR','STEP','CUBICSPLINE'].includes(interpolation)) return false;
+      const expectedOutputCount = input.count * (interpolation === 'CUBICSPLINE' ? 3 : 1);
+      return output.count === expectedOutputCount;
+    });
+  });
+  if (riggedCategories.has(category)
     && (!skins.length || jointCount < 1 || !hasSkinnedMeshAttributes || !hasReferencedSkin)) {
     throw Object.assign(new Error('Character, NPC and creature models must include a real skinned mesh with JOINTS_0, WEIGHTS_0 and a referenced skeleton.'), { status: 400 });
+  }
+  if (riggedCategories.has(category) && !hasPlayableSkeletonAnimation) {
+    throw Object.assign(new Error('Character, NPC and creature models must include at least one playable animation channel targeting their own skeleton.'), { status: 400 });
   }
   if (animations.length > 0 && !skins.length) {
     throw Object.assign(new Error('Animation clips require a skinned character rig.'), { status: 400 });

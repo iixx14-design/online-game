@@ -37,6 +37,26 @@ function validGlb(overrides = {}) {
   });
 }
 
+function riggedGlb(animation = {
+  name: 'Idle',
+  samplers: [{ input: 3, output: 4, interpolation: 'LINEAR' }],
+  channels: [{ sampler: 0, target: { node: 1, path: 'rotation' } }]
+}) {
+  return validGlb({
+    accessors: [
+      { bufferView:0,componentType:5126,count:3,type:'VEC3' },
+      { bufferView:0,componentType:5123,count:3,type:'VEC4' },
+      { bufferView:0,componentType:5126,count:3,type:'VEC4' },
+      { bufferView:0,componentType:5126,count:2,type:'SCALAR',min:[0],max:[1] },
+      { bufferView:0,componentType:5126,count:2,type:'VEC4' }
+    ],
+    meshes: [{ primitives:[{attributes:{POSITION:0,JOINTS_0:1,WEIGHTS_0:2}}] }],
+    nodes: [{mesh:0,skin:0},{},{},{},{}],
+    skins: [{joints:[1,2,3,4]}],
+    animations: [animation]
+  });
+}
+
 test('Portal accepts an embedded, static GLB prop and reports its mesh metadata', () => {
   const info = inspectPortalModelGlb(validGlb(), 'prop');
   assert.equal(info.meshCount, 1);
@@ -44,21 +64,30 @@ test('Portal accepts an embedded, static GLB prop and reports its mesh metadata'
   assert.equal(info.skinCount, 0);
 });
 
-test('Portal accepts a rigged character and retains animation and joint metadata', () => {
-  const info = inspectPortalModelGlb(validGlb({
-    accessors: [
-      { bufferView:0,componentType:5126,count:3,type:'VEC3' },
-      { bufferView:0,componentType:5123,count:3,type:'VEC4' },
-      { bufferView:0,componentType:5126,count:3,type:'VEC4' }
-    ],
-    meshes: [{ primitives:[{attributes:{POSITION:0,JOINTS_0:1,WEIGHTS_0:2}}] }],
-    nodes: [{mesh:0,skin:0},{},{},{}],
-    skins: [{ joints:[0,1,2,3] }],
-    animations: [{ name: 'Idle', samplers: [], channels: [] }]
-  }), 'character');
+test('Portal accepts a rigged character with a real animation channel targeting its skeleton', () => {
+  const info = inspectPortalModelGlb(riggedGlb(), 'character');
   assert.equal(info.skinCount, 1);
   assert.equal(info.jointCount, 4);
   assert.equal(info.animationCount, 1);
+});
+
+test('characters, NPCs and creatures reject empty or non-skeletal animation clips', () => {
+  const emptyClip = { name:'Idle', samplers:[], channels:[] };
+  const meshOnlyClip = {
+    name:'Idle',
+    samplers:[{ input:3, output:4 }],
+    channels:[{ sampler:0, target:{ node:0, path:'rotation' } }]
+  };
+  const brokenSampler = {
+    name:'Idle',
+    samplers:[{ input:99, output:4 }],
+    channels:[{ sampler:0, target:{ node:1, path:'rotation' } }]
+  };
+  for (const category of ['character','npc','creature']) {
+    assert.throws(() => inspectPortalModelGlb(riggedGlb(emptyClip), category), /playable animation channel/);
+    assert.throws(() => inspectPortalModelGlb(riggedGlb(meshOnlyClip), category), /playable animation channel/);
+    assert.throws(() => inspectPortalModelGlb(riggedGlb(brokenSampler), category), /playable animation channel/);
+  }
 });
 
 test('characters, NPCs and creatures must contain a skinned skeleton', () => {
@@ -66,16 +95,7 @@ test('characters, NPCs and creatures must contain a skinned skeleton', () => {
     assert.throws(() => inspectPortalModelGlb(validGlb(), category), /real skinned mesh/);
   }
   assert.throws(() => inspectPortalModelGlb(validGlb({skins:[{joints:[0]}]}), 'npc'), /JOINTS_0, WEIGHTS_0/);
-  const rigged = inspectPortalModelGlb(validGlb({
-    accessors: [
-      { bufferView:0,componentType:5126,count:3,type:'VEC3' },
-      { bufferView:0,componentType:5123,count:3,type:'VEC4' },
-      { bufferView:0,componentType:5126,count:3,type:'VEC4' }
-    ],
-    meshes:[{primitives:[{attributes:{POSITION:0,JOINTS_0:1,WEIGHTS_0:2}}]}],
-    nodes:[{mesh:0,skin:0},{},{},{}],
-    skins:[{joints:[0,1,2,3]}]
-  }), 'npc');
+  const rigged = inspectPortalModelGlb(riggedGlb(), 'npc');
   assert.equal(rigged.skinCount,1);
 });
 
